@@ -109,13 +109,13 @@ The report shows:
 
 Luce runs on Linux x86-64. `luce audit` also uses `binutils` (`readelf`, `nm`, `strings`).
 
-### Install the prebuilt Linux x86-64 release (`v0.1.1`)
+### Install the prebuilt Linux x86-64 release (`v0.1.2`)
 
 Download and install the compiler, the static runtime (`libluce_rt.a`), the precompiled standard library (`std_store`) and `luce audit` in one command:
 
 ```sh
-curl -fsSL https://github.com/SoridiaAI/luce/releases/download/v0.1.1/luce-0.1.1-linux-x86_64.tar.gz | tar -xz
-./luce-0.1.1-linux-x86_64/install.sh
+curl -fsSL https://github.com/SoridiaAI/luce/releases/download/v0.1.2/luce-0.1.2-linux-x86_64.tar.gz | tar -xz
+./luce-0.1.2-linux-x86_64/install.sh
 ```
 
 By default `install.sh` installs to `~/.local/luce` (override with `PREFIX=/your/path`) and prints the two lines to add to your shell profile (`PATH` and `LUCE_STD_STORE`).
@@ -153,7 +153,7 @@ The complete walkthrough, including the workspace files, is in [docs/quickstart.
 
 ### Build the compiler from source (`.luce`)
 
-This repository contains the complete self-hosted Luce compiler (`compiler/`), standard library (`std/`), workspace dependencies (`pkg/`) and static C runtime (`tools/luce/rt_static/`) as `.luce` and C sources. With an existing `luce` binary (for example from the `v0.1.1` release):
+This repository contains the complete self-hosted Luce compiler (`compiler/`), standard library (`std/`), workspace dependencies (`pkg/`) and static C runtime (`tools/luce/rt_static/`) as `.luce` and C sources. With an existing `luce` binary (for example from the `v0.1.2` release):
 
 ```sh
 git clone https://github.com/SoridiaAI/luce.git

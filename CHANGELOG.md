@@ -31,6 +31,20 @@ Median execution time in milliseconds, lower is better. Bold marks the fastest r
 
 See [docs/benchmarks.md](docs/benchmarks.md).
 
+## [0.1.2] - 2026-12-26
+
+Maintenance release of Luce, the self-hosted native x86-64 compiler by Soridia, with compile-time ownership and borrow checking (no garbage collector) and explicit `needs`, `fails` and `provide` effects.
+
+### Changed
+
+- **Internal identifier cleanup.** Internal compiler, standard library and runtime identifiers now use Luce names throughout the source tree (2,096 files). The prebuilt compiler, the static runtime `libluce_rt.a` and the precompiled standard library (`std_store`) shipped in this release are built from the cleaned sources.
+- **Documentation.** README, guides and `luce audit` documentation present Luce as a self-hosted native x86-64 compiler and describe `luce audit` as a built-in command of Luce.
+
+### Verified
+
+- **Byte-identical three-stage bootstrap.** Stage 2 and Stage 3 of the cleaned compiler are byte-identical (SHA-256 `82c72b02dff490c273a6118e72547e9dcc97b91ce2adb4e105f5db5644371d19`).
+- **Built-in `luce audit`.** The release compiler passes `luce audit --strict-zero-llvm`, links only `libm.so.6` and `libc.so.6`, and has `DT_TEXTREL = 0`.
+
 ## [0.1.1] - 2026-12-26
 
 ### Fixed
@@ -54,5 +68,7 @@ First public snapshot of Luce by Soridia.
 - **Examples** in [examples/](examples/README.md), each compiled, run and audited.
 - **Documentation** for the quickstart, `luce audit`, reproducibility, benchmarks and the Soridia ecosystem, plus [SKILL.md](SKILL.md) for AI coding agents.
 
-[Unreleased]: https://github.com/SoridiaAI/luce/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/SoridiaAI/luce/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/SoridiaAI/luce/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/SoridiaAI/luce/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/SoridiaAI/luce/releases/tag/v0.1.0
