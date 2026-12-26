@@ -8,13 +8,13 @@ This guide installs Luce (or builds it from source), then builds, runs and audit
 - `binutils` for audits and inspection (`readelf`, `nm`, `strings`, `strip`).
 - `gcc` (only needed if rebuilding the static C runtime `libluce_rt.a` from source).
 
-## Option A: Install prebuilt `v0.1.0` release (Linux x86-64)
+## Option A: Install prebuilt `v0.1.1` release (Linux x86-64)
 
 Install the prebuilt compiler (`bin/luce`), static runtime (`lib/libluce_rt.a`), precompiled standard library (`std_store/`), and `luce_audit.py` in one command:
 
 ```sh
-curl -fsSL https://github.com/SoridiaAI/luce/releases/download/v0.1.0/luce-0.1.0-linux-x86_64.tar.gz | tar -xz
-./luce-0.1.0-linux-x86_64/install.sh
+curl -fsSL https://github.com/SoridiaAI/luce/releases/download/v0.1.1/luce-0.1.1-linux-x86_64.tar.gz | tar -xz
+./luce-0.1.1-linux-x86_64/install.sh
 ```
 
 By default this installs to `~/.local/luce` (set `PREFIX=/custom/dir` to change it). Add the two lines printed by `install.sh` to your shell profile:
@@ -32,7 +32,7 @@ luce --version
 
 ## Option B: Build from the `.luce` source tree
 
-The repository includes the full self-hosted compiler (`compiler/`), standard library (`std/`), compiler support packages (`pkg/`), and static C runtime (`tools/luce/rt_static/`). With a bootstrap `luce` binary (such as the `v0.1.0` release above):
+The repository includes the full self-hosted compiler (`compiler/`), standard library (`std/`), compiler support packages (`pkg/`), and static C runtime (`tools/luce/rt_static/`). With a bootstrap `luce` binary (such as the `v0.1.1` release above):
 
 ```sh
 git clone https://github.com/SoridiaAI/luce.git

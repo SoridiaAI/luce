@@ -31,6 +31,13 @@ Median execution time in milliseconds, lower is better. Bold marks the fastest r
 
 See [docs/benchmarks.md](docs/benchmarks.md).
 
+## [0.1.1] - 2026-12-26
+
+### Fixed
+
+- **Zero-Clang default on Linux x86-64.** `luce run` and `luce build` now automatically fall back to the system `cc` / `gcc` linker driver when `clang` is not installed, so native x86-64 builds work out of the box with zero Clang/LLVM dependency.
+- **Per-user cache directory.** Default per-user cache and telemetry paths now use `~/.cache/luce` (`$XDG_CACHE_HOME/luce`, `%LOCALAPPDATA%\luce\cache`) and `~/.luce` instead of legacy cache directory names.
+
 ## [0.1.0] - 2026-12-26
 
 First public snapshot of Luce by Soridia.
