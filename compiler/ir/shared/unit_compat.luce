@@ -1,0 +1,509 @@
+/// Shared zero-LLVM IR schemas, pure helpers, and stubs for removed LLVM IR text emitters.
+namespace compiler;
+
+pub const TEST_DONE_ENV: str = "LUCE_TEST_DONE"
+
+pub const TEST_DONE_MAGIC: str = "LUCE_TEST_DONE1"
+
+pub const TEST_SKIP_MAGIC: str = "LUCE_TEST_SKIP1"
+
+pub const TEST_SKIP_HEADER_BYTES: u64 = 32
+
+pub const TEST_SKIP_MAX_REASON_BYTES: u64 = 16_384
+
+pub const TEST_SKIP_EXIT_CODE: u8 = 77
+
+priv fn unit_input_module_with_self(input: UnitInput, f: BirFunction, keep_self_body: bool) -> BirModule {
+    let m = nominal_unit_module(input.types, input.structs, input.enums, unit_input_min_defs(input, f))
+    m.runtime = input.runtime.clone()
+    unit_input_fill_module(mut m, input, f, keep_self_body)
+    m
+}
+
+@derive(Copy)
+pub enum EntryArena { Off, Used }
+
+@derive(Copy)
+pub enum EntryProcess { Off, Used }
+
+@derive(Copy)
+pub enum EntryCallerSite { Off, On }
+
+@derive(Copy)
+pub enum EntryTestArg { Word { scalar: BirScalar }, Flag, Bytes { len: u32 }, Tape { mutable: bool } }
+
+pub enum EntryTestResult {
+    Unit
+    FallibleScalar { tag: BirScalar }
+    FallibleCoerced { tag: BirScalar, enum_ty: str, ok_offset: u64 = 0u64 }
+    FallibleSret { tag: BirScalar, enum_ty: str, size: u64, align: u64, ok_offset: u64 = 0u64 }
+    /// A shared-niche result (`() fails { BodyGap }`) returned in `words`: its variant index is read
+    /// from the niche word, and `Ok`'s field sits at byte 0.
+    FallibleNiche { tag: NicheTag, words: str }
+}
+
+pub struct EntryTestAbis { results: Vec<EntryTestResult>, typedefs: str }
+
+pub struct EntryTestCase { sym: UnitSym, name: str, args: Vec<EntryTestArg>, result: EntryTestResult, error_names: Vec<str>, caller_site: EntryCallerSite }
+
+pub struct EntryBlame { sym: UnitSym, text: str }
+
+pub struct EntryFailSupport {
+    result: EntryTestResult
+    ok_return: EntryReturn
+    fail_exit_sym: UnitSym
+    ok_field_ty: Option<str>
+    typedefs: str
+    rt_callees: str
+    printers: str
+    fail_exit: str
+    glue: str
+    meta: EmitMeta
+}
+
+pub enum EntryProgramRet {
+    Unit
+    ExitCode
+    Fallible { support: EntryFailSupport }
+}
+
+pub enum EntryIrKind {
+    Program { entry_sym: UnitSym, entry_blame: UnitSym, ret: EntryProgramRet, caller_site: EntryCallerSite }
+    TestBatch { dispatch_sym: UnitSym, dispatch_blame: UnitSym, tests: Vec<EntryTestCase>, typedefs: str }
+}
+
+pub struct EntryPropRt {
+    tape_open: UnitSym
+    tape_close: UnitSym
+    slot_open: UnitSym
+    slot_write: UnitSym
+    slot_close: UnitSym
+}
+
+pub struct EntryIrSpec { target: str, rt_decls: Vec<UnitRtDecl>, arena: EntryArena, process: EntryProcess, buf_flush_sym: Option<UnitSym>, const_trap: Option<EntryConstTrap>, blames: Vec<EntryBlame>, kind: EntryIrKind, arena_sym: Option<UnitSym> = Option<UnitSym>.None, arena_pre_adopt: bool = false, apple_objc: bool = false, rt_mode: RtMode = RtMode.Program, target_attrs: TargetCpuAttrs = TargetCpuAttrs {}, cold_syms: Vec<str> = [], strip_blame: bool = false, prop_rt: Option<EntryPropRt> = Option<EntryPropRt>.None }
+
+pub fn push_unit_const_headers(mut m: BirModule, consts: Vec<UnitConstRef>) {
+    for cr in consts {
+        let init_fn = BirFunction { counted: Option.None, def: 0, always_inline: false, budget: Option.None, overflow: Option.None, params: [], return_type: 0, slots: [], reg_types: [], blocks: [], uses_arena: false, fails: Option.None, wired: [], needs: [], call_caps: [] }
+        m.const_order.push(cr.def)
+        m.consts.push(BirConstDef { def: cr.def, ty: cr.ty, init_fn, value: Option.None, blob: Option.None, baked: Option.None })
+    }
+}
+
+pub fn int_scalar_bits_fit(sc: BirScalar, bits: u64) -> bool {
+    if is_float(sc) { return false }
+    let w = bit_width(sc)
+    w > 0u64 && w <= 64u64 && bits <= (std.u64.MAX >> (64u64 - w))
+}
+
+pub fn populate_unit_const_scalars(mut m: BirModule, consts: Vec<UnitConstRef>) {
+    if consts.len() == 0u64 || m.consts.len() == 0u64 { return () }
+    let counts: Map<u32, u64> = Map.new()
+    for i: u64 in 0..consts.len() {
+        let d = consts[i].def
+        let prev: u64 = match counts.lookup(d) { Option.Some(n) => n, Option.None => 0u64 }
+        counts.insert(d, prev + 1u64)
+    }
+    for i: u64 in 0..consts.len() {
+        if i >= m.consts.len() { break }
+        let cr = consts[i]
+        let cnt: u64 = match counts.lookup(cr.def) { Option.Some(n) => n, Option.None => 0u64 }
+        if cnt != 1u64 {
+            if m.consts[i].def == cr.def { m.consts[i].baked = Option.None }
+            continue
+        }
+        if cr.static_text is Option.Some || !(cr.backing is ConstBacking.Unknown) { continue }
+        let Option.Some { value: bits } = cr.static_scalar else { continue }
+        if m.consts[i].def != cr.def || cr.ty.to_u64() >= m.types.len() { continue }
+        let node: Option<BirConstNode> = match m.types[cr.ty.to_u64()] {
+            BirTypeNode.Bool => if bits <= 1u64 { Option.Some { value: BirConstNode.Bool { value: bits != 0u64 } } } else { Option.None }
+            BirTypeNode.Scalar { scalar } => if int_scalar_bits_fit(scalar, bits) { Option.Some { value: BirConstNode.Scalar { scalar, bits } } } else { Option.None }
+            _ => Option.None
+        }
+        if node is Option.Some { value: cn } {
+            let at = m.baked.len().to_u32()
+            m.baked.push(cn)
+            m.consts[i].baked = Option.Some { value: BirConstValue.Value { value: at } }
+        }
+    }
+}
+
+pub fn unit_input_module(input: UnitInput, f: BirFunction) -> BirModule { unit_input_module_with_self(input, f, true) }
+
+pub fn unit_input_own_module(input: UnitInput, f: BirFunction) -> BirModule {
+    let m = nominal_unit_module(input.types, input.structs, input.enums, unit_input_min_defs(input, f))
+    let n_nom = input.structs.len() + input.enums.len()
+    let nominals: Set<u32> = if n_nom > OWN_NOMINAL_SET_THRESHOLD {
+        let s: Set<u32> = Set.with_capacity(n_nom)
+        for si in 0..input.structs.len() { let _ = s.insert(input.structs[si].def) }
+        for ei in 0..input.enums.len() { let _ = s.insert(input.enums[ei].def) }
+        s
+    } else {
+        Set.new<u32>()
+    }
+    stamp_callee_ref(mut m, nominals, input.function.def)
+    stamp_callee_ref(mut m, nominals, f.def)
+    for ci in 0..input.callees.len() { stamp_callee_ref(mut m, nominals, input.callees[ci].def) }
+    for ri in 0..input.runtime.len() { stamp_callee_ref(mut m, nominals, input.runtime[ri].def) }
+    for si in 0..input.services.len() { stamp_callee_ref(mut m, nominals, input.services[si].slot); stamp_callee_ref(mut m, nominals, input.services[si].target) }
+    for li in 0..input.leaves.len() { stamp_callee_ref(mut m, nominals, input.leaves[li].function.def) }
+    fill_unit_quote_refs(mut m, input.quotes)
+    push_unit_const_headers(mut m, input.consts)
+    m.entry = input.function.def; m.uses_arena = true; m.runtime = input.runtime.clone()
+    m
+}
+
+@derive(bind.Pack, Copy)
+pub enum ClmulSelfMode {
+    /// Standalone unit emission: discover eligible local attached-leaf twins and specialize if
+    /// this unit loops on `clmul` or a twin callee.
+    Auto,
+    /// Shard-planned primary unit: skip redundant local leaf discovery and specialize only on
+    /// `clmul` or callees listed in `twin_callees` / `emit_leaf_twins`.
+    Planned,
+    /// Shard-planned helper unit: emit `.pclmul` and `.sw` twins beside the primary body unless
+    /// this unit itself qualifies as a specialized loop.
+    EmitTwins,
+    /// Disable loop specialization and twin emission (e.g. `-O0`, `-Os`, `-Oz`, or a `clmul`-free
+    /// shard).
+    Disabled,
+}
+
+@derive(bind.Pack)
+pub struct ClmulUnitPlan {
+    pub self_mode: ClmulSelfMode = .Auto
+    pub twin_callees: Vec<u32> = []
+    pub emit_leaf_twins: Vec<u32> = []
+}
+
+pub fn suffix_llvm_sym(sym: str, suffix: str) -> str {
+    let n = sym.len()
+    if sym.starts_with("@\"") && sym.ends_with("\"") && n >= 3 {
+        "${sym[0..n - 1]}${suffix}\""
+    } else {
+        "${sym}${suffix}"
+    }
+}
+
+pub fn clmul_fn_twin_eligible(lf: BirFunction, inst_count: u64) -> bool {
+    clmul_fn_base_eligible(lf, inst_count) && !lf.inline_never
+}
+
+pub fn clmul_fn_loop_eligible(f: BirFunction, inst_count: u64) -> bool {
+    clmul_fn_base_eligible(f, inst_count) && !f.always_inline
+}
+
+pub const RT_IR_CALLED_HOOKS: [str; 5] = [
+    RT_HOOK_RESTORE_ABNORMAL_EXIT,
+    RT_HOOK_RESTORE_ABNORMAL_EXIT_ASYNC,
+    RT_HOOK_SCOPE_UNWIND,
+    RT_HOOK_CONT_SCRATCH_RESERVE,
+    RT_HOOK_PREEMPT_POLL,
+]
+
+/// The trap lines, private to the runtime: only its trap handlers print them.
+pub const TRAP_FMT: RtCstr = RtCstr { sym: "@.trap_fmt", text: "luce trap: %s in %.*s (expr %d)\n" }
+
+pub fn ensure_rt_decl(mut out: str, sym: str, decl: str) {
+    if !has_rt_decl_or_def(out, sym) { out.push("${decl}\n") }
+}
+
+pub fn sym_ident(sym: str) -> str {
+    if sym.len() > 0 && sym.byte(0) == 64 { sym[1..sym.len()].clone() } else { sym.clone() }
+}
+
+pub const GLUE_LABEL_MAX_BYTES: u64 = 40u64
+
+@derive(bind.Pack)
+pub struct UnitSharedSym { sym: str, body: str }
+
+pub fn check_unit_shared_syms(mut seen: Map<str, str>, unit: str, rows: Vec<UnitSharedSym>) fails { BodyGap } {
+    for row in rows {
+        match (try seen.get(row.sym)).ok() {
+            Option.Some(prev) => if prev != row.body {
+                if row.sym.starts_with("export:") {
+                    fail BodyGap { reason: "duplicate @export symbol: ${row.sym[7..row.sym.len()]} (also exported by unit $unit)" }
+                }
+                fail BodyGap { reason: "unit $unit defines shared symbol ${row.sym} with different body bytes than an earlier unit" }
+            }
+            Option.None => seen.insert(row.sym.clone(), row.body.clone())
+        }
+    }
+}
+
+pub const CONST_MIRROR_MAX_BYTES: u64 = 2048u64
+
+pub fn has_native_checks(f: BirFunction) -> bool {
+    for bi in 0..f.blocks.len() {
+        for ii in 0..f.blocks[bi].insts.len() {
+            if f.blocks[bi].insts[ii].op is BirOp.TestCheck { return true }
+        }
+    }
+    false
+}
+
+pub fn wire_blame_text(name: Option<str>, h: SymbolHash) -> str {
+    match name {
+        Option.Some(raw) => match symbol_from_wire_name(raw) {
+            Option.Some(sh) => {
+                let short = symbol_hex(sh, 12)
+                if raw.starts_with("sym:") {
+                    match symbol_wire_label(raw) { Option.Some(label) => "$label#$short", Option.None => "#$short" }
+                } else { "$raw#$short" }
+            }
+            Option.None => "$raw#${symbol_hex(h, 12)}"
+        }
+        Option.None => "#${symbol_hex(h, 12)}"
+    }
+}
+
+pub struct UnitEmission { ir: str, rows: Vec<EmitRow> = Vec.new(), meta: EmitMeta, metadata_count: u64 = 0 }
+
+pub fn target_is_darwin(target: LlvmTarget) -> bool {
+    match target {
+        .Aarch64MacOs | .X86_64MacOs => true
+        _ => false
+    }
+}
+
+pub fn is_objc_try_symbol(symbol: str) -> bool {
+    symbol.starts_with("__blood_objc_try") || symbol.starts_with("objc_begin_catch")
+}
+
+pub fn objc_block_c_sig(symbol: str) -> Option<RtCSig> {
+    let _ = symbol
+    Option.None
+}
+
+pub fn cdylib_firewall(mode: RtMode, target: LlvmTarget) -> bool {
+    let _ = target
+    mode is RtMode.Shared
+}
+
+pub fn c_slice_elem(m: BirModule, ty: u32) -> Option<u32> {
+    if ty.to_u64() >= m.types.len() { return Option.None }
+    match m.types[ty.to_u64()] {
+        .Slice { elem } => Option.Some(elem)
+        _ => Option.None
+    }
+}
+
+pub fn clmul_u64_mode(target: LlvmTarget, isa: SimdIsa, attrs: TargetCpuAttrs) -> ClmulMode {
+    let _ = target; let _ = isa; let _ = attrs
+    ClmulMode.Software
+}
+
+pub fn body_ops(init: BirFunction) -> Vec<BirOp> {
+    let out: Vec<BirOp> = []
+    for blk in init.blocks {
+        for inst in blk.insts { out.push(inst.op.clone()) }
+    }
+    out
+}
+
+pub fn push_cstr_global(mut out: str, sym: str, text: str) {
+    let _ = out; let _ = sym; let _ = text
+}
+
+pub fn rt_cell_global_for(mode: RtMode, target: LlvmTarget, s: RtSingleton) -> str {
+    let _ = mode; let _ = target; let _ = s
+    ""
+}
+
+pub fn effective_unit_steps(unit_name: str, steps: StepCount) -> StepCount {
+    let _ = unit_name
+    steps
+}
+
+pub fn check_entry(m: BirModule, f: BirFunction, abi: EntryAbi) fails { BodyGap } {
+    let _ = m; let _ = f; let _ = abi
+}
+
+pub fn body_switch_arm_inline(f: BirFunction) -> bool {
+    let _ = f
+    false
+}
+
+pub fn leaf_weight(f: BirFunction) -> u64 {
+    let n: u64 = 0u64
+    for blk in f.blocks { n = n + blk.insts.len() }
+    n
+}
+
+pub fn leaf_is_tier0(f: BirFunction, weight: u64) -> bool {
+    let _ = f
+    weight <= 32u64
+}
+
+pub fn unit_spin_loop_hint_def(callees: Vec<UnitCallee>) -> Option<u32> {
+    let _ = callees
+    Option.None
+}
+
+pub struct BlockCycles {
+    on_cycle: Set<u32>
+}
+
+pub fn function_block_cycles(f: BirFunction) -> BlockCycles {
+    let s = Set.new<u32>()
+    for blk in f.blocks {
+        match blk.term {
+            .Jump { target } => { if target <= blk.id { let _ = s.insert(target) } }
+            .Branch { then_bb, else_bb, .. } => {
+                if then_bb <= blk.id { let _ = s.insert(then_bb) }
+                if else_bb <= blk.id { let _ = s.insert(else_bb) }
+            }
+            _ => {}
+        }
+    }
+    BlockCycles { on_cycle: s }
+}
+
+pub fn block_on_cycle(cycles: BlockCycles, id: u32) -> bool {
+    cycles.on_cycle.contains(id)
+}
+
+pub fn plan_staged_consts(f: BirFunction, m: BirModule, mut memo: EmitMemo) -> (Vec<StagedConst>, Vec<StagedConstReg>) fails { BodyGap } {
+    let _ = f; let _ = m; let _ = memo
+    ([], [])
+}
+
+pub fn unit_emit_memo_for(m: BirModule, target: LlvmTarget, move syms: EmitSyms) -> EmitMemo {
+    let _ = m; let _ = target; let _ = syms
+    emit_memo_at(m, PtrWidth.B64)
+}
+
+// --- Zero-LLVM stubs for dead LLVM IR text emitters (libLLVM is removed) ---
+pub fn emit_fn_unit_in_shard(move input: UnitInput, metadata_base: u64, mut shard_glue: Set<str>) -> UnitEmission fails { Malformed, BodyGap } {
+    let _ = input; let _ = metadata_base; let _ = shard_glue
+    fail BodyGap { reason: "LLVM IR text emitter removed: use Luce native backends (dev_x64 / dev_arm64 / dev_win64 / dev_wasm)" }
+}
+
+pub fn unit_entry_ir_tracked(spec: EntryIrSpec) -> UnitEmission fails { BodyGap } {
+    let _ = spec
+    // Native dev_x64 standalone/dynamic backends emit their own ELF64 entry and never read entry_unit.ir.
+    // Any fallback to LLVM is still rejected by libllvm_compile_units_* and emit_fn_unit_in_shard.
+    UnitEmission { ir: "", meta: EmitMeta { tls: [], shared: [] } }
+}
+
+pub fn unit_rt_ir(rt: RtInput) -> str fails { BodyGap } {
+    let _ = rt
+    fail BodyGap { reason: "LLVM IR runtime emitter removed: use Luce native backends" }
+}
+
+pub fn dev_program_rt_ir(rt: RtInput) -> str fails { BodyGap } {
+    let _ = rt
+    ""
+}
+
+pub fn arena_block_free_ir(ptr_reg: str, target: LlvmTarget) -> str {
+    let _ = ptr_reg; let _ = target
+    ""
+}
+
+priv fn dev_collect_owning_types(m: BirModule, mut memo: AbiMemo, root: u32, mut seen: Set<u32>, mut out: Vec<u32>) {
+    let work: Vec<u32> = [root]
+    while work.len() > 0u64 {
+        let ty = work.pop() ?? break
+        if seen.contains(ty) { continue }
+        if ty.to_u64() >= m.types.len() { continue }
+        if !owns_buf(m, ty, mut memo) { continue }
+        let _ = seen.insert(ty)
+        out.push(ty)
+        match m.types[ty.to_u64()] {
+            .Struct { def } => {
+                if memo_struct_row(memo, def) is .Some(idx) {
+                    for f in m.structs[idx.to_u64()].fields { work.push(f.ty) }
+                }
+            }
+            .Enum { def } => {
+                if memo_enum_row(memo, def) is .Some(idx) {
+                    for v in m.enums[idx.to_u64()].variants {
+                        for f in v.fields { work.push(f.ty) }
+                    }
+                }
+            }
+            .Tuple { items } => for it in items { work.push(it) }
+            .Array { elem, .. } | .Buf { elem } | .RuntimeCell { elem, .. } => work.push(elem)
+            _ => ()
+        }
+    }
+}
+
+pub fn dev_type_glue(input: UnitInput, m: BirModule, mut tags_by_ty: Map<u32, str>, mut inline_strings: Set<u32>, mut thunks: Map<u32, NativeThunk>, mut disposers: Map<u32, str>, mut packets: Set<u32>, mut seen: Set<str>) -> Vec<EmitRow> fails { BodyGap } {
+    let _ = seen
+    let target = target_from_triple(input.target) ?? fail BodyGap { reason: "native glue target" }
+    let prefix = if target is .Aarch64MacOs { "_" } else { "" }
+    let memo = unit_emit_memo_for(m, target, empty_emit_syms(""))
+    memo.syms = build_emit_syms(input)
+    memo.mode = LlvmEmitMode.Unit
+    populate_nominal_layouts(m, mut memo)
+    let seen_ty = Set.new<u32>()
+    let ids: Vec<u32> = []
+    for ty in input.function.reg_types { dev_collect_owning_types(m, mut memo.abi, ty, mut seen_ty, mut ids) }
+    for s in input.function.slots { dev_collect_owning_types(m, mut memo.abi, s.ty, mut seen_ty, mut ids) }
+    if ids.len() > 0u64 {
+        let tags = unit_glue_tags_in(m, memo, ids)?
+        for i in 0u64..ids.len() {
+            tags_by_ty.insert(ids[i], tags[i].clone())
+            if holds_inline_str(m, ids[i], mut memo.abi) { let _ = inline_strings.insert(ids[i]) }
+        }
+    }
+    for b in input.function.blocks {
+        for inst in b.insts {
+            match inst.op {
+                .MakeFn { code, .. } => {
+                    if memo.syms.thunk_syms.get_cloned(code) is .Some(ts) {
+                        thunks.insert(code, NativeThunk.Adapter("${prefix}${sym_ident(ts)}"))
+                    }
+                    if memo.syms.dispose_syms.get_cloned(code) is .Some(ds) {
+                        disposers.insert(code, "${prefix}${sym_ident(ds)}")
+                    }
+                }
+                .MakeStackFn { dst, code, captures, .. } => {
+                    if captures.len() > 0u64 {
+                        let ty = input.function.reg_types[dst.to_u64()]
+                        if ty.to_u64() < m.types.len() && m.types[ty.to_u64()] is .Closure { .. } {
+                            let _ = packets.insert(dst)
+                        }
+                    }
+                    if memo.syms.thunk_syms.get_cloned(code) is .Some(ts) {
+                        thunks.insert(code, NativeThunk.Adapter("${prefix}${sym_ident(ts)}"))
+                    }
+                    if memo.syms.dispose_syms.get_cloned(code) is .Some(ds) {
+                        disposers.insert(code, "${prefix}${sym_ident(ds)}")
+                    }
+                }
+                _ => ()
+            }
+        }
+    }
+    []
+}
+
+pub fn unit_library_metadata(target: str, llvm_target: LlvmTarget, blames: Vec<EntryBlame>, shared_objc: bool) -> str {
+    let _ = target; let _ = llvm_target; let _ = blames; let _ = shared_objc
+    ""
+}
+
+pub fn unit_library_metadata_weak(target: str, llvm_target: LlvmTarget, blames: Vec<EntryBlame>) -> str {
+    let _ = target; let _ = llvm_target; let _ = blames
+    ""
+}
+
+pub fn unit_shared_windows_library_metadata(target: str, llvm_target: LlvmTarget, blames: Vec<EntryBlame>) -> str {
+    let _ = target; let _ = llvm_target; let _ = blames
+    ""
+}
+
+pub fn entry_test_abis_for(m: BirModule, target: LlvmTarget, tests: Vec<u32>) -> EntryTestAbis fails { BodyGap } {
+    let _ = m; let _ = target; let _ = tests
+    fail BodyGap { reason: "LLVM test entry ABI removed: use Luce VM or Luce native backends" }
+}
+
+pub fn entry_program_fallible_labeled(m: BirModule, def: u32, fail_exit_sym: UnitSym, rt_syms: Vec<(u32, UnitSym)>, target: LlvmTarget, nominal_labels: Map<LayoutHash, str>) -> EntryFailSupport fails { BodyGap } {
+    let _ = m; let _ = def; let _ = fail_exit_sym; let _ = rt_syms; let _ = target; let _ = nominal_labels
+    fail BodyGap { reason: "LLVM fallible entry removed: use Luce native backends" }
+}
+
+

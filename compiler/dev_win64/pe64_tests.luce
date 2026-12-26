@@ -1,0 +1,24 @@
+/// Unit tests for the native zero-LLVM Windows PE32+ (.exe) emitter.
+namespace blood.dev_win64;
+
+test "pe64_align_up rounds to FileAlignment and SectionAlignment" {
+    assert pe64_align_up(1u32, 0x200u32) == 0x200u32
+    assert pe64_align_up(0x200u32, 0x200u32) == 0x200u32
+    assert pe64_align_up(0x201u32, 0x200u32) == 0x400u32
+    assert pe64_align_up(71u32, 0x1000u32) == 0x1000u32
+}
+
+test "emit_pe64_console_exe builds a valid PE32+ AMD64 console image with KERNEL32 imports" {
+    let msgs: [str; 2] = ["Bonjour depuis Luce Win64!\n", "42\n"]
+    let exe = emit_pe64_console_exe(msgs, 0u32)
+    let view = exe.view_of()
+    // 0x200 headers + 0x200 .text + 0x200 .rdata = 1536 bytes
+    assert exe.len() == 1536u64
+    assert pe64_validate_image(view)
+    // Verify KERNEL32.dll name sits at .rdata raw offset (0x400) + PE64_DLL_NAME_OFF (0x68)
+    let dll_off: u64 = 0x400u64 + (PE64_DLL_NAME_OFF).to_u64()
+    assert view[dll_off] == 0x4Bu8     // 'K'
+    assert view[dll_off + 1u64] == 0x45u8 // 'E'
+    assert view[dll_off + 6u64] == 0x33u8 // '3'
+    assert view[dll_off + 7u64] == 0x32u8 // '2'
+}

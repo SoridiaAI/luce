@@ -1,0 +1,98 @@
+/// Fixed-point "Zéro inutile" cascade tests for luce_fixpoint_prune.
+namespace blood.prove;
+
+priv fn lp_test_inst(op: compiler.BirOp) -> compiler.BirInst {
+    compiler.BirInst { op: op.clone(), origin: Option<u32>.None, ownership: Option<compiler.OwnershipOp>.None, body_start: 0, body_len: 0 }
+}
+priv fn lp_test_slot(id: u32, name: str, ty: u32) -> compiler.BirSlot {
+    compiler.BirSlot { id, name: name.clone(), ty, kind: compiler.BirSlotKind.Local }
+}
+priv fn lp_test_blk(id: u32, insts: Vec<compiler.BirInst>, term: compiler.BirTerminator) -> compiler.BirBlock {
+    compiler.BirBlock { id, label: "b", loop_origin: Option<u32>.None, insts: insts.clone(), term: term.clone() }
+}
+priv fn lp_test_fn(slots: Vec<compiler.BirSlot>, reg_types: Vec<u32>, blocks: Vec<compiler.BirBlock>) -> compiler.BirFunction {
+    compiler.BirFunction {
+        def: 0, always_inline: false, budget: Option<compiler.BirBudget>.None, overflow: Option<compiler.Overflow>.None,
+        params: [], return_type: 2, slots: slots.clone(), reg_types: reg_types.clone(), blocks: blocks.clone(), uses_arena: false,
+        fails: Option<compiler.BirEnumDef>.None, wired: [], needs: [], call_caps: [],
+    }
+}
+
+test "luce_fixpoint_prune cascades dead branch -> dead loop -> dead var -> dead upstream ops" {
+    let s0 = compiler.BirPlace { root: 0, projections: [] }
+    let b0 = lp_test_blk(0, [
+        lp_test_inst(.Const { dst: 0, value: .Scalar { scalar: .U64, bits: 10u64 } }),
+        lp_test_inst(.Const { dst: 1, value: .Scalar { scalar: .U64, bits: 20u64 } }),
+        lp_test_inst(.Binary { dst: 2, operand_ty: 2, op: .Gt, lhs: 0, rhs: 1 }),
+        lp_test_inst(.Const { dst: 3, value: .Scalar { scalar: .U64, bits: 0u64 } }),
+        lp_test_inst(.StorePlace { place: s0.clone(), src: 3 }),
+    ], .Branch { cond: 2, then_bb: 1, else_bb: 2, weights: .None })
+
+    let b1 = lp_test_blk(1, [
+        lp_test_inst(.LoadPlace { dst: 4, place: s0.clone() }),
+    ], .Return { value: 4, origin: .None })
+
+    let b2 = lp_test_blk(2, [
+        lp_test_inst(.LoadPlace { dst: 5, place: s0.clone() }),
+        lp_test_inst(.Const { dst: 6, value: .Scalar { scalar: .U64, bits: 100u64 } }),
+        lp_test_inst(.Binary { dst: 7, operand_ty: 2, op: .Lt, lhs: 5, rhs: 6 }),
+    ], .Branch { cond: 7, then_bb: 3, else_bb: 4, weights: .None })
+
+    let b3 = lp_test_blk(3, [
+        lp_test_inst(.LoadPlace { dst: 8, place: s0.clone() }),
+        lp_test_inst(.Const { dst: 9, value: .Scalar { scalar: .U64, bits: 1u64 } }),
+        lp_test_inst(.Binary { dst: 10, operand_ty: 2, op: .IntAddWrap, lhs: 8, rhs: 9 }),
+        lp_test_inst(.StorePlace { place: s0.clone(), src: 10 }),
+    ], .Jump { target: 2 })
+
+    let b4 = lp_test_blk(4, [
+        lp_test_inst(.Const { dst: 11, value: .Scalar { scalar: .U64, bits: 42u64 } }),
+    ], .Return { value: 11, origin: .None })
+
+    let f = lp_test_fn(
+        [lp_test_slot(0, "acc", 2)],
+        [2, 2, 1, 2, 2, 2, 2, 1, 2, 2, 2, 2],
+        [b0, b1, b2, b3, b4],
+    )
+
+    let out = luce_fixpoint_prune(f)
+    assert out.stats.const_folded >= 1u64
+    assert out.stats.dead_branches >= 1u64
+    assert out.stats.dead_loops == 1u64
+    assert out.stats.dead_blocks >= 2u64
+    assert out.stats.dead_stores >= 1u64
+    assert out.stats.dead_insts >= 4u64
+    assert out.stats.passes >= 2u64
+    assert out.func.blocks.len() == 3u64
+    let total_insts: u64 = 0u64
+    for blk in out.func.blocks { total_insts = total_insts + blk.insts.len() }
+    assert total_insts == 1u64
+}
+
+test "luce_fixpoint_prune hoists loop-invariant pure computation (LICM) without deleting live loop" {
+    let s0 = compiler.BirPlace { root: 0, projections: [] }
+    let b0 = lp_test_blk(0, [
+        lp_test_inst(.Const { dst: 0, value: .Scalar { scalar: .U64, bits: 7u64 } }),
+        lp_test_inst(.Const { dst: 1, value: .Scalar { scalar: .U64, bits: 6u64 } }),
+        lp_test_inst(.StorePlace { place: s0.clone(), src: 0 }),
+    ], .Jump { target: 1 })
+    let b1 = lp_test_blk(1, [
+        lp_test_inst(.Binary { dst: 2, operand_ty: 2, op: .IntMulWrap, lhs: 0, rhs: 1 }),
+        lp_test_inst(.LoadPlace { dst: 3, place: s0.clone() }),
+        lp_test_inst(.Binary { dst: 4, operand_ty: 2, op: .Lt, lhs: 3, rhs: 2 }),
+    ], .Branch { cond: 4, then_bb: 2, else_bb: 3, weights: .None })
+    let b2 = lp_test_blk(2, [
+        lp_test_inst(.LoadPlace { dst: 5, place: s0.clone() }),
+        lp_test_inst(.Const { dst: 6, value: .Scalar { scalar: .U64, bits: 1u64 } }),
+        lp_test_inst(.Binary { dst: 7, operand_ty: 2, op: .IntAddWrap, lhs: 5, rhs: 6 }),
+        lp_test_inst(.StorePlace { place: s0.clone(), src: 7 }),
+    ], .Jump { target: 1 })
+    let b3 = lp_test_blk(3, [
+        lp_test_inst(.LoadPlace { dst: 8, place: s0.clone() }),
+    ], .Return { value: 8, origin: .None })
+
+    let f = lp_test_fn([lp_test_slot(0, "i", 2)], [2, 2, 2, 2, 1, 2, 2, 2, 2], [b0, b1, b2, b3])
+    let out = luce_fixpoint_prune(f)
+    assert out.stats.dead_loops == 0u64
+    assert out.stats.licm_hoisted >= 1u64
+}

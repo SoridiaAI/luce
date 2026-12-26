@@ -1,25 +1,71 @@
 # Quickstart
 
-This guide builds, runs and audits a first Luce program on Linux x86-64.
+This guide installs Luce (or builds it from source), then builds, runs and audits a first Luce program on Linux x86-64.
 
 ## Requirements
 
 - Linux x86-64.
 - `binutils` for audits and inspection (`readelf`, `nm`, `strings`, `strip`).
-- The Luce compiler and the precompiled Luce standard library (`std-store`).
+- `gcc` (only needed if rebuilding the static C runtime `libluce_rt.a` from source).
 
-> [!IMPORTANT]
-> The commands below use `luce` as the compiler command and `LUCE_STD_STORE` to find the precompiled standard library.
+## Option A: Install prebuilt `v0.1.0` release (Linux x86-64)
 
-Check the compiler:
+Install the prebuilt compiler (`bin/luce`), static runtime (`lib/libluce_rt.a`), precompiled standard library (`std_store/`), and `luce_audit.py` in one command:
+
+```sh
+curl -fsSL https://github.com/SoridiaAI/luce/releases/download/v0.1.0/luce-0.1.0-linux-x86_64.tar.gz | tar -xz
+./luce-0.1.0-linux-x86_64/install.sh
+```
+
+By default this installs to `~/.local/luce` (set `PREFIX=/custom/dir` to change it). Add the two lines printed by `install.sh` to your shell profile:
+
+```sh
+export PATH="$HOME/.local/luce/bin:$PATH"
+export LUCE_STD_STORE="$HOME/.local/luce/std_store"
+```
+
+Check the installation:
 
 ```sh
 luce --version
 ```
 
-## Project layout
+## Option B: Build from the `.luce` source tree
 
-Luce builds packages inside a workspace. With the precompiled standard library (`LUCE_STD_STORE`), the workspace only needs your package:
+The repository includes the full self-hosted compiler (`compiler/`), standard library (`std/`), compiler support packages (`pkg/`), and static C runtime (`tools/luce/rt_static/`). With a bootstrap `luce` binary (such as the `v0.1.0` release above):
+
+```sh
+git clone https://github.com/SoridiaAI/luce.git
+cd luce
+
+# 1. Self-host compile the Luce compiler from .luce sources
+luce build blood.drive.main --db .luce/selfhost_db -o luce_stage2
+strip --strip-all -o luce_stage2_stripped luce_stage2
+
+# 2. Seal the matching precompiled standard library sysroot
+./luce_stage2_stripped build --std-store .luce/std_store
+
+# 3. Verify zero LLVM
+python3 tools/luce/luce_audit.py --strict-zero-llvm ./luce_stage2_stripped
+```
+
+To rebuild the static runtime archive `libluce_rt.a` with GCC (zero LLVM), see `tools/luce/rt_static/pack_rt.py`.
+
+## First project with `luce new`
+
+With `luce` in `PATH` and `LUCE_STD_STORE` set:
+
+```sh
+luce new my_app
+cd my_app
+luce test
+luce build my_app.main -o my_app
+./my_app
+```
+
+## Manual workspace layout
+
+Luce builds packages inside a workspace. With the precompiled standard library (`LUCE_STD_STORE`), a workspace only needs your package:
 
 ```text
 my_workspace/
@@ -27,14 +73,6 @@ my_workspace/
   app/
     package.luce
     main.luce
-```
-
-Create the workspace and point `LUCE_STD_STORE` at the precompiled standard library:
-
-```sh
-mkdir -p my_workspace/app
-cd my_workspace
-export LUCE_STD_STORE=/path/to/luce/std-store
 ```
 
 `workspace.luce`:
@@ -66,24 +104,13 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
 }
 ```
 
-The package name, the namespace in `main.luce` and the build entry (`hello.main`) must agree.
-
-## Build and run
-
-From the workspace root:
+Build and run from the workspace root:
 
 ```sh
 luce build hello.main -o hello
 ./hello
+# Hello from Luce
 ```
-
-Output:
-
-```text
-Hello from Luce
-```
-
-With `LUCE_STD_STORE`, the standard library is loaded precompiled, so the first build is already fast. You can also create a new package with `luce new my_app`, then run `luce test` inside it.
 
 ## Audit
 
@@ -94,14 +121,14 @@ echo $?
 
 Exit code `0` means no LLVM dependency, symbol or loader was found. Exit code `3` means the strict check failed.
 
-Check the dependencies and text relocations:
+Check dynamic dependencies and text relocations:
 
 ```sh
 ldd ./hello
 readelf -d ./hello | grep TEXTREL
 ```
 
-A Luce program lists only the system C library and the dynamic loader, and `readelf` prints nothing for `TEXTREL`.
+A Luce program lists only the system C library and dynamic loader, and `readelf` prints nothing for `TEXTREL`.
 
 ## Next steps
 

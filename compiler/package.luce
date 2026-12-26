@@ -1,0 +1,128 @@
+/// `blood`: the compiler's modules, and the batches they load in. Production `namespace compiler`
+/// batches load first (`bir -> codegen -> asm -> llvm`, with leaf `asm-tests` isolated
+/// after `asm`); `bir` has no `llvm` dependencies (it still shares `namespace compiler` with the
+/// other backend batches). Test-only batches (`asm-tests`, `derive-ir`, `link-pipeline-tests`,
+/// `rewrite-tests`, `find-tests`, `resolve-group-tests`, `codec-tests`, `compiler-std-tests`,
+/// `tests`) are marked `[.Test, .Leaf]` so ordinary loads skip them whole.
+Package {
+    name: "blood"
+    trust: .Compiler
+    caps: [.Net]
+    deps: [Dep { name: "verify" }, Dep { name: "diff", caps: [] }, Dep { name: "binfmt", caps: [] }, Dep { name: "blood_core", caps: [] }]
+    batches: [
+        Batch { name: "bir", include: ["compiler/bir/*.luce"], exclude: ["compiler/bir/*_tests.luce"] }
+        Batch { name: "codegen", include: ["compiler/codegen/*.luce"], exclude: ["compiler/codegen/*_tests.luce"] }
+        Batch { name: "asm", include: ["compiler/asm/obj_elf64.luce", "compiler/asm/luce_native_glue.luce", "compiler/asm/luce_box_x64.luce", "compiler/asm/arm64.luce", "compiler/asm/a64_extra.luce", "compiler/asm/x64.luce", "compiler/asm/luce_simd.luce", "compiler/asm/luce_arm64_simd.luce", "compiler/asm/obj_macho64.luce", "compiler/asm/lower_x64*.luce", "compiler/asm/native.luce", "compiler/asm/native/*.luce", "compiler/asm/lower_arm64*.luce"], exclude: ["compiler/asm/*_tests.luce"] }
+        Batch { name: "asm-tests", marks: [.Test, .Leaf], include: ["compiler/asm/*_tests.luce"] }
+        Batch { name: "llvm", include: ["compiler/ir/shared/*.luce"], exclude: ["compiler/ir/shared/*_tests.luce"] }
+        Batch { name: "derive", marks: [.Early], include: ["compiler/derive/*.luce"], exclude: ["compiler/derive/ir_tests.luce", "compiler/*_tests.luce", "compiler/*_spec.luce"] }
+        Batch { name: "ir", marks: [.Group], include: ["compiler/ir/*.luce", "compiler/def.luce", "compiler/syntax/surface.luce", "compiler/syntax/surface/*.luce"], exclude: ["compiler/ir/intrinsics.luce", "compiler/*_tests.luce"] }
+        Batch { name: "derive-ir", marks: [.Test, .Leaf], include: ["compiler/derive/ir_tests.luce"] }
+        Batch { name: "intrinsics", include: ["compiler/ir/intrinsics.luce"] }
+        Batch { name: "prove-bir", include: ["compiler/prove/*.luce"], exclude: ["compiler/prove/*_tests.luce"] }
+        Batch { name: "cfg", include: ["compiler/cfg/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "own", include: ["compiler/own/*.luce"], exclude: ["compiler/own/*_tests.luce", "compiler/own/*_spec.luce"] }
+        Batch { name: "foreign", include: ["compiler/check/foreign*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "syntax", marks: [.Early], include: ["compiler/syntax/canon.luce", "compiler/syntax/nodes.luce", "compiler/syntax/ast.luce", "compiler/syntax/items.luce"] }
+        Batch { name: "codec", include: ["compiler/codec/*.luce"], exclude: ["compiler/codec/tests/*_tests.luce", "compiler/*_tests.luce"] }
+        Batch { name: "ingest-lineage", include: ["compiler/ingest/lineage.luce"] }
+        Batch { name: "eval", include: ["compiler/eval/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "sig", include: ["compiler/check/sig*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "parse", include: ["compiler/syntax/parse*.luce"], exclude: ["compiler/*_tests.luce", "compiler/*_spec.luce"] }
+        Batch { name: "print", include: ["compiler/print/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "resolve", include: ["compiler/resolve/*.luce"], exclude: ["compiler/resolve/resolve_fixture_tests.luce", "compiler/*_tests.luce", "compiler/*_spec.luce"] }
+        Batch { name: "check", marks: [.Group], include: ["compiler/check/*.luce"], exclude: ["compiler/check/sig*.luce", "compiler/check/foreign*.luce", "compiler/*_tests.luce"] }
+        Batch { name: "link-wire", include: ["compiler/link/module.luce", "compiler/link/bir_frames.luce"] }
+        Batch { name: "link", include: ["compiler/link/*.luce"], exclude: ["compiler/link/merge_env_tests.luce", "compiler/*_spec.luce", "compiler/link/function_tests.luce", "compiler/link/module.luce", "compiler/link/module_tests.luce", "compiler/link/bir_frames.luce", "compiler/link/nominal_pipeline_tests.luce", "compiler/link/frames_read_tests.luce", "compiler/link/plan_unit.luce", "compiler/*_tests.luce"] }
+        Batch { name: "link-plan", include: ["compiler/link/plan_unit.luce"] }
+        Batch { name: "link-pipeline-tests", marks: [.Test, .Leaf], include: ["compiler/link/merge_env_tests.luce", "compiler/link/nominal_pipeline_tests.luce", "compiler/link/frames_read_tests.luce"] }
+        Batch { name: "host", include: ["compiler/host/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "dev", include: ["compiler/dev/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "dev-x64", include: ["compiler/dev_x64/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "dev-arm64", include: ["compiler/dev_arm64/*.luce"], exclude: ["compiler/dev_arm64/*_tests.luce"] }
+        Batch { name: "dev-wasm", include: ["compiler/dev_wasm/*.luce"], exclude: ["compiler/dev_wasm/*_tests.luce"] }
+        Batch { name: "dev-win64", include: ["compiler/dev_win64/*.luce"], exclude: ["compiler/dev_win64/*_tests.luce"] }
+        Batch { name: "comptime", include: ["compiler/comptime/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "k2-store", include: ["compiler/store_v2/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch {
+            name: "query-schema"
+            include: [
+            "compiler/query/stage/sig/wire.luce",
+            "compiler/query/schema.luce",
+            "compiler/query/intern.luce",
+            "compiler/query/recorder.luce",
+            "compiler/query/dag.luce"
+            ]
+            exclude: ["compiler/query/*_tests.luce", "compiler/query/*_spec.luce"]
+        }
+        Batch {
+            name: "query-cold"
+            include: [
+            "compiler/query/cache/pages.luce",
+            "compiler/query/graph.luce",
+            "compiler/query/scc.luce",
+            "compiler/query/cache/std_proofs.luce",
+            "compiler/query/log.luce",
+            "compiler/query/cache/splice.luce",
+            "compiler/query/cache/blobs.luce",
+            "compiler/query/wave.luce",
+            "compiler/query/dag_wave.luce",
+            "compiler/query/cache/verdict.luce",
+            "compiler/query/wave/engine.luce",
+            "compiler/query/cache/resident.luce",
+            "compiler/query/stage/expand/wire.luce",
+            "compiler/query/stage/body/wire.luce",
+            "compiler/query/stage/unit/schema.luce",
+            "compiler/query/close/test_schema.luce",
+            "compiler/query/inst_shared.luce"
+            ]
+            exclude: ["compiler/query/*_tests.luce", "compiler/query/*_spec.luce"]
+        }
+        Batch { name: "lint", include: ["compiler/lint/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "rewrite", include: ["compiler/rewrite/*.luce"], exclude: ["compiler/rewrite/*_tests.luce"] }
+        Batch { name: "find", include: ["compiler/find/*.luce"], exclude: ["compiler/find/*_tests.luce"] }
+        Batch { name: "ingest", include: ["compiler/ingest/*.luce"], exclude: ["compiler/ingest/lineage.luce", "compiler/*_tests.luce"] }
+        Batch { name: "drive-core", include: ["compiler/drive_core/*.luce"], exclude: ["compiler/drive_core/link_policy.luce", "compiler/drive_core/identity/*.luce", "compiler/drive_core/workspace/*.luce", "compiler/drive_core/toolchain/*.luce", "compiler/drive_core/measure/*.luce", "compiler/*_tests.luce"] }
+        Batch { name: "drive-identity", include: ["compiler/drive_core/identity/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "drive-workspace", include: ["compiler/drive_core/workspace/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "drive-toolchain", include: ["compiler/drive_core/toolchain/*.luce", "compiler/drive_core/link_policy.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "drive-measure", include: ["compiler/drive_core/measure/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch {
+            name: "query-stages"
+            include: [
+            "compiler/query/stage/sig/view.luce",
+            "compiler/query/stage/expand.luce",
+            "compiler/query/stage/sig.luce",
+            "compiler/query/stage/types.luce",
+            "compiler/query/stage/types/*.luce",
+            "compiler/query/stage/body.luce",
+            "compiler/query/stage/body/layout.luce",
+            "compiler/query/stage/body/provides.luce",
+            "compiler/query/stage/entry_needs.luce",
+            "compiler/query/stage_inst.luce",
+            "compiler/query/closed_bundle.luce",
+            "compiler/query/close/graph.luce",
+            "compiler/query/close.luce",
+            "compiler/query/stage_unit.luce",
+            "compiler/query/ingest.luce",
+            "compiler/query/session.luce",
+            "compiler/query/session/*.luce",
+            "compiler/query/reach.luce",
+            "compiler/query/reach/*.luce"
+            ]
+            exclude: ["compiler/query/*_tests.luce", "compiler/query/*_spec.luce"]
+        }
+        Batch { name: "drive-labels", include: ["compiler/drive/labels/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "emit", include: ["compiler/emit/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "runner", include: ["compiler/runner/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "diag-render", include: ["compiler/diag/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "lsp", include: ["compiler/lsp/*.luce"], exclude: ["compiler/*_tests.luce"] }
+        Batch { name: "drive", include: ["compiler/drive/*.luce"], exclude: ["compiler/drive/labels/*.luce", "compiler/*_tests.luce"] }
+        Batch { name: "rewrite-tests", marks: [.Test, .Leaf], include: ["compiler/rewrite/*_tests.luce"] }
+        Batch { name: "find-tests", marks: [.Test, .Leaf], include: ["compiler/find/*_tests.luce"] }
+        Batch { name: "resolve-group-tests", marks: [.Test, .Leaf], include: ["compiler/resolve/resolve_fixture_tests.luce"] }
+        Batch { name: "codec-tests", marks: [.Test, .Leaf], include: ["compiler/codec/tests/*_tests.luce"] }
+        Batch { name: "compiler-std-tests", marks: [.Test, .Leaf], include: ["compiler/std_tests/*.luce"] }
+        Batch { name: "tests", marks: [.Test, .Leaf], include: ["compiler/*_tests.luce", "compiler/syntax/tests.luce", "compiler/*_spec.luce"] }
+    ]
+}

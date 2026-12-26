@@ -1,0 +1,1236 @@
+/// Native x86-64 ownership, buffer-COW, rehome, and closure-thunk glue emitter for
+/// zero-LLVM ELF64 builds. Emits clean System V x86-64 machine code directly into `ObjImage`s.
+namespace compiler;
+
+priv fn luce_x64_jmp_sym(mut a: X64Asm, move symbol: str) {
+    a.bytes.push_u8(0xE9u8)
+    put_sym32(mut a, move symbol, RelocKind.Plt32, -4i64)
+}
+
+priv fn luce_x64_load_sized_zext(mut a: X64Asm, dst: Reg64, base: Reg64, disp: i32, size: u64) {
+    let m = mem_operand(base, disp)
+    if size == 1u64 {
+        begin_mem(mut a, Pfx.None, false, true, 0xB6u8, dst.code(), m)
+    } else if size == 2u64 {
+        begin_mem(mut a, Pfx.None, false, true, 0xB7u8, dst.code(), m)
+    } else if size == 4u64 {
+        begin_mem(mut a, Pfx.None, false, false, 0x8Bu8, dst.code(), m)
+    } else {
+        mov_r_mem(mut a, dst, m)
+    }
+}
+
+priv fn luce_x64_scalar_size(s: BirScalar) -> u64 {
+    match s {
+        .I8 | .U8 => 1u64,
+        .I16 | .U16 => 2u64,
+        .I32 | .U32 | .F32 => 4u64,
+        _ => 8u64,
+    }
+}
+
+priv fn luce_x64_finish_img(sym: str, move a: X64Asm) -> ObjImage {
+    let _ = x64_finish_status(mut a)
+    ObjImage {
+        target: ObjTarget.X86_64,
+        text: a.bytes.into_vec(),
+        rodata: a.consts.into_vec(),
+        symbols: [ObjSymDef { name: sym.clone(), kind: ObjSymKind.Weak, section: ObjSection.Text, at: 0u64 }],
+        relocs: a.relocs,
+    }
+}
+
+priv fn luce_emit_field_walk(
+    mut a: X64Asm,
+    base_reg: Reg64,
+    src_reg: Option<Reg64>,
+    tys: Vec<u32>,
+    offsets: Vec<u64>,
+    base_off: u64,
+    tags_by_ty: Map<u32, str>,
+    inline_strings: Set<u32>,
+    verb: str,
+) {
+    let is_rehome = verb == "rehome"
+    for i in 0u64..tys.len() {
+        let fty = tys[i]
+        if is_rehome && !inline_strings.contains(fty) { continue }
+        if tags_by_ty.get_view(fty) is .Some(ftag) {
+            let off = (base_off + offsets[i]).to_i32()
+            lea(mut a, Reg64.Rdi, mem_operand(base_reg, off))
+            if src_reg is .Some(sr) {
+                lea(mut a, Reg64.Rsi, mem_operand(sr, off))
+            }
+            call_sym(mut a, "__blood_${verb}_${ftag}")
+        }
+    }
+}
+
+priv fn luce_emit_enum_walk(
+    mut a: X64Asm,
+    m: BirModule,
+    mut memo: AbiMemo,
+    def: u32,
+    tags_by_ty: Map<u32, str>,
+    inline_strings: Set<u32>,
+    verb: str,
+) {
+    let is_rehome = verb == "rehome"
+    let el = enum_layout(m, mut memo, def) ?? return
+    let row = memo_enum_row(memo, def) ?? return
+    let e = m.enums[row.to_u64()]
+    match el.encoding {
+        .Fieldless | .Uninhabited => return,
+        .Niche { niche } => {
+            let vi = niche.dataful_variant
+            let v = e.variants[vi.to_u64()]
+            if v.fields.len() == 0u64 { return }
+            let sz = luce_x64_scalar_size(niche.scalar)
+            let done = x64_label(mut a)
+            luce_x64_load_sized_zext(mut a, Reg64.Rax, Reg64.Rbx, niche.offset.to_i32(), sz)
+            if niche.first != 0u64 {
+                mov_ri64(mut a, Reg64.Rcx, niche.first)
+                sub_rr(mut a, Reg64.Rax, Reg64.Rcx)
+                if sz == 1u64 { and_ri(mut a, Reg64.Rax, 0xFFi32) }
+                else if sz == 2u64 { and_ri(mut a, Reg64.Rax, 0xFFFFi32) }
+                else if sz == 4u64 {
+                    mov_ri64(mut a, Reg64.Rcx, 0xFFFF_FFFFu64)
+                    and_rr(mut a, Reg64.Rax, Reg64.Rcx)
+                }
+            }
+            mov_ri64(mut a, Reg64.Rcx, niche.unit_count.to_u64())
+            cmp_rr(mut a, Reg64.Rax, Reg64.Rcx)
+            jcc(mut a, Cond.B, done)
+            let fs = v.fields
+            let ftys = [f.ty for f in fs]
+            let faligns = [f.align for f in fs]
+            if enum_variant_reads_a_cell(m, memo, def, vi) {
+                if !is_rehome {
+                    push(mut a, Reg64.R12)
+                    sub_ri(mut a, Reg64.Rsp, 8i32)
+                    mov_r_mem(mut a, Reg64.R12, mem_operand(Reg64.Rbx, 0i32))
+                    test_rr(mut a, Reg64.R12, Reg64.R12)
+                    let skip_cell = x64_label(mut a)
+                    jcc(mut a, Cond.E, skip_cell)
+                    if plan_layout(m, mut memo, ftys.clone(), faligns, 0u64) is .Some(vplan) {
+                        if verb == "drop" {
+                            luce_emit_field_walk(mut a, Reg64.R12, .None, ftys, vplan.offsets, 0u64, tags_by_ty, inline_strings, "drop")
+                            mov_rr(mut a, Reg64.Rdi, Reg64.R12)
+                            call_sym(mut a, "blood_dev_cell_free")
+                        } else if verb == "retain" {
+                            let csize = vplan.total.size
+                            let calign = if vplan.total.align < 8u64 { 8u64 } else { vplan.total.align }
+                            mov_ri64(mut a, Reg64.Rdi, csize)
+                            mov_ri64(mut a, Reg64.Rsi, calign)
+                            mov_ri64(mut a, Reg64.Rdx, 0u64)
+                            call_sym(mut a, "blood_dev_cell_alloc")
+                            mov_mem_r(mut a, mem_operand(Reg64.Rbx, 0i32), Reg64.Rax)
+                            push(mut a, Reg64.R13)
+                            sub_ri(mut a, Reg64.Rsp, 8i32)
+                            mov_rr(mut a, Reg64.R13, Reg64.Rax)
+                            mov_rr(mut a, Reg64.Rdi, Reg64.R13)
+                            mov_rr(mut a, Reg64.Rsi, Reg64.R12)
+                            mov_ri64(mut a, Reg64.Rdx, csize)
+                            call_sym(mut a, "memcpy")
+                            luce_emit_field_walk(mut a, Reg64.R13, .None, ftys, vplan.offsets, 0u64, tags_by_ty, inline_strings, "retain")
+                            add_ri(mut a, Reg64.Rsp, 8i32)
+                            pop(mut a, Reg64.R13)
+                        }
+                    }
+                    let _ = x64_bind(mut a, skip_cell)
+                    add_ri(mut a, Reg64.Rsp, 8i32)
+                    pop(mut a, Reg64.R12)
+                }
+            } else if plan_layout(m, mut memo, ftys.clone(), faligns, 0u64) is .Some(vplan) {
+                let sr: Option<Reg64> = if is_rehome { .Some(Reg64.R12) } else { .None }
+                luce_emit_field_walk(mut a, Reg64.Rbx, sr, ftys, vplan.offsets, 0u64, tags_by_ty, inline_strings, verb)
+            }
+            let _ = x64_bind(mut a, done)
+        },
+        .Tagged => {
+            let done = x64_label(mut a)
+            luce_x64_load_sized_zext(mut a, Reg64.Rax, Reg64.Rbx, 0i32, el.tag_size)
+            for vi_u64 in 0u64..e.variants.len() {
+                let vi = vi_u64.to_u32()
+                let v = e.variants[vi_u64]
+                if v.fields.len() == 0u64 { continue }
+                let has_any = false
+                for f in v.fields {
+                    if is_rehome {
+                        if inline_strings.contains(f.ty) { has_any = true; break }
+                    } else if tags_by_ty.contains(f.ty) { has_any = true; break }
+                }
+                let is_cell = enum_variant_reads_a_cell(m, memo, def, vi)
+                if !has_any && (!is_cell || is_rehome) { continue }
+                let next_v = x64_label(mut a)
+                cmp_ri(mut a, Reg64.Rax, vi.to_i32())
+                jcc(mut a, Cond.Ne, next_v)
+                let poff = enum_variant_payload_offset(m, mut memo, def, vi) ?? el.payload_offset
+                let fs = v.fields
+                let ftys = [f.ty for f in fs]
+                let faligns = [f.align for f in fs]
+                if is_cell && !is_rehome {
+                    push(mut a, Reg64.R12)
+                    sub_ri(mut a, Reg64.Rsp, 8i32)
+                    mov_r_mem(mut a, Reg64.R12, mem_operand(Reg64.Rbx, poff.to_i32()))
+                    test_rr(mut a, Reg64.R12, Reg64.R12)
+                    let skip_cell = x64_label(mut a)
+                    jcc(mut a, Cond.E, skip_cell)
+                    if plan_layout(m, mut memo, ftys.clone(), faligns, 0u64) is .Some(vplan) {
+                        if verb == "drop" {
+                            luce_emit_field_walk(mut a, Reg64.R12, .None, ftys, vplan.offsets, 0u64, tags_by_ty, inline_strings, "drop")
+                            mov_rr(mut a, Reg64.Rdi, Reg64.R12)
+                            call_sym(mut a, "blood_dev_cell_free")
+                        } else if verb == "retain" {
+                            let csize = vplan.total.size
+                            let calign = if vplan.total.align < 8u64 { 8u64 } else { vplan.total.align }
+                            mov_ri64(mut a, Reg64.Rdi, csize)
+                            mov_ri64(mut a, Reg64.Rsi, calign)
+                            mov_ri64(mut a, Reg64.Rdx, 0u64)
+                            call_sym(mut a, "blood_dev_cell_alloc")
+                            mov_mem_r(mut a, mem_operand(Reg64.Rbx, poff.to_i32()), Reg64.Rax)
+                            push(mut a, Reg64.R13)
+                            sub_ri(mut a, Reg64.Rsp, 8i32)
+                            mov_rr(mut a, Reg64.R13, Reg64.Rax)
+                            mov_rr(mut a, Reg64.Rdi, Reg64.R13)
+                            mov_rr(mut a, Reg64.Rsi, Reg64.R12)
+                            mov_ri64(mut a, Reg64.Rdx, csize)
+                            call_sym(mut a, "memcpy")
+                            luce_emit_field_walk(mut a, Reg64.R13, .None, ftys, vplan.offsets, 0u64, tags_by_ty, inline_strings, "retain")
+                            add_ri(mut a, Reg64.Rsp, 8i32)
+                            pop(mut a, Reg64.R13)
+                        }
+                    }
+                    let _ = x64_bind(mut a, skip_cell)
+                    add_ri(mut a, Reg64.Rsp, 8i32)
+                    pop(mut a, Reg64.R12)
+                } else if plan_layout(m, mut memo, ftys.clone(), faligns, 0u64) is .Some(vplan) {
+                    let sr: Option<Reg64> = if is_rehome { .Some(Reg64.R12) } else { .None }
+                    luce_emit_field_walk(mut a, Reg64.Rbx, sr, ftys, vplan.offsets, poff, tags_by_ty, inline_strings, verb)
+                }
+                jmp(mut a, done)
+                let _ = x64_bind(mut a, next_v)
+            }
+            let _ = x64_bind(mut a, done)
+        },
+    }
+}
+
+priv fn luce_emit_drop_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, tags_by_ty: Map<u32, str>, inline_strings: Set<u32>) -> ObjImage {
+    let sym = "__blood_drop_${tag}"
+    let a = x64_new()
+    match m.types[ty.to_u64()] {
+        .Str => {
+            mov_r_mem(mut a, Reg64.Rsi, mem_operand(Reg64.Rdi, 16i32))
+            mov_r_mem(mut a, Reg64.Rdi, mem_operand(Reg64.Rdi, 0i32))
+            luce_x64_jmp_sym(mut a, "blood_dev_str_free_val")
+        },
+        .Buf { elem } => {
+            let elem_l = type_layout(m, mut memo, elem) ?? TypeLayout { size: 1u64, align: 1u64 }
+            push(mut a, Reg64.Rbx)
+            push(mut a, Reg64.R12)
+            push(mut a, Reg64.R13)
+            mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+            mov_r_mem(mut a, Reg64.R12, mem_operand(Reg64.Rbx, 16i32))
+            let done = x64_label(mut a)
+            test_rr(mut a, Reg64.R12, Reg64.R12)
+            jcc(mut a, Cond.E, done)
+            if tags_by_ty.get_view(elem) is .Some(etag) && elem_l.size > 0u64 {
+                mov_r_mem(mut a, Reg64.R13, mem_operand(Reg64.Rbx, 8i32))
+                let free_buf = x64_label(mut a)
+                test_rr(mut a, Reg64.R13, Reg64.R13)
+                jcc(mut a, Cond.E, free_buf)
+                push(mut a, Reg64.R14)
+                sub_ri(mut a, Reg64.Rsp, 8i32)
+                mov_r_mem(mut a, Reg64.R14, mem_operand(Reg64.Rbx, 0i32))
+                let lp = x64_label(mut a)
+                let _ = x64_bind(mut a, lp)
+                mov_rr(mut a, Reg64.Rdi, Reg64.R14)
+                call_sym(mut a, "__blood_drop_${etag}")
+                mov_ri64(mut a, Reg64.Rax, elem_l.size)
+                add_rr(mut a, Reg64.R14, Reg64.Rax)
+                sub_ri(mut a, Reg64.R13, 1i32)
+                jcc(mut a, Cond.Ne, lp)
+                add_ri(mut a, Reg64.Rsp, 8i32)
+                pop(mut a, Reg64.R14)
+                let _ = x64_bind(mut a, free_buf)
+            }
+            mov_r_mem(mut a, Reg64.Rdi, mem_operand(Reg64.Rbx, 0i32))
+            mov_rr(mut a, Reg64.Rsi, Reg64.R12)
+            mov_ri64(mut a, Reg64.Rdx, elem_l.size)
+            call_sym(mut a, "blood_dev_buf_free_sized")
+            let _ = x64_bind(mut a, done)
+            pop(mut a, Reg64.R13)
+            pop(mut a, Reg64.R12)
+            pop(mut a, Reg64.Rbx)
+            ret(mut a)
+        },
+        .Fn { .. } | .Closure { .. } => {
+            mov_r_mem(mut a, Reg64.Rdi, mem_operand(Reg64.Rdi, 8i32))
+            let done = x64_label(mut a)
+            test_rr(mut a, Reg64.Rdi, Reg64.Rdi)
+            jcc(mut a, Cond.E, done)
+            luce_x64_jmp_sym(mut a, "blood_dev_cell_drop")
+            let _ = x64_bind(mut a, done)
+            ret(mut a)
+        },
+        .Tuple { items } => {
+            push(mut a, Reg64.Rbx)
+            mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+            if tuple_plan(m, mut memo, ty) is .Some(pl) {
+                luce_emit_field_walk(mut a, Reg64.Rbx, .None, items, pl.offsets, 0u64, tags_by_ty, inline_strings, "drop")
+            }
+            pop(mut a, Reg64.Rbx)
+            ret(mut a)
+        },
+        .Struct { def } => {
+            if memo_struct_row(memo, def) is .Some(sidx) {
+                let s = m.structs[sidx.to_u64()]
+                if std_box_fields_elem(s.fields, s.field_ranges, m.types) is Option.Some(elem_ty) {
+                    let elem_l = type_layout(m, mut memo, elem_ty) ?? TypeLayout { size: 1u64, align: 1u64 }
+                    let eal: u64 = if elem_l.align == 0u64 { 1u64 } else { elem_l.align }
+                    let box_cap: u64 = if elem_l.size <= 16u64 && eal <= 16u64 { std.rt.BOX_FREE_16_CAP } else { std.rt.BOX_FREE_CAP }
+                    push(mut a, Reg64.Rbx)
+                    push(mut a, Reg64.R12)
+                    sub_ri(mut a, Reg64.Rsp, 8i32)
+                    mov_r_mem(mut a, Reg64.R12, mem_operand(Reg64.Rdi, 0i32))
+                    let done = x64_label(mut a)
+                    cmp_ri(mut a, Reg64.R12, 16i32)
+                    jcc(mut a, Cond.B, done)
+                    mov_rr(mut a, Reg64.Rbx, Reg64.R12)
+                    and_ri(mut a, Reg64.Rbx, -2i32)
+                    if tags_by_ty.get_view(elem_ty) is .Some(etag) {
+                        mov_rr(mut a, Reg64.Rax, Reg64.R12)
+                        and_ri(mut a, Reg64.Rax, 1i32)
+                        let skip_drop = x64_label(mut a)
+                        jcc(mut a, Cond.Ne, skip_drop)
+                        mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
+                        call_sym(mut a, "__blood_drop_${etag}")
+                        let _ = x64_bind(mut a, skip_drop)
+                    }
+                    mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
+                    mov_ri64(mut a, Reg64.Rsi, box_cap)
+                    mov_ri64(mut a, Reg64.Rdx, elem_l.size)
+                    call_sym(mut a, "blood_dev_buf_free_sized")
+                    let _ = x64_bind(mut a, done)
+                    add_ri(mut a, Reg64.Rsp, 8i32)
+                    pop(mut a, Reg64.R12)
+                    pop(mut a, Reg64.Rbx)
+                    ret(mut a)
+                } else {
+                    push(mut a, Reg64.Rbx)
+                    mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+                    if struct_plan(m, mut memo, def) is .Some(pl) {
+                        let ftys = [f.ty for f in s.fields]
+                        luce_emit_field_walk(mut a, Reg64.Rbx, .None, ftys, pl.offsets, 0u64, tags_by_ty, inline_strings, "drop")
+                    }
+                    pop(mut a, Reg64.Rbx)
+                    ret(mut a)
+                }
+            } else {
+                ret(mut a)
+            }
+        },
+        .Array { elem, len } => {
+            if len > 0u32 && tags_by_ty.get_view(elem) is .Some(etag) {
+                let elem_l = type_layout(m, mut memo, elem) ?? TypeLayout { size: 1u64, align: 1u64 }
+                if elem_l.size > 0u64 {
+                    push(mut a, Reg64.Rbx)
+                    push(mut a, Reg64.R12)
+                    push(mut a, Reg64.R13)
+                    mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+                    mov_ri64(mut a, Reg64.R12, len.to_u64())
+                    let lp = x64_label(mut a)
+                    let _ = x64_bind(mut a, lp)
+                    mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
+                    call_sym(mut a, "__blood_drop_${etag}")
+                    mov_ri64(mut a, Reg64.Rax, elem_l.size)
+                    add_rr(mut a, Reg64.Rbx, Reg64.Rax)
+                    sub_ri(mut a, Reg64.R12, 1i32)
+                    jcc(mut a, Cond.Ne, lp)
+                    pop(mut a, Reg64.R13)
+                    pop(mut a, Reg64.R12)
+                    pop(mut a, Reg64.Rbx)
+                }
+            }
+            ret(mut a)
+        },
+        .Enum { def } => {
+            push(mut a, Reg64.Rbx)
+            mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+            luce_emit_enum_walk(mut a, m, mut memo, def, tags_by_ty, inline_strings, "drop")
+            pop(mut a, Reg64.Rbx)
+            ret(mut a)
+        },
+        _ => ret(mut a),
+    }
+    luce_x64_finish_img(sym, move a)
+}
+
+priv fn luce_emit_retain_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, tags_by_ty: Map<u32, str>, inline_strings: Set<u32>) -> ObjImage {
+    let sym = "__blood_retain_${tag}"
+    let a = x64_new()
+    match m.types[ty.to_u64()] {
+        .Str => {
+            mov_r_mem(mut a, Reg64.Rsi, mem_operand(Reg64.Rdi, 0i32))
+            mov_r_mem(mut a, Reg64.Rdx, mem_operand(Reg64.Rdi, 8i32))
+            mov_r_mem(mut a, Reg64.Rcx, mem_operand(Reg64.Rdi, 16i32))
+            luce_x64_jmp_sym(mut a, "blood_dev_str_clone_val")
+        },
+        .Buf { elem } => {
+            let elem_l = type_layout(m, mut memo, elem) ?? TypeLayout { size: 1u64, align: 1u64 }
+            push(mut a, Reg64.Rbx)
+            push(mut a, Reg64.R12)
+            push(mut a, Reg64.R13)
+            mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+            mov_r_mem(mut a, Reg64.R12, mem_operand(Reg64.Rbx, 16i32))
+            let done = x64_label(mut a)
+            test_rr(mut a, Reg64.R12, Reg64.R12)
+            jcc(mut a, Cond.E, done)
+            mov_r_mem(mut a, Reg64.R13, mem_operand(Reg64.Rbx, 8i32))
+            sub_ri(mut a, Reg64.Rsp, 16i32)
+            mov_ri64(mut a, Reg64.Rax, 0u64)
+            mov_mem_r(mut a, mem_operand(Reg64.Rsp, 0i32), Reg64.Rax)
+            mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
+            mov_r_mem(mut a, Reg64.Rsi, mem_operand(Reg64.Rbx, 0i32))
+            mov_rr(mut a, Reg64.Rdx, Reg64.R13)
+            mov_rr(mut a, Reg64.Rcx, Reg64.R13)
+            mov_ri64(mut a, Reg64.R8, elem_l.size)
+            mov_ri64(mut a, Reg64.R9, elem_l.align)
+            call_sym(mut a, "blood_dev_buf_copy_val_aligned")
+            add_ri(mut a, Reg64.Rsp, 16i32)
+            if tags_by_ty.get_view(elem) is .Some(etag) && elem_l.size > 0u64 {
+                test_rr(mut a, Reg64.R13, Reg64.R13)
+                jcc(mut a, Cond.E, done)
+                mov_r_mem(mut a, Reg64.R12, mem_operand(Reg64.Rbx, 0i32))
+                let lp = x64_label(mut a)
+                let _ = x64_bind(mut a, lp)
+                mov_rr(mut a, Reg64.Rdi, Reg64.R12)
+                call_sym(mut a, "__blood_retain_${etag}")
+                mov_ri64(mut a, Reg64.Rax, elem_l.size)
+                add_rr(mut a, Reg64.R12, Reg64.Rax)
+                sub_ri(mut a, Reg64.R13, 1i32)
+                jcc(mut a, Cond.Ne, lp)
+            }
+            let _ = x64_bind(mut a, done)
+            pop(mut a, Reg64.R13)
+            pop(mut a, Reg64.R12)
+            pop(mut a, Reg64.Rbx)
+            ret(mut a)
+        },
+        .Fn { .. } | .Closure { .. } => {
+            mov_r_mem(mut a, Reg64.Rax, mem_operand(Reg64.Rdi, 8i32))
+            let done = x64_label(mut a)
+            test_rr(mut a, Reg64.Rax, Reg64.Rax)
+            jcc(mut a, Cond.E, done)
+            a.bytes.push_u8(0xF0u8)
+            a.bytes.push_u8(0x48u8)
+            a.bytes.push_u8(0x83u8)
+            a.bytes.push_u8(0x00u8)
+            a.bytes.push_u8(0x01u8)
+            let _ = x64_bind(mut a, done)
+            ret(mut a)
+        },
+        .Tuple { items } => {
+            push(mut a, Reg64.Rbx)
+            mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+            if tuple_plan(m, mut memo, ty) is .Some(pl) {
+                luce_emit_field_walk(mut a, Reg64.Rbx, .None, items, pl.offsets, 0u64, tags_by_ty, inline_strings, "retain")
+            }
+            pop(mut a, Reg64.Rbx)
+            ret(mut a)
+        },
+        .Struct { def } => {
+            if memo_struct_row(memo, def) is .Some(sidx) {
+                let s = m.structs[sidx.to_u64()]
+                if std_box_fields_elem(s.fields, s.field_ranges, m.types) is Option.Some(elem_ty) {
+                    let elem_l = type_layout(m, mut memo, elem_ty) ?? TypeLayout { size: 1u64, align: 1u64 }
+                    let eal: u64 = if elem_l.align == 0u64 { 1u64 } else { elem_l.align }
+                    let box_cap: u64 = if elem_l.size <= 16u64 && eal <= 16u64 { std.rt.BOX_FREE_16_CAP } else { std.rt.BOX_FREE_CAP }
+                    push(mut a, Reg64.Rbx)
+                    push(mut a, Reg64.R12)
+                    push(mut a, Reg64.R13)
+                    mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+                    mov_r_mem(mut a, Reg64.R12, mem_operand(Reg64.Rbx, 0i32))
+                    let done = x64_label(mut a)
+                    cmp_ri(mut a, Reg64.R12, 16i32)
+                    jcc(mut a, Cond.B, done)
+                    mov_ri64(mut a, Reg64.Rdi, box_cap)
+                    mov_ri64(mut a, Reg64.Rsi, elem_l.size)
+                    mov_ri64(mut a, Reg64.Rdx, eal)
+                    mov_ri64(mut a, Reg64.Rcx, 0u64)
+                    call_sym(mut a, "blood_dev_buf_alloc_exact_buf_aligned")
+                    mov_rr(mut a, Reg64.R13, Reg64.Rax)
+                    mov_rr(mut a, Reg64.Rax, Reg64.R12)
+                    and_ri(mut a, Reg64.Rax, 1i32)
+                    let is_live = x64_label(mut a)
+                    jcc(mut a, Cond.E, is_live)
+                    mov_rr(mut a, Reg64.Rax, Reg64.R13)
+                    alu_ri(mut a, Alu.Or, Reg64.Rax, 1i32)
+                    mov_mem_r(mut a, mem_operand(Reg64.Rbx, 0i32), Reg64.Rax)
+                    jmp(mut a, done)
+                    let _ = x64_bind(mut a, is_live)
+                    if elem_l.size > 0u64 {
+                        mov_rr(mut a, Reg64.Rdi, Reg64.R13)
+                        mov_rr(mut a, Reg64.Rsi, Reg64.R12)
+                        mov_ri64(mut a, Reg64.Rdx, elem_l.size)
+                        call_sym(mut a, "memcpy")
+                    }
+                    if tags_by_ty.get_view(elem_ty) is .Some(etag) {
+                        mov_rr(mut a, Reg64.Rdi, Reg64.R13)
+                        call_sym(mut a, "__blood_retain_${etag}")
+                    }
+                    mov_mem_r(mut a, mem_operand(Reg64.Rbx, 0i32), Reg64.R13)
+                    let _ = x64_bind(mut a, done)
+                    pop(mut a, Reg64.R13)
+                    pop(mut a, Reg64.R12)
+                    pop(mut a, Reg64.Rbx)
+                    ret(mut a)
+                } else {
+                    push(mut a, Reg64.Rbx)
+                    mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+                    if struct_plan(m, mut memo, def) is .Some(pl) {
+                        let ftys = [f.ty for f in s.fields]
+                        luce_emit_field_walk(mut a, Reg64.Rbx, .None, ftys, pl.offsets, 0u64, tags_by_ty, inline_strings, "retain")
+                    }
+                    pop(mut a, Reg64.Rbx)
+                    ret(mut a)
+                }
+            } else {
+                ret(mut a)
+            }
+        },
+        .Array { elem, len } => {
+            if len > 0u32 && tags_by_ty.get_view(elem) is .Some(etag) {
+                let elem_l = type_layout(m, mut memo, elem) ?? TypeLayout { size: 1u64, align: 1u64 }
+                if elem_l.size > 0u64 {
+                    push(mut a, Reg64.Rbx)
+                    push(mut a, Reg64.R12)
+                    push(mut a, Reg64.R13)
+                    mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+                    mov_ri64(mut a, Reg64.R12, len.to_u64())
+                    let lp = x64_label(mut a)
+                    let _ = x64_bind(mut a, lp)
+                    mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
+                    call_sym(mut a, "__blood_retain_${etag}")
+                    mov_ri64(mut a, Reg64.Rax, elem_l.size)
+                    add_rr(mut a, Reg64.Rbx, Reg64.Rax)
+                    sub_ri(mut a, Reg64.R12, 1i32)
+                    jcc(mut a, Cond.Ne, lp)
+                    pop(mut a, Reg64.R13)
+                    pop(mut a, Reg64.R12)
+                    pop(mut a, Reg64.Rbx)
+                }
+            }
+            ret(mut a)
+        },
+        .Enum { def } => {
+            push(mut a, Reg64.Rbx)
+            mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+            luce_emit_enum_walk(mut a, m, mut memo, def, tags_by_ty, inline_strings, "retain")
+            pop(mut a, Reg64.Rbx)
+            ret(mut a)
+        },
+        _ => ret(mut a),
+    }
+    luce_x64_finish_img(sym, move a)
+}
+
+priv fn luce_emit_buf_cow_fn(m: BirModule, mut memo: AbiMemo, elem: u32, tag: str, tags_by_ty: Map<u32, str>) -> ObjImage {
+    let sym = "__blood_buf_cow_${tag}"
+    let elem_l = type_layout(m, mut memo, elem) ?? TypeLayout { size: 1u64, align: 1u64 }
+    let a = x64_new()
+    push(mut a, Reg64.Rbx)
+    push(mut a, Reg64.R12)
+    push(mut a, Reg64.R13)
+    mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+    mov_rr(mut a, Reg64.R13, Reg64.Rsi)
+    cmp_rr(mut a, Reg64.Rdx, Reg64.R13)
+    cmovcc(mut a, Cond.B, Reg64.Rdx, Reg64.R13)
+    sub_ri(mut a, Reg64.Rsp, 16i32)
+    mov_mem_r(mut a, mem_operand(Reg64.Rsp, 0i32), Reg64.Rcx)
+    mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
+    mov_r_mem(mut a, Reg64.Rsi, mem_operand(Reg64.Rbx, 0i32))
+    mov_rr(mut a, Reg64.Rcx, Reg64.R13)
+    mov_ri64(mut a, Reg64.R8, elem_l.size)
+    mov_ri64(mut a, Reg64.R9, elem_l.align)
+    call_sym(mut a, "blood_dev_buf_copy_val_aligned")
+    add_ri(mut a, Reg64.Rsp, 16i32)
+    let done = x64_label(mut a)
+    if tags_by_ty.get_view(elem) is .Some(etag) && elem_l.size > 0u64 {
+        test_rr(mut a, Reg64.R13, Reg64.R13)
+        jcc(mut a, Cond.E, done)
+        mov_r_mem(mut a, Reg64.R12, mem_operand(Reg64.Rbx, 0i32))
+        let lp = x64_label(mut a)
+        let _ = x64_bind(mut a, lp)
+        mov_rr(mut a, Reg64.Rdi, Reg64.R12)
+        call_sym(mut a, "__blood_retain_${etag}")
+        mov_ri64(mut a, Reg64.Rax, elem_l.size)
+        add_rr(mut a, Reg64.R12, Reg64.Rax)
+        sub_ri(mut a, Reg64.R13, 1i32)
+        jcc(mut a, Cond.Ne, lp)
+    }
+    let _ = x64_bind(mut a, done)
+    pop(mut a, Reg64.R13)
+    pop(mut a, Reg64.R12)
+    pop(mut a, Reg64.Rbx)
+    ret(mut a)
+    luce_x64_finish_img(sym, move a)
+}
+
+priv fn luce_emit_rehome_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, tags_by_ty: Map<u32, str>, inline_strings: Set<u32>) -> ObjImage {
+    let sym = "__blood_rehome_${tag}"
+    let a = x64_new()
+    match m.types[ty.to_u64()] {
+        .Str => {
+            let done = x64_label(mut a)
+            luce_x64_load_sized_zext(mut a, Reg64.Rax, Reg64.Rdi, 23i32, 1u64)
+            cmp_ri(mut a, Reg64.Rax, 0x80i32)
+            jcc(mut a, Cond.B, done)
+            cmp_ri(mut a, Reg64.Rax, 0xA0i32)
+            jcc(mut a, Cond.Ae, done)
+            and_ri(mut a, Reg64.Rax, 0x1Fi32)
+            mov_mem_r(mut a, mem_operand(Reg64.Rdi, 0i32), Reg64.Rsi)
+            mov_mem_r(mut a, mem_operand(Reg64.Rdi, 8i32), Reg64.Rax)
+            mov_ri64(mut a, Reg64.Rax, std.rt.STR_CAP_BORROWED)
+            mov_mem_r(mut a, mem_operand(Reg64.Rdi, 16i32), Reg64.Rax)
+            let _ = x64_bind(mut a, done)
+            ret(mut a)
+        },
+        .Tuple { items } => {
+            push(mut a, Reg64.Rbx)
+            push(mut a, Reg64.R12)
+            push(mut a, Reg64.R13)
+            mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+            mov_rr(mut a, Reg64.R12, Reg64.Rsi)
+            if tuple_plan(m, mut memo, ty) is .Some(pl) {
+                luce_emit_field_walk(mut a, Reg64.Rbx, .Some(Reg64.R12), items, pl.offsets, 0u64, tags_by_ty, inline_strings, "rehome")
+            }
+            pop(mut a, Reg64.R13)
+            pop(mut a, Reg64.R12)
+            pop(mut a, Reg64.Rbx)
+            ret(mut a)
+        },
+        .Struct { def } => {
+            push(mut a, Reg64.Rbx)
+            push(mut a, Reg64.R12)
+            push(mut a, Reg64.R13)
+            mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+            mov_rr(mut a, Reg64.R12, Reg64.Rsi)
+            if memo_struct_row(memo, def) is .Some(sidx) && !is_std_box_struct(m.structs[sidx.to_u64()].fields, m.structs[sidx.to_u64()].field_ranges, m.types) && struct_plan(m, mut memo, def) is .Some(pl) {
+                let ftys = [f.ty for f in m.structs[sidx.to_u64()].fields]
+                luce_emit_field_walk(mut a, Reg64.Rbx, .Some(Reg64.R12), ftys, pl.offsets, 0u64, tags_by_ty, inline_strings, "rehome")
+            }
+            pop(mut a, Reg64.R13)
+            pop(mut a, Reg64.R12)
+            pop(mut a, Reg64.Rbx)
+            ret(mut a)
+        },
+        .Array { elem, len } => {
+            if len > 0u32 && inline_strings.contains(elem) && tags_by_ty.get_view(elem) is .Some(etag) {
+                let elem_l = type_layout(m, mut memo, elem) ?? TypeLayout { size: 1u64, align: 1u64 }
+                if elem_l.size > 0u64 {
+                    push(mut a, Reg64.Rbx)
+                    push(mut a, Reg64.R12)
+                    push(mut a, Reg64.R13)
+                    mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+                    mov_rr(mut a, Reg64.R12, Reg64.Rsi)
+                    mov_ri64(mut a, Reg64.R13, len.to_u64())
+                    let lp = x64_label(mut a)
+                    let _ = x64_bind(mut a, lp)
+                    mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
+                    mov_rr(mut a, Reg64.Rsi, Reg64.R12)
+                    call_sym(mut a, "__blood_rehome_${etag}")
+                    mov_ri64(mut a, Reg64.Rax, elem_l.size)
+                    add_rr(mut a, Reg64.Rbx, Reg64.Rax)
+                    add_rr(mut a, Reg64.R12, Reg64.Rax)
+                    sub_ri(mut a, Reg64.R13, 1i32)
+                    jcc(mut a, Cond.Ne, lp)
+                    pop(mut a, Reg64.R13)
+                    pop(mut a, Reg64.R12)
+                    pop(mut a, Reg64.Rbx)
+                }
+            }
+            ret(mut a)
+        },
+        .Enum { def } => {
+            push(mut a, Reg64.Rbx)
+            push(mut a, Reg64.R12)
+            push(mut a, Reg64.R13)
+            mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+            mov_rr(mut a, Reg64.R12, Reg64.Rsi)
+            luce_emit_enum_walk(mut a, m, mut memo, def, tags_by_ty, inline_strings, "rehome")
+            pop(mut a, Reg64.R13)
+            pop(mut a, Reg64.R12)
+            pop(mut a, Reg64.Rbx)
+            ret(mut a)
+        },
+        _ => ret(mut a),
+    }
+    luce_x64_finish_img(sym, move a)
+}
+
+priv fn luce_emit_drop_slice_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str) -> ObjImage {
+    let sym = "__blood_drop_slice_${tag}"
+    let l = type_layout(m, mut memo, ty) ?? TypeLayout { size: 1u64, align: 1u64 }
+    let a = x64_new()
+    if l.size > 0u64 {
+        push(mut a, Reg64.Rbx)
+        push(mut a, Reg64.R12)
+        push(mut a, Reg64.R13)
+        mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+        mov_rr(mut a, Reg64.R12, Reg64.Rsi)
+        let done = x64_label(mut a)
+        test_rr(mut a, Reg64.R12, Reg64.R12)
+        jcc(mut a, Cond.E, done)
+        let lp = x64_label(mut a)
+        let _ = x64_bind(mut a, lp)
+        mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
+        call_sym(mut a, "__blood_drop_${tag}")
+        mov_ri64(mut a, Reg64.Rax, l.size)
+        add_rr(mut a, Reg64.Rbx, Reg64.Rax)
+        sub_ri(mut a, Reg64.R12, 1i32)
+        jcc(mut a, Cond.Ne, lp)
+        let _ = x64_bind(mut a, done)
+        pop(mut a, Reg64.R13)
+        pop(mut a, Reg64.R12)
+        pop(mut a, Reg64.Rbx)
+    }
+    ret(mut a)
+    luce_x64_finish_img(sym, move a)
+}
+
+
+priv fn luce_x64_gp_arg(i: u64) -> Reg64 {
+    if i == 0u64 { Reg64.Rdi }
+    else if i == 1u64 { Reg64.Rsi }
+    else if i == 2u64 { Reg64.Rdx }
+    else if i == 3u64 { Reg64.Rcx }
+    else if i == 4u64 { Reg64.R8 }
+    else { Reg64.R9 }
+}
+
+priv fn luce_x64_xmm_arg(i: u64) -> Xmm {
+    if i == 0u64 { Xmm.Xmm0 }
+    else if i == 1u64 { Xmm.Xmm1 }
+    else if i == 2u64 { Xmm.Xmm2 }
+    else if i == 3u64 { Xmm.Xmm3 }
+    else if i == 4u64 { Xmm.Xmm4 }
+    else if i == 5u64 { Xmm.Xmm5 }
+    else if i == 6u64 { Xmm.Xmm6 }
+    else { Xmm.Xmm7 }
+}
+
+priv struct LuceThunkCapInfo {
+    is_stack: bool
+    packet: bool
+    cap_count: u64
+    heap_tys: Vec<u32>
+}
+
+priv fn luce_x64_build_sig(
+    m: BirModule,
+    mut memo: AbiMemo,
+    abi: FnAbi,
+    tys: Vec<u32>,
+    ret_ty: u32,
+    is_closure: bool,
+) -> Option<NativeSig> {
+    let rsize = type_layout(m, mut memo, ret_ty) ?? return Option<NativeSig>.None
+    let ret_shape = if m.types[ret_ty.to_u64()] is .Unit {
+        NativeShape {}
+    } else {
+        match (try native_return(abi.ret, ret_ty, rsize.size)) {
+            .Ok(s) => s
+            .Err(_) => return Option<NativeSig>.None
+        }
+    }
+    let p = NativeSig { on: LlvmTarget.X86_64Linux, ret: ret_shape }
+    if ret_shape.sret { p.gp = 1u64 }
+    for i in 0u64..tys.len() {
+        let id = tys[i]
+        let pa = abi.params[i]
+        let layout = type_layout(m, mut memo, id) ?? return Option<NativeSig>.None
+        let shape = match pa {
+            .Scalar { value } => match (try native_shape(value, layout.size, id)) {
+                .Ok(s) => s
+                .Err(_) => return Option<NativeSig>.None
+            }
+            .Coerced | .UnpackedSlice => NativeShape { size: layout.size, n: 2u64 }
+            .RefPtr | .AggregateByMovePtr => native_int(8u64)
+        }
+        let pointer = pa is .RefPtr | .AggregateByMovePtr
+        let indirect = pointer && !(pa is .RefPtr { via: .ThinView, .. })
+        let arg = NativeArg {
+            ty: id,
+            shape: if pointer { native_int(8u64) } else { shape },
+            pointer,
+            indirect,
+            goal: pointee_depth(m, pa, .Some(id)),
+        }
+        p.place(mut arg, false)
+        p.args.push(arg)
+    }
+    if abi.caller_site {
+        let name = p.lane(false, 8u64)
+        let site = p.lane(false, 4u64)
+        p.caller = .Some((name, site))
+    }
+    if is_closure { p.env = .Some(p.lane(false, 8u64)) }
+    Option<NativeSig>.Some(p)
+}
+
+priv fn luce_emit_closure_thunk_x64(
+    m: BirModule,
+    mut memo: AbiMemo,
+    tsym: str,
+    target_sym: str,
+    code: u32,
+    cap_info: Option<LuceThunkCapInfo>,
+) -> ObjImage {
+    let a = x64_new()
+    let Option.Some(ci) = cap_info else {
+        luce_x64_jmp_sym(mut a, target_sym.clone())
+        return luce_x64_finish_img(tsym, move a)
+    }
+    if ci.cap_count == 0u64 {
+        luce_x64_jmp_sym(mut a, target_sym.clone())
+        return luce_x64_finish_img(tsym, move a)
+    }
+    let Option.Some(row) = fn_row(memo.functions, code) else {
+        luce_x64_jmp_sym(mut a, target_sym.clone())
+        return luce_x64_finish_img(tsym, move a)
+    }
+    let callee = m.functions[row].function
+    if callee.params.len() < ci.cap_count {
+        luce_x64_jmp_sym(mut a, target_sym.clone())
+        return luce_x64_finish_img(tsym, move a)
+    }
+    let n_total = callee.params.len()
+    let n_user = n_total - ci.cap_count
+    let t_abi = callee_abi(m, mut memo, callee.def, callee)
+    let t_tys = [p.ty for p in callee.params]
+    let Option.Some(target_sig) = luce_x64_build_sig(m, mut memo, t_abi, t_tys, callee.return_type, false) else {
+        luce_x64_jmp_sym(mut a, target_sym.clone())
+        return luce_x64_finish_img(tsym, move a)
+    }
+    let u_fn_params: Vec<BirFnParam> = []
+    let u_tys: Vec<u32> = []
+    for i in 0u64..n_user {
+        let p = callee.params[i]
+        u_fn_params.push(BirFnParam { ty: p.ty, convention: p.convention })
+        u_tys.push(p.ty)
+    }
+    let c_abi = for_fn_type(m, mut memo, u_fn_params, callee.return_type)
+    let Option.Some(closure_sig) = luce_x64_build_sig(m, mut memo, c_abi, u_tys, callee.return_type, true) else {
+        luce_x64_jmp_sym(mut a, target_sym.clone())
+        return luce_x64_finish_img(tsym, move a)
+    }
+
+    // Compute (offset_in_env, is_ptr) for each capture, matching MakeFn / MakeStackFn.
+    let cap_offs: Vec<u64> = []
+    let cap_ptrs: Vec<bool> = []
+    if !ci.is_stack {
+        let htys = if ci.heap_tys.len() == ci.cap_count {
+            ci.heap_tys
+        } else {
+            [callee.params[n_user + i].ty for i in 0u64..ci.cap_count]
+        }
+        let Option.Some(cplan) = plan_layout(m, mut memo, htys, [], 0u64) else {
+            luce_x64_jmp_sym(mut a, target_sym.clone())
+            return luce_x64_finish_img(tsym, move a)
+        }
+        let calign = if cplan.total.align < 8u64 { 8u64 } else { cplan.total.align }
+        let head = align_up(16u64, calign) ?? 16u64
+        for i in 0u64..ci.cap_count {
+            cap_offs.push(head + cplan.offsets[i])
+            cap_ptrs.push(false)
+        }
+    } else {
+        let cur_sz: u64 = 0u64
+        for i in 0u64..ci.cap_count {
+            let j = n_user + i
+            let p = callee.params[j]
+            let (sz, align, is_ptr) = match (try native_capture(m, mut memo, p, t_abi.params[j], ci.packet)) {
+                .Ok(v) => v
+                .Err(_) => (8u64, 8u64, true)
+            }
+            let off = align_up(cur_sz, align) ?? cur_sz
+            cap_offs.push(off)
+            cap_ptrs.push(is_ptr)
+            cur_sz = off + sz
+        }
+    }
+
+    // Fast zero-frame tail-call path when neither signature uses stack arguments and env is in a GP reg.
+    if target_sig.stack == 0u64 && closure_sig.stack == 0u64 && closure_sig.env is .Some(.Gp(env_gp)) {
+        mov_rr(mut a, Reg64.R10, luce_x64_gp_arg(env_gp))
+        for i in 0u64..ci.cap_count {
+            let off = cap_offs[i].to_i32()
+            if cap_ptrs[i] {
+                mov_r_mem(mut a, Reg64.R11, mem_operand(Reg64.R10, off))
+            } else {
+                lea(mut a, Reg64.R11, mem_operand(Reg64.R10, off))
+            }
+            let arg = target_sig.args[n_user + i]
+            if arg.indirect {
+                if arg.lanes.len() > 0u64 && arg.lanes[0u64] is .Gp(g) {
+                    mov_rr(mut a, luce_x64_gp_arg(g), Reg64.R11)
+                }
+            } else {
+                for k in 0u64..arg.lanes.len() {
+                    let loff = (k * arg.shape.width).to_i32()
+                    match arg.lanes[k] {
+                        .Gp(g) => {
+                            let w = arg.shape.left(k)
+                            let lsz = if w == 1u64 || w == 2u64 || w == 4u64 { w } else { 8u64 }
+                            luce_x64_load_sized_zext(mut a, luce_x64_gp_arg(g), Reg64.R11, loff, lsz)
+                        }
+                        .Fp(f) => {
+                            movsd_r_mem(mut a, luce_x64_xmm_arg(f), mem_operand(Reg64.R11, loff))
+                        }
+                        .Stack(_) => ()
+                    }
+                }
+            }
+        }
+        luce_x64_jmp_sym(mut a, target_sym.clone())
+        return luce_x64_finish_img(tsym, move a)
+    }
+
+    // General frame path (supports stack args in either closure_sig or target_sig).
+    // Layout: [rsp + 0 .. out_stack) = outgoing stack args
+    //         [rsp + out_stack .. +48) = GP reg staging slots (0..6)
+    //         [rsp + out_stack + 48 .. +112) = FP reg staging slots (0..8)
+    let out_stack = align_up(target_sig.stack, 8u64) ?? target_sig.stack
+    let gp_base = out_stack.to_i32()
+    let fp_base = (out_stack + 48u64).to_i32()
+    let frame_sz = align_up(out_stack + 112u64, 16u64) ?? (out_stack + 112u64)
+    push(mut a, Reg64.Rbp)
+    mov_rr(mut a, Reg64.Rbp, Reg64.Rsp)
+    if frame_sz > 0u64 {
+        sub_ri(mut a, Reg64.Rsp, frame_sz.to_i32())
+    }
+    // Save incoming GP and FP registers (including sret and user params and env if in GP)
+    for g in 0u64..closure_sig.gp {
+        mov_mem_r(mut a, mem_operand(Reg64.Rsp, gp_base + (g * 8u64).to_i32()), luce_x64_gp_arg(g))
+    }
+    for f in 0u64..closure_sig.fp {
+        movsd_mem_r(mut a, mem_operand(Reg64.Rsp, fp_base + (f * 8u64).to_i32()), luce_x64_xmm_arg(f))
+    }
+    // Load env pointer into R10
+    match closure_sig.env {
+        .Some(.Gp(g)) => mov_r_mem(mut a, Reg64.R10, mem_operand(Reg64.Rsp, gp_base + (g * 8u64).to_i32()))
+        .Some(.Stack(off)) => mov_r_mem(mut a, Reg64.R10, mem_operand(Reg64.Rbp, 16i32 + off.to_i32()))
+        _ => ()
+    }
+    // Copy any incoming user stack args from [rbp + 16 + in_off] to [rsp + out_off]
+    for u in 0u64..n_user {
+        let ca = closure_sig.args[u]
+        let ta = target_sig.args[u]
+        for k in 0u64..ca.lanes.len() {
+            if k < ta.lanes.len() && ca.lanes[k] is .Stack(in_off) && ta.lanes[k] is .Stack(out_off) {
+                mov_r_mem(mut a, Reg64.Rax, mem_operand(Reg64.Rbp, 16i32 + in_off.to_i32()))
+                mov_mem_r(mut a, mem_operand(Reg64.Rsp, out_off.to_i32()), Reg64.Rax)
+            }
+        }
+    }
+    // Unpack captures from R10 into outgoing stack slots or GP/FP staging slots
+    for i in 0u64..ci.cap_count {
+        let off = cap_offs[i].to_i32()
+        if cap_ptrs[i] {
+            mov_r_mem(mut a, Reg64.R11, mem_operand(Reg64.R10, off))
+        } else {
+            lea(mut a, Reg64.R11, mem_operand(Reg64.R10, off))
+        }
+        let arg = target_sig.args[n_user + i]
+        if arg.indirect {
+            if arg.lanes.len() > 0u64 {
+                match arg.lanes[0u64] {
+                    .Gp(g) => mov_mem_r(mut a, mem_operand(Reg64.Rsp, gp_base + (g * 8u64).to_i32()), Reg64.R11)
+                    .Stack(out_off) => mov_mem_r(mut a, mem_operand(Reg64.Rsp, out_off.to_i32()), Reg64.R11)
+                    .Fp(_) => ()
+                }
+            }
+        } else {
+            for k in 0u64..arg.lanes.len() {
+                let loff = (k * arg.shape.width).to_i32()
+                let w = arg.shape.left(k)
+                let lsz = if w == 1u64 || w == 2u64 || w == 4u64 { w } else { 8u64 }
+                match arg.lanes[k] {
+                    .Gp(g) => {
+                        luce_x64_load_sized_zext(mut a, Reg64.Rax, Reg64.R11, loff, lsz)
+                        mov_mem_r(mut a, mem_operand(Reg64.Rsp, gp_base + (g * 8u64).to_i32()), Reg64.Rax)
+                    }
+                    .Fp(f) => {
+                        movsd_r_mem(mut a, Xmm.Xmm15, mem_operand(Reg64.R11, loff))
+                        movsd_mem_r(mut a, mem_operand(Reg64.Rsp, fp_base + (f * 8u64).to_i32()), Xmm.Xmm15)
+                    }
+                    .Stack(out_off) => {
+                        luce_x64_load_sized_zext(mut a, Reg64.Rax, Reg64.R11, loff, lsz)
+                        mov_mem_r(mut a, mem_operand(Reg64.Rsp, out_off.to_i32()), Reg64.Rax)
+                    }
+                }
+            }
+        }
+    }
+    // Load all outgoing GP and FP registers
+    for g in 0u64..target_sig.gp {
+        mov_r_mem(mut a, luce_x64_gp_arg(g), mem_operand(Reg64.Rsp, gp_base + (g * 8u64).to_i32()))
+    }
+    for f in 0u64..target_sig.fp {
+        movsd_r_mem(mut a, luce_x64_xmm_arg(f), mem_operand(Reg64.Rsp, fp_base + (f * 8u64).to_i32()))
+    }
+    call_sym(mut a, target_sym.clone())
+    mov_rr(mut a, Reg64.Rsp, Reg64.Rbp)
+    pop(mut a, Reg64.Rbp)
+    ret(mut a)
+    luce_x64_finish_img(tsym, move a)
+}
+
+/// Splits native x86-64 glue into `(local_glue, shared_glue)` so shared content-addressed
+/// type glue (`__blood_drop_*`, `__blood_retain_*`, `__blood_buf_cow_*`, `__blood_rehome_*`,
+/// `__blood_drop_slice_*`) is emitted ONCE per build instead of once per shard, while unit-local
+/// closure thunks & disposers stay inside their owning FnShard.
+pub fn luce_emit_unit_glue_x64_split(
+    input: UnitInput,
+    already_emitted: Set<str>,
+    mut seen: Set<str>,
+) -> (Vec<ObjImage>, Vec<ObjImage>) {
+    let m = unit_input_own_module(input, input.function)
+    let local_out: Vec<ObjImage> = []
+    let shared_out: Vec<ObjImage> = []
+    let target = target_from_triple(input.target) ?? return (local_out, shared_out)
+    let memo = unit_emit_memo_for(m, target, empty_emit_syms(""))
+    memo.syms = build_emit_syms(input)
+    memo.mode = LlvmEmitMode.Unit
+    populate_nominal_layouts(m, mut memo)
+
+    let tags_by_ty = Map.new<u32, str>()
+    let inline_strings = Set.new<u32>()
+    let thunks = Map.new<u32, NativeThunk>()
+    let disposers = Map.new<u32, str>()
+    let packets = Set.new<u32>()
+    let dummy_seen = Set.new<str>()
+    let _ = try { dev_type_glue(input, m, mut tags_by_ty, mut inline_strings, mut thunks, mut disposers, mut packets, mut dummy_seen)? } catch { _ => [] }
+
+    for pair in tags_by_ty.entries() {
+        let ty = pair.0
+        let tag = pair.1
+        if ty.to_u64() >= m.types.len() { continue }
+        let drop_sym = "__blood_drop_${tag}"
+        if !already_emitted.contains(drop_sym) && seen.insert(drop_sym) {
+            shared_out.push(luce_emit_drop_fn(m, mut memo.abi, ty, tag.clone(), tags_by_ty, inline_strings))
+        }
+        let retain_sym = "__blood_retain_${tag}"
+        if !already_emitted.contains(retain_sym) && seen.insert(retain_sym) {
+            shared_out.push(luce_emit_retain_fn(m, mut memo.abi, ty, tag.clone(), tags_by_ty, inline_strings))
+        }
+        if m.types[ty.to_u64()] is .Buf { elem } {
+            let cow_sym = "__blood_buf_cow_${tag}"
+            if !already_emitted.contains(cow_sym) && seen.insert(cow_sym) {
+                shared_out.push(luce_emit_buf_cow_fn(m, mut memo.abi, elem, tag.clone(), tags_by_ty))
+            }
+        }
+        if inline_strings.contains(ty) {
+            let rehome_sym = "__blood_rehome_${tag}"
+            if !already_emitted.contains(rehome_sym) && seen.insert(rehome_sym) {
+                shared_out.push(luce_emit_rehome_fn(m, mut memo.abi, ty, tag.clone(), tags_by_ty, inline_strings))
+            }
+        }
+        let dslice_sym = "__blood_drop_slice_${tag}"
+        if !already_emitted.contains(dslice_sym) && seen.insert(dslice_sym) {
+            shared_out.push(luce_emit_drop_slice_fn(m, mut memo.abi, ty, tag))
+        }
+    }
+
+    let cap_infos = Map.new<u32, LuceThunkCapInfo>()
+    for b in input.function.blocks {
+        for inst in b.insts {
+            match inst.op {
+                .MakeFn { code, captures, .. } => {
+                    let htys = [input.function.reg_types[r.to_u64()] for r in captures]
+                    cap_infos.insert(code, LuceThunkCapInfo {
+                        is_stack: false,
+                        packet: false,
+                        cap_count: captures.len(),
+                        heap_tys: htys,
+                    })
+                }
+                .MakeStackFn { dst, code, captures, .. } => {
+                    cap_infos.insert(code, LuceThunkCapInfo {
+                        is_stack: true,
+                        packet: packets.contains(dst),
+                        cap_count: captures.len(),
+                        heap_tys: [],
+                    })
+                }
+                _ => ()
+            }
+        }
+    }
+
+    if thunks.len() > 0u64 {
+        let m_full = unit_input_module(input, input.function)
+        let full_memo = unit_emit_memo_for(m_full, target, empty_emit_syms(""))
+        full_memo.mode = LlvmEmitMode.Unit
+        populate_nominal_layouts(m_full, mut full_memo)
+        for pair in thunks.entries() {
+            let code = pair.0
+            let thunk = pair.1
+            if thunk is .Adapter(tsym) {
+                if seen.insert(tsym.clone()) {
+                    if memo.syms.fn_syms.get_cloned(code) is .Some(target_raw) {
+                        let target_sym = sym_ident(target_raw)
+                        let ci = cap_infos.get_cloned(code)
+                        local_out.push(luce_emit_closure_thunk_x64(m_full, mut full_memo.abi, tsym, target_sym, code, ci))
+                    }
+                }
+            }
+        }
+    }
+
+    for b in input.function.blocks {
+        for inst in b.insts {
+            if inst.op is .MakeFn { code, captures, .. } && captures.len() > 0u64 {
+                if disposers.get_cloned(code) is .Some(dsym) {
+                    if seen.insert(dsym.clone()) {
+                        let ctys = [input.function.reg_types[r.to_u64()] for r in captures]
+                        let a = x64_new()
+                        push(mut a, Reg64.Rbx)
+                        mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+                        if plan_layout(m, mut memo.abi, ctys.clone(), [], 0u64) is .Some(cplan) {
+                            let calign = if cplan.total.align < 8u64 { 8u64 } else { cplan.total.align }
+                            let head = align_up(16u64, calign) ?? 16u64
+                            luce_emit_field_walk(mut a, Reg64.Rbx, .None, ctys, cplan.offsets, head, tags_by_ty, inline_strings, "drop")
+                        }
+                        pop(mut a, Reg64.Rbx)
+                        ret(mut a)
+                        local_out.push(luce_x64_finish_img(dsym, move a))
+                    }
+                }
+            }
+        }
+    }
+
+    (local_out, shared_out)
+}
+
+pub fn luce_emit_unit_glue_x64(input: UnitInput, mut seen: Set<str>) -> Vec<ObjImage> {
+    let m = unit_input_own_module(input, input.function)
+    let out: Vec<ObjImage> = []
+    let target = target_from_triple(input.target) ?? return out
+    let memo = unit_emit_memo_for(m, target, empty_emit_syms(""))
+    memo.syms = build_emit_syms(input)
+    memo.mode = LlvmEmitMode.Unit
+    populate_nominal_layouts(m, mut memo)
+
+    let tags_by_ty = Map.new<u32, str>()
+    let inline_strings = Set.new<u32>()
+    let thunks = Map.new<u32, NativeThunk>()
+    let disposers = Map.new<u32, str>()
+    let packets = Set.new<u32>()
+    let dummy_seen = Set.new<str>()
+    let _ = try { dev_type_glue(input, m, mut tags_by_ty, mut inline_strings, mut thunks, mut disposers, mut packets, mut dummy_seen)? } catch { _ => [] }
+
+    for pair in tags_by_ty.entries() {
+        let ty = pair.0
+        let tag = pair.1
+        if ty.to_u64() >= m.types.len() { continue }
+        let drop_sym = "__blood_drop_${tag}"
+        if seen.insert(drop_sym) {
+            out.push(luce_emit_drop_fn(m, mut memo.abi, ty, tag.clone(), tags_by_ty, inline_strings))
+        }
+        let retain_sym = "__blood_retain_${tag}"
+        if seen.insert(retain_sym) {
+            out.push(luce_emit_retain_fn(m, mut memo.abi, ty, tag.clone(), tags_by_ty, inline_strings))
+        }
+        if m.types[ty.to_u64()] is .Buf { elem } {
+            let cow_sym = "__blood_buf_cow_${tag}"
+            if seen.insert(cow_sym) {
+                out.push(luce_emit_buf_cow_fn(m, mut memo.abi, elem, tag.clone(), tags_by_ty))
+            }
+        }
+        if inline_strings.contains(ty) {
+            let rehome_sym = "__blood_rehome_${tag}"
+            if seen.insert(rehome_sym) {
+                out.push(luce_emit_rehome_fn(m, mut memo.abi, ty, tag.clone(), tags_by_ty, inline_strings))
+            }
+        }
+        let dslice_sym = "__blood_drop_slice_${tag}"
+        if seen.insert(dslice_sym) {
+            out.push(luce_emit_drop_slice_fn(m, mut memo.abi, ty, tag))
+        }
+    }
+
+    let cap_infos = Map.new<u32, LuceThunkCapInfo>()
+    for b in input.function.blocks {
+        for inst in b.insts {
+            match inst.op {
+                .MakeFn { code, captures, .. } => {
+                    let htys = [input.function.reg_types[r.to_u64()] for r in captures]
+                    cap_infos.insert(code, LuceThunkCapInfo {
+                        is_stack: false,
+                        packet: false,
+                        cap_count: captures.len(),
+                        heap_tys: htys,
+                    })
+                }
+                .MakeStackFn { dst, code, captures, .. } => {
+                    cap_infos.insert(code, LuceThunkCapInfo {
+                        is_stack: true,
+                        packet: packets.contains(dst),
+                        cap_count: captures.len(),
+                        heap_tys: [],
+                    })
+                }
+                _ => ()
+            }
+        }
+    }
+
+    if thunks.len() > 0u64 {
+        let m_full = unit_input_module(input, input.function)
+        let full_memo = unit_emit_memo_for(m_full, target, empty_emit_syms(""))
+        full_memo.mode = LlvmEmitMode.Unit
+        populate_nominal_layouts(m_full, mut full_memo)
+        for pair in thunks.entries() {
+            let code = pair.0
+            let thunk = pair.1
+            if thunk is .Adapter(tsym) {
+                if seen.insert(tsym.clone()) {
+                    if memo.syms.fn_syms.get_cloned(code) is .Some(target_raw) {
+                        let target_sym = sym_ident(target_raw)
+                        let ci = cap_infos.get_cloned(code)
+                        out.push(luce_emit_closure_thunk_x64(m_full, mut full_memo.abi, tsym, target_sym, code, ci))
+                    }
+                }
+            }
+        }
+    }
+
+    for b in input.function.blocks {
+        for inst in b.insts {
+            if inst.op is .MakeFn { code, captures, .. } && captures.len() > 0u64 {
+                if disposers.get_cloned(code) is .Some(dsym) {
+                    if seen.insert(dsym.clone()) {
+                        let ctys = [input.function.reg_types[r.to_u64()] for r in captures]
+                        let a = x64_new()
+                        push(mut a, Reg64.Rbx)
+                        mov_rr(mut a, Reg64.Rbx, Reg64.Rdi)
+                        if plan_layout(m, mut memo.abi, ctys.clone(), [], 0u64) is .Some(cplan) {
+                            let calign = if cplan.total.align < 8u64 { 8u64 } else { cplan.total.align }
+                            let head = align_up(16u64, calign) ?? 16u64
+                            luce_emit_field_walk(mut a, Reg64.Rbx, .None, ctys, cplan.offsets, head, tags_by_ty, inline_strings, "drop")
+                        }
+                        pop(mut a, Reg64.Rbx)
+                        ret(mut a)
+                        out.push(luce_x64_finish_img(dsym, move a))
+                    }
+                }
+            }
+        }
+    }
+
+    out
+}

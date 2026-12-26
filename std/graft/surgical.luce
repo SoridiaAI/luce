@@ -1,0 +1,75 @@
+/// Luce Stage 3 — Surgical Hot-Patching (`graft`) with Atomic Rollback (MIT)
+/// General-purpose live surgical patching of rules, lookup tables, filters, routing weights,
+/// or model parameters by exact locus — zero recompilation, zero full-table copy,
+/// versioned patch log, and O(k) bit-exact atomic rollback.
+namespace std.graft;
+
+@derive(Copy, Eq)
+pub struct GraftPatch {
+    pub version: u64
+    pub locus: u64
+    pub old_val: i64
+    pub new_val: i64
+}
+
+pub struct GraftStore {
+    pub data: Vec<i64>
+    pub version: u64
+    pub log: Vec<GraftPatch>
+}
+
+pub fn graft_store_new(initial: Vec<i64>) -> GraftStore {
+    GraftStore { data: initial.clone(), version: 0u64, log: [] }
+}
+
+pub fn graft_read(store: GraftStore, locus: u64) -> Option<i64> {
+    if locus >= store.data.len() { return .None }
+    .Some(store.data[locus])
+}
+
+/// Apply one surgical patch at `locus` in O(1), advancing store version.
+pub fn graft_apply(mut store: GraftStore, locus: u64, new_val: i64) -> Option<u64> {
+    if locus >= store.data.len() { return .None }
+    let next_ver = store.version + 1u64
+    let old_val = store.data[locus]
+    store.data[locus] = new_val
+    store.log.push(GraftPatch { version: next_ver, locus: locus, old_val: old_val, new_val: new_val })
+    store.version = next_ver
+    .Some(next_ver)
+}
+
+/// Apply an atomic multi-locus batch under a single version id.
+pub fn graft_apply_batch(mut store: GraftStore, loci: [u64], vals: [i64]) -> Option<u64> {
+    if loci.len() != vals.len() { return .None }
+    let i = 0u64
+    while i < loci.len() {
+        if loci[i] >= store.data.len() { return .None }
+        i = i + 1u64
+    }
+    let next_ver = store.version + 1u64
+    let j = 0u64
+    while j < loci.len() {
+        let loc = loci[j]
+        let old_val = store.data[loc]
+        let nv = vals[j]
+        store.data[loc] = nv
+        store.log.push(GraftPatch { version: next_ver, locus: loc, old_val: old_val, new_val: nv })
+        j = j + 1u64
+    }
+    store.version = next_ver
+    .Some(next_ver)
+}
+
+/// Atomically roll back all surgical patches newer than `target_version`, restoring bit-exact state.
+pub fn graft_rollback(mut store: GraftStore, target_version: u64) -> bool {
+    if target_version > store.version { return false }
+    while store.log.len() > 0u64 {
+        let last_idx = store.log.len() - 1u64
+        let entry = store.log[last_idx]
+        if entry.version <= target_version { break }
+        store.data[entry.locus] = entry.old_val
+        let _ = try store.log.pop()
+    }
+    store.version = target_version
+    true
+}

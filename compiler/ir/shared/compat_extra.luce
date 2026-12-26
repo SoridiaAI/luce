@@ -1,0 +1,2041 @@
+/// Minimal shared IR schemas & zero-LLVM stubs extracted from removed compiler/llvm/.
+namespace compiler;
+
+// from body/fn_emit.blood
+@derive(Eq, std.Hash, Copy)
+priv struct AtomDomPair { priv def_bi: u64, priv use_bi: u64 }
+
+// from body/fn_emit.blood
+pub struct AtomOrderCache {
+    priv ready: bool = false
+    /// `0` = unseen, `1..=5` = unique constant ordering `status - 1`, `6` = non-const or >= 2 defs.
+    priv status: Vec<u8> = []
+    priv pos: Map<u32, (u64, u64)> = Map.new<u32, (u64, u64)>()
+    priv extra: Map<u32, AtomOrderSlot> = Map.new<u32, AtomOrderSlot>()
+    priv dom: Map<AtomDomPair, bool> = Map.new<AtomDomPair, bool>()
+    priv dom_scratch: DomScratch = DomScratch {}
+}
+
+// from body/fn_emit.blood
+@derive(Copy)
+priv enum AtomOrderSlot {
+    Unique { bi: u64, ii: u64, ord: u8 }
+    Ambiguous
+}
+
+// from metadata.blood
+pub enum BlockIdMap {
+    Identity { len: u64 }
+    ById { rows: Map<u32, u64> }
+}
+
+// from llvm_body.blood
+@derive(Copy)
+pub enum BoundsPolicy { Checked, Unchecked }
+
+// from home.blood
+pub struct BufPushPlan {
+    reserve_inst: u64
+    push_inst: u64
+    elem: u32
+    fields: Vec<u32>
+}
+
+// from llvm_unit/clmul.blood
+pub const CLMUL_SPEC_MAX_OPS: u64 = 2048
+
+// from llvm_unit_input/verify.blood
+pub const CONST_BUF_SET_THRESHOLD: u64 = 8u64
+
+// from llvm_crash_unwind.blood
+pub const CRASH_ALTSTACK_BYTES: u64 = 65536
+
+// from ffi/caggregate.blood
+@derive(Copy)
+pub struct CallSlots { block: u32, inst: u64, next: u64 }
+
+// from calls.blood
+@derive(Copy)
+pub enum CallStage { None, OwnedValue, SpillValue, SliceSlot, ViewStrAsStr, ViewPairDeref }
+
+// from llvm_type_glue/enums_closures_runtime.blood
+pub struct CheckedClosure { priv body_row: u64, priv abi: FnAbi, priv body: FnAbi, priv large_frame: bool }
+
+// from crypto/sha256.blood
+@derive(Copy)
+pub enum ClmulMode {
+    Software,
+    X86Pclmul,
+    X86PclmulDirect,
+    ArmPmull,
+    ArmPmullLinuxProbe,
+    ArmPmullWinProbe,
+}
+
+// from llvm_unit/clmul.blood
+@derive(Copy)
+priv enum ClmulOverride { Auto, Direct, Software }
+
+// from llvm_type_glue.blood
+pub struct ClosureGlue { params: Vec<BirFnParam>, ret: u32, caps: Vec<u32>, forwards_fails: bool = false }
+
+// from metadata.blood
+@derive(Copy)
+pub enum ColdEdge { Then, Else }
+
+// from llvm_unit_input/verify.blood
+pub struct ConstBufIndex { priv rows: Map<u32, u64>, priv sets: Map<u32, Set<Vec<u64>>> }
+
+// from cont_split.blood
+pub struct ContActiveCall {
+    pub state_id: u16,
+    pub dst_reg: Option<u32>,
+    pub dst_slot_ptr: str,
+    pub dst_slot_align: u64,
+    pub dst_is_unit: bool,
+    pub resume_slot_ptr: str,
+}
+
+// from body/cow_hoist.blood
+@derive(Copy)
+priv struct CowBufKey {
+    root: u32,
+    depth: u8,
+    f0: u32,
+    f1: u32,
+    f2: u32,
+    f3: u32,
+}
+
+// from body/fn_emit.blood
+@derive(Copy)
+pub enum DebugInfo { Off, Dwarfd { location: u64 } }
+
+// from body/division.blood
+@derive(Copy)
+pub enum DivisionPlan { Native, Reciprocal { setup: ReciprocalSetup }, Guarded { setup: ReciprocalSetup, begin: u32, bound: u32, scalar: BirScalar } }
+
+// from body/division.blood
+@derive(Copy)
+pub struct DivisionSite { dst: u32, plan: DivisionPlan }
+
+// from llvm_rt_glue.blood
+pub struct DomScratch {
+    seen: Vec<u32> = []
+    stamp: u32 = 0u32
+    stack: Vec<u64> = []
+    map_built: bool = false
+    by_id: Map<u32, u64> = Map.new<u32, u64>()
+}
+
+// from llvm_body.blood
+pub struct Emit {
+    out: str = ""
+    memo: EmitMemo
+    md: ModuleMetadata
+    traps: TrapSiteTable
+    glue: Vec<u32>
+    flags: HeadFlags
+    bounds: BoundsPolicy
+}
+
+// from llvm_unit_rt.blood
+pub struct EmitMemo {
+    abi: AbiMemo
+    mode: LlvmEmitMode = LlvmEmitMode.Module
+    /// The unit's TLS and shared-definition ledger, inline so every write lands on this memo's own
+    /// list; `begin_tracking` turns it on, and `target` is read only while `on` holds.
+    tracking: EmitTrackState = EmitTrackState { on: false, target: LlvmTarget.Aarch64MacOs, meta: EmitMeta { tls: Vec.new(), shared: Vec.new() } }
+    /// Role-indexed symbol and baked-const tables, built once from either `BirModule`
+    /// ([[compiler.build_module_emit_syms]]) or a verified `UnitInput` ([[compiler.build_emit_syms]]).
+    syms: EmitSyms
+    ty_names: buf<str>
+    arena_drops: Option<bool> = Option<bool>.None
+    /// Defs whose bodies this writer proved charge no heap counter (`heap_clean_bodies`), so a
+    /// call to one takes no heap charge. Empty for a writer that proves nothing, which keeps them.
+    heap_clean: Vec<u32> = []
+    /// Indexed constant definitions and cached trap result; populated upfront in whole-module mode,
+    /// and populated lazily in unit mode by `finish_fn_unit_in` when `m.consts.len() > 8` (reused
+    /// across a `UnitShardBatch` while `m.consts` and `m.refs.len()` remain fixed).
+    module_consts: ConstIndex = empty_const_index()
+    /// Memoized unit-mode `type_glue_tag_in` results keyed by `m.types` index (`EmitMemo` is
+    /// scoped to one `BirModule`, shared only across functions in the same unit).
+    glue_tags: Map<u32, str> = Map.new()
+    /// Whether nominal type spellings record referenced defs below; enabled per function unit in
+    /// `emit_unit_body_in` and paused during typedef emission and `glue_types_of`.
+    track_types: bool = false
+    /// Struct defs spelled by value in the active unit (`%S_*`).
+    used_structs: Set<u32> = Set.new()
+    /// Tagged enum defs whose `%E_*` head was spelled in the active unit.
+    used_enum_heads: Set<u32> = Set.new()
+    /// Tagged enum defs handed out as a `TaggedEnum` witness in the active unit (`%E_*` + `%EV_*`).
+    used_enum_variants: Set<u32> = Set.new()
+}
+
+// from llvm_unit_rt.blood
+pub struct EmitMeta { tls: Vec<str>, shared: Vec<UnitSharedSym> }
+
+// from llvm_unit_rt.blood
+pub struct EmitSyms {
+    fn_syms: Map<u32, str>,
+    thunk_syms: Map<u32, str>,
+    dispose_syms: Map<u32, str>,
+    cbenc_syms: Map<u32, str>,
+    blame_syms: Map<u32, str>,
+    unit_name: str,
+    const_syms: Map<u32, str>,
+    baked_arrays: Set<u32> = Set.new(),
+    baked_structs: Set<u32> = Set.new(),
+    const_texts: Map<u32, str>,
+    const_bufs: Map<str, u64>,
+    /// The scalar constants this unit's `LoadConstDef`s spell as immediates, keyed by def.
+    const_literals: Map<u32, BirLiteral> = Map.new(),
+    fail_exit_syms: Map<u32, str>,
+    result_enum_tags: Map<u32, str>,
+    nominal_layouts: Map<u32, LayoutHash> = Map.new(),
+    /// Set once `populate_nominal_layouts` (or `const_unit_rows`) has run so an empty map stays empty.
+    nominal_layouts_ready: bool = false,
+    /// Canonical sanitized nominal labels keyed by structural `LayoutHash` (lex-first on collision).
+    nominal_labels: Map<LayoutHash, str> = Map.new(),
+    /// Raw sanitized nominal labels keyed by unit-local `def` (merged into `nominal_labels` by
+    /// `populate_nominal_layouts` or on fallback lookup when `nominal_layouts` was not pre-populated).
+    nominal_def_labels: Map<u32, str> = Map.new(),
+    debug_labels: Map<u32, str> = Map.new(),
+    /// Whether a late `record_unit_nominal_label` wrote a `nominal_def_labels` entry after
+    /// `nominal_layouts_ready` became `true` without matching `nominal_layouts[def]`.
+    priv nominal_def_labels_dirty: bool = false,
+}
+
+// from llvm_unit_rt.blood
+pub struct EmitTrackState {
+    on: bool = false,
+    target: LlvmTarget = LlvmTarget.Aarch64MacOs,
+    meta: EmitMeta = EmitMeta { tls: Vec.new(), shared: Vec.new() },
+    /// Lazy `sym -> first row index` into `meta.shared`, built once
+    /// `meta.shared.len() > SHARED_SEEN_SPILL` so repeated rows avoid scanning `meta.shared`.
+    priv shared_seen: Map<str, u64> = Map.new<str, u64>(),
+    /// Whether `shared_seen` is populated for the active `meta.shared` ledger.
+    priv shared_seen_ready: bool = false,
+}
+
+// from llvm_unit.blood
+@derive(Copy)
+pub enum EntryReturn { Unit, ExitCode }
+
+// from llvm_unit_input/verify.blood
+@derive(Copy)
+priv enum EnumNameCheck { Check, Skip }
+
+// from llvm_body.blood
+pub struct FnCtx { f: BirFunction, target: LlvmTarget, abi: FnAbi, ownership: FnOwnership, strings: StaticStrings, recoverable_handles: bool = false, never_static: Vec<u32> = [], staged: Vec<StagedConst> = [], staged_regs: Vec<StagedConstReg> = [], simd_isa: SimdIsa = SimdIsa.Generic, simd_dotprod: bool = false, rt_mode: RtMode = RtMode.Program, target_attrs: TargetCpuAttrs = TargetCpuAttrs {}, monotonic_contracts: bool = false, hoist_buf_grow: bool = true, with_cap_defs: Vec<u32> = [], switch_inline_defs: Vec<u32> = [], simd_features: u16 = 0u16, pub spin_loop_hint: bool = false, pub frame_addr_def: Option<u32> = .None, pub check_mode: TestCheckMode = .Assert }
+
+// from body/fn_emit.blood
+pub struct FnEmitter {
+    steps: StepCount = StepCount.Off
+    /// Contract markers charge a step instead of suspending the countdown (`step_inst`).
+    monotonic_contracts: bool = false
+    /// The prologue saved `__blood_heap_deadline` and `__blood_copy_deadline`, and every return restores them.
+    saves_heap: bool = false
+    saves_copies: bool = false
+    traps: TrapSiteTable
+    glue: Vec<u32>
+    states: Vec<SlotState>
+    moved: Vec<u32>
+    call_slots: CallSlots = CallSlots { block: 0, inst: 0, next: 0 }
+    /// The thread-local locals this function has taken, numbered per function: every body line
+    /// that names a thread-local global localizes it at its site (b3544 piece 3).
+    tls: u64 = 0
+    tls_refs: Vec<str> = Vec.new()
+    frame: ValueFrame
+    divisions: Vec<DivisionSite> = []
+    cycles: BlockCycles = BlockCycles { ids: BlockIdMap.Identity { len: 0 }, on_cycle: std.buf.new() }
+    /// Block IDs owned exclusively by arms of a large `Switch` (`>= SWITCH_COLD_ARMS_MIN` cases)
+    /// and small eligible callee defs whose direct calls in those blocks receive call-site
+    /// `alwaysinline` in optimized builds (issue #1308). Empty outside large switches.
+    switch_inline_blocks: Set<u32> = Set.new()
+    switch_inline_callees: Set<u32> = Set.new()
+    at: Option<InstPosition>
+    key: SymbolHash
+    bounds: BoundsPolicy = BoundsPolicy.Checked
+    /// The body of a `@c_fn("sym", signal_safe: true)`: every trap is the bare `@llvm.trap()`
+    /// ([[trap_ir]]), never the runtime's `@__blood_trap_*` diagnostic and unwind.
+    signal_safe: bool = false
+
+    /// The names a failed assert's cold exit takes (b3617), one counter shared by every cold block
+    /// in the function so their value prints cannot clash.
+    prints: u64 = 0
+    /// Explicit blame symbol and check-global prefix supplied from `UnitInput` (empty in whole-module mode).
+    blame_sym: str = ""
+    chk_prefix: str = ""
+    /// Emit shared anonymous `@.site_anon` / `@.fn_anon` constants instead of per-site blame records.
+    strip_blame: bool = false
+    /// The debug location every body line names, and whether this function is emitted located
+    /// at all (b3544 piece 4): the body's own text is finished when its last line is written.
+    debug: DebugInfo = DebugInfo.Off
+    /// This body branches to a block at or before the one it leaves, an inline expansion's own
+    /// loop included: the body holds a loop, so a shard gives its definition `align 64`.
+    looped: bool = false
+    /// The entry-block cells the walk took, rendered under the entry label ahead of the body.
+    allocas: Vec<IrAlloca> = Vec.new()
+    /// Owning by-value `MakeStackFn` capture cells allocated in the entry block and dropped at frame exit.
+    stack_caps: Vec<OwnedStackCap> = Vec.new()
+    /// `u32` `boolx16.bitmask()` SSA register names redirected to a 64-bit NEON nibble-mask
+    /// (`shrn.8b` -> `i64`, four identical bits `0x0`/`0xF` per lane `0..15`).
+    nibble_masks: Map<str, u64> = Map.new<str, u64>()
+    /// Registers and slots holding writable padded slices backed by a `@repr(C, union)`.
+    union_slice_regs: Vec<u32> = Vec.new()
+    union_slice_slots: Vec<u32> = Vec.new()
+    /// Mutable padded union captures of `MakeStackFn` closures and reg/slot provenance links.
+    union_fn_caps: Vec<UnionFnCap> = Vec.new()
+    union_fn_reg_caps: Vec<UnionCapRef> = Vec.new()
+    union_fn_slot_caps: Vec<UnionCapRef> = Vec.new()
+    ptr_width: PtrWidth = PtrWidth.B64
+    target: LlvmTarget = LlvmTarget.X86_64Linux
+    pub rt_mode: RtMode = .Program
+    simd_isa: SimdIsa = SimdIsa.Generic
+    target_attrs: TargetCpuAttrs = TargetCpuAttrs {}
+    source: Option<UnitSource> = Option<UnitSource>.None
+    /// Raw `UnitSource.file` for which `sanitized_file` was computed; empty until populated.
+    priv sanitized_file_src: str = ""
+    /// Lazily cached [[sanitize_profile_path]] result for `sanitized_file_src`; empty until populated.
+    priv sanitized_file: str = ""
+    /// Lazily populated per-function consumer summary for `movemask_analyze` / `movemask_pred_mode`.
+    movemask_preds: Option<MovemaskCache> = Option<MovemaskCache>.None
+    /// Lazily updated per-block nearest-def cache for `lane_prior_def_cached` (assumes `f` stays immutable for `fe`).
+    lane_defs: LaneDefCache = LaneDefCache {}
+    /// Lazily built per-function unique constant ordering index for `atom_const_order_cached` (assumes `f` stays immutable for `fe`).
+    atom_orders: AtomOrderCache = AtomOrderCache {}
+    /// Loop-hoisted static-buffer keys detached from `.rodata` for the block being emitted.
+    cow_active: Vec<CowBufKey> = Vec.new()
+    /// Lazily populated type-to-index map for `glue` (assumes append-only; shrink triggers rebuild, in-place overwrite unsupported).
+    priv glue_index: GlueInternIndex = GlueInternIndex {}
+    /// Scoped `!alias.scope` / `!noalias` metadata suffix active for the current validated
+    /// triangular-loop element load or store; empty for all other instructions.
+    pub active_alias_md: str = ""
+    /// Active stackless suspend call descriptor during continuation-split lowering (`None` otherwise).
+    pub cont_call: Option<ContActiveCall> = Option<ContActiveCall>.None
+    priv clmul_override: ClmulOverride = .Auto
+    priv clmul_twin_callees: Vec<u32> = []
+}
+
+// from body/fn_emit.blood
+@derive(Copy)
+pub struct ForwardedStrLen { block: u32, index: u64, src: u32, tmp: u64 }
+
+// from home.blood
+pub struct FrameHomes { regs: Vec<RegHome>, slots: Vec<SlotHome>, lifetimes: Vec<LifetimeMark> = [], buf_pushes: Vec<BufPushPlan> = [] }
+
+// from glue/ownership.blood
+pub struct GlueInternIndex {
+    /// Open-addressed index backing `ids` without duplicating its `u32` keys.
+    priv rows: TableIndex = TableIndex.new()
+}
+
+// from llvm_unit_rt.blood
+pub struct GlueOut { defs: Vec<IrGlueDef> = Vec.new(), head: Option<IrGlueHead> = Option.None, body: str = "", uses: Vec<str> = Vec.new(), types: Vec<str> = Vec.new(), comdat: bool }
+
+// from ir/preamble.blood
+@derive(Copy)
+pub struct HeadFlags {
+    has_buf: bool
+    has_heap_allocations: bool
+    uses_arena_drops: bool
+    has_fallible: bool
+    uses_unwind: bool
+    step_budget: bool
+}
+
+// from llvm_ir_verifier_tests.blood
+pub const IR_JUDGE_MIN_LLVM: u64 = 23;
+
+// from body/fn_emit.blood
+@derive(Copy)
+pub struct InstPosition {
+    block: u32
+    index: u64
+    origin: Option<u32>
+}
+
+// from llvm_rt_views.blood
+pub struct IrEscOperands {
+    a: view str,
+    b1: view str,
+    c: view str,
+    d: view str,
+}
+
+// from body/fn_emit.blood
+pub struct LaneDefCache {
+    priv block: Option<u32> = Option.None
+    priv scanned: u64 = 0u64
+    priv last: Map<u32, u64> = Map.new<u32, u64>()
+}
+
+// from home.blood
+@derive(Copy, Eq, Ord)
+pub enum LifetimeEdge { Start, End }
+
+// from home.blood
+@derive(Copy, Eq, Ord)
+pub struct LifetimeMark { inst: u64, edge: LifetimeEdge, target: LifetimeTarget, bytes: u64 }
+
+// from home.blood
+@derive(Copy, Eq, Ord)
+pub enum LifetimeTarget { Slot { id: u32 }, Reg { id: u32 } }
+
+// from llvm_unit_rt.blood
+@derive(Eq, Copy)
+pub enum LlvmEmitMode {
+    Module
+    Unit
+}
+
+// from metadata.blood
+@derive(Eq, Hash, Copy)
+pub struct LocationKey { scope: u64, line: u64, col: u64 = 0 }
+
+// from metadata.blood
+pub struct ModuleMetadata { debug: bool, mode: LocateMode = LocateMode.Off, optimized: bool = true, nodes: Vec<str>, shared: Map<str,u64>, locations: Map<LocationKey,u64>, base: u64 = 0, dir: str = "" }
+
+// from body/fn_emit.blood
+pub struct MovemaskCache {
+    priv flags: buf<u8>
+    priv def_blk: buf<u32>
+    /// `1 + slot` when register `r` is stored once into a validated movemask slot; `0` otherwise.
+    priv store_slot: buf<u32>
+    /// `1 + src_reg` when slot `s` is written solely by a same-block post-def `StorePlace(s, [], src_reg)`
+    /// and only accessed by `LoadPlace`/`TakeSlot`/`DropSlot`; `0` untouched; `0xffff_ffff` invalid.
+    priv slot_src: buf<u32>
+    /// Intrusive per-slot list of validated loads (`0` = empty, `1 + k` = index into `load_*`).
+    priv slot_load_head: buf<u32>
+    priv load_reg: Vec<u32>
+    priv load_blk: Vec<u32>
+    priv load_next: Vec<u32>
+    /// Intrusive per-register list of cross-block read sites for movemask dsts and their slot loads
+    /// (`0` = empty, `1 + k` = index into `xread_*`).
+    priv xread_head: buf<u32>
+    priv xread_blk: Vec<u32>
+    priv xread_next: Vec<u32>
+}
+
+// from llvm_entry.blood
+pub struct NicheTag { offset: u64, raw: BirScalar, logical: BirScalar, dataful: u32, values: Vec<u64> }
+
+// from llvm_unit.blood
+pub const OWN_NOMINAL_SET_THRESHOLD: u64 = 16u64
+
+// from body/fn_emit.blood
+pub struct OwnedStackCap { cell: str, live: str, head: Option<str> = Option.None, unwind_node: Option<str> = Option.None, ty: u32 }
+
+// from llvm_rt_prelude.blood
+pub const RT_HOOK_CONT_SCRATCH_RESERVE: str = "blood_rt_cont_scratch_reserve"
+
+// from llvm_rt_prelude.blood
+pub const RT_HOOK_PREEMPT_POLL: str = "blood_rt_preempt_poll"
+
+// from llvm_rt_prelude.blood
+pub const RT_HOOK_RESTORE_ABNORMAL_EXIT: str = "blood_restore_abnormal_exit"
+
+// from llvm_rt_prelude.blood
+pub const RT_HOOK_RESTORE_ABNORMAL_EXIT_ASYNC: str = "blood_restore_abnormal_exit_async"
+
+// from llvm_rt_prelude.blood
+pub const RT_HOOK_SCOPE_UNWIND: str = "blood_rt_scope_unwind"
+
+// from body/division.blood
+@derive(Copy)
+pub enum ReciprocalSetup { Promote, FirstUse { id: u32 } }
+
+// from home.blood
+@derive(Copy)
+pub enum RegHome {
+    /// Its own entry `alloca`.
+    ScratchAlloca
+    /// Never defined or read (a join's phantom root): no cell, no zeroing, no drop.
+    Dead
+    /// H1: a whole read of `slot` that nothing touches while the register lives, and no thread can
+    /// write (no interior mutability): the cell is the slot's own storage and the read copies nothing.
+    BorrowedPtr { slot: u32 }
+    /// H2: defined once and moved whole into `slot` in the same block with nothing touching the slot's
+    /// storage between: the definition writes it and the store copies nothing. `elide_def`: the
+    /// definition is itself a whole read of storage the slot shares, so it copies nothing either.
+    DestPlace { slot: u32, elide_def: bool }
+    /// H2: defined in the block that returns it through `%__sret`, which it is.
+    DestSret
+    /// H4: single-use borrowed place read feeding a `SlotHome.BorrowPtr` slot directly via `ptr`
+    /// store into `%lptr_<slot>`, skipping `%areg_<r>`, full-value `memcpy`, and `__blood_rehome_t`.
+    BorrowPlace { slot: u32 }
+    /// H5: borrowed place read consumed strictly in place (or unused) with only pure reads before
+    /// its sole use in the same block, an unused non-owning trap-free `Copy` place read, a
+    /// single-use non-owning `Copy` place read consumed by a disjoint `BirOp.StorePlace` across
+    /// pure reads in the same block (`alias: PtrAlias.NoAlias`), or a non-owning addressable
+    /// `ExtractEnumField` (`NicheWords`, `WordPair`, or `LargeAggregate` tagged, non-cell) consumed
+    /// strictly in place (or unused) across pure reads in the same block; `%areg_<r>` is bound
+    /// directly to `place_ptr(P)` or the enum field GEP at the def. Defaults to `PtrAlias.Shared`;
+    /// `PtrAlias.NoAlias` is set only when H5 proves the source disjoint from its sole store
+    /// target, allowing [[push_store_aligned]] to emit `llvm.memcpy` instead of `llvm.memmove`.
+    InlinePlace { alias: PtrAlias = .Shared }
+    /// H6: single-use aggregate register moved whole into `field` of `parent` (non-union
+    /// `MakeStruct`, `MakeTuple`, or dataful `MakeEnum` `NicheWords` / `LargeAggregate` tagged)
+    /// later in the same block while `parent`'s root container is untouched: `%areg_<r>` is that
+    /// field pointer inside `%areg_<parent>` (`gep_slot` is the LLVM struct element index, or
+    /// `None` for byte offset `byte_offset`, e.g. `0` for `NicheWords` or `payload_offset +
+    /// variant_offset` for `LargeAggregate` tagged enums) and the copy into `parent` is skipped.
+    DestField { parent: u32, field: u32, gep_slot: Option<u32>, byte_offset: u64 = 0u64 }
+    /// H7: single-use aggregate register constructed locally and moved whole into a `BirOp.BufPush`
+    /// later in the same block with no intervening traps, calls, allocations, or conflicting
+    /// touches: the buffer's next slot is reserved before the earliest homed def, `%areg_<r>` is
+    /// bound to that slot (along with any `DestField` descendants), and the `BufPush` only commits
+    /// ownership and `len + 1`.
+    DestBuf { push_inst: u64 }
+}
+
+// from llvm_unit_input/verify.blood
+pub struct RtClaims { priv defs: std.IdSet, priv syms: Set<str>, priv names: Set<str>, priv fail_by_def: Map<u32, str>, priv fail_by_sym: Map<str, u32>, priv derived: bool, priv fault: Option<str> }
+
+// from llvm_unit_rt.blood
+pub const SHARED_BODY_DERIVE_CV: [u32; 8] = std.hash.derive_key_cv_short(SHARED_BODY_DOMAIN)
+
+// from llvm_unit_rt.blood
+pub const SHARED_BODY_DOMAIN: str = "b2.unit-shared.v1"
+
+// from llvm_unit_rt.blood
+pub const SHARED_SEEN_SPILL: u64 = 16u64
+
+// from home.blood
+@derive(Copy)
+pub enum SlotHome {
+    /// Its own entry `alloca`.
+    Own
+    /// H3: the join slot an `sret` return reads its value from is `%__sret`.
+    SretOut
+    /// A join slot whose value only crosses one edge into `root`'s storage, which it shares.
+    Join { root: u32 }
+    /// H4: a `LendingTemp` slot whose every write is an addressable borrowed `Read(P)` and every
+    /// other use is read-only. Stored as `alloca ptr` (`%lptr_<slot>`) holding the lender address.
+    BorrowPtr
+    /// Backed directly by an immutable baked constant global (`plan_staged_consts`): no entry `alloca`.
+    Staged
+    /// Never referenced by any op, ownership op, entry state, ownership change, parameter, or home: no entry `alloca`.
+    Dead
+}
+
+// from body/fn_emit.blood
+pub enum SlotStorage {
+    Ptr { name: str }
+    /// H4: a `LendingTemp` stored as `alloca ptr` (`%lptr_N`) holding the lender's address.
+    IndirectPtr { cell: str }
+    SsaSlice { ptr: str, len: str }
+    /// A thin `view T` read parameter: `ptr` is the caller's `T*` itself (`ParamAbi.RefPtr` with
+    /// `RefVia.ThinView`), so a leading `Deref` is no load. `cell` is an entry `alloca ptr` holding
+    /// it, read only where the view's own place is named (`view (view T)`); mem2reg deletes it otherwise.
+    SsaView { ptr: str, cell: str }
+    /// Dead slot (`SlotHome.Dead`): no entry `alloca` and no storage pointer.
+    Dead
+}
+
+// from calls.blood
+@derive(Copy)
+priv enum StageParamKind { Other, MovePtr, RefPtr { via: RefVia } }
+
+// from body/places.blood
+@derive(Copy)
+pub struct StagedConst { pub slot: u32, pub reg: u32, pub def: u32 }
+
+// from body/places.blood
+@derive(Copy)
+pub struct StagedConstReg { pub reg: u32, pub def: u32, pub offset: u64 }
+
+// from llvm_rt_prelude.blood
+pub struct StateCell { slot: u8, symbol: str, tls: bool, read_only: bool, width: u64, owner: StateOwner }
+
+// from body/fn_emit.blood
+pub struct StrLit { pub sym: str, pub len: u64 }
+
+// from llvm_unit_rt.blood
+pub const TYPE_GLUE_DOMAIN: str = "b2.type-glue.v2"
+
+// from runtime/trap_sites.blood
+pub struct TrapSiteIndex {
+    priv keys_ready: bool = false
+    priv synced: u64 = 0u64
+    priv min_len: u64 = 0u64
+    priv keys: Set<str> = Set.new<str>()
+    priv loc_owner: str = ""
+    priv loc_syms: Map<str, str> = Map.new<str, str>()
+    priv has_anon_site: bool = false
+    priv has_anon_fn: bool = false
+    priv has_sso_pack: bool = false
+}
+
+// from runtime/trap_sites.blood
+pub struct TrapSiteTable {
+    sites: Vec<EmitRow>,
+    allocs: Vec<EmitRow>,
+    strip_blame: bool = false,
+    /// Count of [[intern_site]], [[intern_anon_site]], and [[intern_located_site]] calls recorded
+    /// against this table (including deduplicated hits and anonymous-site rewrites), summed across
+    /// [[merge_traps]], so writers such as `@export` wrappers can tell without scanning IR whether
+    /// marshaling emitted a trap site.
+    trap_interns: u64 = 0u64,
+    /// Lazily maintained dedup and located-site cache over `sites` (assumes external append-only;
+    /// call [[reset_trap_site_index]] after replacing `sites` in place).
+    priv idx: TrapSiteIndex = TrapSiteIndex {},
+}
+
+// from body/fn_emit.blood
+@derive(Copy)
+pub struct UnionCapRef { id: u32, cap: u64, direct: bool = true }
+
+// from body/fn_emit.blood
+pub struct UnionFnCap {
+    dst: u32
+    cap_idx: u64
+    env_slot: str
+    ptr_slot: str
+    len_slot: str = ""
+    align: u64
+    size: u64
+    is_slice: bool = false
+    is_buf_slice: bool = false
+    root: BirPlace
+}
+
+// from llvm_unit/batch.blood
+pub struct UnitShardBatch {
+    /// The shared tables; `function` (reduced to its `unit_fn_head` once validated),
+    /// `self_sym`, `steps` and `rt_decls` are the latest unit's.
+    priv input: UnitInput
+    /// Every callee record, each unit's own function's included, and each one's row by def.
+    priv callees: Vec<UnitCallee>
+    priv callee_rows: Map<u32, u64>
+    priv tables: UnitTableCheck
+    priv target: LlvmTarget
+    /// A stub of every callee record. A unit swaps in its own body or stub, takes its own escape
+    /// answers and effect out, and clears its result enums' layout refs while it emits.
+    priv m: BirModule
+    priv e: Emit
+    /// The batch's consts' type spellings, apart from the units' (`const_emit_syms`).
+    priv const_memo: EmitMemo
+    /// The result enums `e.memo`'s result tags, type names and glue tags are settled for.
+    priv results: Option<Vec<u32>>
+}
+
+// from llvm_unit_input/verify.blood
+pub struct UnitTableCheck { priv const_syms: Set<str>, priv const_derived: bool, priv seen_k: std.IdSet, priv seen_q: std.IdSet, priv const_bufs: ConstBufIndex, priv enum_rows: Map<u32, u64>, priv enum_clashes: Vec<u64>, priv rt: RtClaims }
+
+// from body/fn_emit.blood
+pub struct ValueFrame {
+    slots: Vec<SlotStorage>
+    regs: Vec<str>
+    next: u64
+    /// Where each register's `%areg_` cell lives ([[home_function]]).
+    homes: Vec<RegHome> = Vec.new()
+    /// The registers a `StrConst` fills with one static literal, keyed by register id (first-wins):
+    /// a push of one is a `memcpy` of that literal's known length, so it needs no runtime-length
+    /// ladder.
+    pub str_lits: Map<u32, StrLit> = Map.new()
+    /// Post-push `i64` length SSA id (`%sp_outl_<tmp>`) produced by a literal `StrPush` and
+    /// forwarded to one same-block `StrLen` reading the same slot with no intervening mutation.
+    str_push_len: Option<ForwardedStrLen> = Option<ForwardedStrLen>.None
+    /// Typed compile-time constants bound to registers (`BirOp.Const` and baked scalar
+    /// `BirOp.LoadConstDef`), indexed by register id alongside `regs`.
+    consts: Vec<Option<BirLiteral>> = Vec.new()
+    /// Registers known to hold the address of `@__blood_rt_tls` (`BirOp.RtCellAddr(Tls)` and
+    /// copies), used to attach the `--cdylib` exit hook on direct buffer-cache TLS stores.
+    tls_addr_regs: Vec<u32> = Vec.new()
+}
+
+// from llvm_deadlines.blood
+pub fn body_charges_no_heap(m: BirModule, mut memo: EmitMemo, f: BirFunction, clean: Vec<u32>) -> bool {
+    let tv = m.types.view_of()
+    let st = dl_static_text_defs(m, memo, f)
+    let (ro, ri) = bir_reg_owns_buf(m, mut memo.abi, f)
+    let (need_owns, need_im) = body_needs_type_tables(tv, f)
+    let ty_owns: Vec<bool> = if need_owns { bir_ty_owns_table(m, mut memo.abi) } else { [] }
+    let ty_im: Vec<bool> = if need_im { bir_ty_im_table(m, mut memo.abi) } else { [] }
+    body_first_alloc_cause(tv, f, ro.view_of(), ri.view_of(), ty_owns.view_of(), ty_im.view_of(), st.view_of(), clean.view_of(), false) is Option.None
+}
+
+// from llvm_deadlines.blood
+pub fn budget_saves_deadline(m: BirModule, mut memo: EmitMemo, f: BirFunction) -> bool {
+    match f.budget {
+        Option.Some(b) => (b.max_steps is Option.Some) || (b.max_buffer_copies is Option.Some) || function_counts_heap_calls(m, mut memo, f)
+        Option.None => false
+    }
+}
+
+// from llvm_unit_rt.blood
+pub fn buf_proj_key(def: u32, fields: Vec<u64>) -> str {
+    let out: str = "${def.to_u64()}"
+    for f in fields { out.push(".${f}") }
+    out
+}
+
+// from llvm_unit_input/verify.blood
+pub fn build_const_buf_index(cs: Vec<UnitConstRef>) -> ConstBufIndex {
+    let rows: Map<u32, u64> = Map.new()
+    let sets: Map<u32, Set<Vec<u64>>> = Map.new()
+    for i in 0..cs.len() {
+        let nb = cs[i].baked_bufs.len()
+        if nb == 0 { continue }
+        if nb <= CONST_BUF_SET_THRESHOLD {
+            rows.insert(cs[i].def, i)
+        } else {
+            let s: Set<Vec<u64>> = Set.with_capacity(nb)
+            for j in 0..nb { let _ = s.insert(cs[i].baked_bufs[j].fields.clone()) }
+            sets.insert(cs[i].def, move s)
+        }
+    }
+    ConstBufIndex { rows, sets }
+}
+
+// from ir/preamble.blood
+pub fn c_decl(name: str, text: str) -> EmitRow { decl_row("@${name}", text.clone()) }
+
+// from ffi/ccall.blood
+pub fn c_join(parts: Vec<str>) -> str { let s: str = ""; push_join(mut s, parts); s }
+
+// from calls.blood
+pub fn call_arg_stage(m: BirModule, mut memo: AbiMemo, c: FnCtx, fe: FnEmitter, arg: BirCallArg, want: Option<u32>, want_pa: Option<ParamAbi>) -> CallStage {
+    let kind: Option<StageParamKind> = match want_pa {
+        .Some(pa) => .Some(stage_param_kind(pa))
+        .None => .None
+    }
+    call_arg_stage_with_kind(m, mut memo, c, fe, arg, want, kind)
+}
+
+// from calls.blood
+pub fn call_arg_stage_with_kind(m: BirModule, mut memo: AbiMemo, c: FnCtx, fe: FnEmitter, arg: BirCallArg, want: Option<u32>, want_kind: Option<StageParamKind>) -> CallStage {
+    loop {}
+}
+
+// from llvm_unit_input/verify.blood
+pub fn check_fn_tys(f: BirFunction, n_tys: u64) fails { BodyGap } {
+    check_ty_idx(f.return_type, n_tys, "function.return_type")?
+    for i in 0..f.params.len() { check_ty_idx(f.params[i].ty, n_tys, "function.param")? }
+    for i in 0..f.slots.len() { check_ty_idx(f.slots[i].ty, n_tys, "function.slot")? }
+    for i in 0..f.reg_types.len() { check_ty_idx(f.reg_types[i], n_tys, "function.reg_type")? }
+}
+
+// from llvm_unit_input/verify.blood
+pub fn check_never_static_params(input: UnitInput) fails { BodyGap } {
+    let bits = input.never_static_params
+    if bits == 0 { return }
+    let inout = buf_inout_params(input.function)
+    if (bits | inout) != inout { fail BodyGap { reason: "never_static_params names a parameter that is not ParamInout" } }
+    if input.function.export_name is Option.Some { fail BodyGap { reason: "never_static_params on an @export function" } }
+}
+
+// from llvm_unit_input/verify.blood
+@inline
+priv fn check_op_tys(op: BirOp, n_tys: u64, mut scratch: Vec<OpOperand>) fails { BodyGap } {
+    bir_op_operands(op, mut scratch)
+    for item in scratch {
+        if item is OpOperand.Type { id } { check_ty_idx(id, n_tys, "op.ty")? }
+    }
+}
+
+// from llvm_unit_input/verify.blood
+pub fn check_result_enum(es: Vec<UnitEnumDef>, mut rows: Map<u32, u64>, fen: BirEnumDef) fails { BodyGap } {
+    if rows.len() == 0 && es.len() > 0 {
+        rows.reserve(es.len())
+        // Iterate in reverse so the first matching row wins if called before check_unit_nominals.
+        let i: u64 = es.len()
+        while i > 0 {
+            i -= 1
+            rows.insert(es[i].def, i)
+        }
+    }
+    let at = rows.lookup(fen.def) ?? fail BodyGap { reason: "missing result enum definition in UnitInput" }
+    if es[at].hash is Option.Some { fail BodyGap { reason: "result enum must not carry a layout hash in UnitInput" } }
+    check_result_group(es[at].group, fen.group)?
+}
+
+// from llvm_unit_input/verify.blood
+pub fn check_result_group(have: Vec<u32>, want: Vec<u32>) fails { BodyGap } {
+    if have.len() != want.len() { fail BodyGap { reason: "mismatched result enum group in UnitInput" } }
+    for i in 0..want.len() { if have[i] != want[i] { fail BodyGap { reason: "mismatched result enum group member in UnitInput" } } }
+}
+
+// from llvm_unit_input/verify.blood
+pub fn check_sym_usable(raw: str, kind: str) fails { BodyGap } {
+    if !unit_sym_ok(raw) { fail BodyGap { reason: "invalid $kind symbol: $raw" } }
+    if raw.len() > 14u64 && raw.byte(1) == '_' && raw.byte(2) == '_' && is_reserved_glue_sym(raw) {
+        fail BodyGap { reason: "$kind symbol collides with reserved glue namespace: $raw" }
+    }
+    if is_reserved_global_sym(raw) && !(kind == "export" && blood.is_internal_export_hook(raw[1..raw.len()])) {
+        fail BodyGap { reason: "$kind symbol collides with a global the unit route's own writers own: $raw" }
+    }
+}
+
+// from llvm_unit_input/verify.blood
+@inline
+priv fn check_ty_idx(ty: u32, n_tys: u64, what: str) fails { BodyGap } {
+    if ty.to_u64() >= n_tys { fail BodyGap { reason: "type index out of bounds in $what" } }
+}
+
+// from unit/typedefs.blood
+pub fn check_unique_typedef(seen: Map<str, str>, name: str, cand: str, kind: str) -> bool fails { BodyGap } {
+    if seen.get_view(name) is Option.Some(prev) {
+        if prev != cand { fail BodyGap { reason: "$kind typedef name collision with differing layout: $name" } }
+        return false
+    }
+    true
+}
+
+// from llvm_unit_input/verify.blood
+pub fn check_unit_body_invariants(input: UnitInput, n_tys: u64) fails { BodyGap } {
+    let f = input.function
+    check_fn_tys(f, n_tys)?
+    if f.always_inline && f.inline_hint { fail BodyGap { reason: "a function is both @inline and @inline(always)" } }
+    if (f.always_inline || f.inline_hint) && f.cold { fail BodyGap { reason: "a function is both @inline and @cold" } }
+    if f.inline_never && (f.always_inline || f.inline_hint || f.cold) { fail BodyGap { reason: "a function combines @inline(never) with @inline or @cold" } }
+    if (f.target_features & TARGET_FEATURE_ALL_MASK) != f.target_features { fail BodyGap { reason: "a function carries unknown @target_feature bits" } }
+    if f.target_features != 0u16 && (f.always_inline || f.inline_hint) { fail BodyGap { reason: "a function is both @target_feature and @inline" } }
+    if f.target_features != 0u16 && f.export_name is Option.Some { fail BodyGap { reason: "a function is both @target_feature and @export" } }
+    if !f.cold && unit_name_is_step_uncounted(input.self_sym.unit_name) { fail BodyGap { reason: "a step-uncounted runtime boundary must be @cold: ${input.self_sym.fn_sym.raw}" } }
+    if !f.cold && unit_name_is_test_skip(input.self_sym.unit_name) { fail BodyGap { reason: "std.rt.test_skip must be @cold: ${input.self_sym.fn_sym.raw}" } }
+    check_never_static_params(input)?
+    if input.internal_call_sites > 0u64 {
+        if f.export_name is Option.Some { fail BodyGap { reason: "internal_call_sites on an @export function" } }
+    }
+}
+
+// from llvm_unit_input/verify.blood
+pub fn check_unit_consts(input: UnitInput, n_tys: u64, fail_by_sym: Map<str, u32>, mut seen_syms: Set<str>, mut has_derived: bool) -> std.IdSet fails { BodyGap } {
+    let n_consts = input.consts.len()
+    let max_k: u64 = 0u64
+    for i in 0..n_consts { bump_max_def(mut max_k, input.consts[i].def) }
+    let seen_k = def_id_set_new(max_k)
+    for i in 0..n_consts {
+        let kdef = input.consts[i].def
+        if !seen_k.insert(kdef) { fail BodyGap { reason: "duplicate const record in UnitInput" } }
+        check_ty_idx(input.consts[i].ty, n_tys, "const.ty")?
+        match input.consts[i].backing {
+            ConstBacking.BakedArray { len } => {
+                let BirTypeNode.Array { len: declared } = input.types[input.consts[i].ty.to_u64()] else { fail BodyGap { reason: "baked array requires a fixed array type" } }
+                if declared != len { fail BodyGap { reason: "baked array length differs from its unit type" } }
+            }
+            ConstBacking.BakedStruct => {
+                if !unit_struct_stageable(input.structs, input.types, input.consts[i].ty) {
+                    fail BodyGap { reason: "baked struct requires a non-union, non-interior-mutable struct type" }
+                }
+            }
+            ConstBacking.Unknown | ConstBacking.ZeroedTrap => ()
+        }
+        if fail_by_sym.contains_str(input.consts[i].const_sym.raw) { fail BodyGap { reason: "const symbol collides with fail_exit symbol: ${input.consts[i].const_sym.raw}" } }
+        claim_unique_sym_set(mut seen_syms, mut has_derived, input.consts[i].const_sym, "const")?
+        if input.consts[i].static_text is Option.Some && !(input.types[input.consts[i].ty.to_u64()] is BirTypeNode.Str) {
+            fail BodyGap { reason: "const record ${kdef.to_u64()} carries static_text for a non-str type" }
+        }
+        if input.consts[i].static_scalar is Option.Some(bits) && static_scalar_literal(bits, input.types[input.consts[i].ty.to_u64()]) is Option.None {
+            fail BodyGap { reason: "const record ${kdef.to_u64()} carries a scalar literal its type cannot spell" }
+        }
+    }
+    seen_k
+}
+
+// from llvm_fixtures_tests.blood
+pub fn check_unit_input(input: UnitInput) -> UnitInput fails { Malformed, BodyGap } { verify_unit_input(input)?; input.clone() }
+
+// from llvm_unit_input/verify.blood
+pub fn check_unit_leaves(input: UnitInput, self_def: u32, n_tys: u64, seen_c: std.IdSet, seen_k: std.IdSet, seen_q: std.IdSet, mut enum_rows: Map<u32, u64>, const_bufs: ConstBufIndex) fails { BodyGap } {
+    return
+}
+
+// from llvm_unit_input/verify.blood
+pub fn check_unit_nominals(input: UnitInput, n_tys: u64, enum_names: EnumNameCheck) fails { BodyGap } {
+    return
+}
+
+// from llvm_unit_input/verify.blood
+pub fn check_unit_ops(input: UnitInput, f: BirFunction, self_def: u32, n_tys: u64, seen_c: std.IdSet, seen_k: std.IdSet, seen_q: std.IdSet, const_bufs: ConstBufIndex) fails { BodyGap } {
+    let op_scratch: Vec<OpOperand> = []
+    for bi in 0..f.blocks.len() {
+        let ni = f.blocks[bi].insts.len()
+        for ii in 0..ni {
+            check_op_tys(f.blocks[bi].insts[ii].op, n_tys, mut op_scratch)?
+            match f.blocks[bi].insts[ii].op {
+                BirOp.Call { callee, .. } => if callee != self_def && !seen_c.contains(callee) { fail BodyGap { reason: "missing Call callee record in UnitInput" } }
+                BirOp.MakeFn { code, .. } | BirOp.MakeStackFn { code, .. } => if code != self_def && !seen_c.contains(code) { fail BodyGap { reason: "missing MakeFn callee record in UnitInput" } }
+                BirOp.CCall { sig, .. } => for ci in 0..sig.callbacks.len() {
+                    if sig.callbacks[ci].target is Option.Some(t) && t != self_def && !seen_c.contains(t) { fail BodyGap { reason: "missing CCall callback target in UnitInput" } }
+                }
+                BirOp.LoadConstDef { def_hash, .. } => if !seen_k.contains(def_hash) { fail BodyGap { reason: "missing LoadConstDef record in UnitInput" } }
+                BirOp.QuoteDef { ref_id, .. } => if !seen_q.contains(ref_id) { fail BodyGap { reason: "missing QuoteDef record in UnitInput" } }
+                BirOp.BufLen { source: BirBufRead.Const { def: cd, fields }, .. } => if !has_const_buf(input.consts, const_bufs, cd, fields) { fail BodyGap { reason: "missing BufLen baked buffer in UnitInput" } }
+                BirOp.BufGet { source: BirBufRead.Const { def: cd, fields }, .. } => if !has_const_buf(input.consts, const_bufs, cd, fields) { fail BodyGap { reason: "missing BufGet baked buffer in UnitInput" } }
+                _ => ()
+            }
+        }
+    }
+}
+
+// from llvm_unit_input/verify.blood
+pub fn check_unit_quotes(input: UnitInput, self_def: Option<u32>, callee_count: u64, seen_c: std.IdSet, seen_k: std.IdSet) -> std.IdSet fails { BodyGap } {
+    let n_q = input.quotes.len()
+    if n_q == 0u64 { return def_id_set_new(0u64) }
+    let def_cap: u64 = 1u64 + input.structs.len() + input.enums.len() + callee_count + input.consts.len() + input.services.len() * 2u64 + n_q + 4096u64
+    let max_q: u64 = 0u64
+    for i in 0..n_q { if input.quotes[i].def.to_u64() >= def_cap { fail BodyGap { reason: "quote def ${input.quotes[i].def.to_u64()} exceeds dense table bound in UnitInput" } }; bump_max_def(mut max_q, input.quotes[i].def) }
+    let seen_q = def_id_set_new(max_q)
+    for i in 0..n_q {
+        let qdef = input.quotes[i].def
+        if !seen_q.insert(qdef) { fail BodyGap { reason: "duplicate quote record in UnitInput" } }
+        if self_def is Option.Some(sd) && qdef == sd { fail BodyGap { reason: "quote record collides with self def in UnitInput" } }
+        if seen_c.contains(qdef) { fail BodyGap { reason: "quote record collides with callee def in UnitInput" } }
+        if seen_k.contains(qdef) { fail BodyGap { reason: "quote record collides with const def in UnitInput" } }
+    }
+    for i in 0..input.structs.len() {
+        if seen_q.contains(input.structs[i].def) { fail BodyGap { reason: "quote record collides with struct def in UnitInput" } }
+    }
+    for i in 0..input.enums.len() {
+        if seen_q.contains(input.enums[i].def) { fail BodyGap { reason: "quote record collides with enum def in UnitInput" } }
+    }
+    for i in 0..input.services.len() {
+        if seen_q.contains(input.services[i].slot) || seen_q.contains(input.services[i].target) {
+            fail BodyGap { reason: "quote record collides with service def in UnitInput" }
+        }
+    }
+    seen_q
+}
+
+// from llvm_unit_input/verify.blood
+pub fn check_unit_rt_decls_set(input: UnitInput, seen_syms: Set<str>, mut has_derived: bool) -> Vec<str> fails { BodyGap } {
+    []
+}
+
+// from llvm_unit_input/verify.blood
+pub fn check_variant_tys(vs: Vec<BirVariantDef>, n_tys: u64, what: str) fails { BodyGap } {
+    for vi in 0..vs.len() {
+        for fi in 0..vs[vi].fields.len() { check_ty_idx(vs[vi].fields[fi].ty, n_tys, what)? }
+    }
+}
+
+// from llvm_unit_input/verify.blood
+pub fn claim_derived_sym(mut seen: Set<str>, raw: str, kind: str) fails { BodyGap } {
+    if !seen.insert(raw.clone()) { fail BodyGap { reason: "symbol collision on $kind: $raw" } }
+}
+
+// from llvm_unit_input/verify.blood
+pub fn claim_fail_exit_sym_set(mut seen_syms: Set<str>, mut fail_by_def: Map<u32, str>, mut fail_by_sym: Map<str, u32>, mut has_derived: bool, fen_def: u32, fe: UnitSym) fails { BodyGap } {
+    check_sym_usable(fe.raw, "fail_exit")?
+    if !has_derived && sym_has_derived_prefix(fe.raw) { has_derived = true }
+    match fail_by_def.index_of_opt(fen_def) {
+        Option.Some(fi) => if fail_by_def.values_view()[fi] != fe.raw { fail BodyGap { reason: "inconsistent fail_exit symbol for result enum" } }
+        Option.None => {
+            if fail_by_sym.contains_str(fe.raw) { fail BodyGap { reason: "fail_exit symbol collision across distinct result enums: ${fe.raw}" } }
+            if !seen_syms.insert(fe.raw.clone()) { fail BodyGap { reason: "fail_exit symbol collides with another symbol: ${fe.raw}" } }
+            fail_by_def.insert(fen_def, fe.raw.clone()); fail_by_sym.insert(fe.raw.clone(), fen_def)
+        }
+    }
+}
+
+// from llvm_unit_input/verify.blood
+pub fn claim_fn_derived_syms(mut seen: Set<str>, fn_raw: str) fails { BodyGap } {
+    let id = sym_ident(fn_raw)
+    claim_derived_sym(mut seen, "@__blood_cb_$id", "callback")?
+    claim_derived_sym(mut seen, "@__blood_cbctx_$id", "callback_ctx")?
+}
+
+// from llvm_unit_input/verify.blood
+pub fn claim_fn_syms_set(mut seen_syms: Set<str>, mut seen_names: Set<str>, mut has_derived: bool, fs: UnitFnSyms) fails { BodyGap } {
+    if !unit_name_ok(fs.unit_name) { fail BodyGap { reason: "invalid unit_name: ${fs.unit_name}" } }
+    if fs.unit_name == "rt" || fs.unit_name == "consts" || fs.unit_name == "entry" { fail BodyGap { reason: "reserved unit_name: ${fs.unit_name}" } }
+    if !seen_names.insert(fs.unit_name.clone()) { fail BodyGap { reason: "unit_name collision: ${fs.unit_name}" } }
+    claim_unique_sym_set(mut seen_syms, mut has_derived, fs.fn_sym, "fn")?
+    claim_unique_sym_set(mut seen_syms, mut has_derived, fs.closure_thunk_sym, "closure_thunk")?
+    claim_unique_sym_set(mut seen_syms, mut has_derived, fs.closure_dispose_sym, "closure_dispose")?
+    claim_unique_sym_set(mut seen_syms, mut has_derived, fs.cbenc_sym, "cbenc")?
+    claim_unique_sym_set(mut seen_syms, mut has_derived, fs.blame_sym, "blame")?
+}
+
+// from llvm_unit_input/verify.blood
+pub fn claim_raw_sym_set(mut seen: Set<str>, mut has_derived: bool, raw: str, kind: str) fails { BodyGap } {
+    check_sym_usable(raw, kind)?
+    if !has_derived && sym_has_derived_prefix(raw) { has_derived = true }
+    if !seen.insert(raw.clone()) { fail BodyGap { reason: "symbol collision on $kind: $raw" } }
+}
+
+// from llvm_unit_input/verify.blood
+pub fn claim_unique_sym_set(mut seen: Set<str>, mut has_derived: bool, sym: UnitSym, kind: str) fails { BodyGap } {
+    claim_raw_sym_set(mut seen, mut has_derived, sym.raw, kind)?
+}
+
+// from llvm_unit/clmul.blood
+pub fn clmul_fn_base_eligible(f: BirFunction, inst_count: u64) -> bool {
+    !f.cold && !f.signal_safe && f.target_features == 0 && inst_count <= CLMUL_SPEC_MAX_OPS
+}
+
+// from metadata.blood
+pub fn cold_branch_prof(edge: ColdEdge) -> str {
+    match edge {
+        ColdEdge.Then => ", !prof !0"
+        ColdEdge.Else => ", !prof !1"
+    }
+}
+
+// from body/places.blood
+pub fn compact_field(m: BirModule, memo: AbiMemo, parent: u32, ty: u32) -> Option<u64> {
+    if memo.ptr is PtrWidth.B64 || parent.to_u64() >= m.types.len() { return .None }
+    let BirTypeNode.Struct { def } = m.types[parent.to_u64()] else { return .None }
+    let row = memo_struct_row(memo, def) ?? return .None
+    compact_c_words(m, memo, m.structs[row.to_u64()].repr, ty)
+}
+
+// from body/places.blood
+pub fn compact_place(m: BirModule, memo: AbiMemo, f: BirFunction, place: BirPlace) -> bool {
+    if memo.ptr is PtrWidth.B64 { return false }
+    if place.root.to_u64() >= f.slots.len() { return false }
+    let ty = f.slots[place.root.to_u64()].ty
+    for proj in place.projections {
+        let next = projection_ty(proj)
+        if (proj is BirProj.Field || proj is BirProj.UnionField) && compact_field(m, memo, ty, next) is .Some { return true }
+        ty = next
+    }
+    false
+}
+
+// from ir/preamble.blood
+pub fn cstr_row(sym: str, text: str) -> EmitRow {
+    let line = str_cap_seed(sym.len() + text.len() + 64u64, sym)
+    line.push(" = private unnamed_addr constant [")
+    line.push_u64(text.len() + 1u64)
+    line.push(" x i8] c\"")
+    push_llvm_str_bytes(mut line, text)
+    line.push("\\00\", align 1\n")
+    EmitRow { kind: RowKind.Named, key: sym.clone(), text: line, local: true }
+}
+
+// from llvm_deadlines_tests.blood
+pub fn deadline_fn(def: u32, reg_types: Vec<u32>, borrowed: Vec<u32>, budget: Option<BirBudget>, ops: Vec<BirOp>) -> BirFunction {
+    let n = ops.len()
+    let insts: Vec<BirInst> = [BirInst { op: op.clone(), origin: Option<u32>.None, body_start: 0, body_len: 0 } for op in ops]
+    let insts_own: Vec<InstOwnership> = [InstOwnership { dead_uses: [], single_use_dead: [], unused_def: Option<u32>.None, changes: [] } for i in 0..n]
+    let regs: Vec<RcFlags> = [RcFlags { borrowed: borrowed.contains(i.to_u32()), needs_zero: false } for i in 0..reg_types.len()]
+    BirFunction {
+        def, always_inline: false, budget, overflow: Option<Overflow>.None, params: [], return_type: 0,
+        slots: [], reg_types: reg_types.clone(),
+        blocks: [BirBlock { id: 0, label: "entry", insts, term: BirTerminator.Return { value: 0, origin: Option<u32>.None }, loop_origin: Option<u32>.None }],
+        uses_arena: false, fails: Option<BirEnumDef>.None, wired: [], needs: [], call_caps: [],
+        counted: Option.Some(FnOwnership { regs, slots: [], blocks: [BlockOwnership { dead_on_entry: [], entry: [], insts: insts_own }] }),
+    }
+}
+
+// from llvm_unit_input/verify.blood
+pub fn def_id_set_new(max_def: u64) -> std.IdSet {
+    std.IdSet.with_dense_cap(if max_def <= std.IdSet.DEFAULT_CAP.to_u64() { max_def.to_u32() } else { 0u32 })
+}
+
+// from llvm_deadlines.blood
+pub fn dl_static_text_defs(m: BirModule, memo: EmitMemo, f: BirFunction) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for def_hash in body_load_const_defs(f) {
+        if memo_static_const_text(m, memo, def_hash) is Option.Some { out.push(def_hash) }
+    }
+    out
+}
+
+// from llvm_shard_tests.blood
+pub fn emit_fn_shard(units: Vec<UnitInput>, cfg: ShardConfig) -> str fails { Malformed, BodyGap } {
+    let ordered: Map<str, u64> = Map.new()
+    for i in 0..units.len() {
+        if units[i].target != cfg.target { fail BodyGap { reason: "mixed shard targets" } }
+        let sym = unit_sym_text(units[i].self_sym.fn_sym)
+        if ordered.contains(sym) { fail BodyGap { reason: "duplicate shard unit: $sym" } }
+        ordered.insert(sym, i)
+    }
+    let assembly = new_assembly()
+    let metadata_base: u64 = 0
+    for sym in sorted_text(ordered.keys_view()) {
+        let at = ordered.get(sym) ?? 0
+        let em = emit_fn_unit_at(units[at], metadata_base)?
+        metadata_base = metadata_base + em.metadata_count
+        for row in em.rows { shard_add_row(mut assembly, row)? }
+    }
+    shard_finish(assembly, cfg)?
+}
+
+// from llvm_fixtures_tests.blood
+pub fn emit_fn_unit(raw_input: UnitInput) -> str fails { Malformed, BodyGap } {
+    loop {}
+}
+
+// from llvm_fixtures_tests.blood
+pub fn emit_fn_unit_at(raw_input: UnitInput, metadata_base: u64) -> UnitEmission fails { Malformed, BodyGap } {
+    let shard_glue: Set<str> = Set.new()
+    let em = emit_fn_unit_in_shard(raw_input.clone(), metadata_base, mut shard_glue)?
+    let out: str = "source_filename = \"blood\"\n"
+    push_rows_text(mut out, em.rows)
+    em.ir = out
+    em
+}
+
+// from llvm_fixtures_tests.blood
+pub fn emit_fn_unit_tracked(raw_input: UnitInput) -> UnitEmission fails { Malformed, BodyGap } { emit_fn_unit_at(raw_input, 0)? }
+
+// from llvm_rt_views.blood
+@overflow(wrap)
+pub fn emit_ir4(mut out: str, fe: FnEmitter, tpl: str, n: u64, a: str, b1: str, c: str, d: str) {
+    let ns: str = ""
+    let len = tpl.len
+    if fe.debug is DebugInfo.Dwarfd { location } {
+        let dbg: str = ", !dbg !"
+        dbg.push_u64(location)
+        dbg.push("\n")
+        let start: u64 = 0
+        let esc: bool = false
+        for i in 0..len {
+            let b = tpl.byte(i)
+            if esc {
+                esc = false
+                emit_ir_esc(mut out, fe.ptr_width, b, n, mut ns, IrEscOperands { a: a, b1: b1, c: c, d: d })
+                start = i + 1
+            } else if b == '~' {
+                if i > start { let seg: view str = tpl[start..i]; out.push(seg) }
+                if i + 1 >= len { emit_ir_bug(mut out, 126u8); start = len; break }
+                esc = true
+            } else if b == '\n' {
+                if i > start { let seg: view str = tpl[start..i]; out.push(seg) }
+                out.push(dbg)
+                start = i + 1
+            }
+        }
+        if start < len { let seg: view str = tpl[start..len]; out.push(seg) }
+    } else {
+        let start: u64 = 0
+        while start < len {
+            let i = std.text.find_byte_in(tpl, start, len, 126u8)
+            if i > start { let seg: view str = tpl[start..i]; out.push(seg) }
+            if i >= len { start = len; break }
+            if i + 1 >= len { emit_ir_bug(mut out, 126u8); start = len; break }
+            emit_ir_esc(mut out, fe.ptr_width, tpl.byte(i + 1), n, mut ns, IrEscOperands { a: a, b1: b1, c: c, d: d })
+            start = i + 2
+        }
+    }
+}
+
+// from llvm_rt_views.blood
+@inline
+priv fn emit_ir_bug(mut out: str, b: u8) {
+    out.push("\n; blood: bad IR template escape, byte ")
+    out.push_u64(b.to_u64())
+    out.push("\nblood_ir_template_escape_error\n")
+}
+
+// from llvm_rt_views.blood
+@inline
+priv fn emit_ir_esc(mut out: str, ptr: PtrWidth, b: u8, n: u64, mut ns: str, ops: IrEscOperands) {
+    match b {
+        110u8 => { if ns.len == 0 { ns.push_u64(n) }; out.push(ns) }
+        58u8 => { if ns.len == 0 { ns.push_u64(n) }; out.push(ns); out.push(":\n") }
+        48u8 => out.push(ops.a)
+        49u8 => out.push(ops.b1)
+        50u8 => out.push(ops.c)
+        51u8 => out.push(ops.d)
+        104u8 => out.push(handle_ty())
+        115u8 => out.push(str_handle_ty(ptr))
+        112u8 => out.push_u64(ptr_bytes(ptr))
+        84u8 => out.push(cold_branch_prof(ColdEdge.Then))
+        69u8 => out.push(cold_branch_prof(ColdEdge.Else))
+        114u8 => out.push("\n")
+        126u8 => out.push("~")
+        _ => emit_ir_bug(mut out, b)
+    }
+}
+
+// from llvm_fixtures_tests.blood
+pub fn emit_memo(m: BirModule) -> EmitMemo {
+    emit_memo_at(m, PtrWidth.B64)
+}
+
+// from llvm_unit_rt.blood
+pub fn emit_memo_at(m: BirModule, ptr: PtrWidth) -> EmitMemo {
+    let module_consts = if m.consts.len() > 0 { const_index(m) } else { empty_const_index() }
+    EmitMemo { abi: abi_memo_at(m, ptr), syms: build_module_emit_syms(m), ty_names: std.buf.filled(m.types.len(), ""), module_consts }
+}
+
+// from llvm_unit_rt.blood
+pub fn emit_syms_with_capacity(unit_name: str, n_fns: u64, n_consts: u64) -> EmitSyms {
+    EmitSyms {
+        fn_syms: Map.with_capacity(n_fns),
+        thunk_syms: Map.with_capacity(n_fns),
+        dispose_syms: Map.with_capacity(n_fns),
+        cbenc_syms: Map.with_capacity(n_fns),
+        blame_syms: Map.with_capacity(n_fns),
+        unit_name: unit_name.clone(),
+        const_syms: Map.with_capacity(n_consts),
+        const_texts: Map.new(),
+        const_bufs: Map.new(),
+        fail_exit_syms: Map.new(),
+        result_enum_tags: Map.new(),
+    }
+}
+
+// from llvm_unit_rt.blood
+pub fn empty_emit_syms(unit_name: str) -> EmitSyms {
+    EmitSyms { fn_syms: Map.new(), thunk_syms: Map.new(), dispose_syms: Map.new(), cbenc_syms: Map.new(), blame_syms: Map.new(), unit_name: unit_name.clone(), const_syms: Map.new(), const_texts: Map.new(), const_bufs: Map.new(), fail_exit_syms: Map.new(), result_enum_tags: Map.new() }
+}
+
+// from llvm_fixtures_tests.blood
+pub fn fields(named: Vec<(str, u32)>) -> Vec<BirField> {
+    let out: Vec<BirField> = Vec.new()
+    for i in 0..named.len() {
+        let (name, ty): (str, u32) = named[i]
+        out.push(BirField { name: name.clone(), ty })
+    }
+    out
+}
+
+// from llvm_unit.blood
+pub fn fill_unit_quote_refs(mut m: BirModule, quotes: Vec<UnitQuote>) {
+    for q in quotes { m.refs[q.def.to_u64()] = BirRef.Lineage { lin: q.lin } }
+}
+
+// from llvm_fixtures_tests.blood
+pub fn fixture_callee(m: BirModule, def: u32) -> UnitCallee fails { BodyGap } {
+    let cf = m.functions[fn_row_or_gap(fn_index(m), def)?].function
+    // The body is here, so the callee record states what it proves and whether it is `@cold`,
+    // exactly as the frozen table's callee ABI carries them (`emit_callee_body_marks`).
+    let memo = abi_memo(m)
+    let proven = body_nocapture(m, mut memo, cf)
+    let effect = fn_effect_of_module(m, cf, BoundsPolicy.Checked, StepCount.Off)
+    UnitCallee { def, syms: fixture_fn_syms(m, def)?, params: [BirFnParam { ty: p.ty, convention: p.convention } for p in cf.params], return_type: cf.return_type, fails: cf.fails.clone(), caller_site: checks_requires(cf), body_nocapture: proven, cold: cf.cold, memory: effect.memory, willreturn: effect.willreturn }
+}
+
+// from llvm_fixtures_tests.blood
+pub fn fixture_fn_syms(m: BirModule, def: u32) -> UnitFnSyms fails { BodyGap } {
+    let f = m.functions[fn_row_or_gap(fn_index(m), def)?].function
+    let named: Option<SymbolHash> = match name_of(m, def) { Option.Some(value) => symbol_from_wire_name(value), Option.None => Option.None }
+    let sh: SymbolHash = match named { Option.Some(value) => value, Option.None => ref_symbol_or_gap(m, def, "function")? }
+    symbol_fn_syms(sh, if f.fails is Option.Some { FnFallibility.Fallible } else { FnFallibility.Infallible })?
+}
+
+// from llvm_fixtures_tests.blood
+pub fn fixture_unit_input(w: BirWire, def: u32, steps: StepCount, located: bool) -> UnitInput fails { Malformed, BodyGap } {
+    fixture_unit_input_with(w, def, steps, located, [])?
+}
+
+// from llvm_fixtures_tests.blood
+pub fn fixture_unit_input_with(w: BirWire, def: u32, steps: StepCount, located: bool, consts: Vec<UnitConstRef>) -> UnitInput fails { Malformed, BodyGap } {
+    loop {}
+}
+
+// from llvm_fixtures_tests.blood
+pub fn fixture_with_runtime(input: UnitInput, m: BirModule, names: Vec<str>) -> UnitInput fails { Malformed, BodyGap } {
+    let out = input.clone()
+    for name in names {
+        let r = (for r in m.runtime { if r.name == name { break Option.Some(r.clone()) } } else { Option.None }) ?? fail BodyGap { reason: "fixture names a missing runtime helper" }
+        if !has_callee_rec(out.callees, out.function.def, r.def) { out.callees.push(fixture_callee(m, r.def)?) }
+        out.runtime.push(r.clone())
+    }
+    check_unit_input(out)?
+}
+
+// from body/fn_emit.blood
+pub fn fn_allocas(mut out: str, fe: FnEmitter, m: BirModule, mut memo: EmitMemo, f: BirFunction, abi: FnAbi, ops: Vec<BirOp>, homes: FrameHomes) -> Vec<SlotStorage> fails { BodyGap } {
+    loop {}
+}
+
+// from body/fn_emit.blood
+pub fn fn_row_or_gap(index: FnIndex, key: u32) -> u64 fails { BodyGap } {
+    match fn_row(index, key) {
+        Option.Some(value) => value,
+        Option.None => fail BodyGap { reason: "no function row for an emitted name" },
+    }
+}
+
+// from llvm_deadlines.blood
+pub fn function_counts_heap_calls(m: BirModule, mut memo: EmitMemo, f: BirFunction) -> bool {
+    if !bir_has_heap_budget(f) { return false }
+    if memo.heap_clean.contains(f.def) { return false }
+    let clean = std.mem.replace<Vec<u32>>(mut memo.heap_clean, Vec.new())
+    defer { memo.heap_clean = clean }
+    !body_charges_no_heap(m, mut memo, f, clean)
+}
+
+// from llvm_unit_rt.blood
+pub fn glue_close(mut out: GlueOut, mut memo: EmitMemo) {
+    let Option.Some(h) = out.head else { return }
+    let end = loop (n: u64 = out.body.len()) { if n <= 1 || out.body.byte(n - 1) != 10 || out.body.byte(n - 2) != 10 { break n }; continue(n - 1) }
+    let own = "@${h.sym}"
+    let uses: Set<str> = Set.new()
+    for s in out.uses { if s != own { uses.insert(s.clone()); () } }
+    let def = ir_glue_def(h, out.body[0..end].clone(), out.comdat, sorted_text(uses.items_view()), out.types.clone())
+    if memo.tracking.on {
+        let row = UnitSharedSym { sym: def.sym.clone(), body: hash_shared_glue_def(def) }
+        record_shared_row(mut memo.tracking, move row)
+    }
+    out.defs.push(def)
+    out.head = Option.None
+    out.body = ""
+    out.uses = Vec.new()
+}
+
+// from llvm_unit_rt.blood
+pub fn glue_out(target: LlvmTarget) -> GlueOut { GlueOut { comdat: target_profile(target).uses_comdat() } }
+
+// from llvm_fixtures_tests.blood
+pub fn has_callee_rec(cs: Vec<UnitCallee>, self_def: u32, def: u32) -> bool {
+    if def == self_def { return true }
+    for i in 0..cs.len() { if cs[i].def == def { return true } }
+    false
+}
+
+// from llvm_unit_input/verify.blood
+pub fn has_const_buf(cs: Vec<UnitConstRef>, idx: ConstBufIndex, def: u32, fields: Vec<u64>) -> bool {
+    if idx.rows.lookup(def) is Option.Some(i) {
+        let bbs = cs[i].baked_bufs
+        for j in 0..bbs.len() {
+            if bbs[j].fields == fields { return true }
+        }
+        return false
+    }
+    if idx.sets.index_of_opt(def) is Option.Some(si) {
+        return idx.sets.values_view()[si].contains(fields)
+    }
+    false
+}
+
+// from llvm_rt_prelude.blood
+pub fn has_rt_decl_or_def(out: str, sym: str) -> bool {
+    let needle = "${sym}("
+    loop (from: u64 = 0) {
+        let pos = try { out.find_from(needle, from)? } catch { NotFound {} => break false }
+        let line_start = loop (k: u64 = pos) {
+            if k == 0 { break 0u64 }
+            if out.byte(k - 1) == '\n' { break k }
+            continue(k - 1)
+        }
+        let line = out[line_start..pos]
+        if line.starts_with("declare ") || line.starts_with("define ") { break true }
+        continue(pos + needle.len())
+    }
+}
+
+// from llvm_unit_rt.blood
+pub fn has_shared_row(rows: Vec<UnitSharedSym>, sym: str, body: str) -> bool {
+    for old in rows { if old.sym == sym && old.body == body { break true } } else { false }
+}
+
+// from llvm_unit_rt.blood
+pub fn hash_shared_glue_def(d: IrGlueDef) -> str {
+    let h: std.hash.Blake3 = std.hash.Blake3.derive_key_from_cv(SHARED_BODY_DERIVE_CV)
+    ir_glue_update_blake3(mut h, d)
+    digest_hex(h.finish(), 64)
+}
+
+// from llvm_deadlines_tests.blood
+pub fn heap_flags() -> HeadFlags {
+    HeadFlags { has_buf: true, has_heap_allocations: true, uses_arena_drops: false, has_fallible: false, uses_unwind: false, step_budget: false }
+}
+
+// from llvm_deadlines_tests.blood
+pub fn heap_limit(limit: u64) -> Option<BirBudget> {
+    Option.Some(BirBudget { max_buffer_copies: Option<u64>.None, max_heap_allocs: Option<u64>.Some(limit), max_steps: Option<u64>.None })
+}
+
+// from home/solve.blood
+pub fn home_function(m: BirModule, mut memo: EmitMemo, c: FnCtx, ops: Vec<BirOp>) -> FrameHomes {
+    loop {}
+}
+
+// from home/dest.blood
+pub fn home_push_operands(op: BirOp, mut defs: Vec<u32>, mut reads: Vec<u32>, mut slots: Vec<u32>) {
+    return
+}
+
+// from llvm_unit_rt.blood
+pub fn index_in_u32s(xs: Vec<u32>, v: u32) -> Option<u64> {
+    for i in 0..xs.len() { if xs[i] == v { break Option<u64>.Some(i) } } else { Option<u64>.None }
+}
+
+// from llvm_unit_rt.blood
+pub fn insert_fn_emit_syms(mut es: EmitSyms, def: u32, fs: UnitFnSyms) {
+    es.fn_syms.insert(def, fs.fn_sym.raw.clone())
+    es.thunk_syms.insert(def, fs.closure_thunk_sym.raw.clone())
+    es.dispose_syms.insert(def, fs.closure_dispose_sym.raw.clone())
+    es.cbenc_syms.insert(def, fs.cbenc_sym.raw.clone())
+    es.blame_syms.insert(def, fs.blame_sym.raw.clone())
+}
+
+// from llvm_unit_input/verify.blood
+pub fn insert_rt_decl_syms_into(rt_decls: Vec<UnitRtDecl>, move alt_emit: Vec<str>, mut seen_syms: Set<str>) {
+    for d in rt_decls { let _ = seen_syms.insert(d.sym.clone()) }
+    for emit in move alt_emit { let _ = seen_syms.insert(move emit) }
+}
+
+// from llvm_ir_verifier_tests.blood
+pub fn ir_judge(cc: str, what: str, ir: str) needs { std.sys.LuceOs } fails { std.os.Errno, std.sys.IoError, std.sys.Nonzero } {
+    let verdict = ir_judge_run(cc, what, ir)?
+    match verdict {
+        Option.None => ()
+        Option.Some(out) => {
+            std.os.print("ir judge $cc rejected $what.ll\n")?
+            std.os.print(out.stderr)?
+            fail std.sys.Nonzero { output: out }
+        }
+    }
+}
+
+// from llvm_ir_verifier_tests.blood
+pub fn ir_judge_cc() -> str needs { std.sys.LuceOs } {
+    let named = ir_judge_env("LUCE_CC")
+    if named != "" && ir_judge_named_ok(ir_judge_major(named), std.os.linux()) { return named.clone() }
+    if std.os.target_os() == 2u8 {
+        let profile = ir_judge_env("USERPROFILE")
+        if profile != "" {
+            let scoop_cc = "$profile\\scoop\\apps\\llvm\\current\\bin\\clang.exe"
+            if ir_judge_major(scoop_cc) >= IR_JUDGE_MIN_LLVM { return scoop_cc }
+        }
+        let found = provide { std.sys.SystemEnv, std.sys.SystemFs } { std.r#test.find_clang() }
+        if found != "" && ir_judge_major(found) > 0 { return found }
+        if profile != "" {
+            let scoop_cc = "$profile\\scoop\\apps\\llvm\\current\\bin\\clang.exe"
+            if ir_judge_major(scoop_cc) > 0 { return scoop_cc }
+        }
+        return ""
+    }
+    let newest: str = for cand in [
+        "/usr/bin/clang-23", "/usr/lib/llvm-23/bin/clang", "/bin/clang-23", "clang-23",
+        "/opt/homebrew/opt/llvm@23/bin/clang", "/usr/local/opt/llvm@23/bin/clang",
+    ] {
+        if ir_judge_major(cand) >= IR_JUDGE_MIN_LLVM { break cand.clone() }
+    } else { "" }
+    if newest != "" { return newest }
+    if std.os.linux() { return "" }
+    if ir_judge_major("clang") > 0 { return "clang" }
+    ""
+}
+
+// from llvm_ir_verifier_tests.blood
+pub fn ir_judge_env(name: str) -> str needs { std.sys.LuceOs } {
+    if name.starts_with("BLOOD_") { return provide { std.sys.SystemEnv } { std.sys.env_knob(name[6u64..name.len]) } ?? "" }
+    provide { std.sys.SystemEnv } { std.sys.Env.var(name) } ?? ""
+}
+
+// from llvm_ir_verifier_tests.blood
+pub fn ir_judge_major(cc: str) -> u64 needs { std.sys.LuceOs } {
+    if cc.len == 0 { return 0 }
+    let cmd = std.sys.command(cc)
+    std.sys.arg(mut cmd, "--version")
+    let ran: Option<std.sys.Output> = try {
+        Option.Some(provide { std.sys.SystemProcess } { std.sys.Process.run_status(cmd)? })
+    } catch { std.sys.IoError { .. } => Option<std.sys.Output>.None }
+    let said: str = match ran { Option.Some(value) => value.stdout, Option.None => "" }
+    let at: u64 = try { said.find("version ")? } catch { NotFound {} => said.len }
+    if at + 8 >= said.len { return 0 }
+    let major: u64 = 0
+    for i in at + 8..said.len {
+        let b = std.text.byte(said, i)
+        if !std.text.is_ascii_digit(b) { break () }
+        major = major * 10 + b.to_u64() - 48
+    }
+    major
+}
+
+// from llvm_ir_verifier_tests.blood
+pub fn ir_judge_named_ok(major: u64, linux: bool) -> bool { major >= IR_JUDGE_MIN_LLVM || (!linux && major > 0) }
+
+// from llvm_ir_verifier_tests.blood
+pub fn ir_judge_null_out() -> str {
+    if std.os.target_os() == 2u8 { "NUL" } else { "/dev/null" }
+}
+
+// from llvm_ir_verifier_tests.blood
+pub fn ir_judge_run(cc: str, what: str, ir: str) -> Option<std.sys.Output> needs { std.sys.LuceOs } fails { std.os.Errno, std.sys.IoError } {
+    let dir = std.os.temp_dir("/tmp", "blood-ir-judge")?
+    shard_test_write("$dir/$what.ll", ir)?
+    let cmd = std.sys.command(cc)
+    let triple = ir_judge_triple(ir)
+    if triple != "" { std.sys.arg(mut cmd, "--target=$triple") }
+    for arg in ["-x", "ir", "-Wno-override-module", "-O2", "-c", "$dir/$what.ll", "-o", ir_judge_null_out()] { std.sys.arg(mut cmd, arg) }
+    let out = provide { std.sys.SystemProcess } { std.sys.Process.run_status(cmd)? }
+    std.os.remove_all(dir)?
+    if out.status is std.sys.Exit.Code { code: 0 } { Option.None } else { Option.Some(out) }
+}
+
+// from llvm_ir_verifier_tests.blood
+pub fn ir_judge_triple(ir: str) -> str {
+    let needle = "target triple = \""
+    let at: u64 = try { ir.find(needle)? } catch { NotFound {} => ir.len }
+    if at + needle.len < ir.len {
+        let start = at + needle.len
+        let end = start
+        while end < ir.len && std.text.byte(ir, end) != 34 { end = end + 1 }
+        if end > start { return ir[start..end].clone() }
+    }
+    if ir.contains("comdat") || ir.contains(".blood_blame") { return "x86_64-unknown-linux-gnu" }
+    ""
+}
+
+// from llvm_ir_verifier_tests.blood
+pub fn ir_probe_copy_load(dst: u32, place: BirPlace) -> BirInst {
+    loop {}
+}
+
+// from llvm_ir_verifier_tests.blood
+pub fn ir_probe_fn(def: u32, params: Vec<BirParam>, slots: Vec<BirSlot>, ret: u32, reg_types: Vec<u32>, insts: Vec<BirInst>, ret_reg: u32) -> BirFunction {
+    loop {}
+}
+
+// from llvm_ir_verifier_tests.blood
+pub fn ir_probe_unit(w: BirWire, rts: Vec<str>) -> UnitInput fails { Malformed, BodyGap } {
+    fixture_with_runtime(fixture_unit_input(w, 0, StepCount.Off, false)?, w.module, rts)?
+}
+
+// from llvm_rt_prelude.blood
+pub fn is_ir_hws(b: u8) -> bool { b == ' ' || b == '\t' || b == '\r' }
+
+// from llvm_unit_rt.blood
+pub fn is_result_enum_in(memo: EmitMemo, def: u32) -> bool {
+    memo.mode is LlvmEmitMode.Unit && memo.syms.result_enum_tags.contains(def)
+}
+
+// from ir/preamble.blood
+pub fn llvm_buf_into_str(move b: buf<u8>, len: u64) -> str = @intrinsic("buf_into_str_unchecked");
+
+// from ir/preamble.blood
+@inline
+pub fn llvm_byte_is_plain(b: u8) -> bool {
+    b >= ' ' && b <= '~' && b != '"' && b != '\\'
+}
+
+// from llvm_unit_rt.blood
+pub fn memo_fn_symbol(m: BirModule, memo: EmitMemo, def: u32) -> str fails { BodyGap } {
+    require_sym(memo.syms.fn_syms, def, "function")?
+}
+
+// from llvm_unit_rt.blood
+pub fn memo_static_const_text(m: BirModule, memo: EmitMemo, def: u32) -> Option<str> {
+    match memo.mode {
+        LlvmEmitMode.Unit => memo.syms.const_texts.get_cloned(def)
+        LlvmEmitMode.Module => static_const_text_in(m, memo.module_consts, def)
+    }
+}
+
+// from llvm_unit/decls.blood
+pub fn move_rows_into(mut dst: Vec<EmitRow>, move src: Vec<EmitRow>) {
+    for value in move src { dst.push(move value) }
+}
+
+// from llvm_shard_tests.blood
+pub fn new_assembly() -> ShardAssembly { ShardAssembly { rows: Map.new(), definitions: Set.new(), debug_units: [] } }
+
+// from llvm_fixtures_tests.blood
+pub fn no_enum_layout() -> EnumLayout {
+    EnumLayout { tag: BirScalar.U8, tag_size: 0, payload_offset: 0, payload_size: 0, payload_align: 0, total: TypeLayout { size: 0, align: 0 }, encoding: EnumEncoding.Tagged }
+}
+
+// from llvm_fixtures_tests.blood
+pub fn no_ranges() -> Vec<Option<WrappingRange>> {
+    Vec.new()
+}
+
+// from llvm_deadlines.blood
+pub fn op_alloc_kind(m: BirModule, mut memo: EmitMemo, f: BirFunction, clean: Vec<u32>, op: BirOp) -> AllocKind {
+    loop {}
+}
+
+// from llvm_rt_prelude.blood
+pub fn parse_md_id_at(text: str, start: u64, end: u64) -> Option<(u64, u64)> {
+    if start >= end || text.byte(start) != '!' { return Option<(u64, u64)>.None }
+    let k: u64 = start + 1u64
+    let id: u64 = 0u64
+    let digits: u64 = 0u64
+    // Match LLVM's 32-bit unsigned metadata IDs so `next_id + i` never overflows `u64`.
+    let max_id: u64 = 4294967295u64
+    while k < end {
+        let b = text.byte(k)
+        if b < '0' || b > '9' { break }
+        let d = b.to_u64() - 48u64
+        if id > (max_id - d) / 10u64 { return Option<(u64, u64)>.None }
+        id = id * 10u64 + d
+        digits = digits + 1u64
+        k = k + 1u64
+    }
+    if digits == 0u64 { Option<(u64, u64)>.None } else { Option.Some((id, k)) }
+}
+
+// from body/fn_emit.blood
+pub fn plain_frame() -> FnEmitter {
+    FnEmitter { traps: trap_table(), glue: Vec.new(), states: Vec.new(), moved: Vec.new(), key: SymbolHash { a: 0, b: 0, c: 0, d: 0 }, frame: ValueFrame { slots: Vec.new(), regs: Vec.new(), next: 0 }, at: Option<InstPosition>.None }
+}
+
+// from llvm_unit/batch.blood
+pub fn prepare_unit_shard_batch(move input: UnitInput, move callees: Vec<UnitCallee>) -> UnitShardBatch fails { BodyGap } {
+    loop {}
+}
+
+// from projected_owner_tests.blood
+pub fn projected_owner_fragment() -> str fails { Malformed, BodyGap } {
+    loop {}
+}
+
+// from body/ops.blood
+pub fn push_inst_end(mut out: str, fe: FnEmitter) { if fe.debug is DebugInfo.Dwarfd { location } { out.push(", !dbg !"); out.push_u64(location) }; out.push("\n") }
+
+// from ir/preamble.blood
+pub fn push_llvm_str_bytes(mut out: str, s: str) {
+    push_llvm_str_bytes_from(mut out, s, 0u64)
+}
+
+// from ir/preamble.blood
+pub fn push_llvm_str_bytes_from(mut out: str, s: str, start: u64) {
+    let n = s.len()
+    let run: u64 = start
+    let i: u64 = start
+    while i < n {
+        let b = s.byte(i)
+        if llvm_byte_is_plain(b) {
+            i = i + 1u64
+        } else {
+            if i > run { out.push(s[run..i]) }
+            out.push("\\")
+            push_hex_nibble_upper(mut out, b >> 4)
+            push_hex_nibble_upper(mut out, b & 15)
+            i = i + 1u64
+            run = i
+        }
+    }
+    if n > run { out.push(s[run..n]) }
+}
+
+// from ir/preamble.blood
+pub fn push_string_globals(mut rows: Vec<EmitRow>, strings: StaticStrings) {
+    let n = strings.texts.len()
+    if n == 0 { return }
+    if n == 1 { rows.push(cstr_row(strings.syms[0], strings.texts[0])); return }
+    let order: Vec<u64> = Vec.with_capacity(n)
+    for i in 0..n { order.push(i) }
+    order.sort_by(|a: u64, b: u64| -> Ordering { strings.texts[a].cmp(strings.texts[b]) })
+    rows.reserve(n)
+    for idx in order { rows.push(cstr_row(strings.syms[idx], strings.texts[idx])) }
+}
+
+// from unit/typedefs.blood
+pub fn push_struct_typedef_rows(mut rows: Vec<EmitRow>, m: BirModule, mut memo: EmitMemo, structs: Vec<(u32, u32)>) fails { BodyGap } {
+    if structs.len() == 1 {
+        let (def, at): (u32, u32) = structs[0]
+        let (name, cand): (str, str) = struct_typedef_entry(m, mut memo, def, at)?
+        rows.push(EmitRow { kind: RowKind.Named, key: move name, text: move cand })
+    } else if structs.len() > 1 {
+        let seen_s: Map<str, str> = Map.new()
+        for pair in structs {
+            let (def, at): (u32, u32) = pair
+            let (name, cand): (str, str) = struct_typedef_entry(m, mut memo, def, at)?
+            if check_unique_typedef(seen_s, name, cand, "struct")? {
+                seen_s.insert(name.clone(), cand.clone())
+                rows.push(EmitRow { kind: RowKind.Named, key: move name, text: move cand })
+            }
+        }
+    }
+}
+
+// from unit/typedefs.blood
+pub fn push_unique_typedef_row(mut rows: Vec<EmitRow>, mut seen: Map<str, str>, move row: EmitRow, kind: str) fails { BodyGap } {
+    if check_unique_typedef(seen, row.key, row.text, kind)? {
+        seen.insert(row.key.clone(), row.text.clone())
+        rows.push(move row)
+    }
+}
+
+// from unit/typedefs.blood
+pub fn push_unit_typedef_rows(mut rows: Vec<EmitRow>, m: BirModule, mut memo: EmitMemo, root_tys: Vec<u32>, extra_structs: Vec<u32>, extra_enums: Vec<u32>) fails { BodyGap } {
+    if (m.structs.len() == 0 && m.enums.len() == 0) || (root_tys.len() == 0 && extra_structs.len() == 0 && extra_enums.len() == 0) { return }
+    let was_tracking = memo.track_types
+    memo.track_types = false
+    defer { memo.track_types = was_tracking }
+    let ts = collect_fast_types(m, memo.abi, root_tys, extra_structs, extra_enums)
+    push_struct_typedef_rows(mut rows, m, mut memo, ts.structs)?
+    if ts.enums.len() == 1 {
+        let def = ts.enums[0]
+        if tagged_enum(m, mut memo, def) is Option.Some(value) { move_rows_into(mut rows, enum_typedef_rows(m, mut memo, def, value)) }
+    } else if ts.enums.len() > 1 {
+        let seen_e: Map<str, str> = Map.new()
+        for def in ts.enums {
+            if tagged_enum(m, mut memo, def) is Option.Some(value) {
+                let cand = enum_typedef_rows(m, mut memo, def, value)
+                for row in move cand { push_unique_typedef_row(mut rows, mut seen_e, move row, "enum")? }
+            }
+        }
+    }
+}
+
+// from llvm_unit_rt.blood
+pub fn record_shared_row(mut tracking: EmitTrackState, move row: UnitSharedSym) {
+    let n = tracking.meta.shared.len()
+    if !tracking.shared_seen_ready {
+        if n <= SHARED_SEEN_SPILL {
+            if !has_shared_row(tracking.meta.shared, row.sym, row.body) {
+                tracking.meta.shared.push(move row)
+            }
+            return
+        }
+        tracking.shared_seen.clear()
+        tracking.shared_seen.reserve(n + 1u64)
+        sync_shared_seen(tracking.meta.shared, mut tracking.shared_seen)
+        tracking.shared_seen_ready = true
+    }
+    let hit = tracking.shared_seen.lookup_str(row.sym)
+    match hit {
+        Option.Some(idx) => {
+            if tracking.meta.shared[idx].body == row.body { return }
+            if has_shared_row(tracking.meta.shared, row.sym, row.body) { return }
+        }
+        Option.None => tracking.shared_seen.insert(row.sym.clone(), n)
+    }
+    tracking.meta.shared.push(move row)
+}
+
+// from llvm_unit_rt.blood
+pub fn record_used_enum_head(mut memo: EmitMemo, def: u32) {
+    if memo.track_types { let _ = memo.used_enum_heads.insert(def) }
+}
+
+// from llvm_unit_rt.blood
+pub fn record_used_enum_variants(mut memo: EmitMemo, def: u32) {
+    if memo.track_types {
+        let _ = memo.used_enum_heads.insert(def)
+        let _ = memo.used_enum_variants.insert(def)
+    }
+}
+
+// from llvm_unit_rt.blood
+pub fn record_used_struct(mut memo: EmitMemo, def: u32) {
+    if memo.track_types { let _ = memo.used_structs.insert(def) }
+}
+
+// from llvm_unit_rt.blood
+pub fn require_sym(map: Map<u32, str>, def: u32, kind: str) -> str fails { BodyGap } {
+    map.get_cloned(def) ?? fail BodyGap { reason: "missing $kind symbol in EmitSyms for def ${def.to_u64()}" }
+}
+
+// from llvm_unit_rt.blood
+pub fn rt_symbol_in(m: BirModule, memo: EmitMemo, name: str) -> str fails { BodyGap } {
+    for r in m.runtime { if r.name == name { break memo_fn_symbol(m, memo, r.def)? } }
+    else { fail BodyGap { reason: "missing runtime helper: $name" } }
+}
+
+// from llvm_deadlines.blood
+pub fn saves_heap_deadline(m: BirModule, mut memo: EmitMemo, f: BirFunction, flags: HeadFlags) -> bool {
+    flags.has_heap_allocations && function_counts_heap_calls(m, mut memo, f)
+}
+
+// from llvm_unit.blood
+pub fn self_stub_fn(f: BirFunction) -> BirFunction {
+    let np = f.params.len()
+    let params: Vec<BirParam> = Vec.with_capacity(np)
+    for pi in 0..np { params.push(BirParam { name: "", slot: 0, ty: f.params[pi].ty, convention: f.params[pi].convention }) }
+    let blocks: Vec<BirBlock> = if checks_requires(f) {
+        [BirBlock { id: 0, label: "", insts: [], term: BirTerminator.Trap { kind: BirTrapKind.RequiresViolation, origin: Option.None }, loop_origin: Option.None }]
+    } else { Vec.new() }
+    BirFunction {
+        counted: Option.None,
+        def: f.def,
+        always_inline: f.always_inline,
+        inline_hint: f.inline_hint,
+        inline_never: f.inline_never,
+        cold: f.cold,
+        budget: Option.None,
+        overflow: f.overflow,
+        params,
+        return_type: f.return_type,
+        slots: Vec.new(),
+        reg_types: Vec.new(),
+        blocks,
+        uses_arena: f.uses_arena,
+        fails: f.fails.clone(),
+        wired: Vec.new(),
+        needs: Vec.new(),
+        call_caps: Vec.new(),
+        signal_safe: f.signal_safe,
+        target_features: f.target_features,
+    }
+}
+
+// from llvm_shard_tests.blood
+pub fn shard_test_command(args: Vec<str>) -> str needs { std.sys.LuceOs } fails { std.sys.IoError, std.sys.Nonzero } {
+    let cmd = std.sys.command("sh")
+    for arg in args { std.sys.arg(mut cmd, arg) }
+    let output = provide { std.sys.SystemProcess } { std.sys.Process.run_status(cmd)? }
+    if !(output.status is std.sys.Exit.Code { code: 0 }) {
+        std.rt.print_str(output.stderr)
+        fail std.sys.Nonzero { output }
+    }
+    output.stdout
+}
+
+// from llvm_shard_tests.blood
+pub fn shard_test_write(path: str, text: str) needs { std.sys.LuceOs } fails { std.os.Errno } {
+    {
+        let data = std.bytes.Bytes.new()
+        data.push_str(text)
+        std.os.replace_file(path, data.view_of(), std.os.Durability.RenameOnly)?
+    }
+}
+
+// from llvm_rt_prelude.blood
+pub fn skip_ir_hws(text: str, from: u64, end: u64) -> u64 {
+    let k: u64 = from
+    while k < end && is_ir_hws(text.byte(k)) { k = k + 1u64 }
+    k
+}
+
+// from calls.blood
+pub fn stage_param_kind(pa: ParamAbi) -> StageParamKind {
+    match pa {
+        ParamAbi.AggregateByMovePtr { .. } => StageParamKind.MovePtr
+        ParamAbi.RefPtr { via, .. } => StageParamKind.RefPtr { via }
+        ParamAbi.Scalar { .. } | ParamAbi.Coerced | ParamAbi.UnpackedSlice { .. } => StageParamKind.Other
+    }
+}
+
+// from llvm_unit.blood
+pub fn stamp_callee_ref(mut m: BirModule, nominals: Set<u32>, def: u32) {
+    let i = def.to_u64()
+    if i >= m.refs.len() { return }
+    let nominal = if nominals.is_empty() {
+        struct_at(m, def) is Option.Some || enum_at(m, def) is Option.Some
+    } else {
+        nominals.contains(def)
+    }
+    if !nominal {
+        m.refs[i] = BirRef.Callee { sym: SymbolHash { a: 0, b: 0, c: 0, d: 0 } }
+    }
+}
+
+// from llvm_rt_prelude.blood
+pub fn state_cells() -> Vec<StateCell> {
+    let out: Vec<StateCell> = Vec.with_capacity(13u64)
+    for row in RT_SIGS {
+        let RtShape.Global { ty, storage, state, .. } = row.shape else { continue }
+        if state is Option.Some(cell) {
+            out.push(StateCell { slot: cell.slot, symbol: row.sym.clone(), tls: storage is RtStorage.Tls, read_only: storage is RtStorage.Constant, width: state_width(ty), owner: cell.owner })
+        }
+    }
+    out.sort_by(|a: StateCell, b: StateCell| -> Ordering { a.slot.cmp(b.slot) })
+    out
+}
+
+// from llvm_rt_prelude.blood
+pub fn state_width(ty: str) -> u64 {
+    if ty == "ptr" { 0u64 } else if ty == "i32" { 4u64 } else { 8u64 }
+}
+
+// from ir/preamble.blood
+pub fn str_cap_seed(cap: u64, head: str) -> str {
+    let want = if cap > head.len() { cap } else { head.len() }
+    if head.len() == 0u64 { return std.text.with_capacity(want) }
+    let b = std.bytes.Bytes.with_capacity(want)
+    b.push_str(head)
+    let n = b.len()
+    llvm_buf_into_str(b.into_buf(), n)
+}
+
+// from unit/typedefs.blood
+pub fn struct_typedef_entry(m: BirModule, mut memo: EmitMemo, def: u32, at: u32) -> (str, str) fails { BodyGap } {
+    if layout_fault(m, mut memo.abi, def) is Option.Some(value) { fail BodyGap { reason: value } }
+    let cand: str = ""
+    push_struct_typedef(mut cand, m, mut memo, def, m.structs[at.to_u64()])
+    (struct_type_name_in(m, memo, def), cand)
+}
+
+// from llvm_unit_input/verify.blood
+pub fn sym_has_derived_prefix(raw: str) -> bool {
+    raw.len() > 12u64 && raw.byte(1) == '_' && raw.byte(2) == '_' && (
+        raw.starts_with("@__blood_cb_")
+        || raw.starts_with("@__blood_cbctx_")
+    )
+}
+
+// from llvm_unit_rt.blood
+pub fn sync_shared_seen(rows: Vec<UnitSharedSym>, mut seen: Map<str, u64>) {
+    for i in 0u64..rows.len() {
+        if !seen.contains_str(rows[i].sym) {
+            seen.insert(rows[i].sym.clone(), i)
+        }
+    }
+}
+
+// from llvm_fixtures_tests.blood
+pub fn tcallee(n: u64) -> BirRef { BirRef.Callee { sym: tsym(n) } }
+
+// from body/terminators.blood
+pub fn term_branches_back(term: BirTerminator, id: u32) -> bool {
+    match term {
+        BirTerminator.Jump { target } => target <= id
+        BirTerminator.Branch { cond: _, then_bb, else_bb, weights: _ } => then_bb <= id || else_bb <= id
+        BirTerminator.Switch { default_bb, cases, .. } => default_bb <= id || for arm in cases { if arm.block <= id { break true } } else { false }
+        BirTerminator.Return { .. } => false
+        BirTerminator.Trap { .. } => false
+        BirTerminator.Interrupt { .. } => false
+    }
+}
+
+// from home.blood
+pub fn term_read(term: BirTerminator) -> Option<u32> {
+    match term {
+        BirTerminator.Branch { cond, .. } => Option<u32>.Some(cond)
+        BirTerminator.Switch { discr, .. } => Option<u32>.Some(discr)
+        BirTerminator.Return { value, .. } => Option<u32>.Some(value)
+        _ => Option<u32>.None
+    }
+}
+
+// from llvm_unit_tests.blood
+pub fn test_rt_input() -> RtInput {
+    RtInput { target: "x86_64-unknown-linux-gnu", arena_capacity_bytes: 65536, unchecked_bounds: false }
+}
+
+// from llvm_unit_tests.blood
+pub fn three_fn_wire(callee_val: u64, callee_u64: bool) -> BirWire {
+    loop {}
+}
+
+// from llvm_fixtures_tests.blood
+pub fn tlay(n: u64) -> LayoutHash { LayoutHash { a: n, b: 0, c: 0, d: 0 } }
+
+// from llvm_fixtures_tests.blood
+pub fn tlayout(n: u64) -> BirRef { BirRef.Layout { id: tlay(n) } }
+
+// from runtime/trap_sites.blood
+pub fn trap_table() -> TrapSiteTable { TrapSiteTable { sites: Vec.new(), allocs: Vec.new() } }
+
+// from llvm_fixtures_tests.blood
+pub fn tsym(n: u64) -> SymbolHash { SymbolHash { a: n, b: 0, c: 0, d: 0 } }
+
+// from llvm_fixtures_tests.blood
+pub fn ty_buf(elem: u32) -> BirTypeNode {
+    BirTypeNode.Buf { elem }
+}
+
+// from llvm_fixtures_tests.blood
+pub fn ty_enum(def: u32) -> BirTypeNode {
+    BirTypeNode.Enum { def }
+}
+
+// from llvm_fixtures_tests.blood
+pub fn ty_scalar(s: BirScalar) -> BirTypeNode {
+    BirTypeNode.Scalar { scalar: s }
+}
+
+// from llvm_fixtures_tests.blood
+pub fn unit_blame_text(m: BirModule, def: u32) -> str fails { BodyGap } {
+    let name: Option<str> = name_of(m, def)
+    let named: Option<SymbolHash> = match name { Option.Some(raw) => symbol_from_wire_name(raw), Option.None => Option.None }
+    let h: SymbolHash = match named { Option.Some(value) => value, Option.None => ref_symbol_or_gap(m, def, "blame")? }
+    wire_blame_text(name, h)
+}
+
+// from llvm_fixtures_tests.blood
+pub fn unit_const_ir(input: ConstUnitInput) -> str fails { BodyGap } {
+    loop {}
+}
+
+// from llvm_fixtures_tests.blood
+pub fn unit_entry_ir_direct(spec: EntryIrSpec) -> str fails { BodyGap } {
+    loop {}
+}
+
+// from llvm_unit.blood
+pub fn unit_input_fill_module(mut m: BirModule, input: UnitInput, f: BirFunction, keep_self_body: bool) {
+    let def = input.function.def
+    m.entry = def; m.uses_arena = true
+    m.functions = Vec.with_capacity(1u64 + input.callees.len())
+    m.functions.push(BirFunctionEntry { def, function: if keep_self_body { f.clone() } else { self_stub_fn(f) } })
+    m.callee_effects = Map.with_capacity(input.callees.len())
+    for ci in 0..input.callees.len() {
+        let cc = input.callees[ci]
+        m.functions.push(BirFunctionEntry { def: cc.def, function: callee_stub_fn(cc) })
+        m.callee_effects.insert(cc.def, FnEffect { memory: cc.memory, willreturn: cc.willreturn })
+    }
+    push_unit_const_headers(mut m, input.consts)
+    m.services = [(s.slot, s.target) for s in input.services]
+    fill_unit_quote_refs(mut m, input.quotes)
+}
+
+// from llvm_fixtures_tests.blood
+pub fn unit_input_key(input: UnitInput, emitter: UnitEmitterId) -> DefHash { derive_key("b2.unit-input.v14", emitter, input) }
+
+// from llvm_unit.blood
+pub fn unit_input_min_defs(input: UnitInput, f: BirFunction) -> u64 {
+    let max_def: u64 = 1
+    bump_max_def(mut max_def, input.function.def)
+    bump_max_def(mut max_def, f.def)
+    if f.fails is Option.Some(fen) { bump_max_def(mut max_def, fen.def) }
+    for c in input.callees { bump_max_def(mut max_def, c.def); if c.fails is Option.Some(fen) { bump_max_def(mut max_def, fen.def) } }
+    for r in input.runtime { bump_max_def(mut max_def, r.def) }
+    for s in input.services { bump_max_def(mut max_def, s.slot); bump_max_def(mut max_def, s.target) }
+    for cr in input.consts { bump_max_def(mut max_def, cr.def) }
+    for q in input.quotes { bump_max_def(mut max_def, q.def) }
+    for leaf in input.leaves {
+        bump_max_def(mut max_def, leaf.function.def)
+        if leaf.function.fails is Option.Some(fen) { bump_max_def(mut max_def, fen.def) }
+    }
+    max_def
+}
+
+// from llvm_type_glue/enums_closures_runtime.blood
+pub fn validate_closure_glue(m: BirModule, mut abi: AbiMemo, code: u32, env: ClosureGlue, mut seen: Vec<u32>, mut spill: SpillU32Set) -> CheckedClosure fails { BodyGap } {
+    loop {}
+}
+
+// from body/fn_emit.blood
+pub fn value_frame(f: BirFunction, slots: Vec<SlotStorage>, ops: Vec<BirOp>, strings: StaticStrings) -> ValueFrame {
+    loop {}
+}
+
+// from llvm_fixtures_tests.blood
+pub fn variant(name: str, fs: Vec<BirField>, ranges: Vec<Option<WrappingRange>>) -> BirVariantDef {
+    BirVariantDef { name: name.clone(), fields: fs.clone(), field_ranges: ranges.clone() }
+}
+
+// from body/places.blood
+pub fn walk_place(mut out: str, mut fe: FnEmitter, c: FnCtx, m: BirModule, mut memo: EmitMemo, place: BirPlace, mutable: bool) -> (str, u32) fails { BodyGap } {
+    let (ptr, ty, compact) = walk_storage(mut out, mut fe, c, m, mut memo, place, mutable)?
+    if compact is .Some { fail BodyGap { reason: "cannot borrow a 32-bit C pointer field as a 64-bit Luce handle; copy it to a local first" } }
+    (ptr, ty)
+}
+
+// from body/places.blood
+pub fn walk_storage(mut out: str, mut fe: FnEmitter, c: FnCtx, m: BirModule, mut memo: EmitMemo, place: BirPlace, mutable: bool) -> (str, u32, Option<u64>) fails { BodyGap } {
+    loop {}
+}
+
+// from calls.blood
+pub fn want_is_mut(m: BirModule, want: Option<u32>) -> bool {
+    match want {
+        .Some(wt) => m.types[wt.to_u64()] is BirTypeNode.Mut
+        .None => false
+    }
+}
+
+// from calls/union_caps.blood
+pub fn writable_slice_elem(m: BirModule, ty: u32) -> Option<u32> {
+    let tu = ty.to_u64()
+    if tu >= m.types.len() { return .None }
+    match m.types[tu] {
+        .Slice { elem } => .Some(elem)
+        .Mut { elem } => {
+            let eu = elem.to_u64()
+            if eu >= m.types.len() { return .None }
+            match m.types[eu] { .Slice { elem: inner } => .Some(inner), _ => .None }
+        }
+        _ => .None
+    }
+}
+
+// from llvm_type_glue/enums_closures_runtime.blood
+pub fn write_closure_helpers(mut out: GlueOut, m: BirModule, mut memo: EmitMemo, ids: Vec<u32>, code: u32, env: ClosureGlue) fails { BodyGap } {
+    let seen: Vec<u32> = Vec.new()
+    let spill = SpillU32Set {}
+    let checked = validate_closure_glue(m, mut memo.abi, code, env, mut seen, mut spill)?
+    write_closure_helpers_checked(mut out, m, mut memo, ids, code, env, move checked)?
+}
+
+// from llvm_type_glue/enums_closures_runtime.blood
+pub fn write_closure_helpers_checked(mut out: GlueOut, m: BirModule, mut memo: EmitMemo, ids: Vec<u32>, code: u32, env: ClosureGlue, move checked: CheckedClosure) fails { BodyGap } {
+    loop {}
+}

@@ -42,8 +42,30 @@ Luce compiles programs straight to native x86-64 machine code with its own backe
 
 Luce runs on Linux x86-64. Audits also use `binutils` (`readelf`, `nm`, `strings`).
 
-> [!IMPORTANT]
-> This repository contains the Luce v0.1 documentation, the Luce Audit tool, the `.luce` examples and the public benchmark suite. The commands below use the `luce` compiler together with the precompiled standard library (`LUCE_STD_STORE`). See [docs/quickstart.md](docs/quickstart.md).
+### Install prebuilt Linux x86-64 release (`v0.1.0`)
+
+Download and install the standalone zero-LLVM compiler, static runtime (`libluce_rt.a`), precompiled standard library (`std_store`), and `luce audit` in one command:
+
+```sh
+curl -fsSL https://github.com/SoridiaAI/luce/releases/download/v0.1.0/luce-0.1.0-linux-x86_64.tar.gz | tar -xz
+./luce-0.1.0-linux-x86_64/install.sh
+```
+
+By default `install.sh` installs to `~/.local/luce` (override with `PREFIX=/your/path`) and prints the two lines to add to your shell profile (`PATH` and `LUCE_STD_STORE`).
+
+### Build from source (`.luce`)
+
+This repository contains the complete self-hosted Luce compiler (`compiler/`), standard library (`std/`), workspace dependencies (`pkg/`), and static C runtime (`tools/luce/rt_static/`) as pure `.luce` and C sources. With an existing `luce` binary (for example from the `v0.1.0` release):
+
+```sh
+git clone https://github.com/SoridiaAI/luce.git
+cd luce
+luce build blood.drive.main --db .luce/selfhost_db -o luce_stage2
+strip --strip-all -o luce_stage2_stripped luce_stage2
+./luce_stage2_stripped build --std-store .luce/std_store
+```
+
+See [docs/quickstart.md](docs/quickstart.md) for the full walkthrough.
 
 A Luce program is a package inside a workspace. With the precompiled standard library (`LUCE_STD_STORE`), the workspace only needs the package:
 
@@ -149,16 +171,20 @@ See [docs/ecosystem.md](docs/ecosystem.md).
 
 | Path | Contents |
 |---|---|
+| [`compiler/`](compiler/) | Self-hosted Luce compiler sources (`.luce`) |
+| [`std/`](std/) | Luce standard library sources (`.luce`) |
+| [`pkg/`](pkg/) | Core workspace packages used by the compiler (`core`, `verify`, `diff`, `binfmt`) |
+| [`tools/luce/rt_static/`](tools/luce/rt_static/) | Standalone zero-LLVM static C runtime (`luce_rt_core.c`, `pack_rt.py`) |
+| [`tools/luce/luce_audit.py`](tools/luce/luce_audit.py) | Luce Audit script (`--strict-zero-llvm`) |
 | [`docs/`](docs/quickstart.md) | Quickstart, Luce Audit, reproducibility, benchmarks, ecosystem |
 | [`examples/`](examples/README.md) | Small runnable programs |
 | [`benchmarks/`](benchmarks/README.md) | Public `v21_opt` benchmark suite: runner, sources for Luce, C, C++ and Rust, verified results and audit reports |
-| [`tools/luce/luce_audit.py`](tools/luce/luce_audit.py) | Luce Audit script (`--strict-zero-llvm`) |
 | [`SKILL.md`](SKILL.md) | Guide for AI coding agents |
 | [`CHANGELOG.md`](CHANGELOG.md) | Release notes |
 | [`assets/`](assets/) | Banner, icons and badges |
 | [`LICENSE`](LICENSE), [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) | MIT license and third-party notices |
 
-The Luce v0.1 release in this repository contains the documentation, the Luce Audit tool, the `.luce` examples, the public `v21_opt` benchmark suite, the reproducibility checksums and the license.
+The Luce v0.1 repository contains the full open-source `.luce` compiler, standard library, static runtime sources, Luce Audit, `.luce` examples, public `v21_opt` benchmark suite, documentation and MIT license.
 
 ## Contributing and security
 

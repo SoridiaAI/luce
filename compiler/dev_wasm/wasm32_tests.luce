@@ -1,0 +1,32 @@
+/// Unit tests for the native zero-LLVM WebAssembly 1.0 (.wasm) binary emitter.
+namespace blood.dev_wasm;
+
+test "push_uleb128 and push_sleb128_i64 match WebAssembly 1.0 spec encodings" {
+    let u = std.bytes.Bytes.new()
+    push_uleb128(mut u, 0u64)
+    push_uleb128(mut u, 624485u64) // canonical spec example: E5 8E 26
+    let uv = u.view_of()
+    assert uv.len == 4u64
+    assert uv[0u64] == 0x00u8
+    assert uv[1u64] == 0xE5u8
+    assert uv[2u64] == 0x8Eu8
+    assert uv[3u64] == 0x26u8
+
+    let s = std.bytes.Bytes.new()
+    push_sleb128_i64(mut s, -123456i64) // canonical spec example: C0 BB 78
+    let sv = s.view_of()
+    assert sv.len == 3u64
+    assert sv[0u64] == 0xC0u8
+    assert sv[1u64] == 0xBBu8
+    assert sv[2u64] == 0x78u8
+}
+
+test "emit_wasm_luce_demo produces a valid WebAssembly 1.0 module with all sections" {
+    let wasm = emit_wasm_luce_demo("Luce WASM32 native OK\n")
+    let v = wasm.view_of()
+    assert v.len > 64u64
+    assert wasm_validate_module(v)
+    // Magic \0asm + version 1
+    assert v[0u64] == 0x00u8 && v[1u64] == 0x61u8 && v[2u64] == 0x73u8 && v[3u64] == 0x6Du8
+    assert v[4u64] == 1u8
+}

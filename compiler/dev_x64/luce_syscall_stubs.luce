@@ -1,0 +1,120 @@
+/// Direct Linux x86-64 syscall and freestanding memory stubs for standalone ELF64 emission.
+/// Zero Clang, zero LLVM, zero ld, zero glibc.
+namespace blood.dev_x64;
+
+@derive(Copy, Eq)
+pub enum LuceSyscallStub {
+    Read,
+    Write,
+    Openat,
+    Close,
+    Mmap,
+    Munmap,
+    Exit,
+    Memcpy,
+    Memset,
+    Memcmp,
+}
+
+/// Match a standalone Luce runtime symbol name to its built-in x86-64 machine stub.
+pub fn standalone_luce_stub_kind(name: str) -> Option<LuceSyscallStub> {
+    match name {
+        "luce_sys_read" => .Some(.Read)
+        "luce_sys_write" => .Some(.Write)
+        "luce_sys_openat" => .Some(.Openat)
+        "luce_sys_close" => .Some(.Close)
+        "luce_sys_mmap" => .Some(.Mmap)
+        "luce_sys_munmap" => .Some(.Munmap)
+        "luce_sys_exit" => .Some(.Exit)
+        "luce_memcpy" => .Some(.Memcpy)
+        "luce_memset" => .Some(.Memset)
+        "luce_memcmp" => .Some(.Memcmp)
+        _ => .None
+    }
+}
+
+/// Exact byte size of each machine stub for deterministic ELF64 layout.
+pub fn luce_syscall_stub_bytes(kind: LuceSyscallStub) -> u64 {
+    match kind {
+        .Read | .Write | .Close | .Munmap => 8u64
+        .Openat | .Mmap => 11u64
+        .Exit => 9u64
+        .Memcpy => 9u64
+        .Memset => 14u64
+        .Memcmp => 25u64
+    }
+}
+
+/// Emit direct Linux x86-64 syscall or freestanding memory routine machine bytes.
+/// SysV AMD64 args: rdi, rsi, rdx, rcx, r8, r9.
+/// Linux syscall ABI: rax=nr, rdi, rsi, rdx, r10, r8, r9 (clobbers rcx, r11).
+pub fn push_luce_syscall_stub(mut text: std.bytes.Bytes, kind: LuceSyscallStub) {
+    match kind {
+        .Read => {
+            // mov eax, 0; syscall; ret (8 bytes)
+            text.push_byte(0xb8u8); text.push_u32_le(0u32)
+            text.push_byte(0x0fu8); text.push_byte(0x05u8); text.push_byte(0xc3u8)
+        }
+        .Write => {
+            // mov eax, 1; syscall; ret (8 bytes)
+            text.push_byte(0xb8u8); text.push_u32_le(1u32)
+            text.push_byte(0x0fu8); text.push_byte(0x05u8); text.push_byte(0xc3u8)
+        }
+        .Openat => {
+            // mov r10, rcx; mov eax, 257; syscall; ret (11 bytes)
+            text.push_byte(0x49u8); text.push_byte(0x89u8); text.push_byte(0xcau8)
+            text.push_byte(0xb8u8); text.push_u32_le(257u32)
+            text.push_byte(0x0fu8); text.push_byte(0x05u8); text.push_byte(0xc3u8)
+        }
+        .Close => {
+            // mov eax, 3; syscall; ret (8 bytes)
+            text.push_byte(0xb8u8); text.push_u32_le(3u32)
+            text.push_byte(0x0fu8); text.push_byte(0x05u8); text.push_byte(0xc3u8)
+        }
+        .Mmap => {
+            // mov r10, rcx; mov eax, 9; syscall; ret (11 bytes)
+            text.push_byte(0x49u8); text.push_byte(0x89u8); text.push_byte(0xcau8)
+            text.push_byte(0xb8u8); text.push_u32_le(9u32)
+            text.push_byte(0x0fu8); text.push_byte(0x05u8); text.push_byte(0xc3u8)
+        }
+        .Munmap => {
+            // mov eax, 11; syscall; ret (8 bytes)
+            text.push_byte(0xb8u8); text.push_u32_le(11u32)
+            text.push_byte(0x0fu8); text.push_byte(0x05u8); text.push_byte(0xc3u8)
+        }
+        .Exit => {
+            // mov eax, 231; syscall; ud2 (9 bytes)
+            text.push_byte(0xb8u8); text.push_u32_le(231u32)
+            text.push_byte(0x0fu8); text.push_byte(0x05u8)
+            text.push_byte(0x0fu8); text.push_byte(0x0bu8)
+        }
+        .Memcpy => {
+            // mov rax, rdi; mov rcx, rdx; rep movsb; ret (9 bytes)
+            text.push_byte(0x48u8); text.push_byte(0x89u8); text.push_byte(0xf8u8)
+            text.push_byte(0x48u8); text.push_byte(0x89u8); text.push_byte(0xd1u8)
+            text.push_byte(0xf3u8); text.push_byte(0xa4u8); text.push_byte(0xc3u8)
+        }
+        .Memset => {
+            // mov r8, rdi; mov eax, esi; mov rcx, rdx; rep stosb; mov rax, r8; ret (14 bytes)
+            text.push_byte(0x49u8); text.push_byte(0x89u8); text.push_byte(0xf8u8)
+            text.push_byte(0x89u8); text.push_byte(0xf0u8)
+            text.push_byte(0x48u8); text.push_byte(0x89u8); text.push_byte(0xd1u8)
+            text.push_byte(0xf3u8); text.push_byte(0xaau8)
+            text.push_byte(0x4cu8); text.push_byte(0x89u8); text.push_byte(0xc0u8)
+            text.push_byte(0xc3u8)
+        }
+        .Memcmp => {
+            // xor eax, eax; mov rcx, rdx; test rcx, rcx; jz +9; repe cmpsb; je +4; movzx eax, byte [rdi-1]; movzx ecx, byte [rsi-1]; sub eax, ecx; ret (22 bytes)
+            text.push_byte(0x31u8); text.push_byte(0xc0u8)
+            text.push_byte(0x48u8); text.push_byte(0x89u8); text.push_byte(0xd1u8)
+            text.push_byte(0x48u8); text.push_byte(0x85u8); text.push_byte(0xc9u8)
+            text.push_byte(0x74u8); text.push_byte(0x0eu8)
+            text.push_byte(0xf3u8); text.push_byte(0xa6u8)
+            text.push_byte(0x74u8); text.push_byte(0x0au8)
+            text.push_byte(0x0fu8); text.push_byte(0xb6u8); text.push_byte(0x47u8); text.push_byte(0xffu8)
+            text.push_byte(0x0fu8); text.push_byte(0xb6u8); text.push_byte(0x4eu8); text.push_byte(0xffu8)
+            text.push_byte(0x29u8); text.push_byte(0xc8u8)
+            text.push_byte(0xc3u8)
+        }
+    }
+}

@@ -1,0 +1,302 @@
+/// Luce Native `--release` BIR Optimizer (Zero LLVM, Zero std.os.Libc).
+///
+/// Replaces LLVM `-O3` on the native pipeline with a deterministic, fast fixpoint optimizer:
+/// 1. Algebraic simplification (`x+0 -> x`, `x-0 -> x`, `x*1 -> x`, `x*0 -> 0`, `x|0 -> x`, `x&0 -> 0`, `x^0 -> x`).
+/// 2. Strength reduction (`x * 2^k -> x << k`, unsigned `x / 2^k -> x >> k`).
+/// 3. Multi-pass fixpoint `luce_fixpoint_prune` (constant folding, dead branches/loops/vars/stores, LICM).
+/// 4. Pure small-helper inlining eligibility & dead-parameter detection.
+/// 5. SIMD loop unroll/vectorization hints targeting `luce_simd` (AVX-512/AVX2) & `luce_arm64_simd` (NEON/SVE2).
+namespace blood.prove;
+
+@derive(Copy, Eq)
+pub struct LuceReleaseStats {
+    passes: u64 = 0u64,
+    algebraic_simplified: u64 = 0u64,
+    pow2_strength_reduced: u64 = 0u64,
+    const_folded: u64 = 0u64,
+    dead_branches: u64 = 0u64,
+    dead_blocks: u64 = 0u64,
+    dead_loops: u64 = 0u64,
+    dead_insts: u64 = 0u64,
+    dead_stores: u64 = 0u64,
+    licm_hoisted: u64 = 0u64,
+    dead_params: u64 = 0u64,
+    simd_loop_hints: u64 = 0u64,
+    inline_eligible: bool = false,
+}
+
+@derive(Copy, Eq)
+pub struct LuceSimdLoopHint {
+    header_block: u32,
+    inst_count: u64,
+    suggested_unroll: u32,
+    suggested_lanes_x64: u32,
+    suggested_lanes_arm64: u32,
+}
+
+pub struct LuceReleaseOutcome {
+    func: compiler.BirFunction,
+    stats: LuceReleaseStats,
+    simd_hints: Vec<LuceSimdLoopHint>,
+}
+
+/// If `bits` is an exact power of two >= 2, returns `Some(k)` where `bits == 1 << k`.
+pub fn luce_pow2_shift(bits: u64) -> Option<u64> {
+    if bits < 2u64 || (bits & (bits - 1u64)) != 0u64 {
+        return .None
+    }
+    let shift: u64 = 0u64
+    let v: u64 = bits
+    while v > 1u64 {
+        v = v >> 1u64
+        shift = shift + 1u64
+    }
+    .Some(shift)
+}
+
+/// True when a BIR function is a small, single-block pure helper eligible for `--release` inlining.
+pub fn luce_should_inline_pure(f: compiler.BirFunction) -> bool {
+    if f.always_inline { return true }
+    if f.blocks.len() != 1u64 { return false }
+    let blk = f.blocks[0]
+    if blk.insts.len() > 16u64 { return false }
+    match blk.term {
+        .Return { .. } => {}
+        _ => { return false }
+    }
+    for inst in blk.insts {
+        if !luce_op_is_pure(inst.op) { return false }
+    }
+    true
+}
+
+/// Count unused parameters in a BIR function (dead-parameter elimination candidate count).
+pub fn luce_count_dead_params(f: compiler.BirFunction) -> u64 {
+    if f.params.len() == 0u64 { return 0u64 }
+    let used_slots = Set.new<u32>()
+    for blk in f.blocks {
+        for inst in blk.insts {
+            let loc = compiler.local_operands(inst.op)
+            for s in loc.slots { let _ = used_slots.insert(s) }
+        }
+    }
+    let dead: u64 = 0u64
+    for p in f.params {
+        if !used_slots.contains(p.slot) {
+            dead = dead + 1u64
+        }
+    }
+    dead
+}
+
+/// Detect pure arithmetic loops eligible for SIMD vectorization/unrolling hints.
+pub fn luce_analyze_simd_loops(f: compiler.BirFunction) -> Vec<LuceSimdLoopHint> {
+    let hints: Vec<LuceSimdLoopHint> = []
+    let n = f.blocks.len()
+    if n < 2u64 { return hints }
+
+    for bi in 0..n {
+        let targets: Vec<u32> = match f.blocks[bi].term {
+            .Jump { target } => [target]
+            .Branch { then_bb, else_bb, .. } => [then_bb, else_bb]
+            _ => []
+        }
+        for tid in targets {
+            let hi_opt: Option<u64> = .None
+            for k in 0..n {
+                if f.blocks[k].id == tid { hi_opt = .Some(k); break }
+            }
+            if hi_opt is .Some(hi) {
+                if hi <= bi {
+                    // Natural back-edge bi -> hi; check body purity
+                    let pure_body = true
+                    let icount: u64 = 0u64
+                    for idx in hi..(bi + 1u64) {
+                        for inst in f.blocks[idx].insts {
+                            icount = icount + 1u64
+                            match inst.op {
+                                .StorePlace { .. } => {}
+                                _ => {
+                                    if !luce_op_is_pure(inst.op) { pure_body = false }
+                                }
+                            }
+                        }
+                    }
+                    if pure_body && icount > 0u64 && icount <= 64u64 {
+                        hints.push(LuceSimdLoopHint {
+                            header_block: tid,
+                            inst_count: icount,
+                            suggested_unroll: 4u32,
+                            suggested_lanes_x64: 8u32,
+                            suggested_lanes_arm64: 4u32,
+                        })
+                    }
+                }
+            }
+        }
+    }
+    hints
+}
+
+/// Single pass of algebraic identity simplification and power-of-2 strength reduction on BIR.
+priv fn luce_algebraic_and_strength_pass(mut f: compiler.BirFunction, mut stats: LuceReleaseStats) -> bool {
+    let consts = Map.new<u32, (compiler.BirScalar, u64)>()
+    for blk in f.blocks {
+        for inst in blk.insts {
+            if inst.op is .Const { dst, value: .Scalar { scalar, bits } } {
+                if !compiler.is_float(scalar) {
+                    let _ = consts.insert(dst, (scalar, bits))
+                }
+            }
+        }
+    }
+
+    let changed = false
+    let next_reg: u32 = f.reg_types.len().to_u32()
+
+    for bi in 0..f.blocks.len() {
+        let new_insts: Vec<compiler.BirInst> = []
+        for inst in f.blocks[bi].insts {
+            let replaced = false
+            if inst.op is .Binary { dst, operand_ty, op, lhs, rhs } {
+                let lconst: Option<(compiler.BirScalar, u64)> = try { .Some(consts.get(lhs)?) } catch { std.NotFound { .. } => .None }
+                let rconst: Option<(compiler.BirScalar, u64)> = try { .Some(consts.get(rhs)?) } catch { std.NotFound { .. } => .None }
+                match op {
+                    .IntAddWrap | .IntAddNoWrap => {
+                        if rconst is .Some((_, 0u64)) {
+                            new_insts.push(compiler.BirInst { op: .Copy { dst, src: lhs }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                            stats.algebraic_simplified = stats.algebraic_simplified + 1u64
+                            changed = true; replaced = true
+                        } else if lconst is .Some((_, 0u64)) {
+                            new_insts.push(compiler.BirInst { op: .Copy { dst, src: rhs }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                            stats.algebraic_simplified = stats.algebraic_simplified + 1u64
+                            changed = true; replaced = true
+                        }
+                    }
+                    .IntSubWrap | .IntSubNoWrap => {
+                        if rconst is .Some((_, 0u64)) {
+                            new_insts.push(compiler.BirInst { op: .Copy { dst, src: lhs }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                            stats.algebraic_simplified = stats.algebraic_simplified + 1u64
+                            changed = true; replaced = true
+                        }
+                    }
+                    .BitOr | .BitXor => {
+                        if rconst is .Some((_, 0u64)) {
+                            new_insts.push(compiler.BirInst { op: .Copy { dst, src: lhs }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                            stats.algebraic_simplified = stats.algebraic_simplified + 1u64
+                            changed = true; replaced = true
+                        } else if lconst is .Some((_, 0u64)) {
+                            new_insts.push(compiler.BirInst { op: .Copy { dst, src: rhs }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                            stats.algebraic_simplified = stats.algebraic_simplified + 1u64
+                            changed = true; replaced = true
+                        }
+                    }
+                    .BitAnd => {
+                        if rconst is .Some((sc, 0u64)) {
+                            new_insts.push(compiler.BirInst { op: .Const { dst, value: .Scalar { scalar: sc, bits: 0u64 } }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                            stats.algebraic_simplified = stats.algebraic_simplified + 1u64
+                            changed = true; replaced = true
+                        } else if lconst is .Some((sc, 0u64)) {
+                            new_insts.push(compiler.BirInst { op: .Const { dst, value: .Scalar { scalar: sc, bits: 0u64 } }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                            stats.algebraic_simplified = stats.algebraic_simplified + 1u64
+                            changed = true; replaced = true
+                        }
+                    }
+                    .IntMulWrap | .IntMulNoWrap => {
+                        if rconst is .Some((sc, 0u64)) {
+                            new_insts.push(compiler.BirInst { op: .Const { dst, value: .Scalar { scalar: sc, bits: 0u64 } }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                            stats.algebraic_simplified = stats.algebraic_simplified + 1u64
+                            changed = true; replaced = true
+                        } else if lconst is .Some((sc, 0u64)) {
+                            new_insts.push(compiler.BirInst { op: .Const { dst, value: .Scalar { scalar: sc, bits: 0u64 } }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                            stats.algebraic_simplified = stats.algebraic_simplified + 1u64
+                            changed = true; replaced = true
+                        } else if rconst is .Some((_, 1u64)) {
+                            new_insts.push(compiler.BirInst { op: .Copy { dst, src: lhs }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                            stats.algebraic_simplified = stats.algebraic_simplified + 1u64
+                            changed = true; replaced = true
+                        } else if lconst is .Some((_, 1u64)) {
+                            new_insts.push(compiler.BirInst { op: .Copy { dst, src: rhs }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                            stats.algebraic_simplified = stats.algebraic_simplified + 1u64
+                            changed = true; replaced = true
+                        } else if rconst is .Some((sc, rv)) {
+                            if luce_pow2_shift(rv) is .Some(sh) {
+                                let sh_reg = next_reg
+                                next_reg = next_reg + 1u32
+                                f.reg_types.push(operand_ty)
+                                new_insts.push(compiler.BirInst { op: .Const { dst: sh_reg, value: .Scalar { scalar: sc, bits: sh } }, origin: inst.origin, ownership: .None, body_start: inst.body_start, body_len: inst.body_len })
+                                new_insts.push(compiler.BirInst { op: .Binary { dst, operand_ty, op: .ShlWrap, lhs, rhs: sh_reg }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                                stats.pow2_strength_reduced = stats.pow2_strength_reduced + 1u64
+                                changed = true; replaced = true
+                            }
+                        } else if lconst is .Some((sc, lv)) {
+                            if luce_pow2_shift(lv) is .Some(sh) {
+                                let sh_reg = next_reg
+                                next_reg = next_reg + 1u32
+                                f.reg_types.push(operand_ty)
+                                new_insts.push(compiler.BirInst { op: .Const { dst: sh_reg, value: .Scalar { scalar: sc, bits: sh } }, origin: inst.origin, ownership: .None, body_start: inst.body_start, body_len: inst.body_len })
+                                new_insts.push(compiler.BirInst { op: .Binary { dst, operand_ty, op: .ShlWrap, lhs: rhs, rhs: sh_reg }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                                stats.pow2_strength_reduced = stats.pow2_strength_reduced + 1u64
+                                changed = true; replaced = true
+                            }
+                        }
+                    }
+                    .IntDivNonZero => {
+                        if rconst is .Some((sc, rv)) {
+                            if !compiler.is_signed_int(sc) {
+                                if rv == 1u64 {
+                                    new_insts.push(compiler.BirInst { op: .Copy { dst, src: lhs }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                                    stats.algebraic_simplified = stats.algebraic_simplified + 1u64
+                                    changed = true; replaced = true
+                                } else if luce_pow2_shift(rv) is .Some(sh) {
+                                    let sh_reg = next_reg
+                                    next_reg = next_reg + 1u32
+                                    f.reg_types.push(operand_ty)
+                                    new_insts.push(compiler.BirInst { op: .Const { dst: sh_reg, value: .Scalar { scalar: sc, bits: sh } }, origin: inst.origin, ownership: .None, body_start: inst.body_start, body_len: inst.body_len })
+                                    new_insts.push(compiler.BirInst { op: .Binary { dst, operand_ty, op: .ShrInRange, lhs, rhs: sh_reg }, origin: inst.origin, ownership: inst.ownership.clone(), body_start: inst.body_start, body_len: inst.body_len })
+                                    stats.pow2_strength_reduced = stats.pow2_strength_reduced + 1u64
+                                    changed = true; replaced = true
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if !replaced {
+                new_insts.push(inst.clone())
+            }
+        }
+        f.blocks[bi].insts = new_insts
+    }
+    changed
+}
+
+/// Run the full native `--release` fixpoint optimization pipeline on a BIR function.
+pub fn luce_opt_release(func: compiler.BirFunction) -> LuceReleaseOutcome {
+    let f = func.clone()
+    let stats = LuceReleaseStats {}
+    let pass: u64 = 0u64
+    while pass < 16u64 {
+        pass = pass + 1u64
+        let alg_changed = luce_algebraic_and_strength_pass(mut f, mut stats)
+        let pr = luce_fixpoint_prune(f)
+        f = pr.func
+        stats.const_folded = stats.const_folded + pr.stats.const_folded
+        stats.dead_branches = stats.dead_branches + pr.stats.dead_branches
+        stats.dead_blocks = stats.dead_blocks + pr.stats.dead_blocks
+        stats.dead_loops = stats.dead_loops + pr.stats.dead_loops
+        stats.dead_insts = stats.dead_insts + pr.stats.dead_insts
+        stats.dead_stores = stats.dead_stores + pr.stats.dead_stores
+        stats.licm_hoisted = stats.licm_hoisted + pr.stats.licm_hoisted
+        if !alg_changed && pr.stats.passes <= 1u64 {
+            break
+        }
+    }
+    stats.passes = pass
+    stats.dead_params = luce_count_dead_params(f)
+    stats.inline_eligible = luce_should_inline_pure(f)
+    let simd_hints = luce_analyze_simd_loops(f)
+    stats.simd_loop_hints = simd_hints.len()
+    LuceReleaseOutcome { func: f, stats, simd_hints }
+}

@@ -1,0 +1,148 @@
+/// Luce Stage-2 adaptive x86-64 SIMD encoder: hardware CPUID detection,
+/// VEX (AVX2 256-bit ymm0..ymm15), and EVEX (AVX-512 / AVX10 512-bit zmm0..zmm31).
+/// Zero LLVM, zero Clang.
+namespace compiler;
+
+@derive(Copy, Eq)
+pub enum CpuSimdLevel { Scalar, Avx2, Avx512, Avx10 }
+
+/// Select the highest SIMD level supported by CPUID feature bitmasks.
+/// leaf7_ebx: bit 5 = AVX2, bit 16 = AVX512F, bit 30 = AVX512BW, bit 31 = AVX512VL, bit 17 = AVX512DQ.
+/// leaf7_sub1_edx: bit 19 = AVX10.
+pub fn luce_select_simd_level(leaf7_ebx: u32, leaf7_sub1_edx: u32) -> CpuSimdLevel {
+    let has_avx10 = ((leaf7_sub1_edx >> 19u32) & 1u32) != 0u32
+    if has_avx10 { return .Avx10 }
+    let avx512_mask: u32 = (1u32 << 16u32) | (1u32 << 17u32) | (1u32 << 30u32) | (1u32 << 31u32)
+    if (leaf7_ebx & avx512_mask) == avx512_mask { return .Avx512 }
+    if ((leaf7_ebx >> 5u32) & 1u32) != 0u32 { return .Avx2 }
+    .Scalar
+}
+
+/// Emit a SysV AMD64 leaf function returning detected CpuSimdLevel (0=Scalar, 1=Avx2, 2=Avx512, 3=Avx10)
+/// via real x86-64 CPUID (leaf 7 subleaf 0 & subleaf 1). Preserves rbx.
+pub fn push_cpuid_detect_simd(mut out: std.bytes.Bytes) {
+    // push rbx
+    out.push_byte(0x53u8)
+    // mov eax, 7; xor ecx, ecx; cpuid
+    out.push_byte(0xb8u8); out.push_u32_le(7u32)
+    out.push_byte(0x31u8); out.push_byte(0xc9u8)
+    out.push_byte(0x0fu8); out.push_byte(0xa2u8)
+    // mov r8d, ebx (save leaf7_ebx)
+    out.push_byte(0x41u8); out.push_byte(0x89u8); out.push_byte(0xd8u8)
+    // mov eax, 7; mov ecx, 1; cpuid
+    out.push_byte(0xb8u8); out.push_u32_le(7u32)
+    out.push_byte(0xb9u8); out.push_u32_le(1u32)
+    out.push_byte(0x0fu8); out.push_byte(0xa2u8)
+    // test edx, (1<<19) -> AVX10
+    out.push_byte(0xf7u8); out.push_byte(0xc2u8); out.push_u32_le(0x0008_0000u32)
+    // jz +7; mov eax, 3; pop rbx; ret
+    out.push_byte(0x74u8); out.push_byte(0x07u8)
+    out.push_byte(0xb8u8); out.push_u32_le(3u32)
+    out.push_byte(0x5bu8); out.push_byte(0xc3u8)
+    // mov eax, r8d; and eax, 0xC0030000; cmp eax, 0xC0030000; jne +7; mov eax, 2; pop rbx; ret
+    out.push_byte(0x44u8); out.push_byte(0x89u8); out.push_byte(0xc0u8)
+    out.push_byte(0x25u8); out.push_u32_le(0xc003_0000u32)
+    out.push_byte(0x3du8); out.push_u32_le(0xc003_0000u32)
+    out.push_byte(0x75u8); out.push_byte(0x07u8)
+    out.push_byte(0xb8u8); out.push_u32_le(2u32)
+    out.push_byte(0x5bu8); out.push_byte(0xc3u8)
+    // test r8d, 0x20 (AVX2); jz +7; mov eax, 1; pop rbx; ret; xor eax, eax; pop rbx; ret
+    out.push_byte(0x41u8); out.push_byte(0xf7u8); out.push_byte(0xc0u8); out.push_u32_le(0x20u32)
+    out.push_byte(0x74u8); out.push_byte(0x07u8)
+    out.push_byte(0xb8u8); out.push_u32_le(1u32)
+    out.push_byte(0x5bu8); out.push_byte(0xc3u8)
+    out.push_byte(0x31u8); out.push_byte(0xc0u8)
+    out.push_byte(0x5bu8); out.push_byte(0xc3u8)
+}
+
+/// Helper: 3-byte VEX prefix (0xC4 P1 P2).
+/// map_sel: 1=0F, 2=0F38, 3=0F3A. pp: 0=none, 1=66, 2=F3, 3=F2. l256: true for ymm (256-bit).
+priv fn push_vex3(mut out: std.bytes.Bytes, r: u8, x: u8, b: u8, map_sel: u8, w: u8, vvvv: u8, l256: bool, pp: u8) {
+    let p1: u8 = (((r ^ 1u8) & 1u8) << 7u8) | (((x ^ 1u8) & 1u8) << 6u8) | (((b ^ 1u8) & 1u8) << 5u8) | (map_sel & 0x1fu8)
+    let lbit: u8 = if l256 { 1u8 } else { 0u8 }
+    let p2: u8 = ((w & 1u8) << 7u8) | (((~vvvv) & 0x0fu8) << 3u8) | (lbit << 2u8) | (pp & 3u8)
+    out.push_byte(0xc4u8); out.push_byte(p1); out.push_byte(p2)
+}
+
+/// Helper: 4-byte EVEX prefix (0x62 P0 P1 P2) for AVX-512 / AVX10 512-bit zmm0..zmm31.
+/// map_sel: 1=0F, 2=0F38, 3=0F3A. pp: 0=none, 1=66, 2=F3, 3=F2. ll: 2=512-bit (zmm), 1=256-bit, 0=128-bit.
+priv fn push_evex(mut out: std.bytes.Bytes, reg: u8, rm: u8, vvvv: u8, map_sel: u8, w: u8, pp: u8, ll: u8) {
+    let r3: u8 = ((reg >> 3u8) & 1u8) ^ 1u8
+    let x3: u8 = 1u8
+    let b3: u8 = ((rm >> 3u8) & 1u8) ^ 1u8
+    let r4: u8 = ((reg >> 4u8) & 1u8) ^ 1u8
+    let p0: u8 = (r3 << 7u8) | (x3 << 6u8) | (b3 << 5u8) | (r4 << 4u8) | (map_sel & 0x07u8)
+    let v3: u8 = (~(vvvv & 0x0fu8)) & 0x0fu8
+    let p1: u8 = ((w & 1u8) << 7u8) | (v3 << 3u8) | 0x04u8 | (pp & 3u8)
+    let v4: u8 = ((vvvv >> 4u8) & 1u8) ^ 1u8
+    let p2: u8 = ((ll & 3u8) << 5u8) | (v4 << 3u8)
+    out.push_byte(0x62u8); out.push_byte(p0); out.push_byte(p1); out.push_byte(p2)
+}
+
+/// ModRM for register-to-register (mod=3) or [base] (mod=0, base != rsp/rbp/r12/r13).
+priv fn modrm(mod_bits: u8, reg: u8, rm: u8) -> u8 {
+    ((mod_bits & 3u8) << 6u8) | ((reg & 7u8) << 3u8) | (rm & 7u8)
+}
+
+// --- AVX2 (VEX 256-bit ymm) ---
+pub fn vex_vmovdqu_load(mut out: std.bytes.Bytes, dst_ymm: u8, base_gpr: u8) {
+    push_vex3(mut out, (dst_ymm >> 3u8) & 1u8, 0u8, (base_gpr >> 3u8) & 1u8, 1u8, 0u8, 0u8, true, 2u8)
+    out.push_byte(0x6fu8); out.push_byte(modrm(0u8, dst_ymm, base_gpr))
+}
+pub fn vex_vmovdqu_store(mut out: std.bytes.Bytes, base_gpr: u8, src_ymm: u8) {
+    push_vex3(mut out, (src_ymm >> 3u8) & 1u8, 0u8, (base_gpr >> 3u8) & 1u8, 1u8, 0u8, 0u8, true, 2u8)
+    out.push_byte(0x7fu8); out.push_byte(modrm(0u8, src_ymm, base_gpr))
+}
+pub fn vex_vpaddq(mut out: std.bytes.Bytes, dst: u8, lhs: u8, rhs: u8) {
+    push_vex3(mut out, (dst >> 3u8) & 1u8, 0u8, (rhs >> 3u8) & 1u8, 1u8, 0u8, lhs, true, 1u8)
+    out.push_byte(0xd4u8); out.push_byte(modrm(3u8, dst, rhs))
+}
+pub fn vex_vpsubq(mut out: std.bytes.Bytes, dst: u8, lhs: u8, rhs: u8) {
+    push_vex3(mut out, (dst >> 3u8) & 1u8, 0u8, (rhs >> 3u8) & 1u8, 1u8, 0u8, lhs, true, 1u8)
+    out.push_byte(0xfbu8); out.push_byte(modrm(3u8, dst, rhs))
+}
+pub fn vex_vpmulld(mut out: std.bytes.Bytes, dst: u8, lhs: u8, rhs: u8) {
+    push_vex3(mut out, (dst >> 3u8) & 1u8, 0u8, (rhs >> 3u8) & 1u8, 2u8, 0u8, lhs, true, 1u8)
+    out.push_byte(0x40u8); out.push_byte(modrm(3u8, dst, rhs))
+}
+pub fn vex_vpcmpgtq(mut out: std.bytes.Bytes, dst: u8, lhs: u8, rhs: u8) {
+    push_vex3(mut out, (dst >> 3u8) & 1u8, 0u8, (rhs >> 3u8) & 1u8, 2u8, 0u8, lhs, true, 1u8)
+    out.push_byte(0x37u8); out.push_byte(modrm(3u8, dst, rhs))
+}
+pub fn vex_vpand(mut out: std.bytes.Bytes, dst: u8, lhs: u8, rhs: u8) {
+    push_vex3(mut out, (dst >> 3u8) & 1u8, 0u8, (rhs >> 3u8) & 1u8, 1u8, 0u8, lhs, true, 1u8)
+    out.push_byte(0xdbu8); out.push_byte(modrm(3u8, dst, rhs))
+}
+pub fn vex_vpxor(mut out: std.bytes.Bytes, dst: u8, lhs: u8, rhs: u8) {
+    push_vex3(mut out, (dst >> 3u8) & 1u8, 0u8, (rhs >> 3u8) & 1u8, 1u8, 0u8, lhs, true, 1u8)
+    out.push_byte(0xefu8); out.push_byte(modrm(3u8, dst, rhs))
+}
+pub fn vex_vzeroupper(mut out: std.bytes.Bytes) {
+    out.push_byte(0xc5u8); out.push_byte(0xf8u8); out.push_byte(0x77u8)
+}
+
+// --- AVX-512 / AVX10 (EVEX 512-bit zmm0..zmm31) ---
+pub fn evex_vmovdqu64_load(mut out: std.bytes.Bytes, dst_zmm: u8, base_gpr: u8) {
+    push_evex(mut out, dst_zmm, base_gpr, 0u8, 1u8, 1u8, 2u8, 2u8)
+    out.push_byte(0x6fu8); out.push_byte(modrm(0u8, dst_zmm, base_gpr))
+}
+pub fn evex_vmovdqu64_store(mut out: std.bytes.Bytes, base_gpr: u8, src_zmm: u8) {
+    push_evex(mut out, src_zmm, base_gpr, 0u8, 1u8, 1u8, 2u8, 2u8)
+    out.push_byte(0x7fu8); out.push_byte(modrm(0u8, src_zmm, base_gpr))
+}
+pub fn evex_vpaddq(mut out: std.bytes.Bytes, dst: u8, lhs: u8, rhs: u8) {
+    push_evex(mut out, dst, rhs, lhs, 1u8, 1u8, 1u8, 2u8)
+    out.push_byte(0xd4u8); out.push_byte(modrm(3u8, dst, rhs))
+}
+pub fn evex_vpsubq(mut out: std.bytes.Bytes, dst: u8, lhs: u8, rhs: u8) {
+    push_evex(mut out, dst, rhs, lhs, 1u8, 1u8, 1u8, 2u8)
+    out.push_byte(0xfbu8); out.push_byte(modrm(3u8, dst, rhs))
+}
+pub fn evex_vpxorq(mut out: std.bytes.Bytes, dst: u8, lhs: u8, rhs: u8) {
+    push_evex(mut out, dst, rhs, lhs, 1u8, 1u8, 1u8, 2u8)
+    out.push_byte(0xefu8); out.push_byte(modrm(3u8, dst, rhs))
+}
+pub fn evex_vpmullq(mut out: std.bytes.Bytes, dst: u8, lhs: u8, rhs: u8) {
+    push_evex(mut out, dst, rhs, lhs, 2u8, 1u8, 1u8, 2u8)
+    out.push_byte(0x40u8); out.push_byte(modrm(3u8, dst, rhs))
+}

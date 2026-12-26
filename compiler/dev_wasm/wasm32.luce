@@ -1,0 +1,357 @@
+/// Native standalone WebAssembly 1.0 (.wasm) binary emitter in pure Luce.
+/// Zero LLVM, zero Clang, zero std.os.Libc, zero external tools.
+/// Supports LEB128 encoding, Type/Function/Memory/Export/Code/Data sections,
+/// arithmetic, loops, branches, linear memory load/store, and console output modules.
+namespace blood.dev_wasm;
+
+// Value types
+pub const WASM_I32: u8 = 0x7Fu8
+pub const WASM_I64: u8 = 0x7Eu8
+pub const WASM_F32: u8 = 0x7Du8
+pub const WASM_F64: u8 = 0x7Cu8
+pub const WASM_VOID: u8 = 0x40u8
+
+// Section IDs
+pub const WASM_SEC_TYPE: u8 = 1u8
+pub const WASM_SEC_FUNCTION: u8 = 3u8
+pub const WASM_SEC_MEMORY: u8 = 5u8
+pub const WASM_SEC_EXPORT: u8 = 7u8
+pub const WASM_SEC_CODE: u8 = 10u8
+pub const WASM_SEC_DATA: u8 = 11u8
+
+// Export kinds
+pub const WASM_EXP_FUNC: u8 = 0x00u8
+pub const WASM_EXP_MEMORY: u8 = 0x02u8
+
+// Core WebAssembly 1.0 opcodes
+pub const OP_UNREACHABLE: u8 = 0x00u8
+pub const OP_NOP: u8 = 0x01u8
+pub const OP_BLOCK: u8 = 0x02u8
+pub const OP_LOOP: u8 = 0x03u8
+pub const OP_IF: u8 = 0x04u8
+pub const OP_ELSE: u8 = 0x05u8
+pub const OP_END: u8 = 0x0Bu8
+pub const OP_BR: u8 = 0x0Cu8
+pub const OP_BR_IF: u8 = 0x0Du8
+pub const OP_RETURN: u8 = 0x0Fu8
+pub const OP_CALL: u8 = 0x10u8
+pub const OP_LOCAL_GET: u8 = 0x20u8
+pub const OP_LOCAL_SET: u8 = 0x21u8
+pub const OP_LOCAL_TEE: u8 = 0x22u8
+pub const OP_I32_LOAD: u8 = 0x28u8
+pub const OP_I64_LOAD: u8 = 0x29u8
+pub const OP_I32_STORE: u8 = 0x36u8
+pub const OP_I64_STORE: u8 = 0x37u8
+pub const OP_I32_CONST: u8 = 0x41u8
+pub const OP_I64_CONST: u8 = 0x42u8
+pub const OP_I32_EQZ: u8 = 0x45u8
+pub const OP_I32_EQ: u8 = 0x46u8
+pub const OP_I32_LT_S: u8 = 0x48u8
+pub const OP_I32_GT_S: u8 = 0x4Au8
+pub const OP_I64_EQ: u8 = 0x51u8
+pub const OP_I64_LT_S: u8 = 0x53u8
+pub const OP_I64_GT_S: u8 = 0x55u8
+pub const OP_I32_ADD: u8 = 0x6Au8
+pub const OP_I32_SUB: u8 = 0x6Bu8
+pub const OP_I32_MUL: u8 = 0x6Cu8
+pub const OP_I32_DIV_S: u8 = 0x6Du8
+pub const OP_I64_ADD: u8 = 0x7Cu8
+pub const OP_I64_SUB: u8 = 0x7Du8
+pub const OP_I64_MUL: u8 = 0x7Eu8
+pub const OP_I64_DIV_S: u8 = 0x7Fu8
+pub const OP_I32_WRAP_I64: u8 = 0xA7u8
+pub const OP_I64_EXTEND_I32_S: u8 = 0xACu8
+
+pub struct WasmFuncType {
+    params: Vec<u8>
+    results: Vec<u8>
+}
+
+pub struct WasmFuncDef {
+    name: str
+    type_idx: u32
+    local_types: Vec<u8>
+    body: std.bytes.Bytes
+    exported: bool
+}
+
+pub struct WasmDataSeg {
+    offset: u32
+    bytes: std.bytes.Bytes
+}
+
+/// Encode an unsigned integer using WebAssembly ULEB128.
+pub fn push_uleb128(mut out: std.bytes.Bytes, value: u64) {
+    let v = value
+    loop {
+        let byte: u8 = (v & 0x7Fu64).to_u8()
+        v = v >> 7u64
+        if v != 0u64 {
+            byte = byte | 0x80u8
+            out.push_byte(byte)
+        } else {
+            out.push_byte(byte)
+            break
+        }
+    }
+}
+
+/// Encode a signed 64-bit integer using WebAssembly SLEB128.
+pub fn push_sleb128_i64(mut out: std.bytes.Bytes, value: i64) {
+    let v = value
+    loop {
+        let byte: u8 = (v & 0x7Fi64).to_u8()
+        v = v >> 7i64
+        let sign_bit: bool = (byte & 0x40u8) != 0u8
+        if (v == 0i64 && !sign_bit) || (v == -1i64 && sign_bit) {
+            out.push_byte(byte)
+            break
+        } else {
+            out.push_byte(byte | 0x80u8)
+        }
+    }
+}
+
+/// Encode a UTF-8 WebAssembly name (length-prefixed with ULEB128).
+pub fn push_wasm_name(mut out: std.bytes.Bytes, name: str) {
+    push_uleb128(mut out, name.len())
+    out.push_str(name)
+}
+
+/// Append a complete WebAssembly section: id + uleb128(payload.len) + payload.
+pub fn push_wasm_section(mut out: std.bytes.Bytes, sec_id: u8, payload: [u8]) {
+    out.push_byte(sec_id)
+    push_uleb128(mut out, payload.len)
+    out.push_bytes(payload)
+}
+
+/// Emit a complete WebAssembly 1.0 binary module.
+pub fn emit_wasm_module(
+    types: [WasmFuncType],
+    funcs: [WasmFuncDef],
+    min_mem_pages: u32,
+    export_memory: bool,
+    data_segs: [WasmDataSeg]
+) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+
+    // Magic "\0asm" + version 1
+    out.push_byte(0x00u8); out.push_byte(0x61u8); out.push_byte(0x73u8); out.push_byte(0x6Du8)
+    out.push_u32_le(1u32)
+
+    // 1. Type Section
+    if types.len > 0u64 {
+        let sec = std.bytes.Bytes.new()
+        push_uleb128(mut sec, types.len)
+        for t in types {
+            sec.push_byte(0x60u8) // func type
+            push_uleb128(mut sec, t.params.len())
+            for p in t.params { sec.push_byte(p) }
+            push_uleb128(mut sec, t.results.len())
+            for r in t.results { sec.push_byte(r) }
+        }
+        push_wasm_section(mut out, WASM_SEC_TYPE, sec.view_of())
+    }
+
+    // 3. Function Section
+    if funcs.len > 0u64 {
+        let sec = std.bytes.Bytes.new()
+        push_uleb128(mut sec, funcs.len)
+        for f in funcs {
+            push_uleb128(mut sec, f.type_idx.to_u64())
+        }
+        push_wasm_section(mut out, WASM_SEC_FUNCTION, sec.view_of())
+    }
+
+    // 5. Memory Section
+    if min_mem_pages > 0u32 {
+        let sec = std.bytes.Bytes.new()
+        push_uleb128(mut sec, 1u64) // 1 memory
+        sec.push_byte(0x00u8)       // limits: min only
+        push_uleb128(mut sec, min_mem_pages.to_u64())
+        push_wasm_section(mut out, WASM_SEC_MEMORY, sec.view_of())
+    }
+
+    // 7. Export Section
+    let exp_count: u64 = 0u64
+    if export_memory && min_mem_pages > 0u32 { exp_count += 1u64 }
+    for f in funcs {
+        if f.exported { exp_count += 1u64 }
+    }
+    if exp_count > 0u64 {
+        let sec = std.bytes.Bytes.new()
+        push_uleb128(mut sec, exp_count)
+        if export_memory && min_mem_pages > 0u32 {
+            push_wasm_name(mut sec, "memory")
+            sec.push_byte(WASM_EXP_MEMORY)
+            push_uleb128(mut sec, 0u64)
+        }
+        let idx: u64 = 0u64
+        while idx < funcs.len {
+            if funcs[idx].exported {
+                push_wasm_name(mut sec, funcs[idx].name)
+                sec.push_byte(WASM_EXP_FUNC)
+                push_uleb128(mut sec, idx)
+            }
+            idx += 1u64
+        }
+        push_wasm_section(mut out, WASM_SEC_EXPORT, sec.view_of())
+    }
+
+    // 10. Code Section
+    if funcs.len > 0u64 {
+        let sec = std.bytes.Bytes.new()
+        push_uleb128(mut sec, funcs.len)
+        for f in funcs {
+            let fbody = std.bytes.Bytes.new()
+            // Local declarations (1 entry per local for simplicity)
+            push_uleb128(mut fbody, f.local_types.len())
+            for lt in f.local_types {
+                push_uleb128(mut fbody, 1u64)
+                fbody.push_byte(lt)
+            }
+            fbody.push_bytes(f.body.view_of())
+            fbody.push_byte(OP_END)
+            push_uleb128(mut sec, fbody.len())
+            sec.push_bytes(fbody.view_of())
+        }
+        push_wasm_section(mut out, WASM_SEC_CODE, sec.view_of())
+    }
+
+    // 11. Data Section (active memory 0 segments)
+    if data_segs.len > 0u64 {
+        let sec = std.bytes.Bytes.new()
+        push_uleb128(mut sec, data_segs.len)
+        for seg in data_segs {
+            sec.push_byte(0x00u8) // active segment, memory 0
+            sec.push_byte(OP_I32_CONST)
+            push_sleb128_i64(mut sec, seg.offset.to_i64())
+            sec.push_byte(OP_END)
+            push_uleb128(mut sec, seg.bytes.len())
+            sec.push_bytes(seg.bytes.view_of())
+        }
+        push_wasm_section(mut out, WASM_SEC_DATA, sec.view_of())
+    }
+
+    out
+}
+
+/// Helper: emit a WebAssembly compute + memory module exporting:
+/// - `main() -> i32` (returns 0)
+/// - `add_i64(a: i64, b: i64) -> i64` (returns a + b)
+/// - `sum_to(n: i32) -> i32` (loop computing 0+1+...+(n-1))
+/// - `out_ptr() -> i32` and `out_len() -> i32` pointing to `msg` in exported linear memory.
+pub fn emit_wasm_luce_demo(msg: str) -> std.bytes.Bytes {
+    // Type 0: () -> i32
+    let t0_res: Vec<u8> = []
+    t0_res.push(WASM_I32)
+    let t0 = WasmFuncType { params: [], results: t0_res }
+
+    // Type 1: (i64, i64) -> i64
+    let t1_par: Vec<u8> = []
+    t1_par.push(WASM_I64); t1_par.push(WASM_I64)
+    let t1_res: Vec<u8> = []
+    t1_res.push(WASM_I64)
+    let t1 = WasmFuncType { params: t1_par, results: t1_res }
+
+    // Type 2: (i32) -> i32
+    let t2_par: Vec<u8> = []
+    t2_par.push(WASM_I32)
+    let t2_res: Vec<u8> = []
+    t2_res.push(WASM_I32)
+    let t2 = WasmFuncType { params: t2_par, results: t2_res }
+
+    let types: [WasmFuncType; 3] = [t0, t1, t2]
+
+    // Func 0: main() -> i32 { 0 }
+    let b_main = std.bytes.Bytes.new()
+    b_main.push_byte(OP_I32_CONST); push_sleb128_i64(mut b_main, 0i64)
+    let f_main = WasmFuncDef { name: "main", type_idx: 0u32, local_types: [], body: b_main, exported: true }
+
+    // Func 1: add_i64(a, b) -> a + b
+    let b_add = std.bytes.Bytes.new()
+    b_add.push_byte(OP_LOCAL_GET); push_uleb128(mut b_add, 0u64)
+    b_add.push_byte(OP_LOCAL_GET); push_uleb128(mut b_add, 1u64)
+    b_add.push_byte(OP_I64_ADD)
+    let f_add = WasmFuncDef { name: "add_i64", type_idx: 1u32, local_types: [], body: b_add, exported: true }
+
+    // Func 2: sum_to(n: i32) -> i32 (locals: 1=i, 2=acc)
+    let sum_locals: Vec<u8> = []
+    sum_locals.push(WASM_I32); sum_locals.push(WASM_I32)
+    let b_sum = std.bytes.Bytes.new()
+    b_sum.push_byte(OP_BLOCK); b_sum.push_byte(WASM_VOID)
+    b_sum.push_byte(OP_LOOP); b_sum.push_byte(WASM_VOID)
+    // if i >= n (i.e. !(i < n)) break
+    b_sum.push_byte(OP_LOCAL_GET); push_uleb128(mut b_sum, 1u64)
+    b_sum.push_byte(OP_LOCAL_GET); push_uleb128(mut b_sum, 0u64)
+    b_sum.push_byte(OP_I32_LT_S)
+    b_sum.push_byte(OP_I32_EQZ)
+    b_sum.push_byte(OP_BR_IF); push_uleb128(mut b_sum, 1u64)
+    // acc = acc + i
+    b_sum.push_byte(OP_LOCAL_GET); push_uleb128(mut b_sum, 2u64)
+    b_sum.push_byte(OP_LOCAL_GET); push_uleb128(mut b_sum, 1u64)
+    b_sum.push_byte(OP_I32_ADD)
+    b_sum.push_byte(OP_LOCAL_SET); push_uleb128(mut b_sum, 2u64)
+    // i = i + 1
+    b_sum.push_byte(OP_LOCAL_GET); push_uleb128(mut b_sum, 1u64)
+    b_sum.push_byte(OP_I32_CONST); push_sleb128_i64(mut b_sum, 1i64)
+    b_sum.push_byte(OP_I32_ADD)
+    b_sum.push_byte(OP_LOCAL_SET); push_uleb128(mut b_sum, 1u64)
+    b_sum.push_byte(OP_BR); push_uleb128(mut b_sum, 0u64)
+    b_sum.push_byte(OP_END) // end loop
+    b_sum.push_byte(OP_END) // end block
+    b_sum.push_byte(OP_LOCAL_GET); push_uleb128(mut b_sum, 2u64)
+    let f_sum = WasmFuncDef { name: "sum_to", type_idx: 2u32, local_types: sum_locals, body: b_sum, exported: true }
+
+    // Func 3: out_ptr() -> i32 { 0x100 }
+    let b_ptr = std.bytes.Bytes.new()
+    b_ptr.push_byte(OP_I32_CONST); push_sleb128_i64(mut b_ptr, 0x100i64)
+    let f_ptr = WasmFuncDef { name: "out_ptr", type_idx: 0u32, local_types: [], body: b_ptr, exported: true }
+
+    // Func 4: out_len() -> i32 { msg.len() }
+    let b_len = std.bytes.Bytes.new()
+    b_len.push_byte(OP_I32_CONST); push_sleb128_i64(mut b_len, msg.len().to_i64())
+    let f_len = WasmFuncDef { name: "out_len", type_idx: 0u32, local_types: [], body: b_len, exported: true }
+
+    let funcs: [WasmFuncDef; 5] = [f_main, f_add, f_sum, f_ptr, f_len]
+
+    let seg_bytes = std.bytes.Bytes.new()
+    seg_bytes.push_str(msg)
+    let seg = WasmDataSeg { offset: 0x100u32, bytes: seg_bytes }
+    let segs: [WasmDataSeg; 1] = [seg]
+
+    emit_wasm_module(types, funcs, 1u32, true, segs)
+}
+
+/// Validate WebAssembly 1.0 magic header, version, and exact section framing.
+pub fn wasm_validate_module(bin: [u8]) -> bool {
+    if bin.len < 8u64 { return false }
+    if bin[0u64] != 0x00u8 || bin[1u64] != 0x61u8 || bin[2u64] != 0x73u8 || bin[3u64] != 0x6Du8 {
+        return false
+    }
+    if bin[4u64] != 1u8 || bin[5u64] != 0u8 || bin[6u64] != 0u8 || bin[7u64] != 0u8 {
+        return false
+    }
+    let pos: u64 = 8u64
+    let last_sec: u8 = 0u8
+    while pos < bin.len {
+        let sec_id: u8 = bin[pos]
+        pos += 1u64
+        if sec_id != 0u8 && sec_id <= last_sec { return false }
+        if sec_id != 0u8 { last_sec = sec_id }
+        // Decode ULEB128 section size
+        let size: u64 = 0u64
+        let shift: u64 = 0u64
+        loop {
+            if pos >= bin.len || shift >= 35u64 { return false }
+            let b: u8 = bin[pos]
+            pos += 1u64
+            size = size | (((b & 0x7Fu8).to_u64()) << shift)
+            if (b & 0x80u8) == 0u8 { break }
+            shift += 7u64
+        }
+        if pos + size > bin.len { return false }
+        pos += size
+    }
+    pos == bin.len
+}

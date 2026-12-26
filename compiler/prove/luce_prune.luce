@@ -1,0 +1,636 @@
+/// Luce "Zéro inutile" fixed-point BIR optimizer (Stage 1).
+///
+/// Iterates constant folding/propagation, proof-driven dead branch/switch pruning,
+/// unreachable block erasure, dead/empty pure loop elimination, loop-invariant code
+/// motion (LICM), and dead instruction/store elimination until a fixed point is reached,
+/// catching both initially-unused code and code that *becomes* unused in cascade.
+namespace blood.prove;
+
+@derive(Copy, Eq)
+pub struct LucePruneStats {
+    passes: u64 = 0u64,
+    const_folded: u64 = 0u64,
+    dead_branches: u64 = 0u64,
+    dead_blocks: u64 = 0u64,
+    dead_loops: u64 = 0u64,
+    dead_insts: u64 = 0u64,
+    dead_stores: u64 = 0u64,
+    licm_hoisted: u64 = 0u64,
+}
+
+pub struct LucePruneOutcome {
+    func: compiler.BirFunction,
+    stats: LucePruneStats,
+}
+
+priv const MAX_FIXPOINT_PASSES: u64 = 32u64
+
+/// Whether an instruction has no observable side effects and cannot trap when its inputs are valid.
+pub fn luce_op_is_pure(op: compiler.BirOp) -> bool {
+    match op {
+        .Const { .. }
+        | .LoadConstDef { .. }
+        | .Copy { .. }
+        | .StrConst { .. }
+        | .StrLen { .. }
+        | .StrEq { .. }
+        | .LoadPlace { .. }
+        | .MakeStruct { .. }
+        | .MakeTuple { .. }
+        | .MakeArrayRepeat { .. }
+        | .ExtractField { .. }
+        | .MakeEnum { .. }
+        | .ExtractEnumTag { .. }
+        | .ExtractEnumField { .. }
+        | .Cast { .. }
+        | .TargetLinux { .. } => true
+        .Unary { op: uop, .. } => match uop {
+            .IntNegWrap | .IntNegNoWrap | .FloatNeg | .BoolNot | .BitNot
+            | .TrailingZeros | .LeadingZeros | .PopCount | .SwapBytes => true
+            .IntNegChecked => false
+        }
+        .Binary { op: bop, .. } => match bop {
+            .IntAddWrap | .IntSubWrap | .IntMulWrap | .IntMulHigh
+            | .IntAddNoWrap | .IntSubNoWrap | .IntMulNoWrap
+            | .IntDivNonZero | .IntRemNonZero | .ShlInRange | .ShrInRange
+            | .ShlWrap | .ShrWrap | .Clmul
+            | .BitAnd | .BitOr | .BitXor | .RotateRight | .RotateLeft
+            | .FloatAdd | .FloatSub | .FloatMul | .FloatDiv | .FloatRem
+            | .Eq | .Ne | .Lt | .Le | .Gt | .Ge => true
+            _ => false
+        }
+        _ => false
+    }
+}
+
+priv fn lp_eval_unary(uop: compiler.BirUnaryOp, src: compiler.BirLiteral) -> Option<compiler.BirLiteral> {
+    match (uop, src) {
+        (.BoolNot, .Bool { value }) => .Some(.Bool { value: !value })
+        (.BitNot, .Scalar { scalar, bits }) => {
+            .Some(.Scalar { scalar, bits: compiler.canonical_scalar_bits(scalar, ~bits) })
+        }
+        (.IntNegWrap, .Scalar { scalar, bits }) | (.IntNegNoWrap, .Scalar { scalar, bits }) => {
+            if compiler.is_float(scalar) { return .None }
+            let neg = 0u64.wrapping_sub(bits)
+            .Some(.Scalar { scalar, bits: compiler.canonical_scalar_bits(scalar, neg) })
+        }
+        _ => .None
+    }
+}
+
+priv fn lp_eval_binary(bop: compiler.BirBinOp, lhs: compiler.BirLiteral, rhs: compiler.BirLiteral) -> Option<compiler.BirLiteral> {
+    match (lhs, rhs) {
+        (.Bool { value: a }, .Bool { value: b }) => match bop {
+            .Eq => .Some(.Bool { value: a == b })
+            .Ne => .Some(.Bool { value: a != b })
+            .BitAnd => .Some(.Bool { value: a && b })
+            .BitOr => .Some(.Bool { value: a || b })
+            .BitXor => .Some(.Bool { value: a != b })
+            _ => .None
+        }
+        (.Scalar { scalar: sc, bits: a }, .Scalar { scalar: sc2, bits: b }) => {
+            if compiler.scalar_tag(sc) != compiler.scalar_tag(sc2) || compiler.is_float(sc) {
+                return .None
+            }
+            let signed = compiler.is_signed_int(sc)
+            match bop {
+                .IntAddWrap | .IntAddNoWrap | .IntAddChecked => {
+                    let v = compiler.canonical_scalar_bits(sc, a.wrapping_add(b))
+                    .Some(.Scalar { scalar: sc, bits: v })
+                }
+                .IntSubWrap | .IntSubNoWrap | .IntSubChecked => {
+                    let v = compiler.canonical_scalar_bits(sc, a.wrapping_sub(b))
+                    .Some(.Scalar { scalar: sc, bits: v })
+                }
+                .IntMulWrap | .IntMulNoWrap | .IntMulChecked => {
+                    let v = compiler.canonical_scalar_bits(sc, a.wrapping_mul(b))
+                    .Some(.Scalar { scalar: sc, bits: v })
+                }
+                .IntDivNonZero | .IntDivChecked => {
+                    if b == 0u64 { return .None }
+                    if signed {
+                        let sa = a.to_i64()
+                        let sb = b.to_i64()
+                        if sb == -1i64 && sa == std.i64.MIN { return .None }
+                        .Some(.Scalar { scalar: sc, bits: compiler.canonical_scalar_bits(sc, (sa / sb).to_u64()) })
+                    } else {
+                        .Some(.Scalar { scalar: sc, bits: compiler.canonical_scalar_bits(sc, a / b) })
+                    }
+                }
+                .IntRemNonZero | .IntRemChecked => {
+                    if b == 0u64 { return .None }
+                    if signed {
+                        let sa = a.to_i64()
+                        let sb = b.to_i64()
+                        if sb == -1i64 && sa == std.i64.MIN { return .None }
+                        .Some(.Scalar { scalar: sc, bits: compiler.canonical_scalar_bits(sc, (sa % sb).to_u64()) })
+                    } else {
+                        .Some(.Scalar { scalar: sc, bits: compiler.canonical_scalar_bits(sc, a % b) })
+                    }
+                }
+                .BitAnd => .Some(.Scalar { scalar: sc, bits: compiler.canonical_scalar_bits(sc, a & b) })
+                .BitOr => .Some(.Scalar { scalar: sc, bits: compiler.canonical_scalar_bits(sc, a | b) })
+                .BitXor => .Some(.Scalar { scalar: sc, bits: compiler.canonical_scalar_bits(sc, a ^ b) })
+                .Eq => .Some(.Bool { value: a == b })
+                .Ne => .Some(.Bool { value: a != b })
+                .Lt => .Some(.Bool { value: if signed { a.to_i64() < b.to_i64() } else { a < b } })
+                .Le => .Some(.Bool { value: if signed { a.to_i64() <= b.to_i64() } else { a <= b } })
+                .Gt => .Some(.Bool { value: if signed { a.to_i64() > b.to_i64() } else { a > b } })
+                .Ge => .Some(.Bool { value: if signed { a.to_i64() >= b.to_i64() } else { a >= b } })
+                _ => .None
+            }
+        }
+        _ => .None
+    }
+}
+
+priv fn lp_term_targets(term: compiler.BirTerminator) -> Vec<u32> {
+    let out: Vec<u32> = []
+    match term {
+        .Jump { target } => { out.push(target) }
+        .Branch { then_bb, else_bb, .. } => { out.push(then_bb); out.push(else_bb) }
+        .Switch { cases, default_bb, .. } => {
+            for c in cases { out.push(c.block) }
+            out.push(default_bb)
+        }
+        _ => ()
+    }
+    out
+}
+
+priv fn lp_term_read_reg(term: compiler.BirTerminator) -> Option<u32> {
+    match term {
+        .Branch { cond, .. } => .Some(cond)
+        .Switch { discr, .. } => .Some(discr)
+        .Return { value, .. } => .Some(value)
+        _ => .None
+    }
+}
+
+priv fn lp_block_index(blocks: Vec<compiler.BirBlock>, id: u32) -> Option<u64> {
+    for i in 0..blocks.len() {
+        if blocks[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+priv fn lp_fold_consts(mut f: compiler.BirFunction, mut stats: LucePruneStats) -> bool {
+    let nregs = f.reg_types.len()
+    let reg_const: Vec<Option<compiler.BirLiteral>> = []
+    for _ in 0..nregs { reg_const.push(.None) }
+
+    let nslots = f.slots.len()
+    let slot_store_cnt: Vec<u64> = []
+    let slot_const: Vec<Option<compiler.BirLiteral>> = []
+    for _ in 0..nslots { slot_store_cnt.push(0u64); slot_const.push(.None) }
+
+    for b in f.blocks {
+        for inst in b.insts {
+            let loc = compiler.local_operands(inst.op)
+            for ws in loc.writes {
+                let su = ws.to_u64()
+                if su < nslots { slot_store_cnt[su] = slot_store_cnt[su] + 1u64 }
+            }
+        }
+    }
+
+    let changed = false
+    for bi in 0..f.blocks.len() {
+        for ii in 0..f.blocks[bi].insts.len() {
+            let op = f.blocks[bi].insts[ii].op.clone()
+            match op {
+                .Const { dst, value } => {
+                    if dst.to_u64() < nregs { reg_const[dst.to_u64()] = .Some(value) }
+                }
+                .Copy { dst, src } => {
+                    if src.to_u64() < nregs {
+                        if reg_const[src.to_u64()] is .Some(lit) {
+                            f.blocks[bi].insts[ii].op = .Const { dst, value: lit }
+                            if dst.to_u64() < nregs { reg_const[dst.to_u64()] = .Some(lit) }
+                            stats.const_folded = stats.const_folded + 1u64
+                            changed = true
+                        }
+                    }
+                }
+                .Unary { dst, op: uop, src, .. } => {
+                    if src.to_u64() < nregs {
+                        if reg_const[src.to_u64()] is .Some(lit) {
+                            if lp_eval_unary(uop, lit) is .Some(res) {
+                                f.blocks[bi].insts[ii].op = .Const { dst, value: res }
+                                if dst.to_u64() < nregs { reg_const[dst.to_u64()] = .Some(res) }
+                                stats.const_folded = stats.const_folded + 1u64
+                                changed = true
+                            }
+                        }
+                    }
+                }
+                .Binary { dst, op: bop, lhs, rhs, .. } => {
+                    if lhs.to_u64() < nregs && rhs.to_u64() < nregs {
+                        if reg_const[lhs.to_u64()] is .Some(la) && reg_const[rhs.to_u64()] is .Some(rb) {
+                            if lp_eval_binary(bop, la, rb) is .Some(res) {
+                                f.blocks[bi].insts[ii].op = .Const { dst, value: res }
+                                if dst.to_u64() < nregs { reg_const[dst.to_u64()] = .Some(res) }
+                                stats.const_folded = stats.const_folded + 1u64
+                                changed = true
+                            }
+                        }
+                    }
+                }
+                .StorePlace { place, src } => {
+                    if place.projections.len() == 0u64 {
+                        let su = place.root.to_u64()
+                        if su < nslots && slot_store_cnt[su] == 1u64 && src.to_u64() < nregs {
+                            if reg_const[src.to_u64()] is .Some(lit) {
+                                slot_const[su] = .Some(lit)
+                            }
+                        }
+                    }
+                }
+                .LoadPlace { dst, place } => {
+                    if place.projections.len() == 0u64 {
+                        let su = place.root.to_u64()
+                        if su < nslots && slot_store_cnt[su] == 1u64 {
+                            if slot_const[su] is .Some(lit) {
+                                f.blocks[bi].insts[ii].op = .Const { dst, value: lit }
+                                if dst.to_u64() < nregs { reg_const[dst.to_u64()] = .Some(lit) }
+                                stats.const_folded = stats.const_folded + 1u64
+                                changed = true
+                            }
+                        }
+                    }
+                }
+                _ => ()
+            }
+        }
+    }
+    changed
+}
+
+priv fn lp_prune_branches_and_blocks(mut f: compiler.BirFunction, mut stats: LucePruneStats) -> bool {
+    if f.blocks.len() == 0u64 { return false }
+    let nregs = f.reg_types.len()
+    let reg_const: Vec<Option<compiler.BirLiteral>> = []
+    for _ in 0..nregs { reg_const.push(.None) }
+    for b in f.blocks {
+        for inst in b.insts {
+            if inst.op is .Const { dst, value } {
+                if dst.to_u64() < nregs { reg_const[dst.to_u64()] = .Some(value) }
+            }
+        }
+    }
+
+    let changed = false
+    for bi in 0..f.blocks.len() {
+        let term = f.blocks[bi].term.clone()
+        match term {
+            .Branch { cond, then_bb, else_bb, .. } => {
+                if then_bb == else_bb {
+                    f.blocks[bi].term = .Jump { target: then_bb }
+                    stats.dead_branches = stats.dead_branches + 1u64
+                    changed = true
+                } else if cond.to_u64() < nregs {
+                    if reg_const[cond.to_u64()] is .Some(.Bool { value }) {
+                        let target = if value { then_bb } else { else_bb }
+                        f.blocks[bi].term = .Jump { target }
+                        stats.dead_branches = stats.dead_branches + 1u64
+                        changed = true
+                    }
+                }
+            }
+            .Switch { discr, cases, default_bb, .. } => {
+                if discr.to_u64() < nregs {
+                    if reg_const[discr.to_u64()] is .Some(.Scalar { bits, .. }) {
+                        let chosen = default_bb
+                        for c in cases {
+                            if c.case == bits { chosen = c.block }
+                        }
+                        f.blocks[bi].term = .Jump { target: chosen }
+                        stats.dead_branches = stats.dead_branches + 1u64
+                        changed = true
+                    }
+                }
+            }
+            _ => ()
+        }
+    }
+
+    let n = f.blocks.len()
+    let reach: Vec<bool> = []
+    for _ in 0..n { reach.push(false) }
+    let work: Vec<u64> = [0u64]
+    reach[0] = true
+    while work.len() > 0u64 {
+        let top = work.len() - 1u64
+        let cur = work[top]
+        work.truncate(top)
+        for tid in lp_term_targets(f.blocks[cur].term) {
+            if lp_block_index(f.blocks, tid) is .Some(ti) {
+                if !reach[ti] {
+                    reach[ti] = true
+                    work.push(ti)
+                }
+            }
+        }
+    }
+
+    let kept: Vec<compiler.BirBlock> = []
+    let removed: u64 = 0u64
+    for bi in 0..n {
+        if reach[bi] {
+            kept.push(f.blocks[bi].clone())
+        } else {
+            removed = removed + 1u64
+        }
+    }
+    if removed > 0u64 {
+        f.blocks = kept
+        stats.dead_blocks = stats.dead_blocks + removed
+        changed = true
+    }
+    changed
+}
+
+priv fn lp_prune_dead_loops(mut f: compiler.BirFunction, mut stats: LucePruneStats) -> bool {
+    let n = f.blocks.len()
+    if n < 2u64 { return false }
+
+    let preds: Vec<Vec<u64>> = []
+    for _ in 0..n { preds.push([]) }
+    for bi in 0..n {
+        for tid in lp_term_targets(f.blocks[bi].term) {
+            if lp_block_index(f.blocks, tid) is .Some(ti) {
+                preds[ti].push(bi)
+            }
+        }
+    }
+
+    let changed = false
+    for hi in 0..n {
+        let back_preds: Vec<u64> = []
+        for p in preds[hi] {
+            if p >= hi { back_preds.push(p) }
+        }
+        if back_preds.len() == 0u64 { continue }
+
+        let .Branch { then_bb, else_bb, .. } = f.blocks[hi].term else { continue }
+
+        let in_loop: Vec<bool> = []
+        for _ in 0..n { in_loop.push(false) }
+        in_loop[hi] = true
+        let work: Vec<u64> = []
+        for bp in back_preds {
+            if !in_loop[bp] {
+                in_loop[bp] = true
+                work.push(bp)
+            }
+        }
+        while work.len() > 0u64 {
+            let top = work.len() - 1u64
+            let cur = work[top]
+            work.truncate(top)
+            for p in preds[cur] {
+                if !in_loop[p] {
+                    in_loop[p] = true
+                    work.push(p)
+                }
+            }
+        }
+
+        let then_in = match lp_block_index(f.blocks, then_bb) { .Some(i) => in_loop[i], .None => false }
+        let else_in = match lp_block_index(f.blocks, else_bb) { .Some(i) => in_loop[i], .None => false }
+        if then_in == else_in { continue }
+        let exit_bb = if then_in { else_bb } else { then_bb }
+
+        let pure_ok = true
+        let loop_def_regs = Set.new<u32>()
+        let loop_write_slots = Set.new<u32>()
+        for bi in 0..n {
+            if !in_loop[bi] { continue }
+            if bi != hi {
+                for tid in lp_term_targets(f.blocks[bi].term) {
+                    let ok_t = match lp_block_index(f.blocks, tid) {
+                        .Some(ti) => in_loop[ti] || tid == exit_bb
+                        .None => false
+                    }
+                    if !ok_t { pure_ok = false }
+                }
+            }
+            if f.blocks[bi].term is .Return { .. } || f.blocks[bi].term is .Trap { .. } || f.blocks[bi].term is .Interrupt { .. } {
+                pure_ok = false
+            }
+            for inst in f.blocks[bi].insts {
+                match inst.op {
+                    .StorePlace { place, .. } => {
+                        if place.projections.len() != 0u64 {
+                            pure_ok = false
+                        } else {
+                            let _ = loop_write_slots.insert(place.root)
+                        }
+                    }
+                    _ => {
+                        if !luce_op_is_pure(inst.op) {
+                            pure_ok = false
+                        }
+                    }
+                }
+                let loc = compiler.local_operands(inst.op)
+                for d in loc.defs { let _ = loop_def_regs.insert(d) }
+                for w in loc.writes { let _ = loop_write_slots.insert(w) }
+            }
+        }
+        if !pure_ok { continue }
+
+        let observed = false
+        for bi in 0..n {
+            if in_loop[bi] { continue }
+            if lp_term_read_reg(f.blocks[bi].term) is .Some(tr) {
+                if loop_def_regs.contains(tr) { observed = true }
+            }
+            for inst in f.blocks[bi].insts {
+                let loc = compiler.local_operands(inst.op)
+                for r in loc.reads {
+                    if loop_def_regs.contains(r) { observed = true }
+                }
+                match inst.op {
+                    .StorePlace { place, .. } => {
+                        if place.projections.len() > 0u64 && loop_write_slots.contains(place.root) {
+                            observed = true
+                        }
+                    }
+                    _ => {
+                        for s in loc.slots {
+                            if loop_write_slots.contains(s) { observed = true }
+                        }
+                    }
+                }
+            }
+        }
+
+        if !observed {
+            f.blocks[hi].term = .Jump { target: exit_bb }
+            stats.dead_loops = stats.dead_loops + 1u64
+            changed = true
+            break
+        }
+    }
+    changed
+}
+
+priv fn lp_licm(mut f: compiler.BirFunction, mut stats: LucePruneStats) -> bool {
+    let n = f.blocks.len()
+    if n < 2u64 { return false }
+
+    let preds: Vec<Vec<u64>> = []
+    for _ in 0..n { preds.push([]) }
+    for bi in 0..n {
+        for tid in lp_term_targets(f.blocks[bi].term) {
+            if lp_block_index(f.blocks, tid) is .Some(ti) {
+                preds[ti].push(bi)
+            }
+        }
+    }
+
+    let changed = false
+    for hi in 0..n {
+        let back_preds: Vec<u64> = []
+        let ext_preds: Vec<u64> = []
+        for p in preds[hi] {
+            if p >= hi { back_preds.push(p) } else { ext_preds.push(p) }
+        }
+        if back_preds.len() == 0u64 || ext_preds.len() != 1u64 { continue }
+        let pre = ext_preds[0]
+
+        let in_loop: Vec<bool> = []
+        for _ in 0..n { in_loop.push(false) }
+        in_loop[hi] = true
+        let work: Vec<u64> = []
+        for bp in back_preds {
+            if !in_loop[bp] { in_loop[bp] = true; work.push(bp) }
+        }
+        while work.len() > 0u64 {
+            let top = work.len() - 1u64
+            let cur = work[top]
+            work.truncate(top)
+            for p in preds[cur] {
+                if !in_loop[p] { in_loop[p] = true; work.push(p) }
+            }
+        }
+
+        let loop_defs = Set.new<u32>()
+        let loop_writes = Set.new<u32>()
+        for bi in 0..n {
+            if !in_loop[bi] { continue }
+            for inst in f.blocks[bi].insts {
+                let loc = compiler.local_operands(inst.op)
+                for d in loc.defs { let _ = loop_defs.insert(d) }
+                for w in loc.writes { let _ = loop_writes.insert(w) }
+            }
+        }
+
+        let keep: Vec<compiler.BirInst> = []
+        let hoisted: Vec<compiler.BirInst> = []
+        for inst in f.blocks[hi].insts {
+            let can_hoist = luce_op_is_pure(inst.op)
+            let loc = compiler.local_operands(inst.op)
+            if loc.writes.len() > 0u64 || loc.defs.len() == 0u64 { can_hoist = false }
+            if can_hoist {
+                for r in loc.reads {
+                    if loop_defs.contains(r) { can_hoist = false }
+                }
+                for s in loc.slots {
+                    if loop_writes.contains(s) { can_hoist = false }
+                }
+            }
+            if can_hoist {
+                hoisted.push(inst.clone())
+                for d in loc.defs { let _ = loop_defs.remove(d) }
+                stats.licm_hoisted = stats.licm_hoisted + 1u64
+                changed = true
+            } else {
+                keep.push(inst.clone())
+            }
+        }
+        f.blocks[hi].insts = keep
+        for hinst in hoisted { f.blocks[pre].insts.push(hinst.clone()) }
+    }
+    changed
+}
+
+priv fn lp_dce(mut f: compiler.BirFunction, mut stats: LucePruneStats) -> bool {
+    let used_regs = Set.new<u32>()
+    let read_slots = Set.new<u32>()
+
+    for b in f.blocks {
+        if lp_term_read_reg(b.term) is .Some(tr) { let _ = used_regs.insert(tr) }
+        for inst in b.insts {
+            let loc = compiler.local_operands(inst.op)
+            for r in loc.reads { let _ = used_regs.insert(r) }
+            match inst.op {
+                .StorePlace { place, .. } => {
+                    if place.projections.len() > 0u64 {
+                        let _ = read_slots.insert(place.root)
+                    }
+                }
+                _ => {
+                    for s in loc.slots { let _ = read_slots.insert(s) }
+                }
+            }
+        }
+    }
+
+    let changed = false
+    for bi in 0..f.blocks.len() {
+        let keep: Vec<compiler.BirInst> = []
+        for inst in f.blocks[bi].insts {
+            match inst.op {
+                .StorePlace { place, .. } => {
+                    if place.projections.len() == 0u64 && !read_slots.contains(place.root) {
+                        stats.dead_stores = stats.dead_stores + 1u64
+                        changed = true
+                    } else {
+                        keep.push(inst.clone())
+                    }
+                }
+                _ => {
+                    let loc = compiler.local_operands(inst.op)
+                    if luce_op_is_pure(inst.op) && loc.defs.len() > 0u64 {
+                        let any_live = false
+                        for d in loc.defs {
+                            if used_regs.contains(d) { any_live = true }
+                        }
+                        if !any_live {
+                            stats.dead_insts = stats.dead_insts + 1u64
+                            changed = true
+                        } else {
+                            keep.push(inst.clone())
+                        }
+                    } else {
+                        keep.push(inst.clone())
+                    }
+                }
+            }
+        }
+        f.blocks[bi].insts = keep
+    }
+    changed
+}
+
+pub fn luce_fixpoint_prune(f: compiler.BirFunction) -> LucePruneOutcome {
+    let cur = f.clone()
+    let stats = LucePruneStats {}
+    let pass: u64 = 0u64
+    while pass < MAX_FIXPOINT_PASSES {
+        pass = pass + 1u64
+        let ch1 = lp_fold_consts(mut cur, mut stats)
+        let ch2 = lp_prune_branches_and_blocks(mut cur, mut stats)
+        let ch3 = lp_prune_dead_loops(mut cur, mut stats)
+        let ch4 = lp_prune_branches_and_blocks(mut cur, mut stats)
+        let ch5 = lp_licm(mut cur, mut stats)
+        let ch6 = lp_dce(mut cur, mut stats)
+        stats.passes = pass
+        if !(ch1 || ch2 || ch3 || ch4 || ch5 || ch6) {
+            break
+        }
+    }
+    LucePruneOutcome { func: cur, stats }
+}

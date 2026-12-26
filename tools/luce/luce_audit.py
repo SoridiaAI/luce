@@ -155,7 +155,7 @@ def analyze_sources(src_target: pathlib.Path, include_tests: bool = False) -> Di
         sub["files"] += 1; sub["lines"] += nlines; sub["bytes"] += nbytes
 
         low = rel.lower()
-        if "luce_" in low or "soriq" in low or "lattice" in low or "graft" in low:
+        if "luce_" in low:
             b = legacy_buckets["luce_innovations"]
             b["files"] += 1; b["lines"] += nlines; b["bytes"] += nbytes
         if "llvm" in low:

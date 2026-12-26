@@ -1,0 +1,128 @@
+/// Luce Autonomous Linux OS Layer (MIT)
+/// Replaces `std.sys.LuceOs` across `compiler/` and `std/` with a single platform-bridge
+/// service `std.sys.LuceOs` backed on Linux x86-64 standalone builds by direct `syscall`
+/// stubs (`compiler/dev_x64/luce_syscall_stubs.blood` + `std/sys/linux_syscall.blood`),
+/// plus pure-Luce freestanding `luce_memcpy`, `luce_memset`, `luce_memcmp`, `luce_strlen`,
+/// and a bump `LuceArena` allocator (zero glibc dependency).
+namespace std.sys;
+
+pub shareable extern service std.sys.LuceOs {
+    fn open(path: str, flags: i32, ...mode: u32) -> i32 fails { std.os.Errno } = "open";
+    fn open_cstr(path: std.ffi.CStr, flags: i32, ...mode: u32) -> i32 fails { std.os.Errno } = "open";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn fcntl(fd: i32, cmd: i32, ...arg: i32) -> i32 fails { std.os.Errno } = "fcntl";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn fcntl_ptr(fd: i32, cmd: i32, ...arg: u64) -> i32 fails { std.os.Errno } = "fcntl";
+    fn read(fd: i32, mut buf: [u8]) -> i64 fails { std.os.Errno } = "read";
+    fn pread(fd: i32, mut buf: [u8], offset: i64) -> i64 fails { std.os.Errno } = "pread";
+    fn write(fd: i32, buf: [u8]) -> i64 fails { std.os.Errno } = "write";
+    fn writev(fd: i32, iov: [[u8]]) -> i64 fails { std.os.Errno } = "writev";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn fstat(fd: i32, mut st: std.sys.CStat) -> i32 fails { std.os.Errno } = "fstat";
+    fn fsync(fd: i32) -> i32 fails { std.os.Errno } = "fsync";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn flock(fd: i32, operation: i32) -> i32 fails { std.os.Errno } = "flock";
+    fn fdatasync(fd: i32) -> i32 fails { std.os.Errno } = "fdatasync";
+    fn unlink(path: str) -> i32 fails { std.os.Errno } = "unlink";
+    fn unlink_cstr(path: std.ffi.CStr) -> i32 fails { std.os.Errno } = "unlink";
+    fn rename(from: str, to: str) -> i32 fails { std.os.Errno } = "rename";
+    fn rename_cstr(from: std.ffi.CStr, to: std.ffi.CStr) -> i32 fails { std.os.Errno } = "rename";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn socket(domain: i32, ty: i32, proto: i32) -> i32 fails { std.os.Errno } = "socket";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn connect(fd: i32, addr: std.os.SockAddrIn, len: u32) -> i32 fails { std.os.Errno } = "connect";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn setsockopt(fd: i32, level: i32, name: i32, value: std.os.SockOpt, len: u32) -> i32 fails { std.os.Errno } = "setsockopt";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn getsockopt(fd: i32, level: i32, name: i32, mut value: std.os.SockValue, mut len: std.os.SockLen) -> i32 fails { std.os.Errno } = "getsockopt";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn ioctl(fd: i32, request: u64, ...mut value: std.os.SockValue) -> i32 fails { std.os.Errno } = "ioctl";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn poll(mut fds: std.os.PollBatch, nfds: std.ffi.CNfds, timeout_ms: i32) -> i32 fails { std.os.Errno } = "poll";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn bind(fd: i32, addr: std.os.SockAddrIn, len: u32) -> i32 fails { std.os.Errno } = "bind";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn listen(fd: i32, backlog: i32) -> i32 fails { std.os.Errno } = "listen";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn accept(fd: i32, mut addr: std.os.SockAddrIn, mut len: std.os.SockLen) -> i32 fails { std.os.Errno } = "accept";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn shutdown(fd: i32, how: i32) -> i32 fails { std.os.Errno } = "shutdown";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn getsockname(fd: i32, mut addr: std.os.SockAddrIn, mut len: std.os.SockLen) -> i32 fails { std.os.Errno } = "getsockname";
+    @target(os: "linux", os: "macos", os: "wasm")
+    fn getpeername(fd: i32, mut addr: std.os.SockAddrIn, mut len: std.os.SockLen) -> i32 fails { std.os.Errno } = "getpeername";
+}
+
+// --- Freestanding pure-Luce memory & string primitives (zero glibc) ---
+
+pub fn luce_memcpy(mut dst: Vec<u8>, dst_off: u64, src: [u8], src_off: u64, n: u64) {
+    let i = 0u64
+    while i < n {
+        if dst_off + i < dst.len() && src_off + i < src.len() {
+            dst[dst_off + i] = src[src_off + i]
+        }
+        i = i + 1u64
+    }
+}
+
+pub fn luce_memset(mut dst: Vec<u8>, dst_off: u64, byte: u8, n: u64) {
+    let i = 0u64
+    while i < n {
+        if dst_off + i < dst.len() {
+            dst[dst_off + i] = byte
+        }
+        i = i + 1u64
+    }
+}
+
+pub fn luce_memcmp(a: [u8], b: [u8], n: u64) -> i32 {
+    let i = 0u64
+    while i < n {
+        let av = if i < a.len() { a[i] } else { 0u8 }
+        let bv = if i < b.len() { b[i] } else { 0u8 }
+        if av < bv { return -1i32 }
+        if av > bv { return 1i32 }
+        i = i + 1u64
+    }
+    0i32
+}
+
+pub fn luce_strlen_nul(buf: [u8]) -> u64 {
+    let i = 0u64
+    while i < buf.len() {
+        if buf[i] == 0u8 { return i }
+        i = i + 1u64
+    }
+    buf.len()
+}
+
+/// Pure-Luce bump arena allocator (models mmap-backed freestanding arena with 8-byte alignment).
+pub struct LuceArena {
+    pub bytes: Vec<u8>
+    pub cursor: u64
+}
+
+pub fn luce_arena_new(capacity: u64) -> LuceArena {
+    let v: Vec<u8> = []
+    let i = 0u64
+    while i < capacity {
+        v.push(0u8)
+        i = i + 1u64
+    }
+    LuceArena { bytes: v, cursor: 0u64 }
+}
+
+pub fn luce_arena_alloc(mut arena: LuceArena, size: u64, align: u64) -> Option<u64> {
+    let a = if align == 0u64 { 8u64 } else { align }
+    let rem = arena.cursor % a
+    let start = if rem == 0u64 { arena.cursor } else { arena.cursor + (a - rem) }
+    if start + size > arena.bytes.len() {
+        return .None
+    }
+    arena.cursor = start + size
+    .Some(start)
+}
+
+pub fn luce_arena_reset(mut arena: LuceArena) {
+    arena.cursor = 0u64
+}

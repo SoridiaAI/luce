@@ -1,0 +1,425 @@
+/// Native x86-64 lowering for the 8 `std.Box<T>` primitives in `std/mem/box.blood`.
+/// Matches the exact 8-byte tagged-pointer ABI (`bit 0 == 0` live, `bit 0 == 1` emptied by `take`,
+/// `[0..16)` reserved niche for `Option<Box<T>>`) with zero LLVM dependency.
+namespace compiler;
+
+priv fn box_gp_arg_reg(i: u64) -> Reg64 {
+    match i {
+        0u64 => Reg64.Rdi,
+        1u64 => Reg64.Rsi,
+        2u64 => Reg64.Rdx,
+        3u64 => Reg64.Rcx,
+        4u64 => Reg64.R8,
+        _ => Reg64.R9,
+    }
+}
+
+priv fn box_fp_arg_reg(i: u64) -> Xmm {
+    match i {
+        0u64 => Xmm.Xmm0,
+        1u64 => Xmm.Xmm1,
+        2u64 => Xmm.Xmm2,
+        3u64 => Xmm.Xmm3,
+        4u64 => Xmm.Xmm4,
+        5u64 => Xmm.Xmm5,
+        6u64 => Xmm.Xmm6,
+        _ => Xmm.Xmm7,
+    }
+}
+
+priv fn box_align16(n: u64) -> u64 {
+    let rem = n % 16u64
+    if rem == 0u64 { n } else { n + (16u64 - rem) }
+}
+
+/// Spill incoming `arg` lanes into `[dst_base + dst_disp]` (zero-padded to 8-byte lanes).
+/// `caller_rsp_off` is the byte offset from current `rsp` to the caller's stack-argument area
+/// (i.e. `pushed_bytes + frame_bytes + 8`).
+priv fn box_spill_direct_arg(
+    mut a: X64Asm,
+    arg: NativeArg,
+    dst_base: Reg64,
+    dst_disp: i32,
+    caller_rsp_off: i32,
+) {
+    for k in 0u64..arg.lanes.len() {
+        let off = dst_disp + (k * 8u64).to_i32()
+        match arg.lanes[k] {
+            NativeLoc.Gp(gi) => {
+                mov_mem_r(mut a, mem_operand(dst_base, off), box_gp_arg_reg(gi))
+            }
+            NativeLoc.Fp(fi) => {
+                movsd_mem_r(mut a, mem_operand(dst_base, off), box_fp_arg_reg(fi))
+            }
+            NativeLoc.Stack(soff) => {
+                mov_r_mem(mut a, Reg64.R10, mem_operand(Reg64.Rsp, caller_rsp_off + soff.to_i32()))
+                mov_mem_r(mut a, mem_operand(dst_base, off), Reg64.R10)
+            }
+        }
+    }
+}
+
+/// Load the first GP argument lane of `arg` into `dst`.
+priv fn box_load_gp_arg(mut a: X64Asm, arg: NativeArg, dst: Reg64, caller_rsp_off: i32) {
+    if arg.lanes.len() == 0u64 { return }
+    match arg.lanes[0u64] {
+        NativeLoc.Gp(gi) => {
+            let src = box_gp_arg_reg(gi)
+            if src != dst { mov_rr(mut a, dst, src) }
+        }
+        NativeLoc.Stack(soff) => {
+            mov_r_mem(mut a, dst, mem_operand(Reg64.Rsp, caller_rsp_off + soff.to_i32()))
+        }
+        NativeLoc.Fp(_) => ()
+    }
+}
+
+/// Emit a bounds-check trap calling `blood_dev_trap_bounds_check(NULL)` followed by `ud2`.
+priv fn box_emit_trap_bounds(mut a: X64Asm) {
+    xor_rr(mut a, Reg64.Rdi, Reg64.Rdi)
+    call_sym(mut a, "blood_dev_trap_bounds_check")
+    a.bytes.push_u8(0x0Fu8)
+    a.bytes.push_u8(0x0Bu8)
+}
+
+/// Load return lanes from `[src_base + src_disp]` into SysV x86-64 return registers
+/// (`rax`/`rdx` or `xmm0`/`xmm1`).
+priv fn box_load_return_lanes(mut a: X64Asm, ret_shape: NativeShape, src_base: Reg64, src_disp: i32) {
+    let gp_idx: u64 = 0u64
+    let fp_idx: u64 = 0u64
+    for k in 0u64..ret_shape.n {
+        let off = src_disp + (k * 8u64).to_i32()
+        if (ret_shape.fp & (1u64 << k.to_u32())) != 0u64 {
+            let xr = match fp_idx { 0u64 => Xmm.Xmm0, 1u64 => Xmm.Xmm1, _ => Xmm.Xmm2 }
+            movsd_r_mem(mut a, xr, mem_operand(src_base, off))
+            fp_idx += 1u64
+        } else {
+            let gr = match gp_idx { 0u64 => Reg64.Rax, 1u64 => Reg64.Rdx, _ => Reg64.Rcx }
+            mov_r_mem(mut a, gr, mem_operand(src_base, off))
+            if k == 0u64 && ret_shape.is_bool {
+                and_ri(mut a, gr, 1i32)
+            }
+            gp_idx += 1u64
+        }
+    }
+}
+
+/// Lower one `StdBoxPrimitive` directly to an x86-64 `ObjImage` without LLVM.
+pub fn lower_std_box_primitive_x64(
+    move m: BirModule,
+    def: u32,
+    prim: StdBoxPrimitive,
+    move syms: Vec<AsmSymbol>,
+    move program: NativeProgram,
+    on: LlvmTarget,
+) -> ObjImage fails { NativeGap } {
+    if !(on is .X86_64Linux) { fail NativeGap.Target(.LinuxX64Only) }
+    let c = NativeCode { on, memo: abi_memo_at(m, .B64) }
+    let row = fn_row(c.memo.functions, def) ?? fail NativeGap.Call(.LoweredDefNotInModule)
+    let f = m.functions[row].function
+    let abi = callee_abi(m, mut c.memo, f.def, f)
+    let sig = c.fn_sig(m, f)?
+    let supplied = asm_symbol_lookup(syms, def)
+    let fn_sym = x64_symbol(m, move supplied, def)
+
+    let a = x64_new()
+    match prim {
+        StdBoxPrimitive.New { box_ty: _, elem_ty } => {
+            let esa = type_layout(m, mut c.memo, elem_ty) ?? fail NativeGap.Layout(elem_ty)
+            let sz = esa.size
+            let eal: u64 = if esa.align == 0u64 { 1u64 } else { esa.align }
+            let box_cap: u64 = if sz <= 16u64 && eal <= 16u64 { std.rt.BOX_FREE_16_CAP } else { std.rt.BOX_FREE_CAP }
+            let arg0 = sig.args[0u64]
+            let is_indirect = arg0.indirect
+            // 3 pushes (24 bytes) -> rsp % 16 == 0. Frame is 16-byte aligned.
+            let spill_sz: u64 = if !is_indirect && sz > 0u64 { box_align16(if sz < 16u64 { 16u64 } else { sz }) } else { 0u64 }
+            push(mut a, Reg64.Rbx)
+            push(mut a, Reg64.R12)
+            push(mut a, Reg64.R13)
+            if spill_sz > 0u64 { sub_ri(mut a, Reg64.Rsp, spill_sz.to_i32()) }
+            let caller_rsp_off: i32 = (24u64 + spill_sz + 8u64).to_i32()
+            if sig.ret.sret {
+                mov_rr(mut a, Reg64.R13, Reg64.Rdi)
+            }
+            if is_indirect {
+                box_load_gp_arg(mut a, arg0, Reg64.R12, caller_rsp_off)
+            } else if spill_sz > 0u64 {
+                box_spill_direct_arg(mut a, arg0, Reg64.Rsp, 0i32, caller_rsp_off)
+            }
+            mov_ri64(mut a, Reg64.Rdi, box_cap)
+            mov_ri64(mut a, Reg64.Rsi, sz)
+            mov_ri64(mut a, Reg64.Rdx, eal)
+            mov_ri64(mut a, Reg64.Rcx, 0u64)
+            call_sym(mut a, "blood_dev_buf_alloc_exact_buf_aligned")
+            mov_rr(mut a, Reg64.Rbx, Reg64.Rax)
+            if sz > 0u64 {
+                mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
+                if is_indirect {
+                    mov_rr(mut a, Reg64.Rsi, Reg64.R12)
+                } else {
+                    mov_rr(mut a, Reg64.Rsi, Reg64.Rsp)
+                }
+                mov_ri64(mut a, Reg64.Rdx, sz)
+                call_sym(mut a, "memcpy")
+            }
+            if sig.ret.sret {
+                mov_mem_r(mut a, mem_operand(Reg64.R13, 0i32), Reg64.Rbx)
+            } else {
+                mov_rr(mut a, Reg64.Rax, Reg64.Rbx)
+            }
+            if spill_sz > 0u64 { add_ri(mut a, Reg64.Rsp, spill_sz.to_i32()) }
+            pop(mut a, Reg64.R13)
+            pop(mut a, Reg64.R12)
+            pop(mut a, Reg64.Rbx)
+            ret(mut a)
+        }
+        StdBoxPrimitive.IsEmpty { .. } => {
+            if sig.args[0u64].pointer {
+                mov_r_mem(mut a, Reg64.Rax, mem_operand(Reg64.Rdi, 0i32))
+            } else {
+                mov_rr(mut a, Reg64.Rax, Reg64.Rdi)
+            }
+            and_ri(mut a, Reg64.Rax, 1i32)
+            ret(mut a)
+        }
+        StdBoxPrimitive.ViewOf { .. } | StdBoxPrimitive.ViewOfMut { .. } => {
+            if sig.args[0u64].pointer {
+                mov_r_mem(mut a, Reg64.Rax, mem_operand(Reg64.Rdi, 0i32))
+            } else {
+                mov_rr(mut a, Reg64.Rax, Reg64.Rdi)
+            }
+            mov_rr(mut a, Reg64.Rdx, Reg64.Rax)
+            and_ri(mut a, Reg64.Rdx, 1i32)
+            alu_ri(mut a, Alu.Xor, Reg64.Rdx, 1i32)
+            and_ri(mut a, Reg64.Rax, -2i32)
+            ret(mut a)
+        }
+        StdBoxPrimitive.View { elem_ty, .. } => {
+            // Leaf-friendly except on trap (align stack before trap call).
+            if sig.args[0u64].pointer {
+                mov_r_mem(mut a, Reg64.R11, mem_operand(Reg64.Rdi, 0i32))
+            } else {
+                mov_rr(mut a, Reg64.R11, Reg64.Rdi)
+            }
+            mov_rr(mut a, Reg64.Rax, Reg64.R11)
+            and_ri(mut a, Reg64.Rax, 1i32)
+            let ok_lbl = x64_label(mut a)
+            jcc(mut a, Cond.E, ok_lbl)
+            sub_ri(mut a, Reg64.Rsp, 8i32)
+            box_emit_trap_bounds(mut a)
+            let _ = x64_bind(mut a, ok_lbl)
+            if !view_is_pair(m, elem_ty) {
+                mov_rr(mut a, Reg64.Rax, Reg64.R11)
+                ret(mut a)
+            } else if m.types[elem_ty.to_u64()] is BirTypeNode.Slice { .. } {
+                mov_r_mem(mut a, Reg64.Rax, mem_operand(Reg64.R11, 0i32))
+                mov_r_mem(mut a, Reg64.Rdx, mem_operand(Reg64.R11, 8i32))
+                ret(mut a)
+            } else {
+                // Str (24-byte SSO or heap string) at [r11]
+                mov_r_mem(mut a, Reg64.R8, mem_operand(Reg64.R11, 0i32))
+                mov_r_mem(mut a, Reg64.R9, mem_operand(Reg64.R11, 8i32))
+                mov_r_mem(mut a, Reg64.Rcx, mem_operand(Reg64.R11, 16i32))
+                mov_ri64(mut a, Reg64.R10, std.rt.SSO_CEIL)
+                cmp_rr(mut a, Reg64.Rcx, Reg64.R10)
+                let heap_lbl = x64_label(mut a)
+                jcc(mut a, Cond.Ge, heap_lbl)
+                mov_rr(mut a, Reg64.Rax, Reg64.R11)
+                mov_rr(mut a, Reg64.Rdx, Reg64.Rcx)
+                shift_imm(mut a, Shift.Shr, Reg64.Rdx, SSO_TAG_SHIFT.to_u8())
+                and_ri(mut a, Reg64.Rdx, SSO_LEN_MASK.to_i32())
+                ret(mut a)
+                let _ = x64_bind(mut a, heap_lbl)
+                mov_rr(mut a, Reg64.Rax, Reg64.R8)
+                mov_rr(mut a, Reg64.Rdx, Reg64.R9)
+                ret(mut a)
+            }
+        }
+        StdBoxPrimitive.Get { elem_ty, .. } | StdBoxPrimitive.Take { elem_ty, .. } => {
+            let is_take = prim is StdBoxPrimitive.Take { .. }
+            let esa = type_layout(m, mut c.memo, elem_ty) ?? fail NativeGap.Layout(elem_ty)
+            let sz = esa.size
+            let owned = owns_buf(m, elem_ty, mut c.memo)
+            let retain_tag: Option<str> = if !is_take && owned {
+                program.glue.get_cloned(elem_ty)
+            } else {
+                Option<str>.None
+            }
+            // 3 pushes (24 bytes) -> rsp % 16 == 0.
+            let scratch_sz: u64 = if !sig.ret.sret && sz > 0u64 { box_align16(if sz < 16u64 { 16u64 } else { sz }) } else { 0u64 }
+            push(mut a, Reg64.Rbx)
+            push(mut a, Reg64.R12)
+            push(mut a, Reg64.R13)
+            if scratch_sz > 0u64 { sub_ri(mut a, Reg64.Rsp, scratch_sz.to_i32()) }
+            let caller_rsp_off: i32 = (24u64 + scratch_sz + 8u64).to_i32()
+            if sig.ret.sret {
+                mov_rr(mut a, Reg64.R13, Reg64.Rdi)
+            }
+            box_load_gp_arg(mut a, sig.args[0u64], Reg64.Rbx, caller_rsp_off)
+            if sig.args[0u64].pointer {
+                mov_r_mem(mut a, Reg64.R12, mem_operand(Reg64.Rbx, 0i32))
+            } else {
+                mov_rr(mut a, Reg64.R12, Reg64.Rbx)
+            }
+            mov_rr(mut a, Reg64.Rax, Reg64.R12)
+            and_ri(mut a, Reg64.Rax, 1i32)
+            let ok_lbl = x64_label(mut a)
+            jcc(mut a, Cond.E, ok_lbl)
+            box_emit_trap_bounds(mut a)
+            let _ = x64_bind(mut a, ok_lbl)
+            if sig.ret.sret {
+                if sz > 0u64 {
+                    mov_rr(mut a, Reg64.Rdi, Reg64.R13)
+                    mov_rr(mut a, Reg64.Rsi, Reg64.R12)
+                    mov_ri64(mut a, Reg64.Rdx, sz)
+                    call_sym(mut a, "memcpy")
+                }
+                if is_take {
+                    mov_rr(mut a, Reg64.Rax, Reg64.R12)
+                    alu_ri(mut a, Alu.Or, Reg64.Rax, 1i32)
+                    mov_mem_r(mut a, mem_operand(Reg64.Rbx, 0i32), Reg64.Rax)
+                } else if retain_tag is Option.Some(etag) {
+                    mov_rr(mut a, Reg64.Rdi, Reg64.R13)
+                    call_sym(mut a, "__blood_retain_${etag}")
+                }
+                mov_rr(mut a, Reg64.Rax, Reg64.R13)
+            } else if m.types[elem_ty.to_u64()] is BirTypeNode.Unit || sz == 0u64 {
+                if is_take {
+                    mov_rr(mut a, Reg64.Rax, Reg64.R12)
+                    alu_ri(mut a, Alu.Or, Reg64.Rax, 1i32)
+                    mov_mem_r(mut a, mem_operand(Reg64.Rbx, 0i32), Reg64.Rax)
+                }
+                xor_rr(mut a, Reg64.Rax, Reg64.Rax)
+                xor_rr(mut a, Reg64.Rdx, Reg64.Rdx)
+            } else {
+                xor_rr(mut a, Reg64.Rax, Reg64.Rax)
+                let zoff: u64 = 0u64
+                while zoff < scratch_sz {
+                    mov_mem_r(mut a, mem_operand(Reg64.Rsp, zoff.to_i32()), Reg64.Rax)
+                    zoff += 8u64
+                }
+                mov_rr(mut a, Reg64.Rdi, Reg64.Rsp)
+                mov_rr(mut a, Reg64.Rsi, Reg64.R12)
+                mov_ri64(mut a, Reg64.Rdx, sz)
+                call_sym(mut a, "memcpy")
+                if is_take {
+                    mov_rr(mut a, Reg64.Rax, Reg64.R12)
+                    alu_ri(mut a, Alu.Or, Reg64.Rax, 1i32)
+                    mov_mem_r(mut a, mem_operand(Reg64.Rbx, 0i32), Reg64.Rax)
+                } else if retain_tag is Option.Some(etag) {
+                    mov_rr(mut a, Reg64.Rdi, Reg64.Rsp)
+                    call_sym(mut a, "__blood_retain_${etag}")
+                }
+                box_load_return_lanes(mut a, sig.ret, Reg64.Rsp, 0i32)
+            }
+            if scratch_sz > 0u64 { add_ri(mut a, Reg64.Rsp, scratch_sz.to_i32()) }
+            pop(mut a, Reg64.R13)
+            pop(mut a, Reg64.R12)
+            pop(mut a, Reg64.Rbx)
+            ret(mut a)
+        }
+        StdBoxPrimitive.Set { elem_ty, .. } => {
+            let esa = type_layout(m, mut c.memo, elem_ty) ?? fail NativeGap.Layout(elem_ty)
+            let sz = esa.size
+            let owned = owns_buf(m, elem_ty, mut c.memo)
+            let drop_tag: Option<str> = if owned {
+                program.glue.get_cloned(elem_ty)
+            } else {
+                Option<str>.None
+            }
+            let arg1 = sig.args[1u64]
+            let is_indirect = arg1.indirect
+            // 5 pushes (40 bytes) -> rsp % 16 == 0.
+            let new_sz: u64 = if !is_indirect && sz > 0u64 { box_align16(if sz < 16u64 { 16u64 } else { sz }) } else { 0u64 }
+            let old_sz: u64 = if owned && sz > 0u64 { box_align16(sz) } else { 0u64 }
+            let frame_sz: u64 = new_sz + old_sz
+            push(mut a, Reg64.Rbx)
+            push(mut a, Reg64.R12)
+            push(mut a, Reg64.R13)
+            push(mut a, Reg64.R14)
+            push(mut a, Reg64.R15)
+            if frame_sz > 0u64 { sub_ri(mut a, Reg64.Rsp, frame_sz.to_i32()) }
+            let caller_rsp_off: i32 = (40u64 + frame_sz + 8u64).to_i32()
+            // Save b_ptr in rbx, new value in r14 (if indirect) or [rsp + 0] (if direct)
+            box_load_gp_arg(mut a, sig.args[0u64], Reg64.Rbx, caller_rsp_off)
+            if is_indirect {
+                box_load_gp_arg(mut a, arg1, Reg64.R14, caller_rsp_off)
+            } else if new_sz > 0u64 {
+                box_spill_direct_arg(mut a, arg1, Reg64.Rsp, 0i32, caller_rsp_off)
+            }
+            mov_r_mem(mut a, Reg64.R12, mem_operand(Reg64.Rbx, 0i32))
+            mov_rr(mut a, Reg64.R13, Reg64.R12)
+            and_ri(mut a, Reg64.R13, -2i32)
+            if !owned {
+                if sz > 0u64 {
+                    mov_rr(mut a, Reg64.Rdi, Reg64.R13)
+                    if is_indirect {
+                        mov_rr(mut a, Reg64.Rsi, Reg64.R14)
+                    } else {
+                        mov_rr(mut a, Reg64.Rsi, Reg64.Rsp)
+                    }
+                    mov_ri64(mut a, Reg64.Rdx, sz)
+                    call_sym(mut a, "memcpy")
+                }
+                mov_mem_r(mut a, mem_operand(Reg64.Rbx, 0i32), Reg64.R13)
+            } else {
+                let empty_lbl = x64_label(mut a)
+                let done_lbl = x64_label(mut a)
+                mov_rr(mut a, Reg64.Rax, Reg64.R12)
+                and_ri(mut a, Reg64.Rax, 1i32)
+                jcc(mut a, Cond.Ne, empty_lbl)
+                // Live: save old value to [rsp + new_sz], write new value, clear tag, drop old
+                if sz > 0u64 {
+                    lea(mut a, Reg64.Rdi, mem_operand(Reg64.Rsp, new_sz.to_i32()))
+                    mov_rr(mut a, Reg64.Rsi, Reg64.R13)
+                    mov_ri64(mut a, Reg64.Rdx, sz)
+                    call_sym(mut a, "memcpy")
+                    mov_rr(mut a, Reg64.Rdi, Reg64.R13)
+                    if is_indirect {
+                        mov_rr(mut a, Reg64.Rsi, Reg64.R14)
+                    } else {
+                        mov_rr(mut a, Reg64.Rsi, Reg64.Rsp)
+                    }
+                    mov_ri64(mut a, Reg64.Rdx, sz)
+                    call_sym(mut a, "memcpy")
+                }
+                mov_mem_r(mut a, mem_operand(Reg64.Rbx, 0i32), Reg64.R13)
+                if drop_tag is Option.Some(etag) {
+                    lea(mut a, Reg64.Rdi, mem_operand(Reg64.Rsp, new_sz.to_i32()))
+                    call_sym(mut a, "__blood_drop_${etag}")
+                }
+                jmp(mut a, done_lbl)
+                let _ = x64_bind(mut a, empty_lbl)
+                if sz > 0u64 {
+                    mov_rr(mut a, Reg64.Rdi, Reg64.R13)
+                    if is_indirect {
+                        mov_rr(mut a, Reg64.Rsi, Reg64.R14)
+                    } else {
+                        mov_rr(mut a, Reg64.Rsi, Reg64.Rsp)
+                    }
+                    mov_ri64(mut a, Reg64.Rdx, sz)
+                    call_sym(mut a, "memcpy")
+                }
+                mov_mem_r(mut a, mem_operand(Reg64.Rbx, 0i32), Reg64.R13)
+                let _ = x64_bind(mut a, done_lbl)
+            }
+            xor_rr(mut a, Reg64.Rax, Reg64.Rax)
+            if frame_sz > 0u64 { add_ri(mut a, Reg64.Rsp, frame_sz.to_i32()) }
+            pop(mut a, Reg64.R15)
+            pop(mut a, Reg64.R14)
+            pop(mut a, Reg64.R13)
+            pop(mut a, Reg64.R12)
+            pop(mut a, Reg64.Rbx)
+            ret(mut a)
+        }
+    }
+    let _ = abi
+    native_check_finish(x64_finish_status(mut a))?
+    ObjImage {
+        target: ObjTarget.X86_64,
+        text: a.bytes.into_vec(),
+        rodata: a.consts.into_vec(),
+        symbols: [ObjSymDef { name: fn_sym, kind: ObjSymKind.Global, section: ObjSection.Text, at: 0u64 }],
+        relocs: a.relocs,
+    }
+}

@@ -1,0 +1,95 @@
+/// Unit tests for the native zero-LLVM `--release` BIR optimizer.
+namespace blood.prove;
+
+priv fn ro_inst(op: compiler.BirOp) -> compiler.BirInst {
+    compiler.BirInst { op: op.clone(), origin: Option<u32>.None, ownership: Option<compiler.OwnershipOp>.None, body_start: 0, body_len: 0 }
+}
+priv fn ro_slot(id: u32, name: str, ty: u32) -> compiler.BirSlot {
+    compiler.BirSlot { id, name: name.clone(), ty, kind: compiler.BirSlotKind.Local }
+}
+priv fn ro_blk(id: u32, insts: Vec<compiler.BirInst>, term: compiler.BirTerminator) -> compiler.BirBlock {
+    compiler.BirBlock { id, label: "b", loop_origin: Option<u32>.None, insts: insts.clone(), term: term.clone() }
+}
+priv fn ro_fn(params: Vec<compiler.BirParam>, slots: Vec<compiler.BirSlot>, reg_types: Vec<u32>, blocks: Vec<compiler.BirBlock>) -> compiler.BirFunction {
+    compiler.BirFunction {
+        def: 0, always_inline: false, budget: Option<compiler.BirBudget>.None, overflow: Option<compiler.Overflow>.None,
+        params: params.clone(), return_type: 2, slots: slots.clone(), reg_types: reg_types.clone(), blocks: blocks.clone(), uses_arena: false,
+        fails: Option<compiler.BirEnumDef>.None, wired: [], needs: [], call_caps: [],
+    }
+}
+
+test "luce_pow2_shift identifies exact powers of two" {
+    assert luce_pow2_shift(0u64) is .None
+    assert luce_pow2_shift(1u64) is .None
+    assert luce_pow2_shift(3u64) is .None
+    assert luce_pow2_shift(2u64) is .Some(1u64)
+    assert luce_pow2_shift(8u64) is .Some(3u64)
+    assert luce_pow2_shift(1024u64) is .Some(10u64)
+}
+
+test "luce_opt_release simplifies algebraic identities, reduces pow2 mul/div to shifts, and marks inlineable + dead params" {
+    let px = compiler.BirPlace { root: 0, projections: [] }
+    // f(x, unused_y): ((x + 0) * 1) * 8 / 4 -> x << 3 >> 2; unused_y is dead param
+    let b0 = ro_blk(0, [
+        ro_inst(.LoadPlace { dst: 0, place: px.clone() }),
+        ro_inst(.Const { dst: 1, value: .Scalar { scalar: .U64, bits: 0u64 } }),
+        ro_inst(.Binary { dst: 2, operand_ty: 2, op: .IntAddWrap, lhs: 0, rhs: 1 }),
+        ro_inst(.Const { dst: 3, value: .Scalar { scalar: .U64, bits: 1u64 } }),
+        ro_inst(.Binary { dst: 4, operand_ty: 2, op: .IntMulWrap, lhs: 2, rhs: 3 }),
+        ro_inst(.Const { dst: 5, value: .Scalar { scalar: .U64, bits: 8u64 } }),
+        ro_inst(.Binary { dst: 6, operand_ty: 2, op: .IntMulWrap, lhs: 4, rhs: 5 }),
+        ro_inst(.Const { dst: 7, value: .Scalar { scalar: .U64, bits: 4u64 } }),
+        ro_inst(.Binary { dst: 8, operand_ty: 2, op: .IntDivNonZero, lhs: 6, rhs: 7 }),
+    ], .Return { value: 8, origin: .None })
+
+    let f = ro_fn(
+        [compiler.BirParam { name: "x", slot: 0, ty: 2, convention: .Read }, compiler.BirParam { name: "unused_y", slot: 1, ty: 2, convention: .Read }],
+        [ro_slot(0, "x", 2), ro_slot(1, "unused_y", 2)],
+        [2, 2, 2, 2, 2, 2, 2, 2, 2],
+        [b0],
+    )
+
+    let out = luce_opt_release(f)
+    assert out.stats.algebraic_simplified == 2u64
+    assert out.stats.pow2_strength_reduced == 2u64
+    assert out.stats.dead_params == 1u64
+    assert out.stats.inline_eligible
+    // Verify ShlWrap and ShrInRange are present and original mul/div are gone
+    let has_shl = false
+    let has_shr = false
+    let has_mul_or_div = false
+    for inst in out.func.blocks[0].insts {
+        if inst.op is .Binary { op: .ShlWrap, .. } { has_shl = true }
+        if inst.op is .Binary { op: .ShrInRange, .. } { has_shr = true }
+        if inst.op is .Binary { op: .IntMulWrap, .. } || inst.op is .Binary { op: .IntDivNonZero, .. } { has_mul_or_div = true }
+    }
+    assert has_shl && has_shr && !has_mul_or_div
+}
+
+test "luce_opt_release emits SIMD loop vectorization hints for live pure loops" {
+    let s0 = compiler.BirPlace { root: 0, projections: [] }
+    let b0 = ro_blk(0, [
+        ro_inst(.Const { dst: 0, value: .Scalar { scalar: .U64, bits: 0u64 } }),
+        ro_inst(.StorePlace { place: s0.clone(), src: 0 }),
+    ], .Jump { target: 1 })
+    let b1 = ro_blk(1, [
+        ro_inst(.LoadPlace { dst: 1, place: s0.clone() }),
+        ro_inst(.Const { dst: 2, value: .Scalar { scalar: .U64, bits: 64u64 } }),
+        ro_inst(.Binary { dst: 3, operand_ty: 2, op: .Lt, lhs: 1, rhs: 2 }),
+    ], .Branch { cond: 3, then_bb: 2, else_bb: 3, weights: .None })
+    let b2 = ro_blk(2, [
+        ro_inst(.LoadPlace { dst: 4, place: s0.clone() }),
+        ro_inst(.Const { dst: 5, value: .Scalar { scalar: .U64, bits: 1u64 } }),
+        ro_inst(.Binary { dst: 6, operand_ty: 2, op: .IntAddWrap, lhs: 4, rhs: 5 }),
+        ro_inst(.StorePlace { place: s0.clone(), src: 6 }),
+    ], .Jump { target: 1 })
+    let b3 = ro_blk(3, [
+        ro_inst(.LoadPlace { dst: 7, place: s0.clone() }),
+    ], .Return { value: 7, origin: .None })
+
+    let f = ro_fn([], [ro_slot(0, "i", 2)], [2, 2, 2, 1, 2, 2, 2, 2], [b0, b1, b2, b3])
+    let out = luce_opt_release(f)
+    assert out.stats.simd_loop_hints >= 1u64
+    assert out.simd_hints[0].suggested_lanes_x64 == 8u32
+    assert out.simd_hints[0].suggested_lanes_arm64 == 4u32
+}

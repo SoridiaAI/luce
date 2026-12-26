@@ -1,0 +1,153 @@
+/// Luce whole-program "Zéro inutile" tree-shaker & audit summary (Stage 1).
+///
+/// Runs blood.prove.luce_fixpoint_prune on every reachable function, then traces
+/// live callees and live constants strictly from m.entry over surviving instructions.
+/// Functions, callees, and .rodata constants only referenced inside dead branches or
+/// dead loops disappear in cascade.
+namespace blood.emit;
+
+@derive(Copy, Eq)
+pub struct LuceAuditSummary {
+    funcs_before: u64 = 0u64,
+    funcs_after: u64 = 0u64,
+    dead_funcs_pruned: u64 = 0u64,
+    consts_before: u64 = 0u64,
+    consts_after: u64 = 0u64,
+    dead_consts_pruned: u64 = 0u64,
+    insts_before: u64 = 0u64,
+    insts_after: u64 = 0u64,
+    str_bytes_before: u64 = 0u64,
+    str_bytes_after: u64 = 0u64,
+    fixpoint_passes: u64 = 0u64,
+    const_folded: u64 = 0u64,
+    dead_branches: u64 = 0u64,
+    dead_blocks: u64 = 0u64,
+    dead_loops: u64 = 0u64,
+    dead_insts: u64 = 0u64,
+    dead_stores: u64 = 0u64,
+    licm_hoisted: u64 = 0u64,
+    remaining_dead_funcs: u64 = 0u64,
+}
+
+pub struct LuceModuleOutcome {
+    module: compiler.BirModule,
+    summary: LuceAuditSummary,
+}
+
+priv fn ld_count_fn_insts(f: compiler.BirFunction) -> (u64, u64) {
+    let insts: u64 = 0u64
+    let sbytes: u64 = 0u64
+    for b in f.blocks {
+        insts = insts + b.insts.len()
+        for inst in b.insts {
+            if inst.op is .StrConst { value, .. } {
+                sbytes = sbytes + value.len
+            }
+        }
+    }
+    (insts, sbytes)
+}
+
+priv fn ld_find_fn_idx(fns: Vec<compiler.BirFunctionEntry>, def: u32) -> Option<u64> {
+    for i in 0..fns.len() {
+        if fns[i].def == def { return .Some(i) }
+    }
+    .None
+}
+
+priv fn ld_reachable_sets(fns: Vec<compiler.BirFunctionEntry>, entry: u32) -> (Set<u32>, Set<u32>) {
+    let live_fns = Set.new<u32>()
+    let live_consts = Set.new<u32>()
+    let work: Vec<u32> = [entry]
+    let _ = live_fns.insert(entry)
+    while work.len() > 0u64 {
+        let top = work.len() - 1u64
+        let cur_def = work[top]
+        work.truncate(top)
+        let .Some(fi) = ld_find_fn_idx(fns, cur_def) else { continue }
+        for b in fns[fi].function.blocks {
+            for inst in b.insts {
+                match inst.op {
+                    .Call { callee, .. } => {
+                        if !live_fns.contains(callee) {
+                            let _ = live_fns.insert(callee)
+                            work.push(callee)
+                        }
+                    }
+                    .LoadConstDef { def_hash, .. } => {
+                        let _ = live_consts.insert(def_hash)
+                    }
+                    _ => ()
+                }
+            }
+        }
+    }
+    (live_fns, live_consts)
+}
+
+/// Run Luce fixed-point BIR optimization + whole-module call-graph and const tree-shaking.
+pub fn luce_module_zero_inutile(m: compiler.BirModule) -> LuceModuleOutcome {
+    let out = m.clone()
+    let sum = LuceAuditSummary {
+        funcs_before: out.functions.len(),
+        consts_before: out.consts.len(),
+    }
+    for fe in out.functions {
+        let (ic, sb) = ld_count_fn_insts(fe.function)
+        sum.insts_before = sum.insts_before + ic
+        sum.str_bytes_before = sum.str_bytes_before + sb
+    }
+
+    // Step 1: Optimize every function to a fixed point.
+    let pruned_fns: Vec<compiler.BirFunctionEntry> = []
+    for fe in out.functions {
+        let res = blood.prove.luce_fixpoint_prune(fe.function)
+        if res.stats.passes > sum.fixpoint_passes { sum.fixpoint_passes = res.stats.passes }
+        sum.const_folded = sum.const_folded + res.stats.const_folded
+        sum.dead_branches = sum.dead_branches + res.stats.dead_branches
+        sum.dead_blocks = sum.dead_blocks + res.stats.dead_blocks
+        sum.dead_loops = sum.dead_loops + res.stats.dead_loops
+        sum.dead_insts = sum.dead_insts + res.stats.dead_insts
+        sum.dead_stores = sum.dead_stores + res.stats.dead_stores
+        sum.licm_hoisted = sum.licm_hoisted + res.stats.licm_hoisted
+        pruned_fns.push(compiler.BirFunctionEntry { def: fe.def, function: res.func })
+    }
+
+    // Step 2: Trace live functions and live consts strictly from entry after pruning.
+    let (live_fns, live_consts) = ld_reachable_sets(pruned_fns, out.entry)
+
+    let kept_fns: Vec<compiler.BirFunctionEntry> = []
+    for fe in pruned_fns {
+        if live_fns.contains(fe.def) {
+            kept_fns.push(fe.clone())
+        } else {
+            sum.dead_funcs_pruned = sum.dead_funcs_pruned + 1u64
+        }
+    }
+    let kept_consts: Vec<compiler.BirConstDef> = []
+    for cd in out.consts {
+        if live_consts.contains(cd.def) {
+            kept_consts.push(cd.clone())
+        } else {
+            sum.dead_consts_pruned = sum.dead_consts_pruned + 1u64
+        }
+    }
+    out.functions = kept_fns
+    out.consts = kept_consts
+    sum.funcs_after = out.functions.len()
+    sum.consts_after = out.consts.len()
+    for fe in out.functions {
+        let (ic, sb) = ld_count_fn_insts(fe.function)
+        sum.insts_after = sum.insts_after + ic
+        sum.str_bytes_after = sum.str_bytes_after + sb
+    }
+
+    // Independent post-check: verify 0 unreachable functions remain.
+    let (verify_live, _) = ld_reachable_sets(out.functions, out.entry)
+    let rem_dead: u64 = 0u64
+    for fe in out.functions {
+        if !verify_live.contains(fe.def) { rem_dead = rem_dead + 1u64 }
+    }
+    sum.remaining_dead_funcs = rem_dead
+    LuceModuleOutcome { module: out, summary: sum }
+}
