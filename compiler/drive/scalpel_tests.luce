@@ -1,6 +1,6 @@
 /// Unit tests for Scalpel output-mode detection, format fallback, test-receipt parity,
 /// package authority doc building, and lint cache persistence.
-namespace blood.drive;
+namespace luce.drive;
 
 priv fn sc_env(pairs: [(str, str)]) -> std.sys.EnvMap {
     (try std.sys.EnvMap.from_in(.Exact, pairs)).ok() ?? std.sys.EnvMap.empty_in(.Exact)
@@ -180,23 +180,23 @@ pub layer ScStdioStderrOnlyTty: std.sys.Stdio {
 }
 
 priv fn sc_sample_output() -> DriveOutput {
-    let frame = blood.diag.DiagFrame {
-        severity: blood.diag.Severity.Error,
+    let frame = luce.diag.DiagFrame {
+        severity: luce.diag.Severity.Error,
         code: "type_mismatch",
-        loc: "src/a.blood:1:1",
+        loc: "src/a.luce:1:1",
         head: "expected `str`, found `u64`",
-        end: "blood guide language",
+        end: "luce guide language",
     }
     DriveOutput {
-        rendered: blood.diag.Rendered {
-            text: "verbose tty\n  --> src/a.blood:1:1\n",
+        rendered: luce.diag.Rendered {
+            text: "verbose tty\n  --> src/a.luce:1:1\n",
             code: 1u8,
-            doc: Option.Some(blood.diag.HumanDoc.Frames { frames: [frame], footer_count: 1u64, footer_refused: 1u64 }),
-            compact_text: Option.Some("src/a.blood:1:1: error check: boom\n"),
+            doc: Option.Some(luce.diag.HumanDoc.Frames { frames: [frame], footer_count: 1u64, footer_refused: 1u64 }),
+            compact_text: Option.Some("src/a.luce:1:1: error check: boom\n"),
         },
         to_stdout: false,
         color: std.sys.ColorMode.Auto,
-        format: blood.diag.RenderFormat.Tty,
+        format: luce.diag.RenderFormat.Tty,
         profile: ProfileOutput.Off,
         style_eligible: true,
     }
@@ -204,54 +204,54 @@ priv fn sc_sample_output() -> DriveOutput {
 
 test "scalpel drive: resolve_output_mode precedence and env contracts" {
     provide { ScEnvTruecolor, ScStdioBothTty, std.sys.LuceOs } {
-        assert resolve_output_mode(std.sys.ColorMode.Always, blood.diag.RenderFormat.Json, 1i32) == OutputMode.Json
-        let m = resolve_output_mode(std.sys.ColorMode.Auto, blood.diag.RenderFormat.Tty, 1i32)
-        assert m is OutputMode.Human { depth: blood.diag.ColorDepth.Truecolor, motion: true, .. }
-        let cmp = resolve_output_mode(std.sys.ColorMode.Auto, blood.diag.RenderFormat.Compact, 1i32)
+        assert resolve_output_mode(std.sys.ColorMode.Always, luce.diag.RenderFormat.Json, 1i32) == OutputMode.Json
+        let m = resolve_output_mode(std.sys.ColorMode.Auto, luce.diag.RenderFormat.Tty, 1i32)
+        assert m is OutputMode.Human { depth: luce.diag.ColorDepth.Truecolor, motion: true, .. }
+        let cmp = resolve_output_mode(std.sys.ColorMode.Auto, luce.diag.RenderFormat.Compact, 1i32)
         assert cmp is OutputMode.Plain { color: true, .. }
     }
     provide { ScEnv256, ScStdioBothTty, std.sys.LuceOs } {
-        let m = resolve_output_mode(std.sys.ColorMode.Auto, blood.diag.RenderFormat.Tty, 1i32)
-        assert m is OutputMode.Human { depth: blood.diag.ColorDepth.C256, .. }
+        let m = resolve_output_mode(std.sys.ColorMode.Auto, luce.diag.RenderFormat.Tty, 1i32)
+        assert m is OutputMode.Human { depth: luce.diag.ColorDepth.C256, .. }
     }
     provide { ScEnvAgent, ScStdioBothTty, std.sys.LuceOs } {
         assert is_agent_env()
-        assert resolve_output_mode(std.sys.ColorMode.Always, blood.diag.RenderFormat.Tty, 1i32) == OutputMode.Agent
+        assert resolve_output_mode(std.sys.ColorMode.Always, luce.diag.RenderFormat.Tty, 1i32) == OutputMode.Agent
     }
     provide { ScEnvCi, ScStdioBothTty, std.sys.LuceOs } {
         assert is_ci_env()
-        let m = resolve_output_mode(std.sys.ColorMode.Auto, blood.diag.RenderFormat.Tty, 1i32)
-        assert m == OutputMode.Plain { color: false, depth: blood.diag.ColorDepth.Mono }
-        let mf = resolve_output_mode(std.sys.ColorMode.Always, blood.diag.RenderFormat.Tty, 1i32)
+        let m = resolve_output_mode(std.sys.ColorMode.Auto, luce.diag.RenderFormat.Tty, 1i32)
+        assert m == OutputMode.Plain { color: false, depth: luce.diag.ColorDepth.Mono }
+        let mf = resolve_output_mode(std.sys.ColorMode.Always, luce.diag.RenderFormat.Tty, 1i32)
         assert mf is OutputMode.Plain { color: true, .. }
     }
     provide { ScEnvNoColor, ScStdioBothTty, std.sys.LuceOs } {
-        let m = resolve_output_mode(std.sys.ColorMode.Auto, blood.diag.RenderFormat.Tty, 1i32)
-        assert m == OutputMode.Plain { color: false, depth: blood.diag.ColorDepth.Mono }
-        let never = resolve_output_mode(std.sys.ColorMode.Never, blood.diag.RenderFormat.Tty, 1i32)
-        assert never == OutputMode.Plain { color: false, depth: blood.diag.ColorDepth.Mono }
-        let always = resolve_output_mode(std.sys.ColorMode.Always, blood.diag.RenderFormat.Tty, 1i32)
-        assert always == OutputMode.Plain { color: true, depth: blood.diag.ColorDepth.Truecolor }
-        let always_cmp = resolve_output_mode(std.sys.ColorMode.Always, blood.diag.RenderFormat.Compact, 1i32)
-        assert always_cmp == OutputMode.Plain { color: true, depth: blood.diag.ColorDepth.Truecolor }
+        let m = resolve_output_mode(std.sys.ColorMode.Auto, luce.diag.RenderFormat.Tty, 1i32)
+        assert m == OutputMode.Plain { color: false, depth: luce.diag.ColorDepth.Mono }
+        let never = resolve_output_mode(std.sys.ColorMode.Never, luce.diag.RenderFormat.Tty, 1i32)
+        assert never == OutputMode.Plain { color: false, depth: luce.diag.ColorDepth.Mono }
+        let always = resolve_output_mode(std.sys.ColorMode.Always, luce.diag.RenderFormat.Tty, 1i32)
+        assert always == OutputMode.Plain { color: true, depth: luce.diag.ColorDepth.Truecolor }
+        let always_cmp = resolve_output_mode(std.sys.ColorMode.Always, luce.diag.RenderFormat.Compact, 1i32)
+        assert always_cmp == OutputMode.Plain { color: true, depth: luce.diag.ColorDepth.Truecolor }
     }
     provide { ScEnvNoColorForce, ScStdioBothTty, std.sys.LuceOs } {
-        let auto = resolve_output_mode(std.sys.ColorMode.Auto, blood.diag.RenderFormat.Tty, 1i32)
-        assert auto == OutputMode.Plain { color: false, depth: blood.diag.ColorDepth.Mono }
-        let always = resolve_output_mode(std.sys.ColorMode.Always, blood.diag.RenderFormat.Tty, 1i32)
-        assert always == OutputMode.Plain { color: true, depth: blood.diag.ColorDepth.Truecolor }
+        let auto = resolve_output_mode(std.sys.ColorMode.Auto, luce.diag.RenderFormat.Tty, 1i32)
+        assert auto == OutputMode.Plain { color: false, depth: luce.diag.ColorDepth.Mono }
+        let always = resolve_output_mode(std.sys.ColorMode.Always, luce.diag.RenderFormat.Tty, 1i32)
+        assert always == OutputMode.Plain { color: true, depth: luce.diag.ColorDepth.Truecolor }
     }
     provide { ScEnvDumb, ScStdioBothTty, std.sys.LuceOs } {
-        let m = resolve_output_mode(std.sys.ColorMode.Auto, blood.diag.RenderFormat.Tty, 1i32)
+        let m = resolve_output_mode(std.sys.ColorMode.Auto, luce.diag.RenderFormat.Tty, 1i32)
         assert m is OutputMode.Plain { color: false, .. }
     }
     provide { ScEnvCliColorZero, ScStdioBothTty, std.sys.LuceOs } {
-        let m = resolve_output_mode(std.sys.ColorMode.Auto, blood.diag.RenderFormat.Tty, 1i32)
-        assert m is OutputMode.Human { depth: blood.diag.ColorDepth.Mono, motion: false, .. }
+        let m = resolve_output_mode(std.sys.ColorMode.Auto, luce.diag.RenderFormat.Tty, 1i32)
+        assert m is OutputMode.Human { depth: luce.diag.ColorDepth.Mono, motion: false, .. }
     }
     provide { ScEnvForcePipe, ScStdioPipe, std.sys.LuceOs } {
         // FORCE_COLOR turns color on in a pipe without changing Plain format into Human.
-        let m = resolve_output_mode(std.sys.ColorMode.Auto, blood.diag.RenderFormat.Tty, 1i32)
+        let m = resolve_output_mode(std.sys.ColorMode.Auto, luce.diag.RenderFormat.Tty, 1i32)
         assert m is OutputMode.Plain { color: true, .. }
     }
 }
@@ -273,33 +273,33 @@ test "scalpel drive: scan_explicit_format and compact fallback for agent, CI, an
         let s = resolve_output_color_streams(sample)
         assert s.use_scalpel && s.stderr && !s.stdout && !s.prefer_compact
         let txt = format_terminal_output(sample, s)
-        assert txt.contains("\x1b[") && txt.contains("╭╴") && txt.contains("src/a.blood:1:1") && !txt.contains("`")
+        assert txt.contains("\x1b[") && txt.contains("╭╴") && txt.contains("src/a.luce:1:1") && !txt.contains("`")
         assert !sample.rendered.text.contains("\x1b[")
         let prof_out = DriveOutput { profile: ProfileOutput.Json, ..sample.clone() }
-        assert format_terminal_output(prof_out, s) == "verbose tty\n  --> src/a.blood:1:1\n"
+        assert format_terminal_output(prof_out, s) == "verbose tty\n  --> src/a.luce:1:1\n"
     }
     // Agent without --format gets exact compact_text in a PTY.
     provide { ScEnvAgent, ScStdioBothTty, std.sys.LuceOs } {
         let s = resolve_output_color_streams(sample)
         assert !s.stdout && !s.stderr && !s.use_scalpel && s.prefer_compact
-        assert format_terminal_output(sample, s) == "src/a.blood:1:1: error check: boom\n"
+        assert format_terminal_output(sample, s) == "src/a.luce:1:1: error check: boom\n"
     }
     // Explicit --format=tty beats detection even under LUCE_AGENT=1 (still plain, no Scalpel).
     provide { ScEnvAgentExplicitTty, ScStdioBothTty, std.sys.LuceOs } {
         let s = resolve_output_color_streams(sample)
         assert !s.prefer_compact && !s.use_scalpel && !s.stderr
-        assert format_terminal_output(sample, s) == "verbose tty\n  --> src/a.blood:1:1\n"
+        assert format_terminal_output(sample, s) == "verbose tty\n  --> src/a.luce:1:1\n"
     }
     // Redirected stderr (stdout TTY, stderr pipe) gets exact compact_text.
     provide { ScEnvTruecolor, ScStdioStdoutOnlyTty, std.sys.LuceOs } {
         let s = resolve_output_color_streams(sample)
         assert s.prefer_compact && !s.stderr && !s.use_scalpel
-        assert format_terminal_output(sample, s) == "src/a.blood:1:1: error check: boom\n"
+        assert format_terminal_output(sample, s) == "src/a.luce:1:1: error check: boom\n"
         let forced_err = DriveOutput { color: std.sys.ColorMode.Always, ..sample.clone() }
         let s_forced = resolve_output_color_streams(forced_err)
         assert s_forced.prefer_compact && !s_forced.use_scalpel && !s_forced.mono_frames && s_forced.stderr
         let forced_txt = format_terminal_output(forced_err, s_forced)
-        assert !forced_txt.contains("╭╴") && forced_txt.contains("src/a.blood:1:1: error check: boom")
+        assert !forced_txt.contains("╭╴") && forced_txt.contains("src/a.luce:1:1: error check: boom")
     }
     provide { ScEnvExplicitTty, ScStdioStdoutOnlyTty, std.sys.LuceOs } {
         let forced_err = DriveOutput { color: std.sys.ColorMode.Always, ..sample.clone() }
@@ -311,12 +311,12 @@ test "scalpel drive: scan_explicit_format and compact fallback for agent, CI, an
     provide { ScEnvCi, ScStdioBothTty, std.sys.LuceOs } {
         let s = resolve_output_color_streams(sample)
         assert s.prefer_compact && !s.stderr && !s.use_scalpel
-        assert format_terminal_output(sample, s) == "src/a.blood:1:1: error check: boom\n"
+        assert format_terminal_output(sample, s) == "src/a.luce:1:1: error check: boom\n"
     }
     provide { ScEnvNoColor, ScStdioBothTty, std.sys.LuceOs } {
         let s = resolve_output_color_streams(sample)
         assert s.prefer_compact && !s.stderr && !s.use_scalpel
-        assert format_terminal_output(sample, s) == "src/a.blood:1:1: error check: boom\n"
+        assert format_terminal_output(sample, s) == "src/a.luce:1:1: error check: boom\n"
         let forced_nc = DriveOutput { color: std.sys.ColorMode.Always, ..sample.clone() }
         let s_nc = resolve_output_color_streams(forced_nc)
         assert s_nc.prefer_compact && !s_nc.use_scalpel && !s_nc.mono_frames && s_nc.stderr
@@ -324,41 +324,41 @@ test "scalpel drive: scan_explicit_format and compact fallback for agent, CI, an
     provide { ScEnvDumb, ScStdioBothTty, std.sys.LuceOs } {
         let s = resolve_output_color_streams(sample)
         assert s.prefer_compact && !s.stderr && !s.use_scalpel
-        assert format_terminal_output(sample, s) == "src/a.blood:1:1: error check: boom\n"
+        assert format_terminal_output(sample, s) == "src/a.luce:1:1: error check: boom\n"
     }
     // CLICOLOR=0 in a human TTY keeps Scalpel frames in Mono.
     provide { ScEnvCliColorZero, ScStdioBothTty, std.sys.LuceOs } {
         let s = resolve_output_color_streams(sample)
         assert s.mono_frames && !s.stderr && !s.prefer_compact
         let out = format_terminal_output(sample, s)
-        assert !out.contains("\x1b[") && out.contains("╭╴src/a.blood:1:1") && out.contains("expected `str`, found `u64`")
+        assert !out.contains("\x1b[") && out.contains("╭╴src/a.luce:1:1") && out.contains("expected `str`, found `u64`")
     }
     // Redirected stdout (`luce check >out`): implicit Compact on a TTY stderr keeps Scalpel frames.
     let implicit_compact_err = DriveOutput {
-        rendered: blood.diag.Rendered {
-            text: "src/a.blood:1:1: error check: boom\n",
+        rendered: luce.diag.Rendered {
+            text: "src/a.luce:1:1: error check: boom\n",
             code: 1u8,
             doc: sample.rendered.doc.clone(),
         },
-        format: blood.diag.RenderFormat.Compact,
+        format: luce.diag.RenderFormat.Compact,
         ..sample.clone()
     }
     provide { ScEnvTruecolor, ScStdioStderrOnlyTty, std.sys.LuceOs } {
         let s = resolve_output_color_streams(implicit_compact_err)
         assert s.use_scalpel && s.stderr && !s.stdout && !s.prefer_compact
         let txt = format_terminal_output(implicit_compact_err, s)
-        assert txt.contains("\x1b[") && txt.contains("╭╴") && txt.contains("src/a.blood:1:1")
+        assert txt.contains("\x1b[") && txt.contains("╭╴") && txt.contains("src/a.luce:1:1")
         // Stdout-bound output stays plain when stdout is piped.
         let implicit_out = DriveOutput { to_stdout: true, ..implicit_compact_err.clone() }
         let so = resolve_output_color_streams(implicit_out)
         assert !so.use_scalpel && !so.mono_frames && !so.stdout
-        assert format_terminal_output(implicit_out, so) == "src/a.blood:1:1: error check: boom\n"
+        assert format_terminal_output(implicit_out, so) == "src/a.luce:1:1: error check: boom\n"
     }
     provide { ScEnvCliColorZero, ScStdioStderrOnlyTty, std.sys.LuceOs } {
         let s = resolve_output_color_streams(implicit_compact_err)
         assert s.mono_frames && !s.stderr && !s.prefer_compact
         let txt = format_terminal_output(implicit_compact_err, s)
-        assert !txt.contains("\x1b[") && txt.contains("╭╴src/a.blood:1:1")
+        assert !txt.contains("\x1b[") && txt.contains("╭╴src/a.luce:1:1")
     }
     // Explicit `--format=compact` and agent/CI/NO_COLOR/piped-stderr never upgrade to Scalpel frames.
     provide { ScEnvExplicitCompact, ScStdioStderrOnlyTty, std.sys.LuceOs } {
@@ -369,17 +369,17 @@ test "scalpel drive: scan_explicit_format and compact fallback for agent, CI, an
     provide { ScEnvAgent, ScStdioStderrOnlyTty, std.sys.LuceOs } {
         let s = resolve_output_color_streams(implicit_compact_err)
         assert !s.use_scalpel && !s.mono_frames && !s.stderr
-        assert format_terminal_output(implicit_compact_err, s) == "src/a.blood:1:1: error check: boom\n"
+        assert format_terminal_output(implicit_compact_err, s) == "src/a.luce:1:1: error check: boom\n"
     }
     provide { ScEnvCi, ScStdioStderrOnlyTty, std.sys.LuceOs } {
         let s = resolve_output_color_streams(implicit_compact_err)
         assert !s.use_scalpel && !s.mono_frames && !s.stderr
-        assert format_terminal_output(implicit_compact_err, s) == "src/a.blood:1:1: error check: boom\n"
+        assert format_terminal_output(implicit_compact_err, s) == "src/a.luce:1:1: error check: boom\n"
     }
     provide { ScEnvNoColor, ScStdioStderrOnlyTty, std.sys.LuceOs } {
         let s = resolve_output_color_streams(implicit_compact_err)
         assert !s.use_scalpel && !s.mono_frames && !s.stderr
-        assert format_terminal_output(implicit_compact_err, s) == "src/a.blood:1:1: error check: boom\n"
+        assert format_terminal_output(implicit_compact_err, s) == "src/a.luce:1:1: error check: boom\n"
     }
     provide { ScEnvForcePipe, ScStdioPipe, std.sys.LuceOs } {
         let forced = DriveOutput { color: std.sys.ColorMode.Always, ..implicit_compact_err.clone() }
@@ -388,45 +388,45 @@ test "scalpel drive: scan_explicit_format and compact fallback for agent, CI, an
         assert !format_terminal_output(forced, s).contains("╭╴")
     }
     // Show/Guide are never mutated by column-0 prefix styling when Scalpel is inactive.
-    let show_r = blood.diag.render_show("app.f", blood.Hash { a: 0, b: 0, c: 0, d: 0 }, "error: literal\n", blood.diag.RenderFormat.Tty)
-    assert show_r.doc is Option.Some(blood.diag.HumanDoc.Show { .. })
+    let show_r = luce.diag.render_show("app.f", luce.Hash { a: 0, b: 0, c: 0, d: 0 }, "error: literal\n", luce.diag.RenderFormat.Tty)
+    assert show_r.doc is Option.Some(luce.diag.HumanDoc.Show { .. })
     let show_out = DriveOutput {
         rendered: show_r,
         to_stdout: true,
         color: std.sys.ColorMode.Always,
-        format: blood.diag.RenderFormat.Tty,
+        format: luce.diag.RenderFormat.Tty,
         profile: ProfileOutput.Off,
         style_eligible: true,
     }
     assert !format_terminal_output(show_out, ColorStreams { stdout: true, stderr: true }).contains("\x1b[")
-    assert blood.diag.render_show("app.f", blood.Hash { a: 0, b: 0, c: 0, d: 0 }, "fn f() {}\n", blood.diag.RenderFormat.Compact).doc is Option.None
+    assert luce.diag.render_show("app.f", luce.Hash { a: 0, b: 0, c: 0, d: 0 }, "fn f() {}\n", luce.diag.RenderFormat.Compact).doc is Option.None
 
-    let g_tty = exec_guide("", blood.diag.RenderFormat.Tty)
-    let g_cmp = exec_guide("", blood.diag.RenderFormat.Compact)
-    assert g_tty.doc is Option.Some(blood.diag.HumanDoc.Guide { .. }) && g_cmp.doc is Option.None && g_tty.text == g_cmp.text
-    assert exec_guide("std", blood.diag.RenderFormat.Tty).text == guide_std_text()
+    let g_tty = exec_guide("", luce.diag.RenderFormat.Tty)
+    let g_cmp = exec_guide("", luce.diag.RenderFormat.Compact)
+    assert g_tty.doc is Option.Some(luce.diag.HumanDoc.Guide { .. }) && g_cmp.doc is Option.None && g_tty.text == g_cmp.text
+    assert exec_guide("std", luce.diag.RenderFormat.Tty).text == guide_std_text()
     let clean = qv2_clean("check")
-    assert clean.text == "ok: check\n" && clean.doc is Option.Some(blood.diag.HumanDoc.Clean { verb: "clean", .. })
+    assert clean.text == "ok: check\n" && clean.doc is Option.Some(luce.diag.HumanDoc.Clean { verb: "clean", .. })
 }
 
 test "scalpel drive: k2_parse_assert_detail handles native and VM formats and preserves extra text" {
-    let (loc1, cmp1, extra1) = k2_parse_assert_detail("blood failure: assert failed in helper (dir/(site 7)/foo.blood:42)\n\"a != b\" != \"c\"\nfirst diff at byte 0 (line 1, col 1)\n")
-    assert loc1 == "dir/(site 7)/foo.blood:42"
-    assert cmp1 == Option.Some(blood.diag.CompareBlock { left: "\"a != b\"", right: "\"c\"", op: "!=" })
+    let (loc1, cmp1, extra1) = k2_parse_assert_detail("luce failure: assert failed in helper (dir/(site 7)/foo.luce:42)\n\"a != b\" != \"c\"\nfirst diff at byte 0 (line 1, col 1)\n")
+    assert loc1 == "dir/(site 7)/foo.luce:42"
+    assert cmp1 == Option.Some(luce.diag.CompareBlock { left: "\"a != b\"", right: "\"c\"", op: "!=" })
     assert extra1.len() == 1u64 && extra1[0].starts_with("first diff at byte 0")
 
-    let (loc2, cmp2, _) = k2_parse_assert_detail("blood failure: assert failed in app.t (src/main.blood:10)\n3 != 4\n")
-    assert loc2 == "src/main.blood:10"
-    assert cmp2 == Option.Some(blood.diag.CompareBlock { left: "3", right: "4", op: "!=" })
+    let (loc2, cmp2, _) = k2_parse_assert_detail("luce failure: assert failed in app.t (src/main.luce:10)\n3 != 4\n")
+    assert loc2 == "src/main.luce:10"
+    assert cmp2 == Option.Some(luce.diag.CompareBlock { left: "3", right: "4", op: "!=" })
 
-    let (loc_eq, cmp_eq, _) = k2_parse_assert_detail("blood failure: assert failed in app.t (src/main.blood:12)\n\"same\" == \"same\"\n")
-    assert loc_eq == "src/main.blood:12"
-    assert cmp_eq == Option.Some(blood.diag.CompareBlock { left: "\"same\"", right: "\"same\"", op: "==" })
+    let (loc_eq, cmp_eq, _) = k2_parse_assert_detail("luce failure: assert failed in app.t (src/main.luce:12)\n\"same\" == \"same\"\n")
+    assert loc_eq == "src/main.luce:12"
+    assert cmp_eq == Option.Some(luce.diag.CompareBlock { left: "\"same\"", right: "\"same\"", op: "==" })
 
     let vm_hdr = compiler.trap_name(compiler.BirTrapKind.AssertionFailed)
     let (loc3, cmp3, extra3) = k2_parse_assert_detail("$vm_hdr: \"foo\" != \"bar\"\n")
     assert loc3 == ""
-    assert cmp3 == Option.Some(blood.diag.CompareBlock { left: "\"foo\"", right: "\"bar\"", op: "!=" })
+    assert cmp3 == Option.Some(luce.diag.CompareBlock { left: "\"foo\"", right: "\"bar\"", op: "!=" })
     assert extra3.len() == 0u64
 
     // Arbitrary failure text containing `left:`/`right:` is NOT parsed into a bogus CompareBlock.
@@ -434,72 +434,72 @@ test "scalpel drive: k2_parse_assert_detail handles native and VM formats and pr
     assert loc4 == "" && cmp4 is Option.None && extra4 == ["custom failure: left: 1, right: 2"]
 
     // Multi-byte UTF-8 operands at byte offsets 0..3 must never trap on fixed-byte slicing (native and VM).
-    let (loc_u1, cmp_u1, _) = k2_parse_assert_detail("blood failure: assert failed in app.t (src/t.blood:7)\n\"界\" != \"x\"\n")
-    assert loc_u1 == "src/t.blood:7"
-    assert cmp_u1 == Option.Some(blood.diag.CompareBlock { left: "\"界\"", right: "\"x\"", op: "!=" })
-    let (_, cmp_u2, _) = k2_parse_assert_detail("blood failure: assert failed in app.t (src/t.blood:8)\n…\"界a\"… (len 12) != \"😀\"\n")
-    assert cmp_u2 == Option.Some(blood.diag.CompareBlock { left: "…\"界a\"… (len 12)", right: "\"😀\"", op: "!=" })
+    let (loc_u1, cmp_u1, _) = k2_parse_assert_detail("luce failure: assert failed in app.t (src/t.luce:7)\n\"界\" != \"x\"\n")
+    assert loc_u1 == "src/t.luce:7"
+    assert cmp_u1 == Option.Some(luce.diag.CompareBlock { left: "\"界\"", right: "\"x\"", op: "!=" })
+    let (_, cmp_u2, _) = k2_parse_assert_detail("luce failure: assert failed in app.t (src/t.luce:8)\n…\"界a\"… (len 12) != \"😀\"\n")
+    assert cmp_u2 == Option.Some(luce.diag.CompareBlock { left: "…\"界a\"… (len 12)", right: "\"😀\"", op: "!=" })
     assert k2_split_cmp_line("a界 != b") == Option.Some(("a界", "!=", "b"))
     assert k2_split_cmp_line("\"é\" == \"é\"") == Option.Some(("\"é\"", "==", "\"é\""))
     assert k2_split_cmp_line("\"a\"界 != \"b\"") is Option.None
     let (_, cmp_vm_u1, _) = k2_parse_assert_detail("$vm_hdr: \"界\" != \"x\"\n")
-    assert cmp_vm_u1 == Option.Some(blood.diag.CompareBlock { left: "\"界\"", right: "\"x\"", op: "!=" })
+    assert cmp_vm_u1 == Option.Some(luce.diag.CompareBlock { left: "\"界\"", right: "\"x\"", op: "!=" })
     let (_, cmp_vm_u2, _) = k2_parse_assert_detail("$vm_hdr: \"😀\" == \"😀\"\n")
-    assert cmp_vm_u2 == Option.Some(blood.diag.CompareBlock { left: "\"😀\"", right: "\"😀\"", op: "==" })
+    assert cmp_vm_u2 == Option.Some(luce.diag.CompareBlock { left: "\"😀\"", right: "\"😀\"", op: "==" })
     let (_, cmp_vm_u3, _) = k2_parse_assert_detail("$vm_hdr: a界 != b\n")
-    assert cmp_vm_u3 == Option.Some(blood.diag.CompareBlock { left: "a界", right: "b", op: "!=" })
-    let u_frame = blood.diag.DiagFrame { severity: blood.diag.Severity.Failed, head: "app.t", cmp: cmp_u1 }
-    let u_rendered = blood.diag.render_styled_lines(blood.diag.render_human_doc(blood.diag.HumanDoc.Frames { frames: [u_frame] }, 80u64, blood.diag.ColorDepth.Mono), blood.diag.ColorDepth.Mono)
+    assert cmp_vm_u3 == Option.Some(luce.diag.CompareBlock { left: "a界", right: "b", op: "!=" })
+    let u_frame = luce.diag.DiagFrame { severity: luce.diag.Severity.Failed, head: "app.t", cmp: cmp_u1 }
+    let u_rendered = luce.diag.render_styled_lines(luce.diag.render_human_doc(luce.diag.HumanDoc.Frames { frames: [u_frame] }, 80u64, luce.diag.ColorDepth.Mono), luce.diag.ColorDepth.Mono)
     assert u_rendered.contains("界") && u_rendered.contains("x")
 }
 
 test "scalpel drive: test receipt preserves show-output, replay warning, shrink, and reducer parity" {
     let r_raw = K2Receipt {
-        requested_engine: blood.runner.TestEngine.Auto,
+        requested_engine: luce.runner.TestEngine.Auto,
         choices: [
             K2Choice {
                 name: "app.verbose", id: "1", depth: 0u32, reason: K2Reason.Direct,
-                tier: Option.Some(blood.query.TestTier.HostEffectful),
-                engine: Option.Some(blood.runner.TestEngine.Native),
+                tier: Option.Some(luce.query.TestTier.HostEffectful),
+                engine: Option.Some(luce.runner.TestEngine.Native),
                 cases: 1u64,
-                observation: Option.Some(blood.runner.TestObservation {
-                    engine: blood.runner.TestEngine.Native,
-                    stop: blood.runner.TestStop.Complete,
+                observation: Option.Some(luce.runner.TestObservation {
+                    engine: luce.runner.TestEngine.Native,
+                    stop: luce.runner.TestStop.Complete,
                     ran: 1u64,
                     stdout: "hello from test",
                 }),
             },
             K2Choice {
                 name: "app.incomplete", id: "2", depth: 0u32, reason: K2Reason.Direct,
-                tier: Option.Some(blood.query.TestTier.Pure),
-                engine: Option.Some(blood.runner.TestEngine.Vm),
+                tier: Option.Some(luce.query.TestTier.Pure),
+                engine: Option.Some(luce.runner.TestEngine.Vm),
                 cases: 4u64,
-                observation: Option.Some(blood.runner.TestObservation {
-                    engine: blood.runner.TestEngine.Vm,
-                    stop: blood.runner.TestStop.Complete,
+                observation: Option.Some(luce.runner.TestObservation {
+                    engine: luce.runner.TestEngine.Vm,
+                    stop: luce.runner.TestStop.Complete,
                     ran: 2u64,
                 }),
             },
             K2Choice {
                 name: "app.gap", id: "3", depth: 0u32, reason: K2Reason.Direct,
-                tier: Option.Some(blood.query.TestTier.Pure),
-                engine: Option.Some(blood.runner.TestEngine.Vm),
+                tier: Option.Some(luce.query.TestTier.Pure),
+                engine: Option.Some(luce.runner.TestEngine.Vm),
                 cases: 1u64,
-                observation: Option.Some(blood.runner.TestObservation {
-                    engine: blood.runner.TestEngine.Vm,
-                    stop: blood.runner.TestStop.Gap,
+                observation: Option.Some(luce.runner.TestObservation {
+                    engine: luce.runner.TestEngine.Vm,
+                    stop: luce.runner.TestStop.Gap,
                     ran: 1u64,
                     detail: "VM budget spent",
                 }),
             },
             K2Choice {
                 name: "app.wrong_eng", id: "4", depth: 0u32, reason: K2Reason.Direct,
-                tier: Option.Some(blood.query.TestTier.Pure),
-                engine: Option.Some(blood.runner.TestEngine.Vm),
+                tier: Option.Some(luce.query.TestTier.Pure),
+                engine: Option.Some(luce.runner.TestEngine.Vm),
                 cases: 1u64,
-                observation: Option.Some(blood.runner.TestObservation {
-                    engine: blood.runner.TestEngine.Native,
-                    stop: blood.runner.TestStop.Complete,
+                observation: Option.Some(luce.runner.TestObservation {
+                    engine: luce.runner.TestEngine.Native,
+                    stop: luce.runner.TestStop.Complete,
                     ran: 1u64,
                 }),
             },
@@ -507,8 +507,8 @@ test "scalpel drive: test receipt preserves show-output, replay warning, shrink,
     }
     let reduced = k2_reduce(move r_raw)
     assert reduced.passed == 1u64 && reduced.refused == 3u64 && reduced.failed == 0u64
-    let tty_r = k2_render(reduced.clone(), blood.diag.RenderFormat.Tty)
-    let cmp_r = k2_render(reduced, blood.diag.RenderFormat.Compact)
+    let tty_r = k2_render(reduced.clone(), luce.diag.RenderFormat.Tty)
+    let cmp_r = k2_render(reduced, luce.diag.RenderFormat.Compact)
     assert tty_r.compact_text == Option.Some(cmp_r.text)
     assert cmp_r.doc is Option.Some
     let Option.Some(doc) = tty_r.doc else { assert false; return }
@@ -516,7 +516,7 @@ test "scalpel drive: test receipt preserves show-output, replay warning, shrink,
     let saw_incomplete = false
     let saw_wrong_eng = false
     let saw_gap = false
-    if doc is blood.diag.HumanDoc.TestReceipt { failures, .. } {
+    if doc is luce.diag.HumanDoc.TestReceipt { failures, .. } {
         for fr in failures {
             if fr.head == "app.incomplete" {
                 saw_incomplete = true
@@ -537,7 +537,7 @@ test "scalpel drive: test receipt preserves show-output, replay warning, shrink,
         }
     }
     assert saw_incomplete && saw_wrong_eng && saw_gap
-    let rendered = blood.diag.render_styled_lines(blood.diag.render_human_doc(doc, 100u64, blood.diag.ColorDepth.Mono), blood.diag.ColorDepth.Mono)
+    let rendered = luce.diag.render_styled_lines(luce.diag.render_human_doc(doc, 100u64, luce.diag.ColorDepth.Mono), luce.diag.ColorDepth.Mono)
     assert rendered.contains("hello from test")
     assert rendered.contains("incomplete test cases")
     assert rendered.contains("VM budget spent")
@@ -550,31 +550,31 @@ test "scalpel drive: test receipt preserves show-output, replay warning, shrink,
             K2Choice {
                 name: "app.denied", id: "1", depth: 0u32, reason: K2Reason.Direct,
                 refusal: Option.Some("policy denied"),
-                tier: Option.Some(blood.query.TestTier.Pure),
-                engine: Option.Some(blood.runner.TestEngine.Vm),
+                tier: Option.Some(luce.query.TestTier.Pure),
+                engine: Option.Some(luce.runner.TestEngine.Vm),
                 cases: 1u64,
-                observation: Option.Some(blood.runner.TestObservation {
-                    engine: blood.runner.TestEngine.Vm,
-                    stop: blood.runner.TestStop.Complete,
+                observation: Option.Some(luce.runner.TestObservation {
+                    engine: luce.runner.TestEngine.Vm,
+                    stop: luce.runner.TestStop.Complete,
                     ran: 1u64,
                 }),
             },
             K2Choice {
                 name: "app.drift", id: "2", depth: 0u32, reason: K2Reason.Direct,
-                tier: Option.Some(blood.query.TestTier.Pure),
-                engine: Option.Some(blood.runner.TestEngine.Vm),
+                tier: Option.Some(luce.query.TestTier.Pure),
+                engine: Option.Some(luce.runner.TestEngine.Vm),
                 cases: 1u64,
-                observation: Option.Some(blood.runner.TestObservation {
-                    engine: blood.runner.TestEngine.Vm,
-                    stop: blood.runner.TestStop.Drift,
+                observation: Option.Some(luce.runner.TestObservation {
+                    engine: luce.runner.TestEngine.Vm,
+                    stop: luce.runner.TestStop.Drift,
                     ran: 1u64,
                     detail: "schedule diverged",
                 }),
             },
         ],
     })
-    let Option.Some(exp_doc) = k2_render(exp_ref, blood.diag.RenderFormat.Tty).doc else { assert false; return }
-    let exp_txt = blood.diag.render_styled_lines(blood.diag.render_human_doc(exp_doc, 100u64, blood.diag.ColorDepth.Mono), blood.diag.ColorDepth.Mono)
+    let Option.Some(exp_doc) = k2_render(exp_ref, luce.diag.RenderFormat.Tty).doc else { assert false; return }
+    let exp_txt = luce.diag.render_styled_lines(luce.diag.render_human_doc(exp_doc, 100u64, luce.diag.ColorDepth.Mono), luce.diag.ColorDepth.Mono)
     assert exp_txt.contains("refused  cases=1") && exp_txt.contains("drift  cases=1") && !exp_txt.contains("pass  cases=")
 
     // Replay nondeterminism warning must appear when a replay passes (.Complete).
@@ -582,31 +582,31 @@ test "scalpel drive: test receipt preserves show-output, replay warning, shrink,
         source: K2Input.Replay,
         choices: [K2Choice {
             name: "app.flaky", id: "1", depth: 0u32, reason: K2Reason.Direct,
-            tier: Option.Some(blood.query.TestTier.Pure),
-            engine: Option.Some(blood.runner.TestEngine.Vm),
+            tier: Option.Some(luce.query.TestTier.Pure),
+            engine: Option.Some(luce.runner.TestEngine.Vm),
             cases: 1u64,
-            observation: Option.Some(blood.runner.TestObservation {
-                engine: blood.runner.TestEngine.Vm,
-                stop: blood.runner.TestStop.Complete,
+            observation: Option.Some(luce.runner.TestObservation {
+                engine: luce.runner.TestEngine.Vm,
+                stop: luce.runner.TestStop.Complete,
                 ran: 1u64,
             }),
         }],
     }
     let rep = k2_reduce(move rep_raw)
-    let Option.Some(rep_doc) = k2_render(rep, blood.diag.RenderFormat.Tty).doc else { assert false; return }
-    let rep_txt = blood.diag.render_styled_lines(blood.diag.render_human_doc(rep_doc, 100u64, blood.diag.ColorDepth.Mono), blood.diag.ColorDepth.Mono)
+    let Option.Some(rep_doc) = k2_render(rep, luce.diag.RenderFormat.Tty).doc else { assert false; return }
+    let rep_txt = luce.diag.render_styled_lines(luce.diag.render_human_doc(rep_doc, 100u64, luce.diag.ColorDepth.Mono), luce.diag.ColorDepth.Mono)
     assert rep_txt.contains("NON-DETERMINISTIC")
 
     // Real shrink evidence (nonzero probes/probe_limit and non-empty reduced) reaches typed notes and mono text.
     let sh_raw = K2Receipt {
         choices: [K2Choice {
             name: "app.prop", id: "1", depth: 0u32, reason: K2Reason.Direct,
-            tier: Option.Some(blood.query.TestTier.Pure),
-            engine: Option.Some(blood.runner.TestEngine.Vm),
+            tier: Option.Some(luce.query.TestTier.Pure),
+            engine: Option.Some(luce.runner.TestEngine.Vm),
             cases: 16u64,
-            observation: Option.Some(blood.runner.TestObservation {
-                engine: blood.runner.TestEngine.Vm,
-                stop: blood.runner.TestStop.Failed,
+            observation: Option.Some(luce.runner.TestObservation {
+                engine: luce.runner.TestEngine.Vm,
+                stop: luce.runner.TestStop.Failed,
                 ran: 3u64,
                 detail: "assertion failed",
                 original: "x = 42",
@@ -617,15 +617,15 @@ test "scalpel drive: test receipt preserves show-output, replay warning, shrink,
         }],
     }
     let sh = k2_reduce(move sh_raw)
-    let Option.Some(sh_doc) = k2_render(sh, blood.diag.RenderFormat.Tty).doc else { assert false; return }
-    if sh_doc is blood.diag.HumanDoc.TestReceipt { failures, .. } {
+    let Option.Some(sh_doc) = k2_render(sh, luce.diag.RenderFormat.Tty).doc else { assert false; return }
+    if sh_doc is luce.diag.HumanDoc.TestReceipt { failures, .. } {
         assert failures.len() == 1u64
         let notes_txt = std.text.join(failures[0].notes, "\n")
         assert notes_txt.contains("shrink: 7/64 probes") && notes_txt.contains("reduced: x = 0")
     } else {
         assert false
     }
-    let sh_txt = blood.diag.render_styled_lines(blood.diag.render_human_doc(sh_doc, 100u64, blood.diag.ColorDepth.Mono), blood.diag.ColorDepth.Mono)
+    let sh_txt = luce.diag.render_styled_lines(luce.diag.render_human_doc(sh_doc, 100u64, luce.diag.ColorDepth.Mono), luce.diag.ColorDepth.Mono)
     assert sh_txt.contains("shrink: 7/64 probes") && sh_txt.contains("reduced: x = 0")
 }
 
@@ -633,9 +633,9 @@ test "scalpel drive: tests refused for one reason share a frame, and one that ra
     let ran = K2Choice {
         name: "app.ran", id: "app.ran", depth: 0u32, reason: .Direct, refusal: .Some(RT_NOPE),
         tier: .Some(.Pure), engine: .Some(.Vm), cases: 1u64,
-        observation: .Some(blood.runner.TestObservation { engine: .Vm, stop: .Complete, ran: 1u64 }),
+        observation: .Some(luce.runner.TestObservation { engine: .Vm, stop: .Complete, ran: 1u64 }),
     }
-    let Option.Some(blood.diag.HumanDoc.TestReceipt { groups, failures, notes, refused, .. }) = k2_render(rt_receipt([ran]), blood.diag.RenderFormat.Tty).doc else { assert false; return }
+    let Option.Some(luce.diag.HumanDoc.TestReceipt { groups, failures, notes, refused, .. }) = k2_render(rt_receipt([ran]), luce.diag.RenderFormat.Tty).doc else { assert false; return }
     assert refused == 9u64 && groups[0].refused == 7u64 && failures.len() == 4u64
     assert failures[0].head == "app.first" && failures[0].notes == [RT_NOPE, "refused app.second: same as above", "refused app.third: same as above"]
     assert failures[1].head == "app.both" && failures[1].notes == [RT_NOPE_AND_GONE]
@@ -645,35 +645,35 @@ test "scalpel drive: tests refused for one reason share a frame, and one that ra
 }
 
 test "scalpel drive: LintCacheEntry round-trips HumanDoc and compact_text via bind.Pack" {
-    let doc = blood.diag.HumanDoc.Lint {
-        frames: [blood.diag.DiagFrame { severity: blood.diag.Severity.Warning, code: "unused_var", loc: "src/a.blood:2:5", head: "unused `x`" }],
+    let doc = luce.diag.HumanDoc.Lint {
+        frames: [luce.diag.DiagFrame { severity: luce.diag.Severity.Warning, code: "unused_var", loc: "src/a.luce:2:5", head: "unused `x`" }],
         warnings: 1u64, advices: 0u64, fixable: 0u64,
     }
     let entry = LintCacheEntry {
-        key: blood_core.digest("test.lint.cache", b"k"),
+        key: luce_core.digest("test.lint.cache", b"k"),
         text: "warning: unused x\n",
         code: 1u8,
         doc: Option.Some(doc.clone()),
-        compact_text: Option.Some("src/a.blood:2:5: warning lint[unused_var]: unused `x`\n"),
+        compact_text: Option.Some("src/a.luce:2:5: warning lint[unused_var]: unused `x`\n"),
     }
-    let packed = blood_core.packed(entry)
-    let unpacked = try { blood_core.unpacked<LintCacheEntry>(packed.view_of())? } catch { std.Malformed { .. } => { assert false; return } }
+    let packed = luce_core.packed(entry)
+    let unpacked = try { luce_core.unpacked<LintCacheEntry>(packed.view_of())? } catch { std.Malformed { .. } => { assert false; return } }
     assert unpacked.doc == Option.Some(doc)
-    assert unpacked.compact_text == Option.Some("src/a.blood:2:5: warning lint[unused_var]: unused `x`\n")
+    assert unpacked.compact_text == Option.Some("src/a.luce:2:5: warning lint[unused_var]: unused `x`\n")
 }
 test "scalpel drive: pkg_build_authority_doc preserves per-issue manifest, via, callbacks, and ffi" {
     let issues: Vec<PkgAuthorityIssue> = [
         PkgAuthorityIssue {
-            name: "b", manifest: "a/package.blood", direct: true, test_only: false,
+            name: "b", manifest: "a/package.luce", direct: true, test_only: false,
             via: ["a", "b"],
-            missing_caps: [blood.drive_core.Cap.Net], missing_ffi: true, missing_callbacks: [],
-            total_caps: [blood.drive_core.Cap.Net], total_ffi: true, total_callbacks: [],
+            missing_caps: [luce.drive_core.Cap.Net], missing_ffi: true, missing_callbacks: [],
+            total_caps: [luce.drive_core.Cap.Net], total_ffi: true, total_callbacks: [],
             ffi_summary: "b: libs=[ssl]",
             snippet: "Dep { name: \"b\", caps: [.Net], allow_ffi: true }",
             cli_flags: "--caps Net --allow-ffi",
         },
         PkgAuthorityIssue {
-            name: "nat", manifest: "b/package.blood", direct: true, test_only: false,
+            name: "nat", manifest: "b/package.luce", direct: true, test_only: false,
             via: ["a", "b", "nat"],
             missing_caps: [], missing_ffi: true, missing_callbacks: ["on_ev"],
             total_caps: [], total_ffi: true, total_callbacks: ["on_ev"],
@@ -682,25 +682,25 @@ test "scalpel drive: pkg_build_authority_doc preserves per-issue manifest, via, 
             cli_flags: "--allow-ffi",
         },
         PkgAuthorityIssue {
-            name: "trans", manifest: "a/package.blood", direct: false, test_only: false,
+            name: "trans", manifest: "a/package.luce", direct: false, test_only: false,
             via: ["a", "b", "trans"],
-            missing_caps: [blood.drive_core.Cap.Net], missing_ffi: false, missing_callbacks: [],
-            total_caps: [blood.drive_core.Cap.Net], total_ffi: false, total_callbacks: [],
+            missing_caps: [luce.drive_core.Cap.Net], missing_ffi: false, missing_callbacks: [],
+            total_caps: [luce.drive_core.Cap.Net], total_ffi: false, total_callbacks: [],
             ffi_summary: "",
             snippet: "Grant { pkg: \"trans\", caps: [.Net] }",
             cli_flags: "--ignored",
         },
     ]
-    assert pkg_cli_render_authority("add", blood.diag.RenderFormat.Compact, "a/package.blood", issues).doc is Option.Some
-    let doc = pkg_build_authority_doc("add", "a/package.blood", issues)
-    let out = blood.diag.render_styled_lines(blood.diag.render_human_doc(doc, 100u64, blood.diag.ColorDepth.Mono), blood.diag.ColorDepth.Mono)
+    assert pkg_cli_render_authority("add", luce.diag.RenderFormat.Compact, "a/package.luce", issues).doc is Option.Some
+    let doc = pkg_build_authority_doc("add", "a/package.luce", issues)
+    let out = luce.diag.render_styled_lines(luce.diag.render_human_doc(doc, 100u64, luce.diag.ColorDepth.Mono), luce.diag.ColorDepth.Mono)
     assert out.contains("callbacks")
-    assert out.contains("b (a/package.blood)") && out.contains("nat (b/package.blood)")
+    assert out.contains("b (a/package.luce)") && out.contains("nat (b/package.luce)")
     assert out.contains("via a -> b -> nat")
     assert out.contains("ffi: nat: libs=[z]")
     assert out.contains("callbacks: [\"on_ev\"]")
-    assert out.contains("fix  update/grant in a/package.blood")
-    assert out.contains("fix  update b/package.blood")
+    assert out.contains("fix  update/grant in a/package.luce")
+    assert out.contains("fix  update b/package.luce")
     assert !out.contains("--ignored")
 }
 
@@ -713,8 +713,8 @@ priv layer ScEnvEmptyNoColor: std.sys.Env {
     fn hostname() -> str fails { std.sys.IoError } { "test" }
 }
 
-priv fn render_mono(doc: blood.diag.HumanDoc, width: u64) -> str {
-    blood.diag.render_styled_lines(blood.diag.render_human_doc(doc, width, .Mono), .Mono)
+priv fn render_mono(doc: luce.diag.HumanDoc, width: u64) -> str {
+    luce.diag.render_styled_lines(luce.diag.render_human_doc(doc, width, .Mono), .Mono)
 }
 
 priv fn join_trimmed_lines(text: str) -> str {
@@ -744,7 +744,7 @@ test "scalpel drive: toolchain and update builders attach HumanDoc without alter
     let tc_empty = render_command_output("toolchain", "no toolchains installed\n", 0, true, .Tty)
     assert tc_empty.doc is .Some(.Report { badge: "0 installed", .. })
 
-    let long_bin = "/opt/toolchains/café/日本語/very/deep/directory/structure/for/blood/v0.0.22/bin/blood"
+    let long_bin = "/opt/toolchains/café/日本語/very/deep/directory/structure/for/luce/v0.0.22/bin/luce"
     let tc_inst = render_command_output("toolchain", "installed toolchain 0.0.22 ($long_bin)\n", 0, true, .Tty)
     let .Some(tc_inst_doc) = tc_inst.doc else { assert false; return }
     assert tc_inst_doc is .Report { title: "toolchain", subtitle: "0.0.22", badge: "installed", tone: .Ok, rule: .None, .. }
@@ -754,20 +754,20 @@ test "scalpel drive: toolchain and update builders attach HumanDoc without alter
     let tc_def = render_command_output("toolchain", "default toolchain set to 0.0.22\n", 0, true, .Tty)
     assert tc_def.doc is .Some(.Clean { verb: "default", subject: "toolchain", extra: "0.0.22", .. })
 
-    let long_manifest = "/srv/workspaces/café/日本語/projects/nested/member/directory/with/long/name/package.blood"
+    let long_manifest = "/srv/workspaces/café/日本語/projects/nested/member/directory/with/long/name/package.luce"
     let tc_pin = render_command_output("toolchain", "pinned toolchain 0.0.22 in $long_manifest\n", 0, true, .Tty)
     let .Some(tc_pin_doc) = tc_pin.doc else { assert false; return }
     assert tc_pin_doc is .Report { title: "toolchain", subtitle: "0.0.22", badge: "pinned", tone: .Ok, rule: .None, .. }
     let tc_pin_mono = render_mono(tc_pin_doc, 60)
     assert join_trimmed_lines(tc_pin_mono).contains(long_manifest)
 
-    let tc_already = render_command_output("toolchain", "toolchain 0.0.22 already pinned in package.blood\n", 0, true, .Tty)
+    let tc_already = render_command_output("toolchain", "toolchain 0.0.22 already pinned in package.luce\n", 0, true, .Tty)
     let .Some(tc_already_doc) = tc_already.doc else { assert false; return }
     assert tc_already_doc is .Report { title: "toolchain", subtitle: "0.0.22", badge: "already pinned", tone: .Neutral, rule: .None, .. }
     let tc_already_mono = render_mono(tc_already_doc, 60)
     assert tc_already_mono.contains("already pinned")
     assert tc_already_mono.contains("0.0.22")
-    assert tc_already_mono.contains("package.blood")
+    assert tc_already_mono.contains("package.luce")
     assert !tc_already_mono.contains("pinned  toolchain  toolchain")
 
     let tc_unknown = render_command_output("toolchain", "toolchain cache refreshed\n", 0, true, .Tty)
@@ -780,31 +780,31 @@ test "scalpel drive: toolchain and update builders attach HumanDoc without alter
     let tc_bad_row = render_command_output("toolchain", "  0.0.22 extra\n", 0, true, .Tty)
     assert tc_bad_row.doc is .Some(.Report { title: "toolchain", badge: "", tone: .Neutral, rule: .Some(.Thin), .. })
 
-    let tc_usage = render_command_output("toolchain", "usage: blood toolchain install <ver>\n", 2, false, .Tty)
+    let tc_usage = render_command_output("toolchain", "usage: luce toolchain install <ver>\n", 2, false, .Tty)
     assert tc_usage.doc is .Some(.Report { tone: .Warning, .. })
 
-    let tc_err = render_command_output("toolchain", "blood: boom\n", 2, false, .Compact)
+    let tc_err = render_command_output("toolchain", "luce: boom\n", 2, false, .Compact)
     assert tc_err.doc is .Some(.Report { tone: .Error, .. })
 
     let tc_cmp_ok = render_command_output("toolchain", "no toolchains installed\n", 0, true, .Compact)
     assert tc_cmp_ok.doc is .None
 
-    let up_cur = render_command_output("update", "blood 0.0.22 is up to date\n", 0, true, .Tty)
-    assert up_cur.doc is .Some(.Clean { verb: "current", subject: "blood", .. })
+    let up_cur = render_command_output("update", "luce 0.0.22 is up to date\n", 0, true, .Tty)
+    assert up_cur.doc is .Some(.Clean { verb: "current", subject: "luce", .. })
 
-    let up_avail = render_command_output("update", "blood 0.0.21 -> 0.0.22\nNotes: https://example.com\n", 1, true, .Tty)
+    let up_avail = render_command_output("update", "luce 0.0.21 -> 0.0.22\nNotes: https://example.com\n", 1, true, .Tty)
     assert up_avail.doc is .Some(.Report { subtitle: "0.0.21 -> 0.0.22", badge: "available", tone: .Warning, .. })
 
-    let up_done = render_command_output("update", "blood 0.0.21 -> 0.0.22\nNotes: https://example.com\n", 0, true, .Tty)
+    let up_done = render_command_output("update", "luce 0.0.21 -> 0.0.22\nNotes: https://example.com\n", 0, true, .Tty)
     assert up_done.doc is .Some(.Report { subtitle: "0.0.21 -> 0.0.22", badge: "installed", tone: .Ok, .. })
 
     let sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    let url = "https://raw.githubusercontent.com/anomalyco/blood/v0.0.22/tools/install/install.ps1"
-    let cmd_inst = "  $$installer = Join-Path ([System.IO.Path]::GetTempPath()) \"blood-install-0.0.22-$$([guid]::NewGuid().ToString('N')).ps1\""
+    let url = "https://raw.githubusercontent.com/anomalyco/luce/v0.0.22/tools/install/install.ps1"
+    let cmd_inst = "  $$installer = Join-Path ([System.IO.Path]::GetTempPath()) \"luce-install-0.0.22-$$([guid]::NewGuid().ToString('N')).ps1\""
     let cmd_iwr = "  Invoke-WebRequest -Uri '$url' -OutFile $$installer"
-    let cmd_pwsh = "  pwsh -NoProfile -File $$installer -Version '0.0.22' -Repo 'anomalyco/blood' -ExpectedSha256 '$sha' -InstallRoot 'C:\\blood' -NoPathUpdate"
+    let cmd_pwsh = "  pwsh -NoProfile -File $$installer -Version '0.0.22' -Repo 'anomalyco/luce' -ExpectedSha256 '$sha' -InstallRoot 'C:\\luce' -NoPathUpdate"
     let cmd_env = "  $$env:LUCE_TOOLCHAIN = '0.0.22'"
-    let win_text = "blood 0.0.21 -> 0.0.22\nRun in PowerShell 7 (pwsh) to download, inspect, and install on Windows:\n$cmd_inst\n$cmd_iwr\n  # Inspect $$installer before running:\x1b[31m\n$cmd_pwsh\n  Remove-Item -LiteralPath $$installer -ErrorAction SilentlyContinue\nThen activate it in PowerShell 7 with:\n$cmd_env\n(Or pin a project with: blood toolchain use 0.0.22)\n"
+    let win_text = "luce 0.0.21 -> 0.0.22\nRun in PowerShell 7 (pwsh) to download, inspect, and install on Windows:\n$cmd_inst\n$cmd_iwr\n  # Inspect $$installer before running:\x1b[31m\n$cmd_pwsh\n  Remove-Item -LiteralPath $$installer -ErrorAction SilentlyContinue\nThen activate it in PowerShell 7 with:\n$cmd_env\n(Or pin a project with: luce toolchain use 0.0.22)\n"
     let up_win = render_command_output("update", win_text, 0, true, .Tty)
     assert up_win.text == win_text
     let .Some(up_win_doc) = up_win.doc else { assert false; return }
@@ -819,7 +819,7 @@ test "scalpel drive: toolchain and update builders attach HumanDoc without alter
     assert win_lines.contains(cmd_pwsh)
     assert win_lines.contains(cmd_env)
 
-    let unix_pwsh_path = "blood 0.0.21 -> 0.0.22\ninstalled to /opt/Run in PowerShell 7/bin/blood\n"
+    let unix_pwsh_path = "luce 0.0.21 -> 0.0.22\ninstalled to /opt/Run in PowerShell 7/bin/luce\n"
     let up_unix_path = render_command_output("update", unix_pwsh_path, 0, true, .Tty)
     let .Some(up_unix_path_doc) = up_unix_path.doc else { assert false; return }
     assert up_unix_path_doc is .Report { subtitle: "0.0.21 -> 0.0.22", badge: "installed", tone: .Ok, .. }
@@ -828,29 +828,29 @@ test "scalpel drive: toolchain and update builders attach HumanDoc without alter
     assert !up_unix_path_mono.contains("action needed")
 
     let rollout_line = "update to 0.0.22 is rolling out (10%); this install is not in the active cohort yet (use install.ps1 -Version '0.0.22' -ExpectedSha256 '$sha' to install now)"
-    let up_rollout = render_command_output("update", "blood: $rollout_line\nThen activate it in PowerShell 7 with:\n$cmd_env\n", 0, true, .Tty)
+    let up_rollout = render_command_output("update", "luce: $rollout_line\nThen activate it in PowerShell 7 with:\n$cmd_env\n", 0, true, .Tty)
     let .Some(up_rollout_doc) = up_rollout.doc else { assert false; return }
     let up_rollout_mono = render_mono(up_rollout_doc, 60)
     let rollout_lines = up_rollout_mono.split("\n")
     assert rollout_lines.contains(rollout_line)
     assert rollout_lines.contains(cmd_env)
 
-    let up_paused = render_command_output("update", "blood: update to 0.0.22 is currently paused (rollout 0%)\n", 0, true, .Tty)
+    let up_paused = render_command_output("update", "luce: update to 0.0.22 is currently paused (rollout 0%)\n", 0, true, .Tty)
     assert up_paused.doc is .Some(.Report { tone: .Neutral, .. })
 
-    let up_err = render_command_output("update", "blood: offline\n", 2, false, .Tty)
+    let up_err = render_command_output("update", "luce: offline\n", 2, false, .Tty)
     assert up_err.doc is .Some(.Report { tone: .Error, .. })
 }
 
 test "scalpel drive: collect_build_stages sums exclusive Dispatch and child stages" {
-    let prof = blood.drive_core.RunProfile.with_sink(.Telemetry)
-    blood.drive_core.record_stage(mut prof, .Stage, 40_000_000)
-    blood.drive_core.record_stage(mut prof, .Dispatch, 100_000_000)
-    blood.drive_core.record_stage(mut prof, .Check, 90_000_000)
-    blood.drive_core.record_stage(mut prof, .StoreCommit, 8_000_000)
-    blood.drive_core.record_stage(mut prof, .Emit, 60_000_000)
-    blood.drive_core.record_stage(mut prof, .CheckoutPublish, 15_000_000)
-    blood.drive_core.record_stage(mut prof, .LockWait, 50_000_000)
+    let prof = luce.drive_core.RunProfile.with_sink(.Telemetry)
+    luce.drive_core.record_stage(mut prof, .Stage, 40_000_000)
+    luce.drive_core.record_stage(mut prof, .Dispatch, 100_000_000)
+    luce.drive_core.record_stage(mut prof, .Check, 90_000_000)
+    luce.drive_core.record_stage(mut prof, .StoreCommit, 8_000_000)
+    luce.drive_core.record_stage(mut prof, .Emit, 60_000_000)
+    luce.drive_core.record_stage(mut prof, .CheckoutPublish, 15_000_000)
+    luce.drive_core.record_stage(mut prof, .LockWait, 50_000_000)
     let rows = collect_build_stages(prof)
     assert rows.len() == 4
     assert rows[0].label == "load"
@@ -862,16 +862,16 @@ test "scalpel drive: collect_build_stages sums exclusive Dispatch and child stag
     assert rows[3].label == "store"
     assert rows[3].elapsed_ms == 23
 
-    let excl_prof = blood.drive_core.RunProfile.with_sink(.Telemetry)
-    let t0 = blood.drive_core.clock_now_ns()
+    let excl_prof = luce.drive_core.RunProfile.with_sink(.Telemetry)
+    let t0 = luce.drive_core.clock_now_ns()
     let start_ns = if t0 >= 120_000_000 { t0 - 120_000_000 } else { 0 }
-    let phase = blood.drive_core.ProfileSpan.Running { stage: .Dispatch, start_ns }
-    blood.drive_core.record_stage(mut excl_prof, .Check, 90_000_000)
-    blood.drive_core.record_stage(mut excl_prof, .StoreCommit, 8_000_000)
-    blood.drive_core.record_stage(mut excl_prof, .ReceiptWrite, 2_000_000)
+    let phase = luce.drive_core.ProfileSpan.Running { stage: .Dispatch, start_ns }
+    luce.drive_core.record_stage(mut excl_prof, .Check, 90_000_000)
+    luce.drive_core.record_stage(mut excl_prof, .StoreCommit, 8_000_000)
+    luce.drive_core.record_stage(mut excl_prof, .ReceiptWrite, 2_000_000)
     let nested_ns: u64 = 100_000_000
-    let dispatch_wall_ns = blood.drive_core.advance_excluding(mut excl_prof, mut phase, .Render, nested_ns)
-    let residual_ns = blood.drive_core.profile_since_ns(nested_ns, dispatch_wall_ns)
+    let dispatch_wall_ns = luce.drive_core.advance_excluding(mut excl_prof, mut phase, .Render, nested_ns)
+    let residual_ns = luce.drive_core.profile_since_ns(nested_ns, dispatch_wall_ns)
     let expected_check_ms = (residual_ns + 90_000_000 + 500_000) / 1_000_000
     let excl_rows = collect_build_stages(excl_prof)
     assert excl_rows.len() == 2
@@ -880,12 +880,12 @@ test "scalpel drive: collect_build_stages sums exclusive Dispatch and child stag
     assert excl_rows[1].label == "store"
     assert excl_rows[1].elapsed_ms == 10
 
-    let base = blood.diag.Rendered {
+    let base = luce.diag.Rendered {
         text: "ok: built demo -> demo\n",
         code: 0,
         doc: .Some(.Build { name: "demo", out_path: "demo" }),
     }
-    let now = blood.drive_core.clock_now_ns()
+    let now = luce.drive_core.clock_now_ns()
     let timed = attach_elapsed_and_stages(move base, prof, now)
     assert timed.text == "ok: built demo -> demo\n"
     assert match timed.doc {
@@ -895,7 +895,7 @@ test "scalpel drive: collect_build_stages sums exclusive Dispatch and child stag
 }
 
 test "scalpel drive: non-diagnostic HumanDoc variants stay verbatim when Scalpel is inactive" {
-    let docs: Vec<blood.diag.HumanDoc> = [
+    let docs: Vec<luce.diag.HumanDoc> = [
         .HelpAll { version: "0.0.22", groups: [], global_flags: [] },
         .VerbHelp { verb: "check", args_help: "" },
         .Version { version: "0.0.22", compiler: "#12345678", store: "#abcdef01", host: "linux" },
@@ -904,7 +904,7 @@ test "scalpel drive: non-diagnostic HumanDoc variants stay verbatim when Scalpel
     ]
     for doc in move docs {
         let out = DriveOutput {
-            rendered: blood.diag.Rendered { text: "error: literal\n", code: 0, doc: .Some(doc) },
+            rendered: luce.diag.Rendered { text: "error: literal\n", code: 0, doc: .Some(doc) },
             to_stdout: true,
             color: .Always,
             format: .Tty,
@@ -917,13 +917,13 @@ test "scalpel drive: non-diagnostic HumanDoc variants stay verbatim when Scalpel
 
 test "scalpel drive: build attaches resolved output, triple, and freshness on TTY only" {
     provide { std.sys.LuceOs, std.sys.SystemFs } {
-        let tty_inv = parse_args(["build", "app.main", "-o", "bin/demo", "--dev"], ".blood", .Tty)?
-        let fresh = attach_build_doc(blood.diag.Rendered { text: "ok: built app.main -> bin/demo\n", code: 0 }, tty_inv.cmd, .Tty, .Fresh)
+        let tty_inv = parse_args(["build", "app.main", "-o", "bin/demo", "--dev"], ".luce", .Tty)?
+        let fresh = attach_build_doc(luce.diag.Rendered { text: "ok: built app.main -> bin/demo\n", code: 0 }, tty_inv.cmd, .Tty, .Fresh)
         assert fresh.text == "ok: built app.main -> bin/demo\n"
         assert fresh.doc is .Some(.Build { name: "demo", out_path: "bin/demo", profile: "dev", unchanged: false, .. })
 
-        let auto_inv = parse_args(["build", "app.main"], ".blood", .Tty)?
-        let disk = blood.drive_core.system_disk()
+        let auto_inv = parse_args(["build", "app.main"], ".luce", .Tty)?
+        let disk = luce.drive_core.system_disk()
         let .Ok(resolved_cmd) = qv2_resolve_build_cmd(mut disk, "/proj", auto_inv.cmd, "/proj") else {
             assert false
             return
@@ -934,24 +934,24 @@ test "scalpel drive: build attaches resolved output, triple, and freshness on TT
         }
         assert expected_out.len() > 0
         let expected_name = std.path.file_name_in(std.path.host_flavor(), expected_out)?
-        let cached = attach_build_doc(blood.diag.Rendered { text: "ok: built app.main -> $expected_out\n", code: 0 }, resolved_cmd, .Tty, .Unchanged)
+        let cached = attach_build_doc(luce.diag.Rendered { text: "ok: built app.main -> $expected_out\n", code: 0 }, resolved_cmd, .Tty, .Unchanged)
         assert match cached.doc {
             .Some(.Build { name, out_path, profile, triple, unchanged, .. }) =>
-                name == expected_name && out_path == expected_out && profile == "release" && triple == blood.drive_core.host_target_triple() && unchanged
+                name == expected_name && out_path == expected_out && profile == "release" && triple == luce.drive_core.host_target_triple() && unchanged
             _ => false
         }
 
         if std.path.host_flavor() is .Posix {
-            let slash_inv = parse_args(["build", "app.main", "-o", "bin/a\\b"], ".blood", .Tty)?
-            let slash_doc = attach_build_doc(blood.diag.Rendered { text: "ok\n", code: 0 }, slash_inv.cmd, .Tty, .Unchanged)
+            let slash_inv = parse_args(["build", "app.main", "-o", "bin/a\\b"], ".luce", .Tty)?
+            let slash_doc = attach_build_doc(luce.diag.Rendered { text: "ok\n", code: 0 }, slash_inv.cmd, .Tty, .Unchanged)
             assert slash_doc.doc is .Some(.Build { name: "a\\b", out_path: "bin/a\\b", .. })
         }
 
-        let compact_inv = parse_args(["build", "app.main", "-o", "demo"], ".blood", .Compact)?
-        assert attach_build_doc(blood.diag.Rendered { text: "ok: built app.main -> demo\n", code: 0 }, compact_inv.cmd, .Compact, .Fresh).doc is .None
+        let compact_inv = parse_args(["build", "app.main", "-o", "demo"], ".luce", .Compact)?
+        assert attach_build_doc(luce.diag.Rendered { text: "ok: built app.main -> demo\n", code: 0 }, compact_inv.cmd, .Compact, .Fresh).doc is .None
 
-        let ir_inv = parse_args(["build", "app.main", "--emit-ir", "-o", "ir"], ".blood", .Tty)?
-        assert attach_build_doc(blood.diag.Rendered { text: "ok\n", code: 0 }, ir_inv.cmd, .Tty, .Fresh).doc is .None
+        let ir_inv = parse_args(["build", "app.main", "--emit-ir", "-o", "ir"], ".luce", .Tty)?
+        assert attach_build_doc(luce.diag.Rendered { text: "ok\n", code: 0 }, ir_inv.cmd, .Tty, .Fresh).doc is .None
     }
 }
 
@@ -959,33 +959,33 @@ test "scalpel drive: new sorts scaffold files, strips dir prefix, and shares nex
     let plan = NewPlan {
         dir: "demo",
         name: "demo",
-        files: ["demo/.gitignore", "demo/package.blood", "demo/main.blood", "demo/AGENTS.md", "demo/extra.txt", "demo/alpha.txt"],
+        files: ["demo/.gitignore", "demo/package.luce", "demo/main.luce", "demo/AGENTS.md", "demo/extra.txt", "demo/alpha.txt"],
     }
     let new_doc = build_new_doc(plan, .Bin, .Posix)
     assert match new_doc {
         .New { kind, files, next_steps, .. } =>
             kind == "package"
                 && files.len() == 6
-                && files[0].path == "main.blood"
+                && files[0].path == "main.luce"
                 && files[0].note == "a greeting and its test"
-                && files[1].path == "package.blood"
+                && files[1].path == "package.luce"
                 && files[4].path == "extra.txt"
                 && files[5].path == "alpha.txt"
                 && next_steps.len() == 4
         _ => false
     }
-    let dot_plan = NewPlan { dir: ".", name: "here", files: ["./lib.blood", "./package.blood"] }
+    let dot_plan = NewPlan { dir: ".", name: "here", files: ["./lib.luce", "./package.luce"] }
     assert match build_new_doc(dot_plan, .Lib, .Posix) {
         .New { kind, files, next_steps, .. } =>
-            kind == "library" && files[0].path == "lib.blood" && files[1].path == "package.blood" && next_steps.len() == 2
+            kind == "library" && files[0].path == "lib.luce" && files[1].path == "package.luce" && next_steps.len() == 2
         _ => false
     }
-    assert new_next_steps("demo", "demo", .Posix, "") == "created Blood package 'demo' in demo\n\nNext steps:\n  cd demo\n  blood check\n  blood test\n  blood run\n"
-    assert new_lib_next_steps(".", "demo", .Posix) == "created Blood library 'demo' in .\n\nNext steps:\n  blood check\n  blood test\n"
-    assert new_workspace_next_steps("ws", .Posix) == "created Blood workspace in ws\n\nNext steps:\n  cd ws\n  blood new app\n  # add \"app\" to members in workspace.blood\n  blood check\n  blood test\n"
+    assert new_next_steps("demo", "demo", .Posix, "") == "created Luce package 'demo' in demo\n\nNext steps:\n  cd demo\n  luce check\n  luce test\n  luce run\n"
+    assert new_lib_next_steps(".", "demo", .Posix) == "created Luce library 'demo' in .\n\nNext steps:\n  luce check\n  luce test\n"
+    assert new_workspace_next_steps("ws", .Posix) == "created Luce workspace in ws\n\nNext steps:\n  cd ws\n  luce new app\n  # add \"app\" to members in workspace.luce\n  luce check\n  luce test\n"
 
     provide { std.sys.LuceOs, std.sys.SystemFs } {
-        let tmp_base = blood.drive_core.env_text("TMPDIR")
+        let tmp_base = luce.drive_core.env_text("TMPDIR")
         let dir = std.os.temp_dir(if tmp_base != "" { tmp_base } else { "/tmp" }, "drive-new-test")?
         defer { std.os.remove_all(dir) ?? () }
         let tty_res = exec_new("$dir/tty_app", .None, .Bin, .Tty)
@@ -1004,40 +1004,40 @@ test "scalpel drive: lint --fix captures multi-pass Unicode edits and matches re
     let first_lo = std.text.find(base_source, first_needle)?
     let first_hi = first_lo + first_needle.len()
     let first_edit = LintFixEdit {
-        path: "main.blood",
+        path: "main.luce",
         symbol: "app.main",
         label: "app.main",
-        edit: blood.rewrite.SpanEdit { lo: first_lo, hi: first_hi, after: "greeting" },
+        edit: luce.rewrite.SpanEdit { lo: first_lo, hi: first_hi, after: "greeting" },
         before: first_needle,
         rule: .Some(.NeedlessClone),
         expr: .Some(1),
     }
     let base_map = Map.new<str, FileSnapshot>()
-    base_map.insert("main.blood", FileSnapshot { text: base_source.clone() })
+    base_map.insert("main.luce", FileSnapshot { text: base_source.clone() })
     let overrides = Map.new<str, str>()
-    let captured: Vec<blood.diag.LintFixEntry> = []
+    let captured: Vec<luce.diag.LintFixEntry> = []
     capture_lint_fix_entries(mut captured, [first_edit.clone()], overrides, base_map)
 
     let pass_one_source = "namespace app\nfn main() {\n    let label = \"café\"\n    write_out(greeting, label.clone())?\n}\n"
-    overrides.insert("main.blood", pass_one_source.clone())
+    overrides.insert("main.luce", pass_one_source.clone())
     let second_needle = "label.clone()"
     let second_lo = std.text.find(pass_one_source, second_needle)?
     let second_hi = second_lo + second_needle.len()
     let second_edit = LintFixEdit {
-        path: "main.blood",
+        path: "main.luce",
         symbol: "app.main",
         label: "app.main",
-        edit: blood.rewrite.SpanEdit { lo: second_lo, hi: second_hi, after: "label" },
+        edit: luce.rewrite.SpanEdit { lo: second_lo, hi: second_hi, after: "label" },
         before: second_needle,
         rule: .Some(.NeedlessClone),
         expr: .Some(2),
     }
     let cafe_at = std.text.find(pass_one_source, "é")?
     let mid_utf8_edit = LintFixEdit {
-        path: "main.blood",
+        path: "main.luce",
         symbol: "app.main",
         label: "app.main",
-        edit: blood.rewrite.SpanEdit { lo: cafe_at + 1, hi: cafe_at + 2, after: "e" },
+        edit: luce.rewrite.SpanEdit { lo: cafe_at + 1, hi: cafe_at + 2, after: "e" },
         before: "x",
         rule: .Some(.NeedlessClone),
         expr: .Some(3),
@@ -1048,27 +1048,27 @@ test "scalpel drive: lint --fix captures multi-pass Unicode edits and matches re
     assert captured[1].line == .Some(4) && captured[1].before == "write_out(greeting, label.clone())?" && captured[1].after == "write_out(greeting, label)?"
     assert captured[2].line is .None && captured[2].before == "x" && captured[2].after == "e"
 
-    let base_report = blood.lint.LintReport.empty()
-    base_report.push(blood.lint.LintFinding { rule: .NeedlessClone, severity: .Warning, def_name: "app.main", site: .Expr { id: 9 }, message: "fixed in pass 2" })
-    base_report.push(blood.lint.LintFinding { rule: .RedundantSelfCopy, severity: .Warning, def_name: "app.other", site: .Expr { id: 1 }, message: "untouched" })
-    base_report.push(blood.lint.LintFinding { rule: .UnwiredExport, severity: .Warning, def_name: "app.main", site: .Whole, message: "unwired" })
+    let base_report = luce.lint.LintReport.empty()
+    base_report.push(luce.lint.LintFinding { rule: .NeedlessClone, severity: .Warning, def_name: "app.main", site: .Expr { id: 9 }, message: "fixed in pass 2" })
+    base_report.push(luce.lint.LintFinding { rule: .RedundantSelfCopy, severity: .Warning, def_name: "app.other", site: .Expr { id: 1 }, message: "untouched" })
+    base_report.push(luce.lint.LintFinding { rule: .UnwiredExport, severity: .Warning, def_name: "app.main", site: .Whole, message: "unwired" })
     let edited_paths = Set.new<str>()
-    let _ = edited_paths.insert("main.blood")
+    let _ = edited_paths.insert("main.luce")
     let finding_paths = Map.new<str, str>()
-    finding_paths.insert("app.main", "main.blood")
-    finding_paths.insert("app.other", "other.blood")
+    finding_paths.insert("app.main", "main.luce")
+    finding_paths.insert("app.other", "other.luce")
     let base_left = lint_k2_fix_left_with(base_report, [first_edit.clone()], .Some(edited_paths), finding_paths, .Include)
     assert base_left.len() == 2
 
-    let relint_report = blood.lint.LintReport.empty()
-    relint_report.push(blood.lint.LintFinding { rule: .UnwiredExport, severity: .Warning, def_name: "app.main", site: .Whole, message: "skipped on relint" })
-    relint_report.push(blood.lint.LintFinding { rule: .RedundantSelfCopy, severity: .Warning, def_name: "app.main", site: .Expr { id: 4 }, message: "new warning" })
+    let relint_report = luce.lint.LintReport.empty()
+    relint_report.push(luce.lint.LintFinding { rule: .UnwiredExport, severity: .Warning, def_name: "app.main", site: .Whole, message: "skipped on relint" })
+    relint_report.push(luce.lint.LintFinding { rule: .RedundantSelfCopy, severity: .Warning, def_name: "app.main", site: .Expr { id: 4 }, message: "new warning" })
     let relint_left = lint_k2_fix_left_with(relint_report, [], .None, Map.new(), .Skip)
     assert relint_left.len() == 1
 
     let fix_plan = LintFixPlan {
         edits: [first_edit, second_edit],
-        changes: [FileEditPlan { path: "main.blood", base: base_source, next: "namespace app\nfn main() {\n    let label = \"café\"\n    write_out(greeting, label)?\n}\n" }],
+        changes: [FileEditPlan { path: "main.luce", base: base_source, next: "namespace app\nfn main() {\n    let label = \"café\"\n    write_out(greeting, label)?\n}\n" }],
         unmarked: [],
     }
     let remaining = base_left.len() + relint_left.len()
@@ -1080,7 +1080,7 @@ test "scalpel drive: lint --fix captures multi-pass Unicode edits and matches re
         relint_remaining: format_lint_fix_remaining(relint_left, Map.new()),
         entries: [captured[0].clone(), captured[1].clone()],
     }
-    let fix_rendered = lint_render_fix(blood.lint.LintReport {}, Map.new(), outcome, .Some(["main.blood"]), .Tty)
+    let fix_rendered = lint_render_fix(luce.lint.LintReport {}, Map.new(), outcome, .Some(["main.luce"]), .Tty)
     assert fix_rendered.code == 1
     assert match fix_rendered.doc {
         .Some(.LintFix { entries, mode: .Applied, remaining: left_count, remaining_items, .. }) =>
@@ -1088,15 +1088,15 @@ test "scalpel drive: lint --fix captures multi-pass Unicode edits and matches re
         _ => false
     }
     let clean_outcome = LintFixOutcome { plan: LintFixPlan { edits: [], unmarked: [] }, remaining: 0, unported: [] }
-    let clean_tty = lint_render_fix(blood.lint.LintReport {}, Map.new(), clean_outcome, .None, .Tty)
-    let clean_compact = lint_render_fix(blood.lint.LintReport {}, Map.new(), clean_outcome, .None, .Compact)
+    let clean_tty = lint_render_fix(luce.lint.LintReport {}, Map.new(), clean_outcome, .None, .Tty)
+    let clean_compact = lint_render_fix(luce.lint.LintReport {}, Map.new(), clean_outcome, .None, .Compact)
     assert clean_tty.text == clean_compact.text && clean_compact.doc is .None
 }
 
 test "scalpel drive: lint --dead composes clean, dead-only, and lint-plus-dead reports" {
     let empty_dead = DeadReport { paths: [], dead: [], dead_lines: 0, test_only: [], test_only_lines: 0, excluded: [] }
     assert build_lint_dead_doc(.Clean { verb: "clean", subject: "lint" }, empty_dead) is .Clean { extra: "0 findings, 0 dead", .. }
-    let dead_item = DeadItem { name: "app.old", binding: "app.old", kind: "fn", file: "a.blood", line: 4, lines: 1, sharers: 0 }
+    let dead_item = DeadItem { name: "app.old", binding: "app.old", kind: "fn", file: "a.luce", line: 4, lines: 1, sharers: 0 }
     let one_dead = DeadReport {
         paths: [],
         dead: [dead_item.clone()],
@@ -1108,12 +1108,12 @@ test "scalpel drive: lint --dead composes clean, dead-only, and lint-plus-dead r
     assert build_lint_dead_doc(.Clean { verb: "clean" }, one_dead) is .Report { badge: "1 dead", tone: .Warning, .. }
     assert build_lint_dead_doc(.Lint { frames: [], warnings: 1, advices: 0, fixable: 0 }, one_dead) is .LintDead { warnings: 1, .. }
 
-    let clean_compact = lint_render_report(blood.lint.LintReport {}, Map.new(), lint_empty_graph(), true, .Compact)
+    let clean_compact = lint_render_report(luce.lint.LintReport {}, Map.new(), lint_empty_graph(), true, .Compact)
     assert clean_compact.code == 0 && clean_compact.doc is .None
 
-    let dead_tty = lint_render_report(blood.lint.LintReport {}, Map.new(), LintGraph { paths: [], dead: [dead_item.clone()], test_only: [], excluded: [] }, true, .Tty)
-    let dead_compact = lint_render_report(blood.lint.LintReport {}, Map.new(), LintGraph { paths: [], dead: [dead_item.clone()], test_only: [], excluded: [] }, true, .Compact)
-    let dead_json = lint_render_report(blood.lint.LintReport {}, Map.new(), LintGraph { paths: [], dead: [dead_item], test_only: [], excluded: [] }, true, .Json)
+    let dead_tty = lint_render_report(luce.lint.LintReport {}, Map.new(), LintGraph { paths: [], dead: [dead_item.clone()], test_only: [], excluded: [] }, true, .Tty)
+    let dead_compact = lint_render_report(luce.lint.LintReport {}, Map.new(), LintGraph { paths: [], dead: [dead_item.clone()], test_only: [], excluded: [] }, true, .Compact)
+    let dead_json = lint_render_report(luce.lint.LintReport {}, Map.new(), LintGraph { paths: [], dead: [dead_item], test_only: [], excluded: [] }, true, .Json)
     assert dead_tty.code == 1 && dead_tty.doc is .Some(.Report { badge: "1 dead", tone: .Warning, .. })
     assert dead_compact.code == 1 && dead_compact.doc is .Some(.Report { badge: "1 dead", .. })
     assert dead_json.code == 1 && dead_json.doc is .None && dead_json.text.contains("\"dead\"")
@@ -1133,11 +1133,11 @@ test "scalpel drive: cache prune attaches docs for dry-run, busy, and disabled o
     }
 
     provide { std.sys.LuceOs } {
-        let previous = blood.drive_core.env_text("LUCE_CACHE_MAX_GB")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "0")
+        let previous = luce.drive_core.env_text("LUCE_CACHE_MAX_GB")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "0")
         defer {
-            if previous == "" { blood.drive_core.host_unsetenv("LUCE_CACHE_MAX_GB") }
-            else { blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", previous) }
+            if previous == "" { luce.drive_core.host_unsetenv("LUCE_CACHE_MAX_GB") }
+            else { luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", previous) }
         }
         let disabled_tty = exec_cache(.Prune {}, false, .Tty)
         let disabled_compact = exec_cache(.Prune {}, false, .Compact)
@@ -1149,7 +1149,7 @@ test "scalpel drive: cache prune attaches docs for dry-run, busy, and disabled o
 }
 
 test "scalpel drive: pkg renders lock, fetch, why, info, and UTF-8-safe digests on TTY only" {
-    let empty_lock = blood.drive_core.PackageLock {}
+    let empty_lock = luce.drive_core.PackageLock {}
     let lock_tty = pkg_render_ok(.Lock, false, .Tty, empty_lock, [])
     let lock_compact = pkg_render_ok(.Lock, false, .Compact, empty_lock, [])
     let lock_json = pkg_render_ok(.Lock, false, .Json, empty_lock, [])
@@ -1161,8 +1161,8 @@ test "scalpel drive: pkg renders lock, fetch, why, info, and UTF-8-safe digests 
     assert short_pkg_digest("blake3:0123456789abcdef", 12) == "blake3:0123456789ab"
     assert short_pkg_digest("blake3:abécd", 3) == "blake3:ab"
 
-    let lock = blood.drive_core.PackageLock {
-        deps: [blood.drive_core.LockedDep { name: "alpha", version: "1.0.0", hash: "blake3:0123456789abcdef", allow_ffi: true }],
+    let lock = luce.drive_core.PackageLock {
+        deps: [luce.drive_core.LockedDep { name: "alpha", version: "1.0.0", hash: "blake3:0123456789abcdef", allow_ffi: true }],
     }
     assert pkg_summary_text(lock, []) == "pkg: 1 verified dependencies\n"
     assert match build_pkg_ok_doc(.Lock, lock, []) {
@@ -1172,7 +1172,7 @@ test "scalpel drive: pkg renders lock, fetch, why, info, and UTF-8-safe digests 
         }
         _ => false
     }
-    let found: Vec<blood.drive_core.PkgFound> = [blood.drive_core.PkgFound { dir: ".blood/pkgs/0", manifest: blood.drive_core.PackageManifest { name: "alpha" } }]
+    let found: Vec<luce.drive_core.PkgFound> = [luce.drive_core.PkgFound { dir: ".luce/pkgs/0", manifest: luce.drive_core.PackageManifest { name: "alpha" } }]
     assert match build_pkg_ok_doc(.Lock, lock, found) {
         .Report { badge: "1 verified", tone: .Ok, sections, .. } => match sections[0] {
             .Tree { items, .. } => items[0].right == "blake3:0123456789ab · ffi (0 c_sources, 0 libs)"
@@ -1208,7 +1208,7 @@ test "scalpel drive: map preserves smell metrics, docs without sigs, comma cycle
         cycles: [["a", "b", "c"]],
         hotspots: [MapRanking {
             metric: "callers",
-            defs: [MapDef { name: "app.hot", file: "a.blood", module: "app", kind: "fn", visibility: "pub", doc: "hot entry", exprs: 12, cc: 3, callers: 7 }],
+            defs: [MapDef { name: "app.hot", file: "a.luce", module: "app", kind: "fn", visibility: "pub", doc: "hot entry", exprs: 12, cc: 3, callers: 7 }],
         }],
         smells: [
             MapRanking { metric: "shallow", modules: [MapModule { name: "app.thin", defs: 10, pub: 8, depth: 2.5, wrappers: 4, max_cc: 2 }] },
@@ -1233,17 +1233,17 @@ test "scalpel drive: map preserves smell metrics, docs without sigs, comma cycle
     }
 
     let group = DefGroup {
-        file: "point.blood",
+        file: "point.luce",
         owner: "app.Point",
         is_type_owner: true,
         header_sig: "pub struct Point",
         header_doc: "2D point",
-        items: [DefListing { name: "app.Point.norm", kind: "fn", file: "point.blood", sig: "pub fn Point.norm(p: Point) -> u64", doc: "squared length" }],
+        items: [DefListing { name: "app.Point.norm", kind: "fn", file: "point.luce", sig: "pub fn Point.norm(p: Point) -> u64", doc: "squared length" }],
     }
     assert match build_defs_doc(1, [group.clone()]) {
         .Report { badge: "1 def", sections, .. } => match sections[0] {
             .Code { heading, lines } =>
-                heading == "point.blood"
+                heading == "point.luce"
                     && lines.len() == 2
                     && lines[0] == "pub struct Point  // 2D point"
                     && lines[1].contains("norm(")
@@ -1258,7 +1258,7 @@ test "scalpel drive: map preserves smell metrics, docs without sigs, comma cycle
 test "scalpel drive: callers, expanded show, hostile doc escapes, and stderr promotion" {
     let caller_report = CallersReport {
         target: "app.leaf", binding: "app.leaf", scope: .Direct, kind: .All,
-        callers: [CallerHit { name: "app.main", binding: "app.main", kind: "fn", file: "main.blood", line: 2, depth: 1 }],
+        callers: [CallerHit { name: "app.main", binding: "app.main", kind: "fn", file: "main.luce", line: 2, depth: 1 }],
     }
     let callers_tty = render_callers(caller_report, .Tty)
     let callers_compact = render_callers(caller_report, .Compact)
@@ -1305,7 +1305,7 @@ test "scalpel drive: callers, expanded show, hostile doc escapes, and stderr pro
 
     let mixed_show = build_show_many_doc(
         .Full,
-        [ShowItemJson { name: "app.ok", hash: "00", file: "a.blood", text: "pub fn ok() {}" }],
+        [ShowItemJson { name: "app.ok", hash: "00", file: "a.luce", text: "pub fn ok() {}" }],
         [],
         [],
         [],
@@ -1318,7 +1318,7 @@ test "scalpel drive: callers, expanded show, hostile doc escapes, and stderr pro
         _ => false
     }
 
-    let sanitized = k2_sanitize_human_rendered(.Tty, blood.diag.Rendered {
+    let sanitized = k2_sanitize_human_rendered(.Tty, luce.diag.Rendered {
         text: "hi\x1b[31m\n",
         code: 0,
         doc: .Some(.Report {
@@ -1330,22 +1330,22 @@ test "scalpel drive: callers, expanded show, hostile doc escapes, and stderr pro
     assert !sanitized.text.contains("\x1b")
     assert match sanitized.compact_text { .Some(compact) => !compact.contains("\x1b"), .None => false }
     let .Some(hostile_doc) = sanitized.doc else { assert false; return }
-    let rendered_mono = blood.diag.render_styled_lines(blood.diag.render_human_doc(hostile_doc, 80, .Mono), .Mono)
+    let rendered_mono = luce.diag.render_styled_lines(luce.diag.render_human_doc(hostile_doc, 80, .Mono), .Mono)
     assert !rendered_mono.contains("\x1b") && !rendered_mono.contains("\x07")
 }
 
 test "scalpel drive: show many and map names preserve contracts on a prepared store" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
-        let tmp_base = blood.drive_core.env_text("TMPDIR")
+        luce.dev_x64.enable_test_host_override()
+        let tmp_base = luce.drive_core.env_text("TMPDIR")
         let dir = std.os.temp_dir(if tmp_base != "" { tmp_base } else { "/tmp" }, "drive-show-test")?
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         std.os.mkdir_all(root)?
-        std.sys.Fs.write("$root/package.blood", std.bytes.of_str("Package { name: \"app\" }\n"))?
-        std.sys.Fs.write("$root/lib.blood", std.bytes.of_str("namespace app;\n\npub fn leaf(x: u64) -> u64 { x + 1 }\n"))?
-        let identity = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 7, b: 8, c: 9, d: 10 }, "")?
-        let profile = blood.drive_core.RunProfile.off()
+        std.sys.Fs.write("$root/package.luce", std.bytes.of_str("Package { name: \"app\" }\n"))?
+        std.sys.Fs.write("$root/lib.luce", std.bytes.of_str("namespace app;\n\npub fn leaf(x: u64) -> u64 { x + 1 }\n"))?
+        let identity = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 7, b: 8, c: 9, d: 10 }, "")?
+        let profile = luce.drive_core.RunProfile.off()
         let check_inv = CliInvocation { db: "$dir/db", branch: "main", format: .Tty, cmd: .Check { names: [] } }
         let checked = qv2_run(check_inv, root, mut QueryStd {}, identity, mut profile)?
         assert checked.code == 0
@@ -1373,7 +1373,7 @@ test "scalpel drive: profile keeps spaced binary paths and wraps long duel verdi
     }
     let saved_path = "/tmp/very long profile output directory/with spaces/report.json"
     let report = ProfileReport {
-        schema: "blood.profile.v1",
+        schema: "luce.profile.v1",
         ok: true,
         failure: .Some(ProfileFailure { verdict: "TIMEOUT", reason: "exceeded sampling budget on target" }),
         exit_code: 0,
@@ -1404,7 +1404,7 @@ test "scalpel drive: profile keeps spaced binary paths and wraps long duel verdi
             verdict: "FASTER",
             checksum_status: "ok",
             checksum_ok: true,
-            blood_wins: 5,
+            luce_wins: 5,
             rival_wins: 0,
             ties: 0,
             wall_ratio: 1.5,
@@ -1412,7 +1412,7 @@ test "scalpel drive: profile keeps spaced binary paths and wraps long duel verdi
             cycles_ratio: .None,
             rss_ratio: .None,
             size_ratio: .None,
-            blood: side.clone(),
+            luce: side.clone(),
             rival: side,
             ci_lo: 1.4,
             ci_hi: 1.6,
@@ -1425,7 +1425,7 @@ test "scalpel drive: profile keeps spaced binary paths and wraps long duel verdi
     assert profile_compact.doc is .None && profile_json.doc is .None
     let .Some(profile_doc) = profile_tty.doc else { assert false; return }
     assert profile_doc is .Report { title: "profile", subtitle: "/opt/my app/bin runner", tone: .Neutral, .. }
-    let rendered = blood.diag.render_styled_lines(blood.diag.render_human_doc(profile_doc, 60, .Mono), .Mono)
+    let rendered = luce.diag.render_styled_lines(luce.diag.render_human_doc(profile_doc, 60, .Mono), .Mono)
     assert rendered.contains("FASTER") && rendered.contains("1.50x")
     assert rendered.contains("TIMEOUT") && rendered.contains("exceeded sampling budget")
     assert rendered.contains("FINDINGS:") && !rendered.contains("findings")
@@ -1437,7 +1437,7 @@ test "scalpel drive: Report preserves plain prefix styling when Scalpel is inact
     let report = HostCachePruneReport { freed_bytes: 2048, remaining_bytes: 1024, removed_entries: 1, scanned_entries: 5 }
     let text = "ok: cache prune: removed 1 entry, freed 2.0 KiB (1.0 KiB remaining)\n"
     let without_doc = DriveOutput {
-        rendered: blood.diag.Rendered { text: text.clone(), code: 0 },
+        rendered: luce.diag.Rendered { text: text.clone(), code: 0 },
         to_stdout: true,
         color: .Always,
         format: .Tty,
@@ -1445,7 +1445,7 @@ test "scalpel drive: Report preserves plain prefix styling when Scalpel is inact
         style_eligible: true,
     }
     let with_doc = DriveOutput {
-        rendered: blood.diag.Rendered { text, code: 0, doc: .Some(build_cache_prune_doc(report, 4096, .Applied)) },
+        rendered: luce.diag.Rendered { text, code: 0, doc: .Some(build_cache_prune_doc(report, 4096, .Applied)) },
         ..without_doc.clone()
     }
     provide { ScEnvCi, ScStdioBothTty, std.sys.LuceOs } {
@@ -1468,17 +1468,17 @@ test "scalpel drive: Report preserves plain prefix styling when Scalpel is inact
 
 test "scalpel drive: long signatures, map docs, and grouped headers wrap without cropping at width 60" {
     let long_sig = "pub fn read_workspace_manifest(root_path: str, member_name: str) -> Result<str, str> needs { std.sys.Fs } fails { std.sys.IoError }"
-    let show_doc = blood.diag.HumanDoc.ShowMany {
-        items: [blood.diag.ShowItemDoc { header: "", text: "$long_sig\n", kind: .Signature }],
+    let show_doc = luce.diag.HumanDoc.ShowMany {
+        items: [luce.diag.ShowItemDoc { header: "", text: "$long_sig\n", kind: .Signature }],
     }
-    let show_rendered = blood.diag.render_styled_lines(blood.diag.render_human_doc(show_doc, 60, .Mono), .Mono)
+    let show_rendered = luce.diag.render_styled_lines(luce.diag.render_human_doc(show_doc, 60, .Mono), .Mono)
     assert show_rendered.contains("std.sys.Fs") && show_rendered.contains("std.sys.IoError")
     assert show_rendered.trim().contains("\n")
 
     let map_report = MapReport {
         sigs: [MapDef {
             name: "app.read_workspace_manifest",
-            file: "manifest.blood",
+            file: "manifest.luce",
             module: "app",
             kind: "fn",
             visibility: "pub",
@@ -1490,11 +1490,11 @@ test "scalpel drive: long signatures, map docs, and grouped headers wrap without
         }],
     }
     let .Some(map_doc) = render_map(map_report, .Tty).doc else { assert false; return }
-    let map_rendered = blood.diag.render_styled_lines(blood.diag.render_human_doc(map_doc, 60, .Mono), .Mono)
+    let map_rendered = luce.diag.render_styled_lines(luce.diag.render_human_doc(map_doc, 60, .Mono), .Mono)
     assert map_rendered.contains("std.sys.IoError") && map_rendered.contains("TRAILING_MAP_DOC_TOKEN")
 
     let group = DefGroup {
-        file: "manifest.blood",
+        file: "manifest.luce",
         owner: "app.Manifest",
         is_type_owner: true,
         header_sig: "pub struct WorkspaceManifestDescriptor<T>",
@@ -1502,60 +1502,60 @@ test "scalpel drive: long signatures, map docs, and grouped headers wrap without
         items: [DefListing {
             name: "app.Manifest.load",
             kind: "fn",
-            file: "manifest.blood",
+            file: "manifest.luce",
             sig: long_sig,
             doc: "loads entries and keeps TRAILING_ITEM_DOC_TOKEN",
         }],
     }
-    let defs_rendered = blood.diag.render_styled_lines(blood.diag.render_human_doc(build_defs_doc(1, [group]), 60, .Mono), .Mono)
+    let defs_rendered = luce.diag.render_styled_lines(luce.diag.render_human_doc(build_defs_doc(1, [group]), 60, .Mono), .Mono)
     assert defs_rendered.contains("TRAILING_HEADER_DOC_TOKEN") && defs_rendered.contains("TRAILING_ITEM_DOC_TOKEN")
 }
 
 test "scalpel drive: docs members, quoted new steps, long lint diffs, and pkg why chains stay intact at width 60" {
-    let docs_doc = blood.diag.HumanDoc.ShowMany {
-        items: [blood.diag.ShowItemDoc {
+    let docs_doc = luce.diag.HumanDoc.ShowMany {
+        items: [luce.diag.ShowItemDoc {
             header: "app.Config",
-            location: "src/config.blood",
+            location: "src/config.luce",
             signature: "pub struct Config",
             text: "pub struct Config\nMembers:\n  workspace_manifest_path: Option<str>  // keeps TRAILING_MEMBER_DOC_TOKEN\n",
             kind: .Docs,
         }],
     }
-    let docs_rendered = blood.diag.render_styled_lines(blood.diag.render_human_doc(docs_doc, 60, .Mono), .Mono)
+    let docs_rendered = luce.diag.render_styled_lines(luce.diag.render_human_doc(docs_doc, 60, .Mono), .Mono)
     assert docs_rendered.contains("TRAILING_MEMBER_DOC_TOKEN")
     for line in docs_rendered.split("\n") { assert std.text.str_width(line) <= 60 }
 
     let long_dir = "projects/very long nested workspace directory/with spaces/my_app"
-    let long_plan = NewPlan { dir: long_dir.clone(), name: "my_app", files: ["$long_dir/package.blood"] }
+    let long_plan = NewPlan { dir: long_dir.clone(), name: "my_app", files: ["$long_dir/package.luce"] }
     let .Some(expected_cd) = new_cd_line(long_dir, .Posix) else { assert false; return }
     assert std.text.str_width(expected_cd) > 50
-    let new_rendered = blood.diag.render_styled_lines(blood.diag.render_human_doc(build_new_doc(long_plan, .Bin, .Posix), 60, .Mono), .Mono)
+    let new_rendered = luce.diag.render_styled_lines(luce.diag.render_human_doc(build_new_doc(long_plan, .Bin, .Posix), 60, .Mono), .Mono)
     assert new_rendered.contains("  next    $expected_cd\n")
 
     let long_source = "namespace app\nfn main() {\n    let value = workspace_manifest_loader.load_entry(first_argument, second_argument.clone())?\n}\n"
     let needle = "second_argument.clone()"
     let lo = std.text.find(long_source, needle)?
     let edit = LintFixEdit {
-        path: "main.blood",
+        path: "main.luce",
         symbol: "app.main",
         label: "app.main",
-        edit: blood.rewrite.SpanEdit { lo, hi: lo + needle.len(), after: "second_argument" },
+        edit: luce.rewrite.SpanEdit { lo, hi: lo + needle.len(), after: "second_argument" },
         before: needle,
         rule: .Some(.NeedlessClone),
         expr: .Some(1),
     }
     let base_map = Map.new<str, FileSnapshot>()
-    base_map.insert("main.blood", FileSnapshot { text: long_source })
+    base_map.insert("main.luce", FileSnapshot { text: long_source })
     let overrides = Map.new<str, str>()
-    let entries: Vec<blood.diag.LintFixEntry> = []
+    let entries: Vec<luce.diag.LintFixEntry> = []
     capture_lint_fix_entries(mut entries, [edit], overrides, base_map)
-    let fix_doc = blood.diag.HumanDoc.LintFix {
+    let fix_doc = luce.diag.HumanDoc.LintFix {
         entries,
         mode: .Applied,
-        written_files: ["main.blood"],
+        written_files: ["main.luce"],
         remaining: 0,
     }
-    let fix_rendered = blood.diag.render_styled_lines(blood.diag.render_human_doc(fix_doc, 60, .Mono), .Mono)
+    let fix_rendered = luce.diag.render_styled_lines(luce.diag.render_human_doc(fix_doc, 60, .Mono), .Mono)
     assert fix_rendered.contains("second_argument.clone())?")
     assert fix_rendered.contains("second_argument)?")
     for line in fix_rendered.split("\n") { assert std.text.str_width(line) <= 60 }
@@ -1580,7 +1580,7 @@ test "scalpel drive: docs members, quoted new steps, long lint diffs, and pkg wh
             ],
         }],
     })
-    let why_rendered = blood.diag.render_styled_lines(blood.diag.render_human_doc(why_doc, 60, .Mono), .Mono)
+    let why_rendered = luce.diag.render_styled_lines(luce.diag.render_human_doc(why_doc, 60, .Mono), .Mono)
     assert why_rendered.contains("-[test]-> leaf_target  test")
     assert !why_rendered.contains("…")
     for line in why_rendered.split("\n") { assert std.text.str_width(line) <= 60 }

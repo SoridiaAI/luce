@@ -1,61 +1,61 @@
 /// Regression and reference-parity tests for `qv2_born_fresh` dot-boundary and namespace-set checks.
-namespace blood.drive;
+namespace luce.drive;
 
 priv fn qv2e_held(ns: str, label: str) -> V2Decl {
-    let store = blood.declared_join(ns, label)
+    let store = luce.declared_join(ns, label)
     V2Decl {
         store_name: store.clone(),
-        name: blood_core.DefName { pkg: "app", ns: ns.clone(), label: label.clone() },
+        name: luce_core.DefName { pkg: "app", ns: ns.clone(), label: label.clone() },
         lexical: ns.clone(),
-        path: "src/held.blood",
+        path: "src/held.luce",
         is_test: false,
-        key: blood.ingest.bind_key_of_store_name(store),
-        lineage: blood.ingest.Lineage { hi: 1u64, lo: 2u64 },
+        key: luce.ingest.bind_key_of_store_name(store),
+        lineage: luce.ingest.Lineage { hi: 1u64, lo: 2u64 },
     }
 }
 
 priv fn qv2e_born(ns: str, label: str) -> V2Decl {
-    V2Decl { path: "src/born.blood", lineage: blood.ingest.Lineage { hi: 3u64, lo: 4u64 }, ..qv2e_held(ns, label) }
+    V2Decl { path: "src/born.luce", lineage: luce.ingest.Lineage { hi: 3u64, lo: 4u64 }, ..qv2e_held(ns, label) }
 }
 
 priv fn qv2e_born_priv_in(path: str, ns: str, label: str, lo: u64) -> V2Decl {
-    let store = blood.ingest.vis_private_key(path, blood.declared_join(ns, label))
+    let store = luce.ingest.vis_private_key(path, luce.declared_join(ns, label))
     V2Decl {
         path: path.clone(),
         store_name: store.clone(),
-        key: blood.ingest.bind_key_of_store_name(store),
-        lineage: blood.ingest.Lineage { hi: 3u64, lo },
+        key: luce.ingest.bind_key_of_store_name(store),
+        lineage: luce.ingest.Lineage { hi: 3u64, lo },
         ..qv2e_held(ns, label)
     }
 }
 
 /// Direct reference oracle matching the linear namespace-scan contract of `qv2_born_fresh`.
-priv fn qv2e_born_fresh_ref(decls: Vec<V2Decl>, born: Vec<V2Decl>, pkgs: Vec<blood.PkgMeta>) -> bool {
-    let claims = blood.ingest.Declarations {}
+priv fn qv2e_born_fresh_ref(decls: Vec<V2Decl>, born: Vec<V2Decl>, pkgs: Vec<luce.PkgMeta>) -> bool {
+    let claims = luce.ingest.Declarations {}
     for d in decls {
-        if blood.ingest.claim_declaration(mut claims, blood.ingest.pkg_id_of_path(pkgs, d.path), d.path, d.store_name, .None) is .Some { return false }
+        if luce.ingest.claim_declaration(mut claims, luce.ingest.pkg_id_of_path(pkgs, d.path), d.path, d.store_name, .None) is .Some { return false }
     }
     for b in born {
-        if blood.ingest.claim_declaration(mut claims, blood.ingest.pkg_id_of_path(pkgs, b.path), b.path, b.store_name, .None) is .Some { return false }
+        if luce.ingest.claim_declaration(mut claims, luce.ingest.pkg_id_of_path(pkgs, b.path), b.path, b.store_name, .None) is .Some { return false }
     }
-    let prelude = blood.resolve.std_prelude()
+    let prelude = luce.resolve.std_prelude()
     let reserved = Set.new<str>()
     for name in prelude.values_view() { let _ = reserved.insert(name.clone()) }
-    for name in blood.resolve.implicit_std_names() { let _ = reserved.insert(name.clone()) }
-    for name in blood.resolve.quote_std_names() { let _ = reserved.insert(name.clone()) }
+    for name in luce.resolve.implicit_std_names() { let _ = reserved.insert(name.clone()) }
+    for name in luce.resolve.quote_std_names() { let _ = reserved.insert(name.clone()) }
     let heads = Set.new<str>()
     let inner = Set.new<str>()
     let fulls = Set.new<str>()
     let spaces: Vec<str> = []
     for b in born {
-        let full = blood.declared_join(b.name.ns, b.name.label)
-        if b.name.ns == "" || b.lexical != b.name.ns || reserved.contains(full) || blood.testing_alias(full) is .Some || !fulls.insert(full.clone()) { return false }
+        let full = luce.declared_join(b.name.ns, b.name.label)
+        if b.name.ns == "" || b.lexical != b.name.ns || reserved.contains(full) || luce.testing_alias(full) is .Some || !fulls.insert(full.clone()) { return false }
         let segs = b.name.ns.split(".")
         for i in 0u64..segs.len() {
-            if segs[i] == "" || prelude.contains(segs[i]) || blood.resolve.prelude_companion_ns(segs[i]) is .Some { return false }
+            if segs[i] == "" || prelude.contains(segs[i]) || luce.resolve.prelude_companion_ns(segs[i]) is .Some { return false }
             if i == 0u64 { let _ = heads.insert(segs[i].clone()) } else { let _ = inner.insert(segs[i].clone()) }
         }
-        if blood.resolve.dot_builtin_owner(b.name.ns) is .Some { return false }
+        if luce.resolve.dot_builtin_owner(b.name.ns) is .Some { return false }
         spaces.push(b.name.ns.clone())
     }
     for space in spaces {
@@ -69,7 +69,7 @@ priv fn qv2e_born_fresh_ref(decls: Vec<V2Decl>, born: Vec<V2Decl>, pkgs: Vec<blo
             if d.lexical == space || d.lexical.starts_with("${space}.") { return false }
         }
         if (d.is_test && !qv2_ident_label(d.name.label)) || d.key is .Impl { .. } { continue }
-        let held = blood.declared_join(d.name.ns, d.name.label)
+        let held = luce.declared_join(d.name.ns, d.name.label)
         let segs = held.split(".")
         for i in 0u64..segs.len() {
             if inner.contains(segs[i]) || (i != 0u64 && heads.contains(segs[i])) { return false }
@@ -155,7 +155,7 @@ test "qv2_born_fresh covers deep nesting and duplicate born entries" {
     qv2e_check(empty, [qv2e_born("smoke", "dup"), qv2e_born("smoke", "dup")], false)
     qv2e_check(
         empty,
-        [qv2e_born_priv_in("src/b1.blood", "smoke", "dup", 10u64), qv2e_born_priv_in("src/b2.blood", "smoke", "dup", 11u64)],
+        [qv2e_born_priv_in("src/b1.luce", "smoke", "dup", 10u64), qv2e_born_priv_in("src/b2.luce", "smoke", "dup", 11u64)],
         false,
     )
     qv2e_check(
@@ -203,7 +203,7 @@ test "qv2_born_fresh matches reference oracle above 32 namespaces and declaratio
     qv2e_check(decls, owner_hit, false)
 
     let dup_hit = born.clone()
-    dup_hit.push(qv2e_born_priv_in("src/dup.blood", "root.mod_47", "fn_47", 99u64))
+    dup_hit.push(qv2e_born_priv_in("src/dup.luce", "root.mod_47", "fn_47", 99u64))
     qv2e_check(decls, dup_hit, false)
 
     // >32 distinct multi-segment heads with a tail root-head hit (exercising `heads.contains_str`).
@@ -239,47 +239,47 @@ test "qv2_born_fresh handles 256-segment namespaces without prefix blowup" {
     qv2e_check([qv2e_held(miss_ns, "x")], short_born, true)
 }
 
-priv fn qv2e_pkg(root: str, trust: blood.PackageTrust) -> blood.PkgMeta {
-    blood.PkgMeta { id: blood.PackageId.of_root(root), trust: trust, allow_ffi: false, root: root.clone(), entry: "" }
+priv fn qv2e_pkg(root: str, trust: luce.PackageTrust) -> luce.PkgMeta {
+    luce.PkgMeta { id: luce.PackageId.of_root(root), trust: trust, allow_ffi: false, root: root.clone(), entry: "" }
 }
 
 test "mounted std file additions stay on the checkout path and match a cold load" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "qv2-mounted-add")?
         defer { std.os.remove_all(dir) ?? () }
         assert qv2_std_seed(dir, "x + 1")? == 0u8
-        let disk = blood.drive_core.system_disk()
-        let image = blood.Hash { a: 41, b: 42, c: 43, d: 44 }
-        let id = blood.emit.BinaryIdentity.from_hash(image, "")?
+        let disk = luce.drive_core.system_disk()
+        let image = luce.Hash { a: 41, b: 42, c: 43, d: 44 }
+        let id = luce.emit.BinaryIdentity.from_hash(image, "")?
         qv2_std_seal(mut disk, dir, image)?
         let root = "$dir/app"
         std.os.mkdir_all("$root/src")?
-        std.sys.Fs.write("$root/package.blood", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
-        std.sys.Fs.write("$root/src/lib.blood", std.bytes.of_str("namespace app;\npub fn use_std() -> u64 { std.helper(3) }\n"))?
+        std.sys.Fs.write("$root/package.luce", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
+        std.sys.Fs.write("$root/src/lib.luce", std.bytes.of_str("namespace app;\npub fn use_std() -> u64 { std.helper(3) }\n"))?
         let db = "$dir/db"
         let inv = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }
-        let off = blood.drive_core.RunProfile.off()
-        let warm = blood.drive_core.env_text("LUCE_QUERY_V2_COLD") != "1"
+        let off = luce.drive_core.RunProfile.off()
+        let warm = luce.drive_core.env_text("LUCE_QUERY_V2_COLD") != "1"
         let lib0 = query_std(mut disk, "$dir/sysroot", image)?
         assert qv2_run(inv, root, mut lib0, id, mut off)?.code == 0
 
         // A declaration-free file changes layout but adds no catalog entry.
-        std.sys.Fs.write("$root/src/empty.blood", std.bytes.of_str("// comment only\n"))?
+        std.sys.Fs.write("$root/src/empty.luce", std.bytes.of_str("// comment only\n"))?
         let lib1 = query_std(mut disk, "$dir/sysroot", image)?
         let p1 = qv2_test_profile()
         assert qv2_run(inv, root, mut lib1, id, mut p1)?.code == 0
-        if warm { assert p1.query is Option.Some(q1) && (q1.fallback is blood.drive_core.QueryFallback.NoFallback) }
+        if warm { assert p1.query is Option.Some(q1) && (q1.fallback is luce.drive_core.QueryFallback.NoFallback) }
 
         // A fresh namespace adds declarations; the mounted library's catalog must carry them
         // byte-for-byte as a cold load does.
-        std.sys.Fs.write("$root/src/extra.blood", std.bytes.of_str("namespace app_extra;\npub fn twice(x: u64) -> u64 { std.helper(x) * 2 }\n"))?
+        std.sys.Fs.write("$root/src/extra.luce", std.bytes.of_str("namespace app_extra;\npub fn twice(x: u64) -> u64 { std.helper(x) * 2 }\n"))?
         let lib2 = query_std(mut disk, "$dir/sysroot", image)?
         let p2 = qv2_test_profile()
         assert qv2_run(inv, root, mut lib2, id, mut p2)?.code == 0
         if warm {
-            assert p2.query is Option.Some(q2) && (q2.fallback is blood.drive_core.QueryFallback.NoFallback)
-            assert p2.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
+            assert p2.query is Option.Some(q2) && (q2.fallback is luce.drive_core.QueryFallback.NoFallback)
+            assert p2.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
         }
         let fresh = CliInvocation { db: "$dir/cold-1", branch: "main", format: .Compact, cmd: .Check { names: [] } }
         let cold_lib1 = query_std(mut disk, "$dir/sysroot", image)?
@@ -288,18 +288,18 @@ test "mounted std file additions stay on the checkout path and match a cold load
         assert key is .Some(_) && key == qv2_accepted_key(fresh.db)?
 
         // The newly published catalog and pages stay reusable for a body edit.
-        std.sys.Fs.write("$root/src/extra.blood", std.bytes.of_str("namespace app_extra;\npub fn twice(x: u64) -> u64 { std.helper(x) + x }\n"))?
+        std.sys.Fs.write("$root/src/extra.luce", std.bytes.of_str("namespace app_extra;\npub fn twice(x: u64) -> u64 { std.helper(x) + x }\n"))?
         let lib3 = query_std(mut disk, "$dir/sysroot", image)?
         let p3 = qv2_test_profile()
         assert qv2_run(inv, root, mut lib3, id, mut p3)?.code == 0
-        if warm { assert p3.query is Option.Some(q3) && (q3.fallback is blood.drive_core.QueryFallback.NoFallback) }
+        if warm { assert p3.query is Option.Some(q3) && (q3.fallback is luce.drive_core.QueryFallback.NoFallback) }
 
         // A local namespace the mounted library already owns must take the full bind.
-        std.sys.Fs.write("$root/src/std_clash.blood", std.bytes.of_str("namespace std;\npub fn clash() -> u64 { 1 }\n"))?
+        std.sys.Fs.write("$root/src/std_clash.luce", std.bytes.of_str("namespace std;\npub fn clash() -> u64 { 1 }\n"))?
         let lib4 = query_std(mut disk, "$dir/sysroot", image)?
         let p4 = qv2_test_profile()
         let warm_clash = qv2_run(inv, root, mut lib4, id, mut p4)?
-        if warm { assert p4.query is Option.Some(q4) && (q4.fallback is blood.drive_core.QueryFallback.LayoutChanged) }
+        if warm { assert p4.query is Option.Some(q4) && (q4.fallback is luce.drive_core.QueryFallback.LayoutChanged) }
         let fresh_clash = CliInvocation { db: "$dir/cold-2", branch: "main", format: .Compact, cmd: .Check { names: [] } }
         let cold_lib2 = query_std(mut disk, "$dir/sysroot", image)?
         let cold_clash = qv2_run(fresh_clash, root, mut cold_lib2, id, mut off)?
@@ -309,111 +309,111 @@ test "mounted std file additions stay on the checkout path and match a cold load
 
 test "checkout admission keeps a file addition on the fast path in check demand" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "qv2-admit-check-add")?
         defer { std.os.remove_all(dir) ?? () }
-        let disk = blood.drive_core.system_disk()
+        let disk = luce.drive_core.system_disk()
         let root = "$dir/app"
         std.os.mkdir_all("$root/src")?
-        std.sys.Fs.write("$root/package.blood", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
-        std.sys.Fs.write("$root/src/lib.blood", std.bytes.of_str("namespace app;\npub fn helper() -> u64 { 1 }\n"))?
+        std.sys.Fs.write("$root/package.luce", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
+        std.sys.Fs.write("$root/src/lib.luce", std.bytes.of_str("namespace app;\npub fn helper() -> u64 { 1 }\n"))?
         let db = "$dir/db"
         let inv = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 51, b: 52, c: 53, d: 54 }, "")?
-        let off = blood.drive_core.RunProfile.off()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 51, b: 52, c: 53, d: 54 }, "")?
+        let off = luce.drive_core.RunProfile.off()
         let lib0 = QueryStd {}
         assert qv2_run(inv, root, mut lib0, id, mut off)?.code == 0
-        if blood.drive_core.env_text("LUCE_QUERY_V2_COLD") == "1" { return }
-        std.sys.Fs.write("$root/src/extra.blood", std.bytes.of_str("namespace app_extra;\npub fn added() -> u64 { 7 }\n"))?
+        if luce.drive_core.env_text("LUCE_QUERY_V2_COLD") == "1" { return }
+        std.sys.Fs.write("$root/src/extra.luce", std.bytes.of_str("namespace app_extra;\npub fn added() -> u64 { 7 }\n"))?
 
-        let owner = qv2_open_writer(k2_store_dir(db), blood.query.K2_WRITER, "main").value()?
+        let owner = qv2_open_writer(k2_store_dir(db), luce.query.K2_WRITER, "main").value()?
         let q = qv2_request(db, inv.cmd, id)
         let prof = qv2_test_profile()
-        let phase = blood.drive_core.start_span(mut prof, .Discover)
+        let phase = luce.drive_core.start_span(mut prof, .Discover)
         let lib1 = QueryStd {}
         let prep = qv2_admit_checkout_with(mut disk, inv, root, mut lib1, mut owner, mut q, mut prof, mut phase, .Check)?
-        let _ = blood.drive_core.finish_span(mut prof, phase)
+        let _ = luce.drive_core.finish_span(mut prof, phase)
         assert prep.edits_len == 1
         assert prep.sites.reuse is .None
         assert !(prep.sites.origin is .Incomplete)
-        assert prep.changed_paths.len() == 1 && prep.changed_paths.contains("src/extra.blood")
-        assert prep.sites.names.contains(blood_core.DefName { pkg: "app", ns: "app", label: "helper" })
-        assert prep.sites.names.contains(blood_core.DefName { pkg: "app", ns: "app_extra", label: "added" })
-        assert match prof.query { .None => true, .Some(qf) => qf.fallback is blood.drive_core.QueryFallback.NoFallback }
-        assert prof.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
+        assert prep.changed_paths.len() == 1 && prep.changed_paths.contains("src/extra.luce")
+        assert prep.sites.names.contains(luce_core.DefName { pkg: "app", ns: "app", label: "helper" })
+        assert prep.sites.names.contains(luce_core.DefName { pkg: "app", ns: "app_extra", label: "added" })
+        assert match prof.query { .None => true, .Some(qf) => qf.fallback is luce.drive_core.QueryFallback.NoFallback }
+        assert prof.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
 
         // The same admission with a mounted std library keeps every mounted declaration.
         let mdir = std.os.temp_dir(sse_tmp(), "qv2-admit-check-mounted")?
         defer { std.os.remove_all(mdir) ?? () }
         assert qv2_std_seed(mdir, "x + 1")? == 0u8
-        let image = blood.Hash { a: 61, b: 62, c: 63, d: 64 }
-        let mid = blood.emit.BinaryIdentity.from_hash(image, "")?
+        let image = luce.Hash { a: 61, b: 62, c: 63, d: 64 }
+        let mid = luce.emit.BinaryIdentity.from_hash(image, "")?
         qv2_std_seal(mut disk, mdir, image)?
         let mroot = "$mdir/app"
         std.os.mkdir_all("$mroot/src")?
-        std.sys.Fs.write("$mroot/package.blood", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
-        std.sys.Fs.write("$mroot/src/lib.blood", std.bytes.of_str("namespace app;\npub fn use_std() -> u64 { std.helper(1) }\n"))?
+        std.sys.Fs.write("$mroot/package.luce", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
+        std.sys.Fs.write("$mroot/src/lib.luce", std.bytes.of_str("namespace app;\npub fn use_std() -> u64 { std.helper(1) }\n"))?
         let mdb = "$mdir/db"
         let minv = CliInvocation { db: mdb.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }
         let mlib0 = query_std(mut disk, "$mdir/sysroot", image)?
         assert qv2_run(minv, mroot, mut mlib0, mid, mut off)?.code == 0
-        std.sys.Fs.write("$mroot/src/extra.blood", std.bytes.of_str("namespace app_extra;\npub fn added() -> u64 { 7 }\n"))?
+        std.sys.Fs.write("$mroot/src/extra.luce", std.bytes.of_str("namespace app_extra;\npub fn added() -> u64 { 7 }\n"))?
 
-        let mowner = qv2_open_writer(k2_store_dir(mdb), blood.query.K2_WRITER, "main").value()?
+        let mowner = qv2_open_writer(k2_store_dir(mdb), luce.query.K2_WRITER, "main").value()?
         let mq = qv2_request(mdb, minv.cmd, mid)
         let mprof = qv2_test_profile()
-        let mphase = blood.drive_core.start_span(mut mprof, .Discover)
+        let mphase = luce.drive_core.start_span(mut mprof, .Discover)
         let mlib1 = query_std(mut disk, "$mdir/sysroot", image)?
         let mprep = qv2_admit_checkout_with(mut disk, minv, mroot, mut mlib1, mut mowner, mut mq, mut mprof, mut mphase, .Check)?
-        let _ = blood.drive_core.finish_span(mut mprof, mphase)
+        let _ = luce.drive_core.finish_span(mut mprof, mphase)
         assert mprep.edits_len == 1
         assert mprep.sites.reuse is .None
-        let std_helper = blood_core.DefName { pkg: "std", ns: "std", label: "helper" }
+        let std_helper = luce_core.DefName { pkg: "std", ns: "std", label: "helper" }
         assert mprep.sites.origin is .Mounted
         assert mprep.sites.library.sources.probe(std_helper) is .Some(_)
         assert mprep.decls.any(|d| d.name == std_helper)
         assert !(mprep.sites.origin is .Incomplete)
-        assert mprep.changed_paths.len() == 1 && mprep.changed_paths.contains("src/extra.blood")
-        assert mprep.sites.names.contains(blood_core.DefName { pkg: "app", ns: "app", label: "use_std" })
-        assert mprep.sites.names.contains(blood_core.DefName { pkg: "app", ns: "app_extra", label: "added" })
-        assert match mprof.query { .None => true, .Some(mqf) => mqf.fallback is blood.drive_core.QueryFallback.NoFallback }
-        assert mprof.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
+        assert mprep.changed_paths.len() == 1 && mprep.changed_paths.contains("src/extra.luce")
+        assert mprep.sites.names.contains(luce_core.DefName { pkg: "app", ns: "app", label: "use_std" })
+        assert mprep.sites.names.contains(luce_core.DefName { pkg: "app", ns: "app_extra", label: "added" })
+        assert match mprof.query { .None => true, .Some(mqf) => mqf.fallback is luce.drive_core.QueryFallback.NoFallback }
+        assert mprof.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
     }
 }
 
 test "mounted layout admission fails closed on malformed or shadowing metadata" {
-    let std_pkg = qv2e_pkg("std", blood.PackageTrust.Std)
-    let app_pkg = qv2e_pkg("", blood.PackageTrust.User)
-    let valid = QueryStd { paths: ["std/lib.blood"], packages: [std_pkg.clone()] }
+    let std_pkg = qv2e_pkg("std", luce.PackageTrust.Std)
+    let app_pkg = qv2e_pkg("", luce.PackageTrust.User)
+    let valid = QueryStd { paths: ["std/lib.luce"], packages: [std_pkg.clone()] }
     assert qv2_mounted_layout_ok(QueryStd {})
     assert qv2_mounted_layout_ok(valid)
-    assert !qv2_mounted_layout_ok(QueryStd { paths: ["std/lib.blood"], packages: [] })
-    assert !qv2_mounted_layout_ok(QueryStd { paths: ["std/lib.blood"], packages: [qv2e_pkg("", blood.PackageTrust.Std)] })
+    assert !qv2_mounted_layout_ok(QueryStd { paths: ["std/lib.luce"], packages: [] })
+    assert !qv2_mounted_layout_ok(QueryStd { paths: ["std/lib.luce"], packages: [qv2e_pkg("", luce.PackageTrust.Std)] })
 
-    let delta = blood.ingest.IngestDelta { pkgs: [std_pkg.clone(), app_pkg.clone()], ops: [] }
+    let delta = luce.ingest.IngestDelta { pkgs: [std_pkg.clone(), app_pkg.clone()], ops: [] }
     let added = Set.new<str>()
-    let _ = added.insert("src/extra.blood")
+    let _ = added.insert("src/extra.luce")
     assert qv2_mounted_delta_ok(valid, delta, added)
     assert qv2_mounted_delta_ok(QueryStd {}, delta, added)
     let no_added = Set.new<str>()
-    assert qv2_mounted_delta_ok(QueryStd { paths: ["std/lib.blood"], packages: [] }, delta, no_added)
+    assert qv2_mounted_delta_ok(QueryStd { paths: ["std/lib.luce"], packages: [] }, delta, no_added)
 
     // Foreign .Std packages and packages nested under a mounted root are refused.
-    let foreign_std = qv2e_pkg("other", blood.PackageTrust.Std)
-    let with_foreign = blood.ingest.IngestDelta { pkgs: [std_pkg.clone(), app_pkg.clone(), foreign_std], ops: [] }
+    let foreign_std = qv2e_pkg("other", luce.PackageTrust.Std)
+    let with_foreign = luce.ingest.IngestDelta { pkgs: [std_pkg.clone(), app_pkg.clone(), foreign_std], ops: [] }
     assert !qv2_mounted_delta_ok(valid, with_foreign, added)
-    let nested = qv2e_pkg("std/sub", blood.PackageTrust.User)
-    let with_nested = blood.ingest.IngestDelta { pkgs: [std_pkg.clone(), app_pkg.clone(), nested], ops: [] }
+    let nested = qv2e_pkg("std/sub", luce.PackageTrust.User)
+    let with_nested = luce.ingest.IngestDelta { pkgs: [std_pkg.clone(), app_pkg.clone(), nested], ops: [] }
     assert !qv2_mounted_delta_ok(valid, with_nested, added)
-    let bad_root = QueryStd { paths: ["std/lib.blood"], packages: [qv2e_pkg("", blood.PackageTrust.Std)] }
+    let bad_root = QueryStd { paths: ["std/lib.luce"], packages: [qv2e_pkg("", luce.PackageTrust.Std)] }
     assert !qv2_mounted_delta_ok(bad_root, delta, added)
 
     // Additions inside a mounted root or at a mounted path never take the fast path.
     let in_std = Set.new<str>()
-    let _ = in_std.insert("std/extra.blood")
+    let _ = in_std.insert("std/extra.luce")
     assert !qv2_mounted_delta_ok(valid, delta, in_std)
     let same_path = Set.new<str>()
-    let _ = same_path.insert("std/lib.blood")
+    let _ = same_path.insert("std/lib.luce")
     assert !qv2_mounted_delta_ok(valid, delta, same_path)
 
     // Case-folded and normalized additions at the mounted root are refused too.
@@ -423,7 +423,7 @@ test "mounted layout admission fails closed on malformed or shadowing metadata" 
         assert !qv2_mounted_delta_ok(valid, delta, folded_add)
     }
     // The delta must still carry the mounted package metadata that owns its path.
-    let missing_mounted = blood.ingest.IngestDelta { pkgs: [app_pkg.clone()], ops: [] }
+    let missing_mounted = luce.ingest.IngestDelta { pkgs: [app_pkg.clone()], ops: [] }
     assert !qv2_mounted_delta_ok(valid, missing_mounted, added)
     // Package-only metadata still protects its root when no mounted paths are listed.
     let pkg_only = QueryStd { paths: [], packages: [std_pkg.clone()] }
@@ -431,43 +431,43 @@ test "mounted layout admission fails closed on malformed or shadowing metadata" 
     assert qv2_mounted_delta_ok(pkg_only, delta, added)
     assert !qv2_mounted_delta_ok(pkg_only, delta, in_std)
     assert !qv2_mounted_delta_ok(pkg_only, missing_mounted, added)
-    let spoofed = blood.PkgMeta { id: std_pkg.id, trust: blood.PackageTrust.Std, allow_ffi: false, root: "src", entry: "" }
-    let with_spoofed = blood.ingest.IngestDelta { pkgs: [spoofed, app_pkg.clone()], ops: [] }
+    let spoofed = luce.PkgMeta { id: std_pkg.id, trust: luce.PackageTrust.Std, allow_ffi: false, root: "src", entry: "" }
+    let with_spoofed = luce.ingest.IngestDelta { pkgs: [spoofed, app_pkg.clone()], ops: [] }
     assert !qv2_mounted_delta_ok(valid, with_spoofed, added)
-    let dup_lib = QueryStd { paths: ["std/lib.blood"], packages: [std_pkg.clone(), std_pkg.clone()] }
+    let dup_lib = QueryStd { paths: ["std/lib.luce"], packages: [std_pkg.clone(), std_pkg.clone()] }
     assert !qv2_mounted_delta_ok(dup_lib, delta, added)
-    let altered = blood.PkgMeta { trust: blood.PackageTrust.User, ..std_pkg.clone() }
-    let with_altered = blood.ingest.IngestDelta { pkgs: [altered, app_pkg.clone()], ops: [] }
+    let altered = luce.PkgMeta { trust: luce.PackageTrust.User, ..std_pkg.clone() }
+    let with_altered = luce.ingest.IngestDelta { pkgs: [altered, app_pkg.clone()], ops: [] }
     assert !qv2_mounted_delta_ok(valid, with_altered, added)
 }
 
 test "mounted std diagnostic on catalog-changing addition preserves std source context" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "qv2-mounted-diag")?
         defer { std.os.remove_all(dir) ?? () }
         assert qv2_std_source(dir, "namespace std;\nfn sink(move s: str) { () }\npub fn helper(x: u64) -> u64 { x }\npub fn uncalled_uam(move x: str) -> str { sink(move x); x }\n")? == 0u8
-        let disk = blood.drive_core.system_disk()
-        let image = blood.Hash { a: 71, b: 72, c: 73, d: 74 }
-        let id = blood.emit.BinaryIdentity.from_hash(image, "")?
+        let disk = luce.drive_core.system_disk()
+        let image = luce.Hash { a: 71, b: 72, c: 73, d: 74 }
+        let id = luce.emit.BinaryIdentity.from_hash(image, "")?
         qv2_std_seal(mut disk, dir, image)?
         let root = "$dir/app"
         std.os.mkdir_all("$root/src")?
-        std.sys.Fs.write("$root/package.blood", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
-        std.sys.Fs.write("$root/src/lib.blood", std.bytes.of_str("namespace app;\npub fn ok() -> u64 { std.helper(1) }\n"))?
+        std.sys.Fs.write("$root/package.luce", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
+        std.sys.Fs.write("$root/src/lib.luce", std.bytes.of_str("namespace app;\npub fn ok() -> u64 { std.helper(1) }\n"))?
         let db = "$dir/db"
-        let off = blood.drive_core.RunProfile.off()
+        let off = luce.drive_core.RunProfile.off()
         let lib0 = query_std(mut disk, "$dir/sysroot", image)?
         assert qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }, root, mut lib0, id, mut off)?.code == 0
-        std.sys.Fs.write("$root/src/extra.blood", std.bytes.of_str("namespace app_extra;\npub fn twice(x: u64) -> u64 { std.helper(x) * 2 }\n"))?
+        std.sys.Fs.write("$root/src/extra.luce", std.bytes.of_str("namespace app_extra;\npub fn twice(x: u64) -> u64 { std.helper(x) * 2 }\n"))?
         let lib1 = query_std(mut disk, "$dir/sysroot", image)?
         let p_err = qv2_test_profile()
-        let warm_err = qv2_run(CliInvocation { db: db, branch: "main", format: .Compact, cmd: .Check { names: ["std/lib.blood"] } }, root, mut lib1, id, mut p_err)?
+        let warm_err = qv2_run(CliInvocation { db: db, branch: "main", format: .Compact, cmd: .Check { names: ["std/lib.luce"] } }, root, mut lib1, id, mut p_err)?
         let cold_lib = query_std(mut disk, "$dir/sysroot", image)?
-        let cold_err = qv2_run(CliInvocation { db: "$dir/cold-err", branch: "main", format: .Compact, cmd: .Check { names: ["std/lib.blood"] } }, root, mut cold_lib, id, mut off)?
-        assert warm_err.code == 1u8 && warm_err.code == cold_err.code && warm_err.text == cold_err.text && warm_err.text.contains("std/lib.blood")
-        if blood.drive_core.env_text("LUCE_QUERY_V2_COLD") != "1" {
-            assert p_err.query is Option.Some(qe) && (qe.fallback is blood.drive_core.QueryFallback.NoFallback)
+        let cold_err = qv2_run(CliInvocation { db: "$dir/cold-err", branch: "main", format: .Compact, cmd: .Check { names: ["std/lib.luce"] } }, root, mut cold_lib, id, mut off)?
+        assert warm_err.code == 1u8 && warm_err.code == cold_err.code && warm_err.text == cold_err.text && warm_err.text.contains("std/lib.luce")
+        if luce.drive_core.env_text("LUCE_QUERY_V2_COLD") != "1" {
+            assert p_err.query is Option.Some(qe) && (qe.fallback is luce.drive_core.QueryFallback.NoFallback)
         }
     }
 }
@@ -531,26 +531,26 @@ pub trait Val { fn tag(x: Self) -> u8; }
 
 test "warm dev build body edit in file with multi-output @derive stays off fallback_full_stage" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "qv2-multi-out-dev")?
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         std.os.mkdir_all("$root/src")?
         std.os.mkdir_all("$root/std")?
-        std.sys.Fs.write("$root/workspace.blood", std.bytes.of_str("Workspace { members: [\"std\", \".\"] }\n"))?
-        std.sys.Fs.write("$root/package.blood", std.bytes.of_str("Package { name: \"app\", batches: [Batch { name: \"app\", include: [\"src/\"] }] }\n"))?
-        std.sys.Fs.write("$root/std/package.blood", std.bytes.of_str("Package { name: \"std\", trust: .Std }\n"))?
-        std.sys.Fs.write("$root/std/probe.blood", std.bytes.of_str(blood.query.LIVE_DERIVER_STD_SRC))?
-        std.sys.Fs.write("$root/src/deriver.blood", std.bytes.of_str(QV2E_MULTI_DERIVER))?
-        let main_path = "$root/src/main.blood"
+        std.sys.Fs.write("$root/workspace.luce", std.bytes.of_str("Workspace { members: [\"std\", \".\"] }\n"))?
+        std.sys.Fs.write("$root/package.luce", std.bytes.of_str("Package { name: \"app\", batches: [Batch { name: \"app\", include: [\"src/\"] }] }\n"))?
+        std.sys.Fs.write("$root/std/package.luce", std.bytes.of_str("Package { name: \"std\", trust: .Std }\n"))?
+        std.sys.Fs.write("$root/std/probe.luce", std.bytes.of_str(luce.query.LIVE_DERIVER_STD_SRC))?
+        std.sys.Fs.write("$root/src/deriver.luce", std.bytes.of_str(QV2E_MULTI_DERIVER))?
+        let main_path = "$root/src/main.luce"
         std.sys.Fs.write(main_path, std.bytes.of_str(
             "namespace d;\n@derive(Val)\npriv enum Mode { Auto, Always }\npriv fn exec() -> u8 { 41u8 }\npub fn main() -> u8 { exec() }\n"
         ))?
         let db = "$dir/db"
         let out = "$dir/app.bin"
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 81, b: 82, c: 83, d: 84 }, "")?
-        let off = blood.drive_core.RunProfile.off()
-        let warm = blood.drive_core.env_text("LUCE_QUERY_V2_COLD") != "1"
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 81, b: 82, c: 83, d: 84 }, "")?
+        let off = luce.drive_core.RunProfile.off()
+        let warm = luce.drive_core.env_text("LUCE_QUERY_V2_COLD") != "1"
         let lib0 = QueryStd {}
 
         // Step 1: `load --stage-only .` followed by initial `build --dev`.
@@ -558,7 +558,7 @@ test "warm dev build body edit in file with multi-output @derive stays off fallb
         let build_inv = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Build { entry: "d.main", out: out.clone(), dev: true } }
         assert qv2_run(build_inv, root, mut lib0, id, mut off)?.code == 0u8
         let ran0 = std.sys.Process.run_status(std.sys.argv_command([out.clone()]))?
-        assert blood.drive_core.exit_code(ran0.status) == 41
+        assert luce.drive_core.exit_code(ran0.status) == 41
 
         // Step 2: 1-line body edit in `exec` must stay on `checkout_edit` (`0 FallbackFullStage`).
         std.sys.Fs.write(main_path, std.bytes.of_str(
@@ -567,11 +567,11 @@ test "warm dev build body edit in file with multi-output @derive stays off fallb
         let p1 = qv2_test_profile()
         assert qv2_run(build_inv, root, mut lib0, id, mut p1)?.code == 0u8
         if warm {
-            assert p1.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
-            assert p1.query is Option.Some(q1) && (q1.fallback is blood.drive_core.QueryFallback.NoFallback)
+            assert p1.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
+            assert p1.query is Option.Some(q1) && (q1.fallback is luce.drive_core.QueryFallback.NoFallback)
         }
         let ran1 = std.sys.Process.run_status(std.sys.argv_command([out.clone()]))?
-        assert blood.drive_core.exit_code(ran1.status) == 42
+        assert luce.drive_core.exit_code(ran1.status) == 42
 
         // Step 3: Body edit calling the private synthetic companion `Mode.parse()` resolves via `own_pins`
         // and still stays at `0 FallbackFullStage`.
@@ -581,11 +581,11 @@ test "warm dev build body edit in file with multi-output @derive stays off fallb
         let p2 = qv2_test_profile()
         assert qv2_run(build_inv, root, mut lib0, id, mut p2)?.code == 0u8
         if warm {
-            assert p2.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
-            assert p2.query is Option.Some(q2) && (q2.fallback is blood.drive_core.QueryFallback.NoFallback)
+            assert p2.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
+            assert p2.query is Option.Some(q2) && (q2.fallback is luce.drive_core.QueryFallback.NoFallback)
         }
         let ran2 = std.sys.Process.run_status(std.sys.argv_command([out.clone()]))?
-        assert blood.drive_core.exit_code(ran2.status) == 77
+        assert luce.drive_core.exit_code(ran2.status) == 77
 
         // Step 4: Streaming path (`checkout.index` sidecar absent) also stays at `0 FallbackFullStage`.
         std.sys.Fs.remove("$db/k2-cache/image/checkout.index") ?? ()
@@ -596,35 +596,35 @@ test "warm dev build body edit in file with multi-output @derive stays off fallb
         let p3 = qv2_test_profile()
         assert qv2_run(build_inv, root, mut lib0, id, mut p3)?.code == 0u8
         if warm {
-            assert p3.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
-            assert p3.query is Option.Some(q3) && (q3.fallback is blood.drive_core.QueryFallback.NoFallback)
+            assert p3.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
+            assert p3.query is Option.Some(q3) && (q3.fallback is luce.drive_core.QueryFallback.NoFallback)
         }
         let ran3 = std.sys.Process.run_status(std.sys.argv_command([out.clone()]))?
-        assert blood.drive_core.exit_code(ran3.status) == 78
+        assert luce.drive_core.exit_code(ran3.status) == 78
 
         // Step 5: Cold-vs-warm build parity on the final edited source.
         let cold_out = "$dir/cold.bin"
         let cold_inv = CliInvocation { db: "$dir/cold-db", branch: "main", format: .Compact, cmd: .Build { entry: "d.main", out: cold_out.clone(), dev: true } }
         assert qv2_run(cold_inv, root, mut lib0, id, mut off)?.code == 0u8
         let ran_cold = std.sys.Process.run_status(std.sys.argv_command([cold_out]))?
-        assert blood.drive_core.exit_code(ran_cold.status) == 78
+        assert luce.drive_core.exit_code(ran_cold.status) == 78
     }
 }
 
 test "warm check preserves forwarded multi-output derives and falls back soundly on structural edits" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "qv2-multi-out-fwd")?
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         std.os.mkdir_all("$root/src")?
         std.os.mkdir_all("$root/std")?
-        std.sys.Fs.write("$root/workspace.blood", std.bytes.of_str("Workspace { members: [\"std\", \".\"] }\n"))?
-        std.sys.Fs.write("$root/package.blood", std.bytes.of_str("Package { name: \"app\", batches: [Batch { name: \"app\", include: [\"src/\"] }] }\n"))?
-        std.sys.Fs.write("$root/std/package.blood", std.bytes.of_str("Package { name: \"std\", trust: .Std }\n"))?
-        std.sys.Fs.write("$root/std/probe.blood", std.bytes.of_str(blood.query.LIVE_DERIVER_STD_SRC))?
-        std.sys.Fs.write("$root/src/schema.blood", std.bytes.of_str(DDT_SCHEMA))?
-        std.sys.Fs.write("$root/src/deriver.blood", std.bytes.of_str("""
+        std.sys.Fs.write("$root/workspace.luce", std.bytes.of_str("Workspace { members: [\"std\", \".\"] }\n"))?
+        std.sys.Fs.write("$root/package.luce", std.bytes.of_str("Package { name: \"app\", batches: [Batch { name: \"app\", include: [\"src/\"] }] }\n"))?
+        std.sys.Fs.write("$root/std/package.luce", std.bytes.of_str("Package { name: \"std\", trust: .Std }\n"))?
+        std.sys.Fs.write("$root/std/probe.luce", std.bytes.of_str(luce.query.LIVE_DERIVER_STD_SRC))?
+        std.sys.Fs.write("$root/src/schema.luce", std.bytes.of_str(DDT_SCHEMA))?
+        std.sys.Fs.write("$root/src/deriver.luce", std.bytes.of_str("""
 namespace d;
 pub fn gen_eq(sc: Sch) -> Plan {
     let _ = sc
@@ -658,15 +658,15 @@ pub fn gen_soa(sc: Sch) -> Plan {
 @deriver(gen_soa, outputs: ["struct {T}.SoA"], forward_derives: ["{T}.SoA"])
 pub trait SoA {}
 """))?
-        let main_path = "$root/src/main.blood"
+        let main_path = "$root/src/main.luce"
         std.sys.Fs.write(main_path, std.bytes.of_str(
             "namespace d;\n@derive(SoA, std.Eq)\npriv struct Row { id: u64 }\npriv fn Row.SoA.tag() -> u8 { 10u8 }\npriv fn helper() -> u8 { 1u8 }\npub fn entry() -> u8 { Row.SoA.tag() + helper() }\n"
         ))?
         let db = "$dir/db"
         let inv = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 91, b: 92, c: 93, d: 94 }, "")?
-        let off = blood.drive_core.RunProfile.off()
-        let warm = blood.drive_core.env_text("LUCE_QUERY_V2_COLD") != "1"
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 91, b: 92, c: 93, d: 94 }, "")?
+        let off = luce.drive_core.RunProfile.off()
+        let warm = luce.drive_core.env_text("LUCE_QUERY_V2_COLD") != "1"
         let lib = QueryStd {}
 
         assert qv2_run(inv, root, mut lib, id, mut off)?.code == 0u8
@@ -679,8 +679,8 @@ pub trait SoA {}
         let p_edit = qv2_test_profile()
         assert qv2_run(inv, root, mut lib, id, mut p_edit)?.code == 0u8
         if warm {
-            assert p_edit.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
-            assert p_edit.query is Option.Some(q) && (q.fallback is blood.drive_core.QueryFallback.NoFallback)
+            assert p_edit.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
+            assert p_edit.query is Option.Some(q) && (q.fallback is luce.drive_core.QueryFallback.NoFallback)
         }
         let cold1_db = "$dir/cold-1"
         assert qv2_run(CliInvocation { db: cold1_db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }, root, mut lib, id, mut off)?.code == 0u8
@@ -695,7 +695,7 @@ pub trait SoA {}
         let warm_del = qv2_run(inv, root, mut lib, id, mut p_del)?
         let cold_del = qv2_run(CliInvocation { db: "$dir/cold-del", branch: "main", format: .Compact, cmd: .Check { names: [] } }, root, mut lib, id, mut off)?
         assert warm_del.code != 0u8 && warm_del.code == cold_del.code && warm_del.text == cold_del.text
-        if warm { assert p_del.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 1 }
+        if warm { assert p_del.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 1 }
 
         // 3. Negative control: removing the forwarded sibling `std.Eq` MUST fall back and match cold.
         std.sys.Fs.write(main_path, std.bytes.of_str(
@@ -703,7 +703,7 @@ pub trait SoA {}
         ))?
         let p_rm_sib = qv2_test_profile()
         assert qv2_run(inv, root, mut lib, id, mut p_rm_sib)?.code == 0u8
-        if warm { assert p_rm_sib.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 1 }
+        if warm { assert p_rm_sib.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 1 }
         let cold2_db = "$dir/cold-2"
         assert qv2_run(CliInvocation { db: cold2_db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }, root, mut lib, id, mut off)?.code == 0u8
         assert qv2_accepted_key(db)? == qv2_accepted_key(cold2_db)?
@@ -717,7 +717,7 @@ pub trait SoA {}
         let warm_dup = qv2_run(inv, root, mut lib, id, mut p_dup)?
         let cold_dup = qv2_run(CliInvocation { db: "$dir/cold-dup", branch: "main", format: .Compact, cmd: .Check { names: [] } }, root, mut lib, id, mut off)?
         assert warm_dup.code != 0u8 && warm_dup.code == cold_dup.code && warm_dup.text == cold_dup.text
-        if warm { assert p_dup.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 1 }
+        if warm { assert p_dup.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 1 }
 
         // 5. Negative control: removing `@derive(SoA)` altogether MUST fall back and match cold.
         std.sys.Fs.write(main_path, std.bytes.of_str(
@@ -725,7 +725,7 @@ pub trait SoA {}
         ))?
         let p_rm_soa = qv2_test_profile()
         assert qv2_run(inv, root, mut lib, id, mut p_rm_soa)?.code == 0u8
-        if warm { assert p_rm_soa.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 1 }
+        if warm { assert p_rm_soa.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 1 }
         let cold3_db = "$dir/cold-3"
         assert qv2_run(CliInvocation { db: cold3_db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }, root, mut lib, id, mut off)?.code == 0u8
         assert qv2_accepted_key(db)? == qv2_accepted_key(cold3_db)?
@@ -796,18 +796,18 @@ pub trait Patch {}
 
 test "warm edit preserves private synthetic receiver calls across indexed and streaming checkout paths" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "qv2-priv-synth-dot")?
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         std.os.mkdir_all("$root/src")?
         std.os.mkdir_all("$root/std")?
-        std.sys.Fs.write("$root/workspace.blood", std.bytes.of_str("Workspace { members: [\"std\", \".\"] }\n"))?
-        std.sys.Fs.write("$root/package.blood", std.bytes.of_str("Package { name: \"app\", batches: [Batch { name: \"app\", include: [\"src/\"] }] }\n"))?
-        std.sys.Fs.write("$root/std/package.blood", std.bytes.of_str("Package { name: \"std\", trust: .Std }\n"))?
-        std.sys.Fs.write("$root/std/probe.blood", std.bytes.of_str(blood.query.LIVE_DERIVER_STD_SRC))?
-        std.sys.Fs.write("$root/src/deriver.blood", std.bytes.of_str(QV2E_PRIV_PATCH_DERIVER))?
-        let main_path = "$root/src/main.blood"
+        std.sys.Fs.write("$root/workspace.luce", std.bytes.of_str("Workspace { members: [\"std\", \".\"] }\n"))?
+        std.sys.Fs.write("$root/package.luce", std.bytes.of_str("Package { name: \"app\", batches: [Batch { name: \"app\", include: [\"src/\"] }] }\n"))?
+        std.sys.Fs.write("$root/std/package.luce", std.bytes.of_str("Package { name: \"std\", trust: .Std }\n"))?
+        std.sys.Fs.write("$root/std/probe.luce", std.bytes.of_str(luce.query.LIVE_DERIVER_STD_SRC))?
+        std.sys.Fs.write("$root/src/deriver.luce", std.bytes.of_str(QV2E_PRIV_PATCH_DERIVER))?
+        let main_path = "$root/src/main.luce"
         std.sys.Fs.write(main_path, std.bytes.of_str(
             "namespace d;\n@derive(Patch)\npriv struct Row {}\npriv fn exec(patch: RowPatch) -> u8 { patch.tag() }\npub fn main() -> u8 { exec(RowPatch {}) }\n"
         ))?
@@ -815,16 +815,16 @@ test "warm edit preserves private synthetic receiver calls across indexed and st
         let out = "$dir/app.bin"
         let chk_inv = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }
         let bld_inv = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Build { entry: "d.main", out: out.clone(), dev: true } }
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 101, b: 102, c: 103, d: 104 }, "")?
-        let off = blood.drive_core.RunProfile.off()
-        let warm = blood.drive_core.env_text("LUCE_QUERY_V2_COLD") != "1"
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 101, b: 102, c: 103, d: 104 }, "")?
+        let off = luce.drive_core.RunProfile.off()
+        let warm = luce.drive_core.env_text("LUCE_QUERY_V2_COLD") != "1"
         let lib = QueryStd {}
 
         // Cold seed for both check (`.BranchGreen`) and dev image (`.Selection`).
         assert qv2_run(chk_inv, root, mut lib, id, mut off)?.code == 0u8
         assert qv2_run(bld_inv, root, mut lib, id, mut off)?.code == 0u8
         let ran0 = std.sys.Process.run_status(std.sys.argv_command([out.clone()]))?
-        assert blood.drive_core.exit_code(ran0.status) == 53
+        assert luce.drive_core.exit_code(ran0.status) == 53
 
         // 1. Indexed warm edit (`checkout.index` present) keeping receiver call `patch.tag()`.
         std.sys.Fs.write(main_path, std.bytes.of_str(
@@ -833,17 +833,17 @@ test "warm edit preserves private synthetic receiver calls across indexed and st
         let p_chk1 = qv2_test_profile()
         assert qv2_run(chk_inv, root, mut lib, id, mut p_chk1)?.code == 0u8
         if warm {
-            assert p_chk1.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
-            assert p_chk1.query is Option.Some(q) && (q.fallback is blood.drive_core.QueryFallback.NoFallback)
+            assert p_chk1.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
+            assert p_chk1.query is Option.Some(q) && (q.fallback is luce.drive_core.QueryFallback.NoFallback)
         }
         let p_bld1 = qv2_test_profile()
         assert qv2_run(bld_inv, root, mut lib, id, mut p_bld1)?.code == 0u8
         if warm {
-            assert p_bld1.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
-            assert p_bld1.query is Option.Some(q) && (q.fallback is blood.drive_core.QueryFallback.NoFallback)
+            assert p_bld1.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
+            assert p_bld1.query is Option.Some(q) && (q.fallback is luce.drive_core.QueryFallback.NoFallback)
         }
         let ran1 = std.sys.Process.run_status(std.sys.argv_command([out.clone()]))?
-        assert blood.drive_core.exit_code(ran1.status) == 54
+        assert luce.drive_core.exit_code(ran1.status) == 54
         let cold1_db = "$dir/cold-1"
         assert qv2_run(CliInvocation { db: cold1_db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }, root, mut lib, id, mut off)?.code == 0u8
         assert qv2_accepted_key(db)? == qv2_accepted_key(cold1_db)?
@@ -857,17 +857,17 @@ test "warm edit preserves private synthetic receiver calls across indexed and st
         let p_chk2 = qv2_test_profile()
         assert qv2_run(chk_inv, root, mut lib, id, mut p_chk2)?.code == 0u8
         if warm {
-            assert p_chk2.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
-            assert p_chk2.query is Option.Some(q) && (q.fallback is blood.drive_core.QueryFallback.NoFallback)
+            assert p_chk2.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
+            assert p_chk2.query is Option.Some(q) && (q.fallback is luce.drive_core.QueryFallback.NoFallback)
         }
         let p_bld2 = qv2_test_profile()
         assert qv2_run(bld_inv, root, mut lib, id, mut p_bld2)?.code == 0u8
         if warm {
-            assert p_bld2.stats[blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
-            assert p_bld2.query is Option.Some(q) && (q.fallback is blood.drive_core.QueryFallback.NoFallback)
+            assert p_bld2.stats[luce.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()].calls == 0
+            assert p_bld2.query is Option.Some(q) && (q.fallback is luce.drive_core.QueryFallback.NoFallback)
         }
         let ran2 = std.sys.Process.run_status(std.sys.argv_command([out.clone()]))?
-        assert blood.drive_core.exit_code(ran2.status) == 55
+        assert luce.drive_core.exit_code(ran2.status) == 55
         let cold2_db = "$dir/cold-2"
         assert qv2_run(CliInvocation { db: cold2_db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }, root, mut lib, id, mut off)?.code == 0u8
         assert qv2_accepted_key(db)? == qv2_accepted_key(cold2_db)?

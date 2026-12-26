@@ -20,8 +20,8 @@ priv fn line_unit(version: u16, program: [u8]) -> Vec<u8> {
     s.push_u8(13)
     s.push_bytes(b"\x00\x01\x01\x01\x01\x00\x00\x00\x01\x00\x00\x01")
     s.push_bytes(b"src\x00\x00")
-    s.push_bytes(b"a.blood\x00\x01\x00\x00")
-    s.push_bytes(b"b.blood\x00\x00\x00\x00")
+    s.push_bytes(b"a.luce\x00\x01\x00\x00")
+    s.push_bytes(b"b.luce\x00\x00\x00\x00")
     s.push_u8(0)
     let _ = s.patch_u32_le(header_len_at, (s.len() - header_at).to_u32())
     s.push_bytes(program)
@@ -60,8 +60,8 @@ priv fn row(address: u64, file: u64, line: u64, column: u64, is_stmt: bool, end_
 /// `a.luce` and `b.luce` in the compile unit's own directory.
 priv fn line_program_with_files(rows: Vec<LineRow>, breaks: Vec<u64>) -> LineProgram {
     let files: Vec<LineFile> = []
-    files.push(LineFile { name: "a.blood", dir: 0 })
-    files.push(LineFile { name: "b.blood", dir: 0 })
+    files.push(LineFile { name: "a.luce", dir: 0 })
+    files.push(LineFile { name: "b.luce", dir: 0 })
     LineProgram { version: 4, include_dirs: [], files: files, rows: rows.clone(), breaks: breaks.clone() }
 }
 
@@ -143,8 +143,8 @@ test "debug_line state machine runs standard, special and extended opcodes into 
     assert rows[6] == row(0x2000, 1, 1, 0, true, false)
     assert rows[7] == row(0x2008, 1, 1, 0, true, true)
 
-    assert programs[0].file_path(1) == .Some("src/a.blood")
-    assert programs[0].file_path(2) == .Some("b.blood")
+    assert programs[0].file_path(1) == .Some("src/a.luce")
+    assert programs[0].file_path(2) == .Some("b.luce")
     assert programs[0].file_path(0) is .None
     assert programs[0].file_path(3) is .None
 }
@@ -172,13 +172,13 @@ test "line_for_address resolves an address to the file and line of its run" {
     let programs: Vec<LineProgram> = parse_debug_line(unit.view_of()) ?? []
 
     let first: LineHit = line_for_address(programs, 0x1000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert first.path == "src/a.blood" && first.line == 10
+    assert first.path == "src/a.luce" && first.line == 10
     let inside: LineHit = line_for_address(programs, 0x1007) ?? LineHit { path: "", line: 0, column: 0 }
-    assert inside.path == "src/a.blood" && inside.line == 12
+    assert inside.path == "src/a.luce" && inside.line == 12
     let later: LineHit = line_for_address(programs, 0x1008) ?? LineHit { path: "", line: 0, column: 0 }
-    assert later.path == "b.blood" && later.line == 34
+    assert later.path == "b.luce" && later.line == 34
     let last: LineHit = line_for_address(programs, 0x100F) ?? LineHit { path: "", line: 0, column: 0 }
-    assert last.path == "b.blood" && last.line == 34
+    assert last.path == "b.luce" && last.line == 34
     assert line_for_address(programs, 0x0FFF) is .None
     assert line_for_address(programs, 0x1010) is .None
 }
@@ -345,12 +345,12 @@ test "debug_line drops dead 32-bit and 64-bit tombstone sequences and keeps live
     assert line_for_address(programs, 0xFFFF_FFFF_FFFF_FFFF) is .None
     assert line_for_address(programs, 0x1800) is .None
     let first: LineHit = line_for_address(programs, 0x1000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert first.path == "src/a.blood" && first.line == 10 && first.column == 5
+    assert first.path == "src/a.luce" && first.line == 10 && first.column == 5
     let later: LineHit = line_for_address(programs, 0x1005) ?? LineHit { path: "", line: 0, column: 0 }
-    assert later.path == "src/a.blood" && later.line == 12 && later.column == 5
+    assert later.path == "src/a.luce" && later.line == 12 && later.column == 5
     assert line_for_address(programs, 0x100C) is .None
     let real: LineHit = line_for_address(programs, 0x3004) ?? LineHit { path: "", line: 0, column: 0 }
-    assert real.path == "src/a.blood" && real.line == 3 && real.column == 0
+    assert real.path == "src/a.luce" && real.line == 3 && real.column == 0
     assert line_for_address(programs, 0x3008) is .None
 }
 
@@ -408,11 +408,11 @@ test "debug_line resumes live from a dead tombstone without end_sequence and kee
     assert line_for_address(programs, 83) is .None
     assert line_for_address(programs, 99) is .None
     let dead_low: LineHit = line_for_address(programs, 0x4000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert dead_low.path == "b.blood" && dead_low.line == 7 && dead_low.column == 7
+    assert dead_low.path == "b.luce" && dead_low.line == 7 && dead_low.column == 7
     let resumed: LineHit = line_for_address(programs, 0x4008) ?? LineHit { path: "", line: 0, column: 0 }
-    assert resumed.path == "b.blood" && resumed.line == 9 && resumed.column == 7
+    assert resumed.path == "b.luce" && resumed.line == 9 && resumed.column == 7
     let reset: LineHit = line_for_address(programs, 0x5000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert reset.path == "src/a.blood" && reset.line == 1 && reset.column == 0
+    assert reset.path == "src/a.luce" && reset.line == 1 && reset.column == 0
     assert line_for_address(programs, 0x400C) is .None
 }
 
@@ -466,16 +466,16 @@ test "line_for_address does not bleed a live row across a dead sequence gap" {
     assert rows[7] == row(0x4004, 1, 1, 0, true, true)
 
     let before_gap: LineHit = line_for_address(programs, 0x100F) ?? LineHit { path: "", line: 0, column: 0 }
-    assert before_gap.path == "src/a.blood" && before_gap.line == 1
+    assert before_gap.path == "src/a.luce" && before_gap.line == 1
     assert line_for_address(programs, 0x1010) is .None
     assert line_for_address(programs, 0x1800) is .None
     assert line_for_address(programs, 0x2800) is .None
     let open_row: LineHit = line_for_address(programs, 0x3004) ?? LineHit { path: "", line: 0, column: 0 }
-    assert open_row.path == "src/a.blood" && open_row.line == 1
+    assert open_row.path == "src/a.luce" && open_row.line == 1
     assert line_for_address(programs, 0x3005) is .None
     assert line_for_address(programs, 0x3800) is .None
     let after_gap: LineHit = line_for_address(programs, 0x4003) ?? LineHit { path: "", line: 0, column: 0 }
-    assert after_gap.path == "src/a.blood" && after_gap.line == 1
+    assert after_gap.path == "src/a.luce" && after_gap.line == 1
 }
 
 /// A live row interrupted by a tombstone without an end_sequence can be the program's final
@@ -501,9 +501,9 @@ test "line_for_address answers a broken final row at its own address" {
     assert programs[0].rows.len() == 2
     assert programs[0].breaks.len() == 1 && programs[0].breaks[0] == 1
     let first: LineHit = line_for_address(programs, 0x1000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert first.path == "src/a.blood" && first.line == 10
+    assert first.path == "src/a.luce" && first.line == 10
     let last: LineHit = line_for_address(programs, 0x1008) ?? LineHit { path: "", line: 0, column: 0 }
-    assert last.path == "src/a.blood" && last.line == 12
+    assert last.path == "src/a.luce" && last.line == 12
     assert line_for_address(programs, 0x1009) is .None
     assert line_for_address(programs, 0xFFFF_FFFF_FFFF_FFFF) is .None
 }
@@ -541,12 +541,12 @@ test "line_for_address prefers the last row at an address after a tombstone" {
     assert programs[0].rows.len() == 6
     assert programs[0].breaks.len() == 2
     let same_next: LineHit = line_for_address(programs, 0x1000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert same_next.path == "src/a.blood" && same_next.line == 12
+    assert same_next.path == "src/a.luce" && same_next.line == 12
     let inside: LineHit = line_for_address(programs, 0x1002) ?? LineHit { path: "", line: 0, column: 0 }
-    assert inside.path == "src/a.blood" && inside.line == 12
+    assert inside.path == "src/a.luce" && inside.line == 12
     assert line_for_address(programs, 0x1004) is .None
     let final_dup: LineHit = line_for_address(programs, 0x2000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert final_dup.path == "src/a.blood" && final_dup.line == 5
+    assert final_dup.path == "src/a.luce" && final_dup.line == 5
     assert line_for_address(programs, 0x2001) is .None
 }
 
@@ -567,11 +567,11 @@ test "line_for_address scans breaks backwards for sorted, unsorted, duplicate an
     let plain_programs: Vec<LineProgram> = []
     plain_programs.push(line_program_with_files(base, plain_breaks))
     let plain_start: LineHit = line_for_address(plain_programs, 0x1004) ?? LineHit { path: "", line: 0, column: 0 }
-    assert plain_start.path == "a.blood" && plain_start.line == 10 && plain_start.column == 1
+    assert plain_start.path == "a.luce" && plain_start.line == 10 && plain_start.column == 1
     assert line_for_address(plain_programs, 0x1030) is .None
     assert line_for_address(plain_programs, 0x1035) is .None
     let plain_mid: LineHit = line_for_address(plain_programs, 0x2008) ?? LineHit { path: "", line: 0, column: 0 }
-    assert plain_mid.path == "a.blood" && plain_mid.line == 20
+    assert plain_mid.path == "a.luce" && plain_mid.line == 20
     assert line_for_address(plain_programs, 0x2010) is .None
     assert line_for_address(plain_programs, 0x2011) is .None
 
@@ -579,39 +579,39 @@ test "line_for_address scans breaks backwards for sorted, unsorted, duplicate an
     let sorted_programs: Vec<LineProgram> = []
     sorted_programs.push(line_program_with_files(base, sorted_breaks))
     let sorted_start: LineHit = line_for_address(sorted_programs, 0x1000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert sorted_start.path == "a.blood" && sorted_start.line == 10
+    assert sorted_start.path == "a.luce" && sorted_start.line == 10
     assert line_for_address(sorted_programs, 0x1004) is .None
     let sorted_between: LineHit = line_for_address(sorted_programs, 0x1018) ?? LineHit { path: "", line: 0, column: 0 }
-    assert sorted_between.path == "a.blood" && sorted_between.line == 11
+    assert sorted_between.path == "a.luce" && sorted_between.line == 11
     let sorted_middle: LineHit = line_for_address(sorted_programs, 0x1020) ?? LineHit { path: "", line: 0, column: 0 }
-    assert sorted_middle.path == "b.blood" && sorted_middle.line == 12 && sorted_middle.column == 2
+    assert sorted_middle.path == "b.luce" && sorted_middle.line == 12 && sorted_middle.column == 2
     assert line_for_address(sorted_programs, 0x1025) is .None
     let sorted_end: LineHit = line_for_address(sorted_programs, 0x2000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert sorted_end.path == "a.blood" && sorted_end.line == 20
+    assert sorted_end.path == "a.luce" && sorted_end.line == 20
     assert line_for_address(sorted_programs, 0x2005) is .None
 
     let dup_breaks: Vec<u64> = [2, 2, 4, 4]
     let dup_programs: Vec<LineProgram> = []
     dup_programs.push(line_program_with_files(base, dup_breaks))
     let dup_before: LineHit = line_for_address(dup_programs, 0x101F) ?? LineHit { path: "", line: 0, column: 0 }
-    assert dup_before.path == "a.blood" && dup_before.line == 11
+    assert dup_before.path == "a.luce" && dup_before.line == 11
     let dup_middle: LineHit = line_for_address(dup_programs, 0x1020) ?? LineHit { path: "", line: 0, column: 0 }
-    assert dup_middle.path == "b.blood" && dup_middle.line == 12
+    assert dup_middle.path == "b.luce" && dup_middle.line == 12
     assert line_for_address(dup_programs, 0x1024) is .None
     let dup_end: LineHit = line_for_address(dup_programs, 0x2000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert dup_end.path == "a.blood" && dup_end.line == 20
+    assert dup_end.path == "a.luce" && dup_end.line == 20
     assert line_for_address(dup_programs, 0x2001) is .None
 
     let unsorted_breaks: Vec<u64> = [4, 0]
     let unsorted_programs: Vec<LineProgram> = []
     unsorted_programs.push(line_program_with_files(base, unsorted_breaks))
     let unsorted_start: LineHit = line_for_address(unsorted_programs, 0x1000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert unsorted_start.path == "a.blood" && unsorted_start.line == 10
+    assert unsorted_start.path == "a.luce" && unsorted_start.line == 10
     assert line_for_address(unsorted_programs, 0x1004) is .None
     let unsorted_middle: LineHit = line_for_address(unsorted_programs, 0x1024) ?? LineHit { path: "", line: 0, column: 0 }
-    assert unsorted_middle.path == "b.blood" && unsorted_middle.line == 12
+    assert unsorted_middle.path == "b.luce" && unsorted_middle.line == 12
     let unsorted_end: LineHit = line_for_address(unsorted_programs, 0x2000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert unsorted_end.path == "a.blood" && unsorted_end.line == 20
+    assert unsorted_end.path == "a.luce" && unsorted_end.line == 20
     assert line_for_address(unsorted_programs, 0x2005) is .None
     assert unsorted_programs[0].breaks.len() == 2
     assert unsorted_programs[0].breaks[0] == 4 && unsorted_programs[0].breaks[1] == 0
@@ -620,12 +620,12 @@ test "line_for_address scans breaks backwards for sorted, unsorted, duplicate an
     let range_programs: Vec<LineProgram> = []
     range_programs.push(line_program_with_files(base, range_breaks))
     let range_before: LineHit = line_for_address(range_programs, 0x1010) ?? LineHit { path: "", line: 0, column: 0 }
-    assert range_before.path == "a.blood" && range_before.line == 11
+    assert range_before.path == "a.luce" && range_before.line == 11
     let range_middle: LineHit = line_for_address(range_programs, 0x1020) ?? LineHit { path: "", line: 0, column: 0 }
-    assert range_middle.path == "b.blood" && range_middle.line == 12
+    assert range_middle.path == "b.luce" && range_middle.line == 12
     assert line_for_address(range_programs, 0x1024) is .None
     let range_end: LineHit = line_for_address(range_programs, 0x2004) ?? LineHit { path: "", line: 0, column: 0 }
-    assert range_end.path == "a.blood" && range_end.line == 20
+    assert range_end.path == "a.luce" && range_end.line == 20
     assert line_for_address(range_programs, 0x2010) is .None
 
     let same_rows: Vec<LineRow> = []
@@ -637,11 +637,11 @@ test "line_for_address scans breaks backwards for sorted, unsorted, duplicate an
     let same_programs: Vec<LineProgram> = []
     same_programs.push(line_program_with_files(same_rows, same_breaks))
     let same_zero: LineHit = line_for_address(same_programs, 0x3000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert same_zero.path == "b.blood" && same_zero.line == 31
+    assert same_zero.path == "b.luce" && same_zero.line == 31
     let same_run: LineHit = line_for_address(same_programs, 0x3004) ?? LineHit { path: "", line: 0, column: 0 }
-    assert same_run.path == "b.blood" && same_run.line == 31
+    assert same_run.path == "b.luce" && same_run.line == 31
     let same_next: LineHit = line_for_address(same_programs, 0x3014) ?? LineHit { path: "", line: 0, column: 0 }
-    assert same_next.path == "a.blood" && same_next.line == 32
+    assert same_next.path == "a.luce" && same_next.line == 32
     assert line_for_address(same_programs, 0x3020) is .None
     assert line_for_address(same_programs, 0x3021) is .None
 
@@ -653,7 +653,7 @@ test "line_for_address scans breaks backwards for sorted, unsorted, duplicate an
     let tomb_programs: Vec<LineProgram> = []
     tomb_programs.push(line_program_with_files(tomb_rows, tomb_breaks))
     let tomb_hit: LineHit = line_for_address(tomb_programs, 0x4000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert tomb_hit.path == "b.blood" && tomb_hit.line == 41 && tomb_hit.column == 0
+    assert tomb_hit.path == "b.luce" && tomb_hit.line == 41 && tomb_hit.column == 0
     assert line_for_address(tomb_programs, 0x4001) is .None
 
     let bad_file_rows: Vec<LineRow> = [row(0x1010, 9, 99, 0, true, false)]
@@ -670,7 +670,7 @@ test "line_for_address scans breaks backwards for sorted, unsorted, duplicate an
     multi_programs.push(line_program_with_files(empty_rows, empty_breaks))
     multi_programs.push(line_program_with_files(base, final_breaks))
     let multi_hit: LineHit = line_for_address(multi_programs, 0x1018) ?? LineHit { path: "", line: 0, column: 0 }
-    assert multi_hit.path == "a.blood" && multi_hit.line == 11 && multi_hit.column == 1
+    assert multi_hit.path == "a.luce" && multi_hit.line == 11 && multi_hit.column == 1
 }
 
 /// Repeated `DW_LNE_set_address` resets without `end_sequence` (leading, forward, back-to-back
@@ -739,40 +739,40 @@ test "line_for_address handles repeated address resets without duplicating break
     assert line_for_address(programs, 0x0500) is .None
     assert line_for_address(programs, 0x0FFF) is .None
     let h_1000: LineHit = line_for_address(programs, 0x1000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert h_1000.path == "b.blood" && h_1000.line == 30
+    assert h_1000.path == "b.luce" && h_1000.line == 30
     let h_1003: LineHit = line_for_address(programs, 0x1003) ?? LineHit { path: "", line: 0, column: 0 }
-    assert h_1003.path == "b.blood" && h_1003.line == 30
+    assert h_1003.path == "b.luce" && h_1003.line == 30
     let h_1004: LineHit = line_for_address(programs, 0x1004) ?? LineHit { path: "", line: 0, column: 0 }
-    assert h_1004.path == "b.blood" && h_1004.line == 31
+    assert h_1004.path == "b.luce" && h_1004.line == 31
     // Row 4 is broken so it covers only 0x1004; 0x1005..0x1007 still fall in unbroken row 0.
     let h_1005: LineHit = line_for_address(programs, 0x1005) ?? LineHit { path: "", line: 0, column: 0 }
-    assert h_1005.path == "src/a.blood" && h_1005.line == 10
+    assert h_1005.path == "src/a.luce" && h_1005.line == 10
     let h_1008: LineHit = line_for_address(programs, 0x1008) ?? LineHit { path: "", line: 0, column: 0 }
-    assert h_1008.path == "src/a.blood" && h_1008.line == 11
+    assert h_1008.path == "src/a.luce" && h_1008.line == 11
     assert line_for_address(programs, 0x1009) is .None
     assert line_for_address(programs, 0x2000) is .None
     let h_3000: LineHit = line_for_address(programs, 0x3000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert h_3000.path == "src/a.blood" && h_3000.line == 20
+    assert h_3000.path == "src/a.luce" && h_3000.line == 20
     assert line_for_address(programs, 0x3001) is .None
     let h_4000: LineHit = line_for_address(programs, 0x4000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert h_4000.path == "b.blood" && h_4000.line == 40
+    assert h_4000.path == "b.luce" && h_4000.line == 40
     let h_4007: LineHit = line_for_address(programs, 0x4007) ?? LineHit { path: "", line: 0, column: 0 }
-    assert h_4007.path == "b.blood" && h_4007.line == 40
+    assert h_4007.path == "b.luce" && h_4007.line == 40
     assert line_for_address(programs, 0x4008) is .None
     let h_5002: LineHit = line_for_address(programs, 0x5002) ?? LineHit { path: "", line: 0, column: 0 }
-    assert h_5002.path == "src/a.blood" && h_5002.line == 1
+    assert h_5002.path == "src/a.luce" && h_5002.line == 1
     assert line_for_address(programs, 0x5004) is .None
 
     // Resetting and querying backwards across the same program stays exact.
     let r_5002: LineHit = line_for_address(programs, 0x5002) ?? LineHit { path: "", line: 0, column: 0 }
-    assert r_5002.path == "src/a.blood" && r_5002.line == 1
+    assert r_5002.path == "src/a.luce" && r_5002.line == 1
     let r_3000: LineHit = line_for_address(programs, 0x3000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert r_3000.path == "src/a.blood" && r_3000.line == 20
+    assert r_3000.path == "src/a.luce" && r_3000.line == 20
     assert line_for_address(programs, 0x0FFF) is .None
     let r_1008: LineHit = line_for_address(programs, 0x1008) ?? LineHit { path: "", line: 0, column: 0 }
-    assert r_1008.path == "src/a.blood" && r_1008.line == 11
+    assert r_1008.path == "src/a.luce" && r_1008.line == 11
     let r_1000: LineHit = line_for_address(programs, 0x1000) ?? LineHit { path: "", line: 0, column: 0 }
-    assert r_1000.path == "b.blood" && r_1000.line == 30
+    assert r_1000.path == "b.luce" && r_1000.line == 30
 }
 
 /// Dead sequences still parse every operand, length and width, so a malformed opcode inside a

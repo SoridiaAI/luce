@@ -1,22 +1,22 @@
 /// Regression tests for `luce show --docs` rendering of struct fields and enum variants.
-namespace blood.drive;
+namespace luce.drive;
 
 test "k2 show --docs lists undocumented and mixed struct fields and enum variants with types" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "b2-show-docs-members")?
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         std.sys.Fs.make_dir_all("$root/src")?
-        k2r_put("$root/package.blood", "Package { name: \"app\" }\n")?
-        k2r_put("$root/src/id.blood", """
+        k2r_put("$root/package.luce", "Package { name: \"app\" }\n")?
+        k2r_put("$root/src/id.luce", """
 namespace app.id
 
 pub struct Tag {
     raw: u64
 }
 """)?
-        k2r_put("$root/src/types.blood", """
+        k2r_put("$root/src/types.luce", """
 namespace app.types
 
 pub struct Token {
@@ -83,7 +83,7 @@ pub enum Color {
 }
 """)?
         let id = k2r_identity()?
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
         let check = qv2_run(k2r_inv("$dir/db", .Check { names: [] }), root, mut QueryStd {}, id, mut prof)?
         assert check.code == 0u8
 
@@ -150,19 +150,19 @@ pub enum Color {
 
         // A struct whose referenced field type slot is unnamed is refused as unprintable instead of emitting a blank type.
         let bad_idx = full.defs.len()
-        let bad_def = blood.codec.empty_def()
-        bad_def.stem = blood.Hash { a: 17u64, b: 0u64, c: 0u64, d: 0u64 }
-        bad_def.kind = blood.DefKind.Struct {
+        let bad_def = luce.codec.empty_def()
+        bad_def.stem = luce.Hash { a: 17u64, b: 0u64, c: 0u64, d: 0u64 }
+        bad_def.kind = luce.DefKind.Struct {
             origin: [0u8; 16],
             type_params: [],
-            ownership: blood.DeclOwnership.Affine,
-            fields: [blood.DefField { name: "x", ty: std.meta.Ty { id: 0 }, born: Option.None, attrs: [], private: false, default: Option.None }],
+            ownership: luce.DeclOwnership.Affine,
+            fields: [luce.DefField { name: "x", ty: std.meta.Ty { id: 0 }, born: Option.None, attrs: [], private: false, default: Option.None }],
         }
-        bad_def.refs = [blood.DefRef.External { slot: 0 }]
+        bad_def.refs = [luce.DefRef.External { slot: 0 }]
         bad_def.types = [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }]
-        let bad_row = k2r_synth_def(99u64, "app", "app.bad", "Broken", "broken.blood", false, "struct", move bad_def, [])
+        let bad_row = k2r_synth_def(99u64, "app", "app.bad", "Broken", "broken.luce", false, "struct", move bad_def, [])
         bad_row.source = "pub struct Broken { x: Missing }"
-        bad_row.slots = [blood_core.DefId { hi: 0u64, lo: 0u64 }]
+        bad_row.slots = [luce_core.DefId { hi: 0u64, lo: 0u64 }]
         let bad_id = bad_row.id
         full.defs.push(bad_row)
         full.by_id.insert(bad_id, bad_idx)
@@ -176,13 +176,13 @@ pub enum Color {
 
 test "k2 show --sig, --docs, and lsp_index_from_read qualify imported and nested impl targets" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "b2-show-impl-target")?
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         std.sys.Fs.make_dir_all("$root/src")?
-        k2r_put("$root/package.blood", "Package { name: \"app\" }\n")?
-        k2r_put("$root/src/id.blood", """
+        k2r_put("$root/package.luce", "Package { name: \"app\" }\n")?
+        k2r_put("$root/src/id.luce", """
 namespace app.id
 
 pub struct Tag {
@@ -193,21 +193,21 @@ pub struct Boxed<T> {
     pub val: T
 }
 """)?
-        k2r_put("$root/src/nested.blood", """
+        k2r_put("$root/src/nested.luce", """
 namespace app.id.sub
 
 pub struct Leaf {
     pub v: u64
 }
 """)?
-        k2r_put("$root/src/id_impl.blood", """
+        k2r_put("$root/src/id_impl.luce", """
 namespace app.id
 
 impl app.types.Mark for sub.Leaf {
     fn mark(x: sub.Leaf) -> u64 { x.v }
 }
 """)?
-        k2r_put("$root/src/types.blood", """
+        k2r_put("$root/src/types.luce", """
 namespace app.types
 
 pub trait Mark {
@@ -236,7 +236,7 @@ impl Mark for u64 {
 }
 """)?
         let id = k2r_identity()?
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
         let check = qv2_run(k2r_inv("$dir/db", .Check { names: [] }), root, mut QueryStd {}, id, mut prof)?
         assert check.code == 0u8
 
@@ -328,18 +328,18 @@ impl Mark for u64 {
 
 test "k2 show, map --sig, check, and lint resolve raw-identifier paths identically to plain paths (#1808)" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "b2-show-raw-ident")?
         defer { std.os.remove_all(dir) ?? () }
         std.sys.Fs.make_dir_all("$dir/std-src/std/test")?
         let root = "$dir/app"
         std.sys.Fs.make_dir_all("$root/src")?
-        let disk = blood.drive_core.system_disk()
+        let disk = luce.drive_core.system_disk()
 
         // Mini sealed `std-store` mirroring `std/test/temp_dir.luce` (`pub linear struct std.r#test.TempDir`).
-        k2r_put("$dir/std-src/workspace.blood", "Workspace { members: [\"std\"] }\n")?
-        k2r_put("$dir/std-src/std/package.blood", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/test/temp_dir.blood\"] }] }\n")?
-        k2r_put("$dir/std-src/std/test/temp_dir.blood", """
+        k2r_put("$dir/std-src/workspace.luce", "Workspace { members: [\"std\"] }\n")?
+        k2r_put("$dir/std-src/std/package.luce", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/test/temp_dir.luce\"] }] }\n")?
+        k2r_put("$dir/std-src/std/test/temp_dir.luce", """
 namespace std.r#test
 
 /// One temporary directory handle.
@@ -361,8 +361,8 @@ pub fn TempDir.keep(move t: std.r#test.TempDir) -> str {
         let lib = query_std(mut disk, std_db, id.image)?
 
         // User package with raw identifiers in middle, final, private, and service-op segments.
-        k2r_put("$root/package.blood", "Package { name: \"app\" }\n")?
-        k2r_put("$root/src/raw.blood", """
+        k2r_put("$root/package.luce", "Package { name: \"app\" }\n")?
+        k2r_put("$root/src/raw.luce", """
 namespace app.r#test
 
 pub struct r#type {
@@ -379,7 +379,7 @@ pub service r#loop {
 
 pub fn caller() -> u64 { r#match(r#for()) }
 """)?
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
         let check = qv2_run(k2r_inv("$dir/db", .Check { names: [] }), root, mut lib, id, mut prof)?
         assert check.code == 0
 
@@ -430,9 +430,9 @@ pub fn caller() -> u64 { r#match(r#for()) }
         let u_type_raw = qv2_run(k2r_inv("$dir/db", .Show { names: ["app.r#test.r#type"], mode: .Sig }), root, mut lib, id, mut prof)?
         assert u_type_plain.code == 0 && u_type_raw.code == 0 && u_type_raw.text == u_type_plain.text
 
-        let u_priv_plain = qv2_run(k2r_inv("$dir/db", .Show { names: ["src/raw.blood:app.test.for"], mode: .Sig }), root, mut lib, id, mut prof)?
-        let u_priv_raw = qv2_run(k2r_inv("$dir/db", .Show { names: ["src/raw.blood:app.r#test.r#for"], mode: .Sig }), root, mut lib, id, mut prof)?
-        let u_priv_tail = qv2_run(k2r_inv("$dir/db", .Show { names: ["src/raw.blood:r#test.r#for"], mode: .Sig }), root, mut lib, id, mut prof)?
+        let u_priv_plain = qv2_run(k2r_inv("$dir/db", .Show { names: ["src/raw.luce:app.test.for"], mode: .Sig }), root, mut lib, id, mut prof)?
+        let u_priv_raw = qv2_run(k2r_inv("$dir/db", .Show { names: ["src/raw.luce:app.r#test.r#for"], mode: .Sig }), root, mut lib, id, mut prof)?
+        let u_priv_tail = qv2_run(k2r_inv("$dir/db", .Show { names: ["src/raw.luce:r#test.r#for"], mode: .Sig }), root, mut lib, id, mut prof)?
         assert u_priv_plain.code == 0 && u_priv_raw.code == 0 && u_priv_raw.text == u_priv_plain.text && u_priv_tail.code == 0 && u_priv_tail.text == u_priv_plain.text
 
         let u_op_plain = qv2_run(k2r_inv("$dir/db", .Show { names: ["app.test.loop.fn"], mode: .Sig }), root, mut lib, id, mut prof)?
@@ -465,9 +465,9 @@ pub fn caller() -> u64 { r#match(r#for()) }
         let b2b_raw = qv2_b2b_entry(read_idx.decls.view_of(), "app.r#test.r#match")
         assert b2b_plain is .Ok(p_idx) && b2b_raw is .Ok(r_idx) && p_idx == r_idx
         let test_sel = K2Targets {}
-        let test_roots: Vec<K2TestRoot> = [K2TestRoot { id: blood_core.DefId { hi: 1, lo: 2 }, name: "app.test.match", path: "src/raw.blood", kind: .Plain }]
+        let test_roots: Vec<K2TestRoot> = [K2TestRoot { id: luce_core.DefId { hi: 1, lo: 2 }, name: "app.test.match", path: "src/raw.luce", kind: .Plain }]
         k2_name(mut test_sel, test_roots, "app.r#test.r#match", .Default)
-        assert test_sel.direct.contains(blood_core.DefId { hi: 1, lo: 2 }) && test_sel.refused.len() == 0
+        assert test_sel.direct.contains(luce_core.DefId { hi: 1, lo: 2 }) && test_sel.refused.len() == 0
 
         // Negative / malformed edge cases: bare `r#`, non-existent raw path, namespace hint, and typo suggestion.
         let bare_show = qv2_run(k2r_inv("$dir/db", .Show { names: ["r#"] }), root, mut lib, id, mut prof)?
@@ -481,7 +481,7 @@ pub fn caller() -> u64 { r#match(r#for()) }
         assert miss_map.code == 1 && miss_map.text.contains("no directory, package or namespace named 'std.r#test.NoSuch'")
 
         let ns_show = qv2_run(k2r_inv("$dir/db", .Show { names: ["app.r#test"] }), root, mut lib, id, mut prof)?
-        assert ns_show.code == 2 && ns_show.text.contains("is a namespace") && ns_show.text.contains("blood map app.test")
+        assert ns_show.code == 2 && ns_show.text.contains("is a namespace") && ns_show.text.contains("luce map app.test")
 
         let typo_show = qv2_run(k2r_inv("$dir/db", .Show { names: ["std.r#test.TempDirr"] }), root, mut lib, id, mut prof)?
         assert typo_show.code == 2 && typo_show.text.contains("std.test.TempDir")
@@ -490,17 +490,17 @@ pub fn caller() -> u64 { r#match(r#for()) }
 
 test "k2 quoted test r#foo stays verbatim across test, replay, show, map, and lint; raw paths resolve in bench, prove, and scope_exports" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "b2-quoted-raw-ident")?
         defer { std.os.remove_all(dir) ?? () }
         std.sys.Fs.make_dir_all("$dir/std-src/std")?
         let root = "$dir/app"
         std.sys.Fs.make_dir_all("$root/src")?
-        let disk = blood.drive_core.system_disk()
+        let disk = luce.drive_core.system_disk()
 
-        k2r_put("$dir/std-src/workspace.blood", "Workspace { members: [\"std\"] }\n")?
-        k2r_put("$dir/std-src/std/package.blood", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/mini.blood\"] }] }\n")?
-        k2r_put("$dir/std-src/std/mini.blood", """
+        k2r_put("$dir/std-src/workspace.luce", "Workspace { members: [\"std\"] }\n")?
+        k2r_put("$dir/std-src/std/package.luce", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/mini.luce\"] }] }\n")?
+        k2r_put("$dir/std-src/std/mini.luce", """
 namespace std
 service std.r#test.Asserts { fn check(site: u64, ok: bool); }
 layer std.r#test.RecordAsserts: std.r#test.Asserts { fn check(site: u64, ok: bool) = @intrinsic("test_check"); }
@@ -514,8 +514,8 @@ pub struct std.perf.Bencher { pub iters: u64 }
         assert std_ld.code == 0
         let lib = query_std(mut disk, std_db, id.image)?
 
-        k2r_put("$root/package.blood", "Package { name: \"app\", ffi: .Some { value: Ffi { symbols: [\"exported_raw\"] } } }\n")?
-        k2r_put("$root/src/quoted_tests.blood", """
+        k2r_put("$root/package.luce", "Package { name: \"app\", ffi: .Some { value: Ffi { symbols: [\"exported_raw\"] } } }\n")?
+        k2r_put("$root/src/quoted_tests.luce", """
 namespace app
 
 test "r#foo" {
@@ -534,7 +534,7 @@ test "r#bar" {
 """)?
         // Separate file with a lint finding so selecting `app.r#foo` vs `app.foo` (or `r#app` vs
         // package `app`) produces a distinct lint verdict.
-        k2r_put("$root/src/plain_foo_tests.blood", """
+        k2r_put("$root/src/plain_foo_tests.luce", """
 namespace app
 
 test "foo" {
@@ -545,7 +545,7 @@ test "foo" {
 """)?
         // Verbatim suffix `outer.sub.r#foo` beside normalized exact `sub.foo`, plus two `*.r#dup`
         // tests beside an unrelated `dup.helper` namespace.
-        k2r_put("$root/src/suffix_tests.blood", """
+        k2r_put("$root/src/suffix_tests.luce", """
 namespace outer.sub
 
 test "r#foo" {
@@ -563,7 +563,7 @@ test "r#dup" { assert true }
 namespace b
 test "r#dup" { assert true }
 """)?
-        k2r_put("$root/src/raw.blood", """
+        k2r_put("$root/src/raw.luce", """
 namespace app.r#test
 
 @export("exported_raw")
@@ -585,20 +585,20 @@ pub service S { fn foo() -> u64; }
 namespace b.S
 pub fn foo() -> u64 { 777 }
 
-namespace sym_blood_ns
-pub fn blood() -> u64 { 888 }
+namespace sym_luce_ns
+pub fn luce() -> u64 { 888 }
 """)?
         // Root files `r#foo.luce` and `foo.luce` (with `priv fn bar` only in `foo.luce`) to
         // verify `<file>:<name>` never normalizes the filename half onto another file.
-        k2r_put("$root/r#foo.blood", """
+        k2r_put("$root/r#foo.luce", """
 namespace other
 pub fn in_rhash_file() -> u64 { 1 }
 """)?
-        k2r_put("$root/foo.blood", """
+        k2r_put("$root/foo.luce", """
 namespace other_plain
 priv fn bar() -> u64 { 999 }
 """)?
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
         let check = qv2_run(k2r_inv("$dir/db", .Check { names: [] }), root, mut lib, id, mut prof)?
         assert check.code == 0
 
@@ -614,7 +614,7 @@ priv fn bar() -> u64 { 999 }
         assert show_dup_miss.code == 2 && show_dup_miss.text.contains("a.r#dup") && show_dup_miss.text.contains("b.r#dup") && !show_dup_miss.text.contains("is a namespace")
 
         // Scoped private selector `r#foo.luce:bar` must NOT normalize the file part to `foo.luce:bar`.
-        let show_file_priv = qv2_run(k2r_inv("$dir/db", .Show { names: ["r#foo.blood:bar"] }), root, mut lib, id, mut prof)?
+        let show_file_priv = qv2_run(k2r_inv("$dir/db", .Show { names: ["r#foo.luce:bar"] }), root, mut lib, id, mut prof)?
         assert show_file_priv.code == 2 && !show_file_priv.text.contains("{ 999 }")
 
         let show_glob_rhash = qv2_run(k2r_inv("$dir/db", .Show { names: ["app.r#foo*"] }), root, mut lib, id, mut prof)?
@@ -627,20 +627,20 @@ priv fn bar() -> u64 { 999 }
         let show_op_vs_fn_plain = qv2_run(k2r_inv("$dir/db", .Show { names: ["S.foo"] }), root, mut lib, id, mut prof)?
         let show_op_vs_fn_raw = qv2_run(k2r_inv("$dir/db", .Show { names: ["S.r#foo"] }), root, mut lib, id, mut prof)?
         assert show_op_vs_fn_plain.code == 0 && show_op_vs_fn_plain.text.contains("{ 777 }") && show_op_vs_fn_raw.code == 0 && show_op_vs_fn_raw.text == show_op_vs_fn_plain.text
-        let show_dot_blood = qv2_run(k2r_inv("$dir/db", .Show { names: ["r#sym_blood_ns.blood"] }), root, mut lib, id, mut prof)?
-        assert show_dot_blood.code == 0 && show_dot_blood.text.contains("{ 888 }")
+        let show_dot_luce = qv2_run(k2r_inv("$dir/db", .Show { names: ["r#sym_luce_ns.luce"] }), root, mut lib, id, mut prof)?
+        assert show_dot_luce.code == 0 && show_dot_luce.text.contains("{ 888 }")
 
         // Scoped `--file` and `--kind fn` exclude `test` declarations (while keeping `fn` helpers
         // inside `*_tests.luce`) so `app.r#bar` resolves `app.bar` and `sub.r#foo` resolves `sub.foo`.
-        let map_file_fn = qv2_run(k2r_inv("$dir/db", .Query { cmd: .Defs { patterns: ["app.r#bar"], paths: [], files: ["src/raw.blood"], kind: "", format: .NamesOnly } }), root, mut lib, id, mut prof)?
+        let map_file_fn = qv2_run(k2r_inv("$dir/db", .Query { cmd: .Defs { patterns: ["app.r#bar"], paths: [], files: ["src/raw.luce"], kind: "", format: .NamesOnly } }), root, mut lib, id, mut prof)?
         assert map_file_fn.code == 0 && map_file_fn.text == "app.bar\n"
         let map_kind_fn = qv2_run(k2r_inv("$dir/db", .Query { cmd: .Defs { patterns: ["app.r#bar"], paths: [], kind: "fn", format: .NamesOnly } }), root, mut lib, id, mut prof)?
         assert map_kind_fn.code == 0 && map_kind_fn.text == "app.bar\n"
         let map_kind_helper = qv2_run(k2r_inv("$dir/db", .Query { cmd: .Defs { patterns: ["sub.r#foo"], paths: [], kind: "fn", format: .NamesOnly } }), root, mut lib, id, mut prof)?
         assert map_kind_helper.code == 0 && map_kind_helper.text == "sub.foo\n"
         // Out-of-scope raw spelling matches the plain spelling verdict (empty exit 0, not unknown error).
-        let map_oos_plain = qv2_run(k2r_inv("$dir/db", .Query { cmd: .Defs { patterns: ["app.test.prove_target"], paths: [], files: ["src/quoted_tests.blood"], kind: "", format: .NamesOnly } }), root, mut lib, id, mut prof)?
-        let map_oos_raw = qv2_run(k2r_inv("$dir/db", .Query { cmd: .Defs { patterns: ["app.r#test.prove_target"], paths: [], files: ["src/quoted_tests.blood"], kind: "", format: .NamesOnly } }), root, mut lib, id, mut prof)?
+        let map_oos_plain = qv2_run(k2r_inv("$dir/db", .Query { cmd: .Defs { patterns: ["app.test.prove_target"], paths: [], files: ["src/quoted_tests.luce"], kind: "", format: .NamesOnly } }), root, mut lib, id, mut prof)?
+        let map_oos_raw = qv2_run(k2r_inv("$dir/db", .Query { cmd: .Defs { patterns: ["app.r#test.prove_target"], paths: [], files: ["src/quoted_tests.luce"], kind: "", format: .NamesOnly } }), root, mut lib, id, mut prof)?
         assert map_oos_plain.code == 0 && map_oos_raw.code == map_oos_plain.code && map_oos_raw.text == map_oos_plain.text
 
         // `lint app.r#foo` selects only the clean quoted test (never `plain_foo_tests.luce`, which
@@ -648,19 +648,19 @@ priv fn bar() -> u64 { 999 }
         // rather than widening to package `app`.
         let lint_rhash = exec_lint_v2(k2r_inv("$dir/db", .Lint { targets: ["app.r#foo"], fix: .None }), root, mut lib, id, mut prof)?
         assert lint_rhash.code == 0 && lint_rhash.text.contains("0 lint findings")
-        let lint_plain_foo = exec_lint_v2(k2r_inv("$dir/db", .Lint { targets: ["src/plain_foo_tests.blood:app.foo"], fix: .None }), root, mut lib, id, mut prof)?
+        let lint_plain_foo = exec_lint_v2(k2r_inv("$dir/db", .Lint { targets: ["src/plain_foo_tests.luce:app.foo"], fix: .None }), root, mut lib, id, mut prof)?
         assert lint_plain_foo.code == 1 && lint_plain_foo.text.contains("unused_local")
         let lint_verbatim_sym = exec_lint_v2(k2r_inv("$dir/db", .Lint { targets: ["r#app"], fix: .None }), root, mut lib, id, mut prof)?
         assert lint_verbatim_sym.code == 0 && lint_verbatim_sym.text.contains("0 lint findings")
 
         // Verbatim suffix `outer.sub.r#foo` beats normalized exact `sub.foo` in `test`.
-        let id_rhash = blood_core.DefId { hi: 10, lo: 1 }
-        let id_plain = blood_core.DefId { hi: 10, lo: 2 }
-        let id_raw_ns = blood_core.DefId { hi: 10, lo: 3 }
+        let id_rhash = luce_core.DefId { hi: 10, lo: 1 }
+        let id_plain = luce_core.DefId { hi: 10, lo: 2 }
+        let id_raw_ns = luce_core.DefId { hi: 10, lo: 3 }
         let troots: Vec<K2TestRoot> = [
-            K2TestRoot { id: id_rhash, name: "outer.sub.r#foo", path: "src/suffix_tests.blood", kind: .Plain },
-            K2TestRoot { id: id_plain, name: "sub.foo", path: "src/plain_foo_tests.blood", kind: .Plain },
-            K2TestRoot { id: id_raw_ns, name: "app.test.prove_target", path: "src/raw.blood", kind: .Definition }
+            K2TestRoot { id: id_rhash, name: "outer.sub.r#foo", path: "src/suffix_tests.luce", kind: .Plain },
+            K2TestRoot { id: id_plain, name: "sub.foo", path: "src/plain_foo_tests.luce", kind: .Plain },
+            K2TestRoot { id: id_raw_ns, name: "app.test.prove_target", path: "src/raw.luce", kind: .Definition }
         ]
         let t_suffix_wins = K2Targets {}
         k2_name(mut t_suffix_wins, troots, "sub.r#foo", .Default)
@@ -674,7 +674,7 @@ priv fn bar() -> u64 { 999 }
         assert t_replay_miss.direct.len() == 0 && t_replay_miss.named.len() == 0 && t_replay_miss.refused.len() == 1
 
         // Bench discovery resolves raw-identifier paths identically to plain paths.
-        let held_bench: Map<str, blood_core.ContentDigest> = Map.new()
+        let held_bench: Map<str, luce_core.ContentDigest> = Map.new()
         let bench_plain = bench_k2_picks(k2r_inv("$dir/db", .Bench { req: BenchRequest { targets: ["app.test.bench_raw"] } }), root, mut lib, id, ["app.test.bench_raw"], "", mut held_bench, mut prof)?
         let bench_raw = bench_k2_picks(k2r_inv("$dir/db", .Bench { req: BenchRequest { targets: ["app.r#test.bench_raw"] } }), root, mut lib, id, ["app.r#test.bench_raw"], "", mut held_bench, mut prof)?
         assert bench_plain is .Ok(bp) && bench_raw is .Ok(br) && bp.len() == 1 && br.len() == 1 && bp[0].name == "app.test.bench_raw" && br[0].name == "app.test.bench_raw"
@@ -683,12 +683,12 @@ priv fn bar() -> u64 { 999 }
         // while keeping verbatim symbol lookups ahead of normalized package names.
         let prep_res = k2_read_prepare(k2r_inv("$dir/db", .Show { names: ["app.test.exported_raw"] }), root, mut lib, id, mut prof)
         let .Ok(prepared) = prep_res else { assert false; return }
-        let observed: Map<str, blood_core.ContentDigest> = Map.new()
+        let observed: Map<str, luce_core.ContentDigest> = Map.new()
         for ci in 0..prepared.prep.captured_paths.len() {
             observed.insert(prepared.prep.captured_paths[ci].clone(), prepared.prep.captured_digests[ci])
         }
-        let disk_ws = blood.drive_core.system_disk()
-        let program = blood.drive_core.pkg_discover(mut disk_ws, root)?
+        let disk_ws = luce.drive_core.system_disk()
+        let program = luce.drive_core.pkg_discover(mut disk_ws, root)?
         assert qv2_target_package(program, "r#app") is .None
         assert qv2_target_package_norm(program, "r#app") == .Some("app")
         let prove_plain = prof_k2_prove_targets(root, observed, program, prepared.prep.decls.view_of(), ["app.test.prove_target"])
@@ -696,8 +696,8 @@ priv fn bar() -> u64 { 999 }
         assert prove_plain is .Ok(pp) && prove_raw is .Ok(pr) && pp == pr && pp.len() == 1
         // Empty normalized package in `profile --prove` must return Err rather than falling through to a symbol.
         let empty_pkg_prog = program.clone()
-        empty_pkg_prog.names.insert(blood.PackageId { hi: 0, lo: 999 }, "prove_target")
-        let empty_pkg_decls: Vec<V2Decl> = [V2Decl { path: "src/raw.blood", ..qv2_held("", "prove_target") }]
+        empty_pkg_prog.names.insert(luce.PackageId { hi: 0, lo: 999 }, "prove_target")
+        let empty_pkg_decls: Vec<V2Decl> = [V2Decl { path: "src/raw.luce", ..qv2_held("", "prove_target") }]
         assert prof_k2_prove_targets(root, observed, empty_pkg_prog, empty_pkg_decls.view_of(), ["r#prove_target"]) is .Err("r#prove_target")
         let .Some(owner) = prepared.ids else { assert false; return }
         let exp_ns = qv2_scope_exports(mut owner, prepared.prep.decls, program, "app.r#test", 255)?
@@ -709,12 +709,12 @@ priv fn bar() -> u64 { 999 }
         // unrelated `foo.luce` symbol (which carries a type error).
         let bad_root = "$dir/bad_sym_app"
         std.sys.Fs.make_dir_all("$bad_root/src")?
-        k2r_put("$bad_root/package.blood", "Package { name: \"bad_sym_app\" }\n")?
-        k2r_put("$bad_root/r#foo.blood", "namespace other\npub fn ok() -> u64 { 1 }\n")?
-        k2r_put("$bad_root/src/bad.blood", "namespace foo\npub fn blood() -> u64 { true }\n")?
-        let ck_rhash_file = qv2_run(k2r_inv("$dir/bad_db", .Check { names: ["r#foo.blood"] }), bad_root, mut lib, id, mut prof)?
+        k2r_put("$bad_root/package.luce", "Package { name: \"bad_sym_app\" }\n")?
+        k2r_put("$bad_root/r#foo.luce", "namespace other\npub fn ok() -> u64 { 1 }\n")?
+        k2r_put("$bad_root/src/bad.luce", "namespace foo\npub fn luce() -> u64 { true }\n")?
+        let ck_rhash_file = qv2_run(k2r_inv("$dir/bad_db", .Check { names: ["r#foo.luce"] }), bad_root, mut lib, id, mut prof)?
         assert ck_rhash_file.code == 0
-        let ck_sym_err = qv2_run(k2r_inv("$dir/bad_db", .Check { names: ["foo.blood"] }), bad_root, mut lib, id, mut prof)?
+        let ck_sym_err = qv2_run(k2r_inv("$dir/bad_db", .Check { names: ["foo.luce"] }), bad_root, mut lib, id, mut prof)?
         assert ck_sym_err.code != 0
 
         // `k2_scope_read` follows symlinks via `stat_follow_os`: a live symlink-to-directory keeps
@@ -745,17 +745,17 @@ priv fn bar() -> u64 { 999 }
 
         // `qv2_existing_luce_files_fs` accepts regular files (including symlinks to files) and
         // rejects directories named `*.luce` and dangling symlinks.
-        std.sys.Fs.make_dir_all("$dir/probe_fs/dir.blood")?
-        k2r_put("$dir/probe_fs/real.blood", "// empty\n")?
+        std.sys.Fs.make_dir_all("$dir/probe_fs/dir.luce")?
+        k2r_put("$dir/probe_fs/real.luce", "// empty\n")?
         if !(std.os.target() is .Windows) {
-            std.sys.Fs.symlink("$dir/probe_fs/real.blood", "$dir/probe_fs/link_file.blood")?
-            std.sys.Fs.symlink("$dir/probe_fs/missing.blood", "$dir/probe_fs/dangling.blood")?
-            let found_files = qv2_existing_blood_files_fs("$dir/probe_fs", ["real.blood", "link_file.blood", "dir.blood", "dangling.blood", "absent.blood"])
-            assert found_files.contains("real.blood") && found_files.contains("link_file.blood")
-            assert !found_files.contains("dir.blood") && !found_files.contains("dangling.blood") && !found_files.contains("absent.blood")
+            std.sys.Fs.symlink("$dir/probe_fs/real.luce", "$dir/probe_fs/link_file.luce")?
+            std.sys.Fs.symlink("$dir/probe_fs/missing.luce", "$dir/probe_fs/dangling.luce")?
+            let found_files = qv2_existing_luce_files_fs("$dir/probe_fs", ["real.luce", "link_file.luce", "dir.luce", "dangling.luce", "absent.luce"])
+            assert found_files.contains("real.luce") && found_files.contains("link_file.luce")
+            assert !found_files.contains("dir.luce") && !found_files.contains("dangling.luce") && !found_files.contains("absent.luce")
         } else {
-            let found_files = qv2_existing_blood_files_fs("$dir/probe_fs", ["real.blood", "dir.blood", "absent.blood"])
-            assert found_files.contains("real.blood") && !found_files.contains("dir.blood") && !found_files.contains("absent.blood")
+            let found_files = qv2_existing_luce_files_fs("$dir/probe_fs", ["real.luce", "dir.luce", "absent.luce"])
+            assert found_files.contains("real.luce") && !found_files.contains("dir.luce") && !found_files.contains("absent.luce")
         }
 
         // `cli_is_workspace_member_dir` on a real system disk keeps `.Plain` only for an actual
@@ -764,35 +764,35 @@ priv fn bar() -> u64 { 999 }
         std.sys.Fs.make_dir_all("$ws_sys/r#real")?
         std.sys.Fs.make_dir_all("$ws_sys/target_pkg")?
         std.sys.Fs.make_dir_all("$ws_sys/r#symmf")?
-        k2r_put("$ws_sys/workspace.blood", "Workspace { members: [\"r#real\", \"r#symdir\", \"r#symmf\"] }\n")?
-        k2r_put("$ws_sys/r#real/package.blood", "Package { name: \"rreal\" }\n")?
-        k2r_put("$ws_sys/target_pkg/package.blood", "Package { name: \"target_pkg\" }\n")?
-        let sys_disk = blood.drive_core.system_disk()
+        k2r_put("$ws_sys/workspace.luce", "Workspace { members: [\"r#real\", \"r#symdir\", \"r#symmf\"] }\n")?
+        k2r_put("$ws_sys/r#real/package.luce", "Package { name: \"rreal\" }\n")?
+        k2r_put("$ws_sys/target_pkg/package.luce", "Package { name: \"target_pkg\" }\n")?
+        let sys_disk = luce.drive_core.system_disk()
         let real_mem_res = qv2_resolve_build_cmd(mut sys_disk, ws_sys, .Build { entry: "r#real", out: "", target: "", dev: true, kind: .CDylib }, ws_sys)
         assert real_mem_res is .Ok(.Build { entry: "r#real", out: real_mem_out, .. }) && real_mem_out.contains("r#real")
         if !(std.os.target() is .Windows) {
             std.sys.Fs.symlink("$ws_sys/target_pkg", "$ws_sys/r#symdir")?
             let sym_dir_res = qv2_resolve_build_cmd(mut sys_disk, ws_sys, .Build { entry: "r#symdir", out: "", target: "", dev: true, kind: .CDylib }, ws_sys)
             assert sym_dir_res is .Ok(.Build { entry: "r#symdir", out: sym_dir_out, .. }) && !sym_dir_out.contains("r#") && sym_dir_out.contains("symdir")
-            std.sys.Fs.symlink("$ws_sys/target_pkg/package.blood", "$ws_sys/r#symmf/package.blood")?
+            std.sys.Fs.symlink("$ws_sys/target_pkg/package.luce", "$ws_sys/r#symmf/package.luce")?
             let sym_mf_res = qv2_resolve_build_cmd(mut sys_disk, ws_sys, .Build { entry: "r#symmf", out: "", target: "", dev: true, kind: .CDylib }, ws_sys)
             assert sym_mf_res is .Ok(.Build { entry: "r#symmf", out: sym_mf_out, .. }) && !sym_mf_out.contains("r#") && sym_mf_out.contains("symmf")
         }
 
         // `k2_retired` does not normalize `.luce` operands onto unrelated symbols, while raw
         // identifier symbol operands still match their canonical root name.
-        let ret_q = blood.query.QueryRequest { cache_dir: "$dir/no_cache", ..scope_read_open.request.clone() }
+        let ret_q = luce.query.QueryRequest { cache_dir: "$dir/no_cache", ..scope_read_open.request.clone() }
         let ret_roots: Vec<K2TestRoot> = [
-            K2TestRoot { id: blood_core.DefId { hi: 20, lo: 1 }, name: "foo.blood", path: "src/sym.blood", kind: .Definition },
-            K2TestRoot { id: blood_core.DefId { hi: 20, lo: 2 }, name: "app.test.prove_target", path: "src/raw.blood", kind: .Definition }
+            K2TestRoot { id: luce_core.DefId { hi: 20, lo: 1 }, name: "foo.luce", path: "src/sym.luce", kind: .Definition },
+            K2TestRoot { id: luce_core.DefId { hi: 20, lo: 2 }, name: "app.test.prove_target", path: "src/raw.luce", kind: .Definition }
         ]
-        let ret_blood = try {
-            let _ = k2_retired(mut owner, ret_q, ret_roots, [K2TargetArg { raw: "r#foo.blood", path_key: "r#foo.blood" }])?
+        let ret_luce = try {
+            let _ = k2_retired(mut owner, ret_q, ret_roots, [K2TargetArg { raw: "r#foo.luce", path_key: "r#foo.luce" }])?
             true
         } catch {
             HostRefusal { .. } => false
         }
-        assert !ret_blood
+        assert !ret_luce
         let ret_sym = try {
             let _ = k2_retired(mut owner, ret_q, ret_roots, [K2TargetArg { raw: "app.r#test.prove_target", path_key: "app.r#test.prove_target" }])?
             true

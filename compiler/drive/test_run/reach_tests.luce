@@ -1,28 +1,28 @@
 /// Clean accepted local-std workspace reachability recovery and deferred-reader soundness tests.
-namespace blood.drive;
+namespace luce.drive;
 
-priv fn kr_local_std_program(extra_caller: bool) -> blood.ingest.IngestDelta {
+priv fn kr_local_std_program(extra_caller: bool) -> luce.ingest.IngestDelta {
     let files: Vec<(str, str)> = [
-        ("std/math.blood", "namespace std.math;
+        ("std/math.luce", "namespace std.math;
 pub fn dbl(x: u64) -> u64 { x + x }
 "),
-        ("src/alpha.blood", "namespace app;
+        ("src/alpha.luce", "namespace app;
 pub fn alpha_fn(x: u64) -> u64 { std.math.dbl(x) }
 "),
-        ("src/beta.blood", "namespace app;
+        ("src/beta.luce", "namespace app;
 pub fn beta_fn(x: u64) -> u64 { x + 7u64 }
 "),
-        ("src/suite_tests.blood", "namespace app;
+        ("src/suite_tests.luce", "namespace app;
 test \"uses_alpha\" { let _ = alpha_fn(3u64) }
 test \"uses_beta\" { let _ = beta_fn(4u64) }
 test \"idle\" {}
 "),
     ]
     if extra_caller {
-        files.push(("src/extra.blood", "namespace app;
+        files.push(("src/extra.luce", "namespace app;
 pub fn wrap_alpha(x: u64) -> u64 { alpha_fn(x) + 1u64 }
 "))
-        files.push(("src/extra_tests.blood", "namespace app;
+        files.push(("src/extra_tests.luce", "namespace app;
 test \"uses_wrap\" { let _ = wrap_alpha(5u64) }
 "))
     }
@@ -34,7 +34,7 @@ test "K2 reach: clean writable local-std store recovers via reach-ws, replays, a
         provide { std.sys.SimFs, std.sys.Process.Test } {
             let base = kp_accept(kr_local_std_program(false))?
             let cache = K2ReachCache.Update("/reach")
-            let req_a = TestRequest { targets: ["src/alpha.blood"], all_reaching: true }
+            let req_a = TestRequest { targets: ["src/alpha.luce"], all_reaching: true }
 
             // (a) Writable local-std store (`q.upstream is .None`) routes to `.Accepted`,
             //     recovers at `.Incremental(0)`, and persists only `reach-ws`.
@@ -76,7 +76,7 @@ test "K2 reach: clean writable local-std store recovers via reach-ws, replays, a
             assert s2.plan == s1.plan
 
             // (b) Non-runtime-root local `std/math.luce` recovers at `.Incremental(0)` with cold parity.
-            let req_std = TestRequest { targets: ["std/math.blood"], all_reaching: true }
+            let req_std = TestRequest { targets: ["std/math.luce"], all_reaching: true }
             let pin_std = kp_prepare(kr_local_std_program(false))?
             let s_std = kf_assert_differential(mut pin_std, .Some(base.clone()), req_std, cache.clone())?
             assert s_std.reach is .Incremental(0)
@@ -84,7 +84,7 @@ test "K2 reach: clean writable local-std store recovers via reach-ws, replays, a
             assert !(std.sys.Fs.exists("/reach/head") ?? true)
 
             // (c) Second distinct non-test file gets its own accurate reaching set.
-            let req_b = TestRequest { targets: ["src/beta.blood"], all_reaching: true }
+            let req_b = TestRequest { targets: ["src/beta.luce"], all_reaching: true }
             let pin_b = kp_prepare(kr_local_std_program(false))?
             let s_b = kf_assert_differential(mut pin_b, .Some(base.clone()), req_b.clone(), cache.clone())?
             assert s_b.reach is .Incremental(0)
@@ -108,7 +108,7 @@ test "K2 reach: frozen writes nothing, list is transient, Cold bypasses, and mis
     provide { std.sys.LuceOs, std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             let base = kp_accept(kr_local_std_program(false))?
-            let req = TestRequest { targets: ["src/alpha.blood"], all_reaching: true }
+            let req = TestRequest { targets: ["src/alpha.luce"], all_reaching: true }
             let args = k2_local_args(req.clone())
 
             // --frozen (K2ReachCache.Read) recovers incrementally and writes nothing.
@@ -118,7 +118,7 @@ test "K2 reach: frozen writes nothing, list is transient, Cold bypasses, and mis
             assert !(std.sys.Fs.exists("/reach-frozen") ?? true)
 
             // --list is transient on a writable cache (writes nothing).
-            let req_list = TestRequest { targets: ["src/alpha.blood"], all_reaching: true, list: true }
+            let req_list = TestRequest { targets: ["src/alpha.luce"], all_reaching: true, list: true }
             let p_list = kp_prepare(kr_local_std_program(false))?
             let s_list = kf_assert_differential(mut p_list, .Some(base.clone()), req_list, K2ReachCache.Update("/reach-list"))?
             assert s_list.reach is .Incremental(0)
@@ -156,7 +156,7 @@ test "K2 reach: frozen writes nothing, list is transient, Cold bypasses, and mis
     }
 }
 
-priv fn kr_deriver_aux(calls_aux: bool, derived: bool) -> blood.ingest.IngestDelta {
+priv fn kr_deriver_aux(calls_aux: bool, derived: bool) -> luce.ingest.IngestDelta {
     let expr = if calls_aux { "n + aux()" } else { "n" }
     let target_src = if derived {
         "namespace d;
@@ -178,13 +178,13 @@ test \"unused\" {}
 "
     }
     kp_program([
-        ("std/test_probe.blood", blood.query.LIVE_DERIVER_STD_SRC),
-        ("src/aux.blood", "namespace d;
+        ("std/test_probe.luce", luce.query.LIVE_DERIVER_STD_SRC),
+        ("src/aux.luce", "namespace d;
 fn aux() -> u64 { 1u64 }
 "),
-        ("src/d1.blood", blood.query.LIVE_DERIVER_SRC.replace("value: n", "value: $expr")),
-        ("src/target.blood", target_src),
-        ("src/test.blood", test_src),
+        ("src/d1.luce", luce.query.LIVE_DERIVER_SRC.replace("value: n", "value: $expr")),
+        ("src/target.luce", target_src),
+        ("src/test.luce", test_src),
     ])
 }
 
@@ -194,7 +194,7 @@ test "K2 reach: dropping a call on a clean store without warm1 stays incremental
         provide { std.sys.SimFs, std.sys.Process.Test } {
             let base = kp_accept(kf_near_far(true))?
             let dirty = kp_prepare(kf_near_far(false))?
-            let req = TestRequest { targets: ["src/a.blood"] }
+            let req = TestRequest { targets: ["src/a.luce"] }
             let sel = kf_assert_differential(mut dirty, .Some(base), req, K2ReachCache.Update("/reach-drop"))?
             assert sel.reach is .Incremental(_)
             assert kp_names(sel.plan) == ["app.near"]
@@ -206,32 +206,32 @@ test "K2 reach: dropping a call on a clean store without warm1 stays incremental
     provide { std.sys.LuceOs, std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             let p0 = kp_program([
-                ("src/a.blood", "namespace app;
+                ("src/a.luce", "namespace app;
 fn leaf() -> u64 { 1u64 }
 "),
-                ("src/m.blood", "namespace app;
+                ("src/m.luce", "namespace app;
 fn mid() -> u64 { leaf() }
 "),
-                ("src/t_tests.blood", "namespace app;
+                ("src/t_tests.luce", "namespace app;
 test \"via_mid\" { let _ = mid() }
 test \"idle\" {}
 "),
             ])
             let p1 = kp_program([
-                ("src/a.blood", "namespace app;
+                ("src/a.luce", "namespace app;
 fn leaf() -> u64 { 1u64 }
 "),
-                ("src/m.blood", "namespace app;
+                ("src/m.luce", "namespace app;
 fn mid() -> u64 { 2u64 }
 "),
-                ("src/t_tests.blood", "namespace app;
+                ("src/t_tests.luce", "namespace app;
 test \"via_mid\" { let _ = mid() }
 test \"idle\" {}
 "),
             ])
             let base = kp_accept(p0)?
             let dirty = kp_prepare(p1)?
-            let req = TestRequest { targets: ["src/a.blood"], all_reaching: true }
+            let req = TestRequest { targets: ["src/a.luce"], all_reaching: true }
             let sel = kf_assert_differential(mut dirty, .Some(base), req, K2ReachCache.Update("/reach-mid-drop"))?
             assert sel.reach is .Incremental(_)
             assert kp_names(sel.plan) == ["app.via_mid"]
@@ -242,7 +242,7 @@ test \"idle\" {}
         provide { std.sys.SimFs, std.sys.Process.Test } {
             let base = kp_accept(kr_deriver_aux(true, false))?
             let dirty = kp_prepare(kr_deriver_aux(false, false))?
-            let req = TestRequest { targets: ["src/aux.blood"], all_reaching: true }
+            let req = TestRequest { targets: ["src/aux.luce"], all_reaching: true }
             let sel = kf_assert_differential(mut dirty, .Some(base), req, K2ReachCache.Update("/reach-dead-der"))?
             assert sel.reach is .Incremental(_)
             assert kp_names(sel.plan) == []
@@ -254,7 +254,7 @@ test \"idle\" {}
         provide { std.sys.SimFs, std.sys.Process.Test } {
             let base = kp_accept(kr_deriver_aux(true, true))?
             let dirty = kp_prepare(kr_deriver_aux(false, true))?
-            let req = TestRequest { targets: ["src/aux.blood"], all_reaching: true }
+            let req = TestRequest { targets: ["src/aux.luce"], all_reaching: true }
             let sel = kf_assert_differential(mut dirty, .Some(base), req, K2ReachCache.Update("/reach-live-der"))?
             assert !(sel.reach is .Incremental(_))
             assert kp_names(sel.plan) == ["d.counts"]
@@ -263,11 +263,11 @@ test \"idle\" {}
 }
 
 test "K2 reach: k2_reach_cache_mode covers all frozen and VerifyMode pairs" {
-    assert blood.drive_core.VerifyMode.parse("1") is .Verify
-    assert blood.drive_core.VerifyMode.parse("full") is .Verify
-    assert blood.drive_core.VerifyMode.parse("dirty") is .Dirty
-    assert blood.drive_core.VerifyMode.parse("0") is .Remember
-    assert blood.drive_core.VerifyMode.parse("") is .Remember
+    assert luce.drive_core.VerifyMode.parse("1") is .Verify
+    assert luce.drive_core.VerifyMode.parse("full") is .Verify
+    assert luce.drive_core.VerifyMode.parse("dirty") is .Dirty
+    assert luce.drive_core.VerifyMode.parse("0") is .Remember
+    assert luce.drive_core.VerifyMode.parse("") is .Remember
 
     assert k2_reach_cache_mode(false, "/db/k2-reach", .Verify) is .Off
     assert k2_reach_cache_mode(true, "/db/k2-reach", .Verify) is .Off
@@ -285,21 +285,21 @@ test "K2 reach: LUCE_VERIFY=1|full disables K2ReachCache without reading or crea
 
         let off_cases: Vec<str> = ["1", "full"]
         for bv in off_cases {
-            blood.drive_core.host_setenv("LUCE_VERIFY", bv.clone())
-            assert k2_reach_cache_mode(false, "/reach-env", blood.drive_core.VerifyMode.from_env()) is .Off
-            assert k2_reach_cache_mode(true, "/reach-env", blood.drive_core.VerifyMode.from_env()) is .Off
+            luce.drive_core.host_setenv("LUCE_VERIFY", bv.clone())
+            assert k2_reach_cache_mode(false, "/reach-env", luce.drive_core.VerifyMode.from_env()) is .Off
+            assert k2_reach_cache_mode(true, "/reach-env", luce.drive_core.VerifyMode.from_env()) is .Off
         }
 
         let keep_cases: Vec<str> = ["dirty", "0", ""]
         for bv in keep_cases {
-            if bv == "" { bp_unsetenv("LUCE_VERIFY") } else { blood.drive_core.host_setenv("LUCE_VERIFY", bv.clone()) }
-            assert k2_reach_cache_mode(false, "/reach-env", blood.drive_core.VerifyMode.from_env()) is .Update("/reach-env")
-            assert k2_reach_cache_mode(true, "/reach-env", blood.drive_core.VerifyMode.from_env()) is .Read("/reach-env")
+            if bv == "" { bp_unsetenv("LUCE_VERIFY") } else { luce.drive_core.host_setenv("LUCE_VERIFY", bv.clone()) }
+            assert k2_reach_cache_mode(false, "/reach-env", luce.drive_core.VerifyMode.from_env()) is .Update("/reach-env")
+            assert k2_reach_cache_mode(true, "/reach-env", luce.drive_core.VerifyMode.from_env()) is .Read("/reach-env")
         }
 
         provide { std.sys.SimFs, std.sys.Process.Test } {
             let base = kp_accept(kr_local_std_program(false))?
-            let req = TestRequest { targets: ["src/alpha.blood"], all_reaching: true }
+            let req = TestRequest { targets: ["src/alpha.luce"], all_reaching: true }
             let args = k2_local_args(req.clone())
 
             // Warm `/reach-warm` under `Remember` so replay would normally hit.
@@ -307,18 +307,18 @@ test "K2 reach: LUCE_VERIFY=1|full disables K2ReachCache without reading or crea
             let p_warm = kp_prepare(kr_local_std_program(false))?
             assert p_warm.q.mode is .Incremental
             std.sys.Fs.make_dir_all("/graph-warm")?
-            let warm_cache = k2_reach_cache_mode(false, "/reach-warm", blood.drive_core.VerifyMode.from_env())
+            let warm_cache = k2_reach_cache_mode(false, "/reach-warm", luce.drive_core.VerifyMode.from_env())
             let s_warm = k2_select_cached(mut p_warm.owner, .Some(base.clone()), p_warm.decls, p_warm.q, req.clone(), args.clone(), "/graph-warm", move warm_cache, .None, false)?
             assert s_warm.reach is .Incremental(0)
             let warm_bytes = std.sys.Fs.read("/reach-warm/reach-ws")?
 
             // Under `LUCE_VERIFY=1` and `full`, `.Off` skips replay on the warm cache (leaving bytes
             // untouched) and never creates an empty cache directory.
-            blood.drive_core.host_setenv("LUCE_VERIFY", "1")
+            luce.drive_core.host_setenv("LUCE_VERIFY", "1")
             let p_hit1 = kp_prepare(kr_local_std_program(false))?
             assert p_hit1.q.mode is .Incremental
             std.sys.Fs.make_dir_all("/graph-verify-warm-1")?
-            let c_warm1 = k2_reach_cache_mode(false, "/reach-warm", blood.drive_core.VerifyMode.from_env())
+            let c_warm1 = k2_reach_cache_mode(false, "/reach-warm", luce.drive_core.VerifyMode.from_env())
             assert c_warm1 is .Off
             let s_hit1 = k2_select_cached(mut p_hit1.owner, .Some(base.clone()), p_hit1.decls, p_hit1.q, req, args, "/graph-verify-warm-1", move c_warm1, .None, false)?
             assert s_hit1.reach is .Computed(1)
@@ -327,18 +327,18 @@ test "K2 reach: LUCE_VERIFY=1|full disables K2ReachCache without reading or crea
 
             let p_new1 = kp_prepare(kr_local_std_program(false))?
             std.sys.Fs.make_dir_all("/graph-verify-new-1")?
-            let c_new1 = k2_reach_cache_mode(false, "/reach-verify-new-1", blood.drive_core.VerifyMode.from_env())
+            let c_new1 = k2_reach_cache_mode(false, "/reach-verify-new-1", luce.drive_core.VerifyMode.from_env())
             assert c_new1 is .Off
             let s_new1 = k2_select_cached(mut p_new1.owner, .Some(base.clone()), p_new1.decls, p_new1.q, req, args, "/graph-verify-new-1", move c_new1, .None, false)?
             assert s_new1.reach is .Computed(1)
             assert s_new1.plan == s_warm.plan
             assert !(std.sys.Fs.exists("/reach-verify-new-1") ?? true)
 
-            blood.drive_core.host_setenv("LUCE_VERIFY", "full")
+            luce.drive_core.host_setenv("LUCE_VERIFY", "full")
             let p_hitf = kp_prepare(kr_local_std_program(false))?
             assert p_hitf.q.mode is .Incremental
             std.sys.Fs.make_dir_all("/graph-verify-warm-full")?
-            let c_warmf = k2_reach_cache_mode(false, "/reach-warm", blood.drive_core.VerifyMode.from_env())
+            let c_warmf = k2_reach_cache_mode(false, "/reach-warm", luce.drive_core.VerifyMode.from_env())
             assert c_warmf is .Off
             let s_hitf = k2_select_cached(mut p_hitf.owner, .Some(base.clone()), p_hitf.decls, p_hitf.q, req, args, "/graph-verify-warm-full", move c_warmf, .None, false)?
             assert s_hitf.reach is .Computed(1)
@@ -347,7 +347,7 @@ test "K2 reach: LUCE_VERIFY=1|full disables K2ReachCache without reading or crea
 
             let p_newf = kp_prepare(kr_local_std_program(false))?
             std.sys.Fs.make_dir_all("/graph-verify-new-full")?
-            let c_newf = k2_reach_cache_mode(false, "/reach-verify-new-full", blood.drive_core.VerifyMode.from_env())
+            let c_newf = k2_reach_cache_mode(false, "/reach-verify-new-full", luce.drive_core.VerifyMode.from_env())
             assert c_newf is .Off
             let s_newf = k2_select_cached(mut p_newf.owner, .Some(base.clone()), p_newf.decls, p_newf.q, req, args, "/graph-verify-new-full", move c_newf, .None, false)?
             assert s_newf.reach is .Computed(1)
@@ -355,10 +355,10 @@ test "K2 reach: LUCE_VERIFY=1|full disables K2ReachCache without reading or crea
             assert !(std.sys.Fs.exists("/reach-verify-new-full") ?? true)
 
             // `LUCE_VERIFY=dirty` keeps reachability reuse active.
-            blood.drive_core.host_setenv("LUCE_VERIFY", "dirty")
+            luce.drive_core.host_setenv("LUCE_VERIFY", "dirty")
             let p_dirty = kp_prepare(kr_local_std_program(false))?
             std.sys.Fs.make_dir_all("/graph-verify-dirty")?
-            let c_dirty = k2_reach_cache_mode(false, "/reach-warm", blood.drive_core.VerifyMode.from_env())
+            let c_dirty = k2_reach_cache_mode(false, "/reach-warm", luce.drive_core.VerifyMode.from_env())
             let s_dirty = k2_select_cached(mut p_dirty.owner, .Some(base), p_dirty.decls, p_dirty.q, req, args, "/graph-verify-dirty", move c_dirty, .None, false)?
             assert s_dirty.reach is .Replayed
             assert s_dirty.plan == s_warm.plan
@@ -367,13 +367,13 @@ test "K2 reach: LUCE_VERIFY=1|full disables K2ReachCache without reading or crea
 }
 
 test "K2 reach: k2_output_edges accepts generated payload past the default pack cap" {
-    let dep = blood_core.DefId { hi: 7u64, lo: 42u64 }
-    let gen = blood_core.packed(blood_core.DefContent { form: Vec.filled(bind.MAX_PACK_BYTES, 0u8), slots: [dep] })
+    let dep = luce_core.DefId { hi: 7u64, lo: 42u64 }
+    let gen = luce_core.packed(luce_core.DefContent { form: Vec.filled(bind.MAX_PACK_BYTES, 0u8), slots: [dep] })
     assert gen.len() > bind.MAX_PACK_BYTES
-    assert (try blood_core.unpacked<blood_core.DefContent>(gen.view_of())).ok() is .None
-    let edges: Vec<(blood_core.DefId, K2Reason)> = []
-    k2_output_edges(blood_core.Output { facet: .Generated, answer: .Ready(move gen) }, mut edges)?
+    assert (try luce_core.unpacked<luce_core.DefContent>(gen.view_of())).ok() is .None
+    let edges: Vec<(luce_core.DefId, K2Reason)> = []
+    k2_output_edges(luce_core.Output { facet: .Generated, answer: .Ready(move gen) }, mut edges)?
     assert edges.len() == 1 && edges[0].0 == dep && edges[0].1 is .DeriveEdge
-    let bad_edges: Vec<(blood_core.DefId, K2Reason)> = []
-    assert (try k2_output_edges(blood_core.Output { facet: .Generated, answer: .Ready([]) }, mut bad_edges)).ok() is .None
+    let bad_edges: Vec<(luce_core.DefId, K2Reason)> = []
+    assert (try k2_output_edges(luce_core.Output { facet: .Generated, answer: .Ready([]) }, mut bad_edges)).ok() is .None
 }

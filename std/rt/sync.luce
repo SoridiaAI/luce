@@ -38,7 +38,7 @@ priv shareable extern service ThreadSys {
     @target(os = "linux") fn affinity(pid: i32, bytes: u64, mask: u64) -> i32 = "sched_getaffinity";
     /// Installs the calling thread's private 64 KiB `sigaltstack` once after `@__luce_rt_init`
     /// enables crash handling; idempotent, no-op in `--lib` builds and when `LUCE_BACKTRACE=0`.
-    fn thread_init() = "__blood_rt_thread_init";
+    fn thread_init() = "__luce_rt_thread_init";
     /// Immediate process termination bypassing recoverable `@export` `_longjmp` handlers when runtime
     /// active-scope metadata is corrupt or cyclic.
     @target(os = "linux", os = "macos", os = "windows") fn exit_fatal(code: i32) = "_exit";
@@ -88,13 +88,13 @@ priv shareable extern service ThreadAttrSys {
 pub const MACOS_QOS_CLASS_USER_INITIATED: u32 = 0x19u32;
 
 @target(os = "linux", os = "macos")
-priv shareable extern service PoolSys { @c_symbol("blood_rt_pool_entry") fn entry() -> std.ffi.CFn<u64>; }
+priv shareable extern service PoolSys { @c_symbol("luce_rt_pool_entry") fn entry() -> std.ffi.CFn<u64>; }
 
 @target(os = "windows")
-priv shareable extern service PoolSysWin { @c_symbol("blood_rt_pool_entry_win") fn entry() -> std.ffi.CFn<u64>; }
+priv shareable extern service PoolSysWin { @c_symbol("luce_rt_pool_entry_win") fn entry() -> std.ffi.CFn<u64>; }
 
 @target(os = "linux", os = "macos", os = "windows")
-priv shareable extern service PoolHookSys { @c_symbol("blood_rt_pool_hook") fn hook() -> std.ffi.CFn<u64>; }
+priv shareable extern service PoolHookSys { @c_symbol("luce_rt_pool_hook") fn hook() -> std.ffi.CFn<u64>; }
 
 @target(os = "linux", os = "macos", os = "windows")
 priv shareable extern service PoolHookCall { @indirect fn call(fp: u64, op: u64, page: u64, a: u64, b: u64, c: u64) -> u64; }
@@ -116,7 +116,7 @@ priv fn pool_hook_addr() -> u64 {
 
 /// `@luce_rt_run_job` runs a forked job, `code(env)`, and puts the thread's arena watermark back
 /// where the job found it: what the job carved there was its own scratch.
-priv shareable extern service JobSys { fn run(code: u64, env: u64) = "blood_rt_run_job"; }
+priv shareable extern service JobSys { fn run(code: u64, env: u64) = "luce_rt_run_job"; }
 
 /// Malloc storage for an opaque pthread_attr_t: 56 bytes on Linux x86-64, 64 on Darwin arm64.
 pub const THREAD_ATTR_BYTES: u64 = 64;
@@ -3415,7 +3415,7 @@ priv fn pool_preempt_scan(page: u64, now_ns: u64, queued: bool) {
 /// path). Only parks when [[block_token_held]] is true (passive tokens retire immediately). Because
 /// [[exit_blocking]] retakes `P` without blocking, a replacement carrier running another long job
 /// can temporarily run alongside this carrier until the next job boundary.
-@c_fn("blood_rt_preempt_poll")
+@c_fn("luce_rt_preempt_poll")
 @cold
 @overflow(wrap)
 pub fn pool_preempt_poll() {
@@ -5571,7 +5571,7 @@ pub fn pool_start_commit_with(
 /// Windows `LPTHREAD_START_ROUTINE` trampoline: takes its start record at `start_a`
 /// ([[pool_win_take_start]]), reserves a 32 KiB stack-overflow recovery guarantee via
 /// `SetThreadStackGuarantee`, then enters [[pool_thread_entry]] with its pool argument.
-@c_fn("blood_rt_pool_entry_win") @overflow(trap)
+@c_fn("luce_rt_pool_entry_win") @overflow(trap)
 pub fn pool_worker_main_win(start_a: u64) -> u32 {
     let arg: u64 = pool_win_take_start(start_a);
     if std.os.target_os() == 2u8 {
@@ -6640,7 +6640,7 @@ priv fn pool_worker_recover(slot: u64, ctx_a: u64, step_trap: u8) {
 /// ([[blocking_worker_main_on]], bound to the page tagged in its argument, or the root page for the
 /// legacy [[BLOCKING_ENTRY_ARG]]) or the rescue thread ([[pool_rescue_main]]). Each ends with
 /// [[pool_thread_exit_hook]], so a budget unit it still owes is released only after it has exited.
-@c_fn("blood_rt_pool_entry") @overflow(trap)
+@c_fn("luce_rt_pool_entry") @overflow(trap)
 pub fn pool_thread_entry(arg: u64) -> u64 {
     defer if std.rt.lockdep_active_tls() { std.rt.lockdep_thread_exit() };
     if arg == BLOCKING_ENTRY_ARG { return blocking_worker_main_on(0, true) }
@@ -9418,7 +9418,7 @@ priv fn enter_blocking_impl(page: u64, kind: BlockKind) -> BlockToken {
 /// [[enter_blocking]], [[exit_blocking]], and dedicated-thread exit from `PoolTasks` reachability
 /// in binaries that never map a pool page; emitted bare (no `setjmp` or export frame) by
 /// `compiler/llvm/unit/export.luce`.
-@c_fn("blood_rt_pool_hook") @overflow(wrap)
+@c_fn("luce_rt_pool_hook") @overflow(wrap)
 pub fn pool_hook_entry(op: u64, page: u64, a: u64, b: u64, c: u64) -> u64 {
     if page == 0u64 { return 0u64 }
     if op == POOL_HOOK_ENTER {
@@ -10681,7 +10681,7 @@ priv fn scope_unwind_with(stop: u64, page: u64) {
 /// an `@export` frame. Overrides the weak single-threaded fallback in `rt.ll` whenever `std.tasks`
 /// is linked, so minimal binaries without `std.tasks` pull in zero pool code.
 @lang("scope_unwind")
-@c_fn("blood_rt_scope_unwind")
+@c_fn("luce_rt_scope_unwind")
 @overflow(wrap)
 pub fn scope_unwind(stop: u64) {
     tls_set(TLS_PENDING_BOX, 0u64);

@@ -3,14 +3,14 @@
 /// sources, so a newly added semantic knob cannot silently skip the test verdict cache key.
 /// Uses the compiler's own lexer and string-frame scanners (`luce.parse_lex`,
 /// `luce.parse_lex_hole`, `luce.string_frame`, `luce.bytes_frame`).
-namespace blood.drive
+namespace luce.drive
 
-priv const VERDICT_ENV_ANCHOR: str = "compiler/drive/test_run/verdicts.blood"
+priv const VERDICT_ENV_ANCHOR: str = "compiler/drive/test_run/verdicts.luce"
 priv const VERDICT_ENV_MAX_FILE_BYTES: u64 = 4_194_304
 
 /// `LUCE_*` tokens inside decoded string literals that are wire sentinels or generated C
 /// identifiers, not environment variable names.
-priv const NON_ENV_BLOOD_TOKENS: [str; 7] = [
+priv const NON_ENV_LUCE_TOKENS: [str; 7] = [
     "LUCE_CDYLIB_H",
     "LUCE_EXPECT_BEGIN",
     "LUCE_EXPECT_V1",
@@ -24,33 +24,33 @@ priv const NON_ENV_BLOOD_TOKENS: [str; 7] = [
 /// Callers of `call_env_knob` and `build_in_process_for` are checked for a literal suffix;
 /// `env_text` only strips `"LUCE_"` from a full `LUCE_*` variable name.
 priv const ALLOWED_DYNAMIC_ENV_KNOB_SITES: [(str, str); 3] = [
-    ("compiler/diag/telemetry.blood", "call_env_knob"),
-    ("compiler/drive_core/host.blood", "env_text"),
-    ("compiler/emit/cc_digest.blood", "build_in_process_for"),
+    ("compiler/diag/telemetry.luce", "call_env_knob"),
+    ("compiler/drive_core/host.luce", "env_text"),
+    ("compiler/emit/cc_digest.luce", "build_in_process_for"),
 ]
 
 /// Exact `(file, qualified_fn_name, prefix)` sites allowed to hold a non-interpolated trailing-`_`
 /// `LUCE_` / `LUCE_*_` prefix literal (prefix matchers and the two `concat("LUCE_", ...)`
 /// helpers), preventing unlisted dynamic `LUCE_*` name builders.
-priv const ALLOWED_BLOOD_PREFIX_SITES: [(str, str, str); 11] = [
-    ("compiler/drive/cli/run.blood", "run_env_is_blood_profile", "LUCE_PROFILE_"),
-    ("compiler/drive/daemon/wire.blood", "daemon_env_digest", "BLOOD_"),
-    ("compiler/drive/test_run/verdicts.blood", "verdict_blood_env", "BLOOD_"),
-    ("compiler/drive/test_run/verdicts.blood", "verdict_blood_env", "LUCE_RT_"),
-    ("compiler/drive/test_run/verdicts.blood", "verdict_env_key_wanted", "BLOOD_"),
-    ("compiler/drive/test_run/verdicts.blood", "verdict_env_row", "BLOOD_"),
-    ("compiler/drive_core/host.blood", "env_text", "BLOOD_"),
-    ("compiler/drive_core/host.blood", "host_set_knob", "BLOOD_"),
-    ("compiler/runner/test_exec.blood", "test_child_env_for", "LUCE_RT_"),
-    ("compiler/runner/test_exec.blood", "win_child_env_keep", "LUCE_RT_"),
-    ("std/sys/host.blood", "std.sys.env_knob", "BLOOD_"),
+priv const ALLOWED_LUCE_PREFIX_SITES: [(str, str, str); 11] = [
+    ("compiler/drive/cli/run.luce", "run_env_is_luce_profile", "LUCE_PROFILE_"),
+    ("compiler/drive/daemon/wire.luce", "daemon_env_digest", "LUCE_"),
+    ("compiler/drive/test_run/verdicts.luce", "verdict_luce_env", "LUCE_"),
+    ("compiler/drive/test_run/verdicts.luce", "verdict_luce_env", "LUCE_RT_"),
+    ("compiler/drive/test_run/verdicts.luce", "verdict_env_key_wanted", "LUCE_"),
+    ("compiler/drive/test_run/verdicts.luce", "verdict_env_row", "LUCE_"),
+    ("compiler/drive_core/host.luce", "env_text", "LUCE_"),
+    ("compiler/drive_core/host.luce", "host_set_knob", "LUCE_"),
+    ("compiler/runner/test_exec.luce", "test_child_env_for", "LUCE_RT_"),
+    ("compiler/runner/test_exec.luce", "win_child_env_keep", "LUCE_RT_"),
+    ("std/sys/host.luce", "std.sys.env_knob", "LUCE_"),
 ]
 
 /// Exact `(file, qualified_fn_name, prefix)` sites allowed to place a `LUCE_*` token directly
 /// before a `$name` or `${...}` interpolation hole.
-priv const ALLOWED_BLOOD_INTERP_SITES: [(str, str, str); 2] = [
-    ("compiler/emit/cdylib_header/syntax.blood", "cdylib_include_guard", "BLOOD_"),
-    ("compiler/runner/test_exec.blood", "bare_sanitizer_notice", "LUCE_RT_"),
+priv const ALLOWED_LUCE_INTERP_SITES: [(str, str, str); 2] = [
+    ("compiler/emit/cdylib_header/syntax.luce", "cdylib_include_guard", "LUCE_"),
+    ("compiler/runner/test_exec.luce", "bare_sanitizer_notice", "LUCE_RT_"),
 ]
 
 @derive(Copy, Eq)
@@ -86,11 +86,11 @@ priv fn verdict_env_is_upper_ident(b: u8) -> bool {
 priv fn verdict_env_is_test_file(rel: str) -> bool {
     // `compiler/eval/interp_test.luce` is the shipped VM test runner, not a test file
     // (`apps/bdev`'s `kaizen_compat_is_test` is outside `compiler/`'s package closure).
-    rel != "compiler/eval/interp_test.blood" && blood.drive_core.is_test_file_path(rel)
+    rel != "compiler/eval/interp_test.luce" && luce.drive_core.is_test_file_path(rel)
 }
 
 priv fn verdict_env_record_knob(rel: str, move name: str, mut report: VerdictEnvScanReport) {
-    if verdict_blood_env(name) is .Some(_) {
+    if verdict_luce_env(name) is .Some(_) {
         report.seen.push(move name)
         return
     }
@@ -101,11 +101,11 @@ priv fn verdict_env_scan_literal_text(rel: str, fn_name: str, text: str, tail: V
     let n = text.len()
     let i: u64 = 0
     while i + 6 <= n {
-        let hit: u64 = match (try std.text.find_from(text, "BLOOD_", i)) {
+        let hit: u64 = match (try std.text.find_from(text, "LUCE_", i)) {
             .Ok(pos) => pos
             .Err(_) => break
         }
-        if hit > 0 && blood.lex_word_byte(text.byte(hit - 1)) {
+        if hit > 0 && luce.lex_word_byte(text.byte(hit - 1)) {
             i = hit + 6
             continue
         }
@@ -119,14 +119,14 @@ priv fn verdict_env_scan_literal_text(rel: str, fn_name: str, text: str, tail: V
         let tok = text[hit..end]
         let is_wildcard = end < n && text.byte(end) == '*'
         if tail is .BeforeHole && end == n {
-            if !verdict_env_prefix_allowed(ALLOWED_BLOOD_INTERP_SITES, rel, fn_name, tok) {
-                report.problems.push("$rel ($fn_name): unlisted interpolated BLOOD_ token $tok")
+            if !verdict_env_prefix_allowed(ALLOWED_LUCE_INTERP_SITES, rel, fn_name, tok) {
+                report.problems.push("$rel ($fn_name): unlisted interpolated LUCE_ token $tok")
             }
         } else if tok.ends_with("_") {
-            if !is_wildcard && !verdict_env_prefix_allowed(ALLOWED_BLOOD_PREFIX_SITES, rel, fn_name, tok) {
-                report.problems.push("$rel ($fn_name): unlisted BLOOD_ prefix literal $tok")
+            if !is_wildcard && !verdict_env_prefix_allowed(ALLOWED_LUCE_PREFIX_SITES, rel, fn_name, tok) {
+                report.problems.push("$rel ($fn_name): unlisted LUCE_ prefix literal $tok")
             }
-        } else if !k2_name_in(NON_ENV_BLOOD_TOKENS, tok) {
+        } else if !k2_name_in(NON_ENV_LUCE_TOKENS, tok) {
             verdict_env_record_knob(rel, tok.clone(), mut report)
         }
         i = end
@@ -137,7 +137,7 @@ priv fn verdict_env_scan_literal_text(rel: str, fn_name: str, text: str, tail: V
 /// `luce.string_frame`, scanning literal segments and re-lexing `${...}` holes with
 /// `luce.parse_lex_hole`.
 priv fn verdict_env_scan_quoted(rel: str, fn_name: str, spelling: str, lo: u64, mut report: VerdictEnvScanReport) {
-    let frame = match (try blood.string_frame(spelling, lo)) {
+    let frame = match (try luce.string_frame(spelling, lo)) {
         .Ok(f) => f
         .Err(_) => {
             report.problems.push("$rel ($fn_name): failed to decode string literal")
@@ -157,7 +157,7 @@ priv fn verdict_env_scan_quoted(rel: str, fn_name: str, spelling: str, lo: u64, 
                 verdict_env_scan_literal_text(rel, fn_name, decoded, .BeforeHole, mut report)
                 decoded = ""
                 let hole = spelling[p_lo..p_hi].clone()
-                match (try blood.parse_lex_hole(hole)) {
+                match (try luce.parse_lex_hole(hole)) {
                     .Ok(hole_tokens) => verdict_env_scan_tokens(rel, hole_tokens.view_of(), fn_name, 1, mut report)
                     .Err(_) => report.problems.push("$rel ($fn_name): failed to lex interpolation hole")
                 }
@@ -169,7 +169,7 @@ priv fn verdict_env_scan_quoted(rel: str, fn_name: str, spelling: str, lo: u64, 
 
 /// Decode a `Tok.Bytes` literal via `luce.bytes_frame`, mapping non-ASCII bytes to spaces.
 priv fn verdict_env_scan_bytes(rel: str, fn_name: str, spelling: str, mut report: VerdictEnvScanReport) {
-    let frame = match (try blood.bytes_frame(spelling, 0)) {
+    let frame = match (try luce.bytes_frame(spelling, 0)) {
         .Ok(f) => f
         .Err(_) => {
             report.problems.push("$rel ($fn_name): failed to decode byte string literal")
@@ -185,9 +185,9 @@ priv fn verdict_env_scan_bytes(rel: str, fn_name: str, spelling: str, mut report
 }
 
 /// Decode a hole-free uppercase `[A-Z0-9_]+` `Tok.Quoted` suffix token (e.g. `"TEST_VM"`).
-priv fn verdict_env_plain_suffix(tok: blood.LexToken) -> Option<str> {
+priv fn verdict_env_plain_suffix(tok: luce.LexToken) -> Option<str> {
     if !(tok.kind is .Quoted) { return .None }
-    let .Ok(frame) = (try blood.string_frame(tok.text, 0)) else { return .None }
+    let .Ok(frame) = (try luce.string_frame(tok.text, 0)) else { return .None }
     let out = ""
     for piece in frame.pieces {
         match piece {
@@ -205,7 +205,7 @@ priv fn verdict_env_plain_suffix(tok: blood.LexToken) -> Option<str> {
 
 /// Whether `tokens[idx]` is the declared name of a `fn` item (e.g. `fn env_knob` or
 /// `fn std.sys.env_knob`).
-priv fn verdict_env_is_fn_decl(tokens: [blood.LexToken], idx: u64) -> bool {
+priv fn verdict_env_is_fn_decl(tokens: [luce.LexToken], idx: u64) -> bool {
     let i = idx
     while i >= 2 && tokens[i - 1].kind is .Punct { p: .Dot } && tokens[i - 2].kind is .Word {
         i -= 2
@@ -216,7 +216,7 @@ priv fn verdict_env_is_fn_decl(tokens: [blood.LexToken], idx: u64) -> bool {
 /// Extract the full dotted name of a `fn` declaration starting at `tokens[fn_idx]` (`fn`), so
 /// `fn Other.call_env_knob` does not match an exemption for `call_env_knob`. Returns `None` for a
 /// function type such as `fn(u64) -> u64`.
-priv fn verdict_env_fn_decl_name(tokens: [blood.LexToken], fn_idx: u64) -> Option<str> {
+priv fn verdict_env_fn_decl_name(tokens: [luce.LexToken], fn_idx: u64) -> Option<str> {
     let n = tokens.len()
     let i = fn_idx + 1
     if i >= n || !(tokens[i].kind is .Word) { return .None }
@@ -230,7 +230,7 @@ priv fn verdict_env_fn_decl_name(tokens: [blood.LexToken], fn_idx: u64) -> Optio
     .Some(out)
 }
 
-priv fn verdict_env_check_knob_call(rel: str, fn_name: str, tokens: [blood.LexToken], idx: u64, mut report: VerdictEnvScanReport) {
+priv fn verdict_env_check_knob_call(rel: str, fn_name: str, tokens: [luce.LexToken], idx: u64, mut report: VerdictEnvScanReport) {
     let ident = tokens[idx].text
     if ident != "env_knob" && ident != "call_env_knob" && ident != "build_in_process_for" { return }
     if verdict_env_is_fn_decl(tokens, idx) { return }
@@ -262,7 +262,7 @@ priv fn verdict_env_check_knob_call(rel: str, fn_name: str, tokens: [blood.LexTo
         let closes = (after < n && tokens[after].kind is .Punct { p: .RParen }) ||
             (after + 1 < n && tokens[after].kind is .Punct { p: .Comma } && tokens[after + 1].kind is .Punct { p: .RParen })
         if closes {
-            verdict_env_record_knob(rel, "BLOOD_$suffix", mut report)
+            verdict_env_record_knob(rel, "LUCE_$suffix", mut report)
             return
         }
     }
@@ -272,7 +272,7 @@ priv fn verdict_env_check_knob_call(rel: str, fn_name: str, tokens: [blood.LexTo
     report.problems.push("$rel ($fn_name): non-literal $ident(...) suffix")
 }
 
-priv fn verdict_env_scan_tokens(rel: str, tokens: [blood.LexToken], outer_fn: str, start_depth: u64, mut report: VerdictEnvScanReport) {
+priv fn verdict_env_scan_tokens(rel: str, tokens: [luce.LexToken], outer_fn: str, start_depth: u64, mut report: VerdictEnvScanReport) {
     let brace_depth = start_depth
     let current_fn = outer_fn.clone()
     let next_brace_is_clause = false
@@ -334,7 +334,7 @@ priv fn verdict_env_scan_source(rel: str, text: str, mut report: VerdictEnvScanR
     report.files += 1
     // Only `\x` and `\u` escapes in `string_escape_bytes` can encode ASCII identifier bytes such
     // as `B`/`L`/`O`/`D`/`_` (Luce has no line-continuation escapes), so include them too.
-    if !text.contains("BLOOD_")
+    if !text.contains("LUCE_")
         && !text.contains("env_knob")
         && !text.contains("build_in_process_for")
         && !text.contains("\\x")
@@ -342,7 +342,7 @@ priv fn verdict_env_scan_source(rel: str, text: str, mut report: VerdictEnvScanR
     {
         return
     }
-    match (try blood.parse_lex(text)) {
+    match (try luce.parse_lex(text)) {
         .Ok(tokens) => verdict_env_scan_tokens(rel, tokens.view_of(), "", 0, mut report)
         .Err(_) => report.problems.push("$rel: failed to lex source file")
     }
@@ -352,14 +352,14 @@ priv fn verdict_env_walk(root: str, rel_dir: str, mut report: VerdictEnvScanRepo
     let dir = if root == "" { rel_dir.clone() } else { "$root/$rel_dir" }
     let entries = std.sys.Fs.list(dir)?
     let items: Vec<(str, std.sys.FileKind)> = [
-        (e.name.clone(), e.kind) for e in entries if e.name != ".blood" && e.name != ".git"
+        (e.name.clone(), e.kind) for e in entries if e.name != ".luce" && e.name != ".git"
     ]
     items.sort_by { a: (str, std.sys.FileKind), b: (str, std.sys.FileKind) => a.0.cmp(b.0) }
     for (name, kind) in items {
         let rel = "$rel_dir/$name"
         if kind is .Dir {
             verdict_env_walk(root, rel, mut report)?
-        } else if kind is .File && name.ends_with(".blood") && !verdict_env_is_test_file(rel) {
+        } else if kind is .File && name.ends_with(".luce") && !verdict_env_is_test_file(rel) {
             let full = if root == "" { rel.clone() } else { "$root/$rel" }
             let raw = std.sys.Fs.read_regular_bounded(full, VERDICT_ENV_MAX_FILE_BYTES)?
             let text = raw.to_str()?
@@ -380,7 +380,7 @@ priv fn verdict_env_repo_root() -> str needs { std.sys.Fs, std.sys.Env } {
 
 priv fn verdict_env_assert_sorted_unique(names: [str]) {
     for i in 0..names.len() {
-        assert names[i].starts_with("BLOOD_")
+        assert names[i].starts_with("LUCE_")
         assert std.text.ascii_upper_str(names[i]) == names[i]
         assert !names[i].starts_with("LUCE_RT_")
         assert !verdict_is_apple_sdk_env(names[i])
@@ -391,13 +391,13 @@ priv fn verdict_env_assert_sorted_unique(names: [str]) {
 }
 
 test "verdict env tables are sorted, disjoint, and classify semantic vs ignored knobs" {
-    verdict_env_assert_sorted_unique(VERDICT_ALL_BLOOD_ENV)
-    verdict_env_assert_sorted_unique(VERDICT_NATIVE_BLOOD_ENV)
-    verdict_env_assert_sorted_unique(VERDICT_IGNORED_BLOOD_ENV)
+    verdict_env_assert_sorted_unique(VERDICT_ALL_LUCE_ENV)
+    verdict_env_assert_sorted_unique(VERDICT_NATIVE_LUCE_ENV)
+    verdict_env_assert_sorted_unique(VERDICT_IGNORED_LUCE_ENV)
 
-    for name in VERDICT_ALL_BLOOD_ENV {
-        assert !k2_name_in(VERDICT_NATIVE_BLOOD_ENV, name)
-        assert !k2_name_in(VERDICT_IGNORED_BLOOD_ENV, name)
+    for name in VERDICT_ALL_LUCE_ENV {
+        assert !k2_name_in(VERDICT_NATIVE_LUCE_ENV, name)
+        assert !k2_name_in(VERDICT_IGNORED_LUCE_ENV, name)
         // `LUCE_STD_SNAPSHOT` is the sole intentional promotion from `BUILD_PRODUCT_ENV_KNOBS`.
         if k2_name_in(BUILD_PRODUCT_ENV_KNOBS, name) {
             assert name == "LUCE_STD_SNAPSHOT"
@@ -405,29 +405,29 @@ test "verdict env tables are sorted, disjoint, and classify semantic vs ignored 
         assert verdict_env_key_wanted(name, .PureVm, .Exact)
         assert verdict_env_key_wanted(name, .Native, .Exact)
     }
-    for name in VERDICT_NATIVE_BLOOD_ENV {
+    for name in VERDICT_NATIVE_LUCE_ENV {
         assert !k2_name_in(BUILD_PRODUCT_ENV_KNOBS, name)
-        assert !k2_name_in(VERDICT_IGNORED_BLOOD_ENV, name)
+        assert !k2_name_in(VERDICT_IGNORED_LUCE_ENV, name)
         assert !verdict_env_key_wanted(name, .PureVm, .Exact)
         assert verdict_env_key_wanted(name, .Native, .Exact)
     }
     for name in BUILD_PRODUCT_ENV_KNOBS {
-        if std.text.ascii_upper_str(name).starts_with("BLOOD_") {
+        if std.text.ascii_upper_str(name).starts_with("LUCE_") {
             assert std.text.ascii_upper_str(name) == name
-            assert !k2_name_in(VERDICT_IGNORED_BLOOD_ENV, name)
+            assert !k2_name_in(VERDICT_IGNORED_LUCE_ENV, name)
             assert verdict_env_key_wanted(name, .Native, .Exact)
             assert verdict_env_key_wanted(name, .PureVm, .Exact) == (name == "LUCE_STD_SNAPSHOT")
         }
     }
-    for name in VERDICT_IGNORED_BLOOD_ENV {
-        assert verdict_blood_env(name) == .Some(.Ignored)
+    for name in VERDICT_IGNORED_LUCE_ENV {
+        assert verdict_luce_env(name) == .Some(.Ignored)
         assert !verdict_env_key_wanted(name, .PureVm, .Exact)
         assert !verdict_env_key_wanted(name, .Native, .Exact)
     }
 
     // Runtime prefix stays semantic in both scopes (including future LUCE_RT_* knobs).
     for name in ["LUCE_RT_SCRUB", "LUCE_RT_NOCACHE", "LUCE_RT_GUARD", "LUCE_RT_LOCKDEP", "LUCE_RT_FUTURE_KNOB"] {
-        assert verdict_blood_env(name) == .Some(.All)
+        assert verdict_luce_env(name) == .Some(.All)
         assert verdict_env_key_wanted(name, .PureVm, .Exact)
         assert verdict_env_key_wanted(name, .Native, .Exact)
     }
@@ -439,7 +439,7 @@ test "verdict env tables are sorted, disjoint, and classify semantic vs ignored 
         }
     }
     for name in ["LUCE_MACOSX_SDK", "LUCE_IOS_SDK", "LUCE_XROS_SIMULATOR_SDK"] {
-        assert verdict_blood_env(name) == .Some(.Native)
+        assert verdict_luce_env(name) == .Some(.Native)
         assert !verdict_env_key_wanted(name, .PureVm, .Exact)
         assert verdict_env_key_wanted(name, .Native, .Exact)
     }
@@ -452,10 +452,10 @@ test "verdict env tables are sorted, disjoint, and classify semantic vs ignored 
         "LUCE_OFFLINE", "LUCE_STD_STORE", "LUCE_THREADS", "LUCE_TEST_ALL_REACHING",
         "LUCE_QUERY_V2_STRICT", "LUCE_TOOLCHAIN", "LUCE_TOOLCHAIN_ACTIVE", "LUCE_TOOLCHAIN_AUTO",
     ] {
-        assert verdict_blood_env(name) == .Some(.Ignored)
+        assert verdict_luce_env(name) == .Some(.Ignored)
     }
     for name in ["LUCE_EXAMPLE_EXTERNAL_TOOL", "LUCE_CUSTOM_SHELL_NOTE", "UNRELATED_VAR"] {
-        assert verdict_blood_env(name) is .None
+        assert verdict_luce_env(name) is .None
         assert !verdict_env_key_wanted(name, .PureVm, .Exact)
         assert !verdict_env_key_wanted(name, .Native, .Exact)
     }
@@ -463,19 +463,19 @@ test "verdict env tables are sorted, disjoint, and classify semantic vs ignored 
 
 test "verdict env row folds ASCII case on Windows and stays exact on POSIX" {
     // Mixed-case semantic LUCE_* knobs fold to canonical uppercase under AsciiFold (Windows).
-    assert verdict_env_row("BLOOD_test_timeout_ms=1", .PureVm, .AsciiFold) == .Some(("LUCE_TEST_TIMEOUT_MS", "1"))
-    assert verdict_env_row("BLOOD_test_timeout_ms=1", .Native, .AsciiFold) == .Some(("LUCE_TEST_TIMEOUT_MS", "1"))
-    assert verdict_env_row("BLOOD_test_timeout_ms=1", .PureVm, .Exact) is .None
-    assert verdict_env_row("BLOOD_rt_LOCKDEP=strict", .PureVm, .AsciiFold) == .Some(("LUCE_RT_LOCKDEP", "strict"))
-    assert verdict_env_row("blood_rt_scrub=1", .Native, .AsciiFold) == .Some(("LUCE_RT_SCRUB", "1"))
-    assert verdict_env_row("BLOOD_rt_LOCKDEP=strict", .Native, .Exact) is .None
+    assert verdict_env_row("LUCE_test_timeout_ms=1", .PureVm, .AsciiFold) == .Some(("LUCE_TEST_TIMEOUT_MS", "1"))
+    assert verdict_env_row("LUCE_test_timeout_ms=1", .Native, .AsciiFold) == .Some(("LUCE_TEST_TIMEOUT_MS", "1"))
+    assert verdict_env_row("LUCE_test_timeout_ms=1", .PureVm, .Exact) is .None
+    assert verdict_env_row("LUCE_rt_LOCKDEP=strict", .PureVm, .AsciiFold) == .Some(("LUCE_RT_LOCKDEP", "strict"))
+    assert verdict_env_row("luce_rt_scrub=1", .Native, .AsciiFold) == .Some(("LUCE_RT_SCRUB", "1"))
+    assert verdict_env_row("LUCE_rt_LOCKDEP=strict", .Native, .Exact) is .None
 
     // Native-only, ignored, empty, and unknown LUCE_* entries keep their scope after folding.
-    assert verdict_env_row("Blood_Cpu=native", .PureVm, .AsciiFold) is .None
-    assert verdict_env_row("Blood_Cpu=native", .Native, .AsciiFold) == .Some(("LUCE_CPU", "native"))
-    assert verdict_env_row("blood_color=1", .Native, .AsciiFold) is .None
-    assert verdict_env_row("blood_test_timeout_ms=", .Native, .AsciiFold) is .None
-    assert verdict_env_row("blood_example_external_tool=1", .Native, .AsciiFold) is .None
+    assert verdict_env_row("Luce_Cpu=native", .PureVm, .AsciiFold) is .None
+    assert verdict_env_row("Luce_Cpu=native", .Native, .AsciiFold) == .Some(("LUCE_CPU", "native"))
+    assert verdict_env_row("luce_color=1", .Native, .AsciiFold) is .None
+    assert verdict_env_row("luce_test_timeout_ms=", .Native, .AsciiFold) is .None
+    assert verdict_env_row("luce_example_external_tool=1", .Native, .AsciiFold) is .None
 
     // Mixed-case non-LUCE_* entries in NATIVE_LINK_RAW_ENV still match and canonicalize; empty
     // non-LUCE_* native variables stay present; Windows hidden drive-cwd entries are skipped.
@@ -495,18 +495,18 @@ test "verdict env drift scanner catches literals, escapes, raw/byte/c strings, a
 /// "LUCE_IN_DOC_COMMENT"
 fn std.sys.env_knob(suffix: str) {}
 let q = '"'
-let v = "$$LUCE_COLOR $LUCE_VERSION ${blood.LUCE_VERSION} LUCE_TOOLCHAIN=$ver BLOOD_* BLOOD_ATOS_DELIM_7f3a9c \x1eBLOOD_EXPECT_V1\x1f"
+let v = "$$LUCE_COLOR $LUCE_VERSION ${luce.LUCE_VERSION} LUCE_TOOLCHAIN=$ver LUCE_* LUCE_ATOS_DELIM_7f3a9c \x1eLUCE_EXPECT_V1\x1f"
 "#
-    verdict_env_scan_source("compiler/example.blood", clean_src, mut clean)
+    verdict_env_scan_source("compiler/example.luce", clean_src, mut clean)
     assert clean.problems.len() == 0
 
     let bad_cases: [(str, str); 20] = [
         (r#"let x = "LUCE_UNLISTED_ONE""#, "unclassified LUCE_UNLISTED_ONE"),
         (r#"let x = "LUCE_UNLISTED_EQ=1""#, "unclassified LUCE_UNLISTED_EQ"),
-        (r#"let x = "\nBLOOD_UNLISTED_ESC""#, "unclassified LUCE_UNLISTED_ESC"),
-        (r#"let x = "BLOOD\x5fUNLISTED_HEX""#, "unclassified LUCE_UNLISTED_HEX"),
+        (r#"let x = "\nLUCE_UNLISTED_ESC""#, "unclassified LUCE_UNLISTED_ESC"),
+        (r#"let x = "LUCE\x5fUNLISTED_HEX""#, "unclassified LUCE_UNLISTED_HEX"),
         (r#"let x = "\u{42}LOOD_UNLISTED_UNI""#, "unclassified LUCE_UNLISTED_UNI"),
-        (r#"let x = b"BLOOD\x5fUNLISTED_BHEX""#, "unclassified LUCE_UNLISTED_BHEX"),
+        (r#"let x = b"LUCE\x5fUNLISTED_BHEX""#, "unclassified LUCE_UNLISTED_BHEX"),
         (r#"let x = r"LUCE_UNLISTED_RAW""#, "unclassified LUCE_UNLISTED_RAW"),
         (r##"let x = r#"LUCE_UNLISTED_HASH"#"##, "unclassified LUCE_UNLISTED_HASH"),
         (r#"let x = b"LUCE_UNLISTED_BYTES""#, "unclassified LUCE_UNLISTED_BYTES"),
@@ -517,14 +517,14 @@ let v = "$$LUCE_COLOR $LUCE_VERSION ${blood.LUCE_VERSION} LUCE_TOOLCHAIN=$ver BL
         (r#"let x = build_in_process_for(target, "UNLISTED_CC")"#, "unclassified LUCE_UNLISTED_CC"),
         (r#"let x = std.sys.env_knob(dynamic_suffix)"#, "non-literal env_knob(...) suffix"),
         (r#"let x = "${std.sys.env_knob("UNLISTED_INTERP")}""#, "unclassified LUCE_UNLISTED_INTERP"),
-        (r#"let x = "BLOOD_$suffix""#, "unlisted interpolated BLOOD_ token BLOOD_"),
-        (r#"let x = "LUCE_PROFILE_$suffix""#, "unlisted interpolated BLOOD_ token LUCE_PROFILE_"),
-        (r#"let x = "LUCE_CPU$suffix""#, "unlisted interpolated BLOOD_ token LUCE_CPU"),
-        (r#"let x = "LUCE_PROFILE_""#, "unlisted BLOOD_ prefix literal LUCE_PROFILE_"),
+        (r#"let x = "LUCE_$suffix""#, "unlisted interpolated LUCE_ token LUCE_"),
+        (r#"let x = "LUCE_PROFILE_$suffix""#, "unlisted interpolated LUCE_ token LUCE_PROFILE_"),
+        (r#"let x = "LUCE_CPU$suffix""#, "unlisted interpolated LUCE_ token LUCE_CPU"),
+        (r#"let x = "LUCE_PROFILE_""#, "unlisted LUCE_ prefix literal LUCE_PROFILE_"),
     ]
     for (src, expected) in bad_cases {
         let rep = VerdictEnvScanReport {}
-        verdict_env_scan_source("compiler/example.blood", src, mut rep)
+        verdict_env_scan_source("compiler/example.luce", src, mut rep)
         assert rep.problems.len() == 1
         assert rep.problems[0].contains(expected)
     }
@@ -533,14 +533,14 @@ let v = "$$LUCE_COLOR $LUCE_VERSION ${blood.LUCE_VERSION} LUCE_TOOLCHAIN=$ver BL
     // or a companion method sharing the same leaf name.
     let allowed_fn = VerdictEnvScanReport {}
     verdict_env_scan_source(
-        "compiler/diag/telemetry.blood",
+        "compiler/diag/telemetry.luce",
         r#"priv fn call_env_knob(s: str) needs { std.sys.Env } { std.sys.env_knob(s) }"#,
         mut allowed_fn,
     )
     assert allowed_fn.problems.len() == 0
     let sibling_fn = VerdictEnvScanReport {}
     verdict_env_scan_source(
-        "compiler/diag/telemetry.blood",
+        "compiler/diag/telemetry.luce",
         r#"priv fn call_env_knob(s: str) { () } priv fn other(s: str) { std.sys.env_knob(s) }"#,
         mut sibling_fn,
     )
@@ -548,7 +548,7 @@ let v = "$$LUCE_COLOR $LUCE_VERSION ${blood.LUCE_VERSION} LUCE_TOOLCHAIN=$ver BL
     assert sibling_fn.problems[0].contains("non-literal env_knob(...) suffix")
     let method_fn = VerdictEnvScanReport {}
     verdict_env_scan_source(
-        "compiler/diag/telemetry.blood",
+        "compiler/diag/telemetry.luce",
         r#"priv fn Other.call_env_knob(s: str) { std.sys.env_knob(s) }"#,
         mut method_fn,
     )
@@ -556,7 +556,7 @@ let v = "$$LUCE_COLOR $LUCE_VERSION ${blood.LUCE_VERSION} LUCE_TOOLCHAIN=$ver BL
     assert method_fn.problems[0].contains("(Other.call_env_knob): non-literal env_knob(...) suffix")
 }
 
-test "every BLOOD_* knob in compiler and std is classified for verdict caching" {
+test "every LUCE_* knob in compiler and std is classified for verdict caching" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
         let root = verdict_env_repo_root()
         let report = VerdictEnvScanReport {}
@@ -571,7 +571,7 @@ test "every BLOOD_* knob in compiler and std is classified for verdict caching" 
         assert unique >= 100
         if report.problems.len() != 0 {
             let joined = std.text.join(report.problems, "\n")
-            std.test.fail_msg("unclassified BLOOD_* env references:\n$joined")
+            std.test.fail_msg("unclassified LUCE_* env references:\n$joined")
         }
     }
 }

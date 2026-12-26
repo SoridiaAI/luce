@@ -1,15 +1,15 @@
-namespace blood.drive;
+namespace luce.drive;
 
 /// One prepared single-case `HostEffectful` cohort test waiting to join a concurrent native
 /// batch in `k2_flush_native_batch`. `choice_idx` anchors its result back into `r.choices`
 /// so output order stays deterministic regardless of child completion order.
 struct K2QueuedNative {
     choice_idx: u64
-    source: blood_core.Product
-    test_id: blood_core.DefId
+    source: luce_core.Product
+    test_id: luce_core.DefId
     path: str
     exec: K2Exec
-    t: blood.runner.SelectedTest
+    t: luce.runner.SelectedTest
     remembered: K2VerdictProbe
 }
 
@@ -20,14 +20,14 @@ fn k2_parallel_dispatch_width(nproc: u64, jobs: u64, count: u64) -> u64 {
     if w < 1u64 { 1u64 } else { w }
 }
 
-fn k2_same_x64_roots(a: blood.dev_x64.RootPlan, b: blood.dev_x64.RootPlan) -> bool {
+fn k2_same_x64_roots(a: luce.dev_x64.RootPlan, b: luce.dev_x64.RootPlan) -> bool {
     match a {
         .Program(pa) => match b { .Program(pb) => pa == pb, .Tests(_) => false }
         .Tests(sa) => match b { .Program(_) => false, .Tests(sb) => sa == sb }
     }
 }
 
-fn k2_same_x64_image(a: blood.dev_x64.Image, b: blood.dev_x64.Image) -> bool {
+fn k2_same_x64_image(a: luce.dev_x64.Image, b: luce.dev_x64.Image) -> bool {
     a.root == b.root && a.provider == b.provider && a.bodies == b.bodies && k2_same_x64_roots(a.roots, b.roots)
 }
 
@@ -40,7 +40,7 @@ fn k2_same_native_group(a: K2Exec, b: K2Exec) -> bool {
     }
 }
 
-fn k2_exec_validated(exec: K2Exec) -> blood.runner.ValidatedNativeCase {
+fn k2_exec_validated(exec: K2Exec) -> luce.runner.ValidatedNativeCase {
     match exec {
         .Image(_, _, v) => v
         .Binary(_, v) => v
@@ -125,7 +125,7 @@ fn k2_mark_batch_gap(
 ) needs { std.sys.Fs } {
     for k in lo..hi {
         let item = queued[group[k]]
-        r.choices[item.choice_idx].observation = .Some(blood.runner.TestObservation { engine: item.t.engine, stop: .Gap, detail: detail.clone() })
+        r.choices[item.choice_idx].observation = .Some(luce.runner.TestObservation { engine: item.t.engine, stop: .Gap, detail: detail.clone() })
         if settle { k2_verdict_settle(h, item.remembered, r.choices[item.choice_idx]) }
     }
 }
@@ -151,7 +151,7 @@ enum K2Arm64ChunkRes {
 
 priv fn k2_run_arm64_chunk(
     mut h: K2TestHost,
-    jit: blood.dev_arm64.JitImage,
+    jit: luce.dev_arm64.JitImage,
     queued: Vec<K2QueuedNative>,
     group: Vec<u64>,
     cmds: Vec<std.sys.Command>,
@@ -160,20 +160,20 @@ priv fn k2_run_arm64_chunk(
     take: u64,
     sub_w: u64,
     mut r: K2Receipt,
-    mut prof: blood.drive_core.RunProfile,
+    mut prof: luce.drive_core.RunProfile,
 ) -> K2Arm64ChunkRes needs { std.sys.LuceOs, std.sys.Fs } {
     let sub_cmds: Vec<std.sys.Command> = [cmds[aoff + k].clone() for k in 0u64..take]
     let reply_opt = try {
-        blood.dev_arm64.run_worker(jit, sub_cmds, sub_w)?
+        luce.dev_arm64.run_worker(jit, sub_cmds, sub_w)?
     } catch {
-        e => return .Fault { reason: blood.dev.fault_text(e) }
+        e => return .Fault { reason: luce.dev.fault_text(e) }
     }
     let Option.Some(reply) = reply_opt else { return .Declined }
     if reply.outputs.len() != take { return .Fault { reason: "incomplete native child window" } }
     for k in 0u64..take {
         let item = queued[group[aoff + k]]
         let row_ms = reply.outputs[k].elapsed_ms
-        let completion = blood.runner.consume_test_done_slot(mut done_paths, aoff + k)
+        let completion = luce.runner.consume_test_done_slot(mut done_paths, aoff + k)
         let obs = k2_observe_batch_row(item.t, reply.outputs[k], h.policy, completion)
         k2_record_obs_timing(mut h, item.t.name, obs.stop, row_ms)
         k2_profile_batch_row(mut h, mut prof, item.t.name, row_ms, take)
@@ -190,18 +190,18 @@ priv fn k2_run_arm64_chunk(
 /// as `.Gap` without replaying any submitted slot, advancing strictly to `sub_end` and keeping the
 /// unsubmitted suffix alive up to `K2_ARM64_MAX_FAULTS` (or handing it off to standalone).
 priv fn k2_run_arm64_jit_batch(
-    owner: blood.store_v2.Session,
-    pin: blood_core.PublishFence,
+    owner: luce.store_v2.Session,
+    pin: luce_core.PublishFence,
     mut h: K2TestHost,
-    img: blood.dev_arm64.Image,
-    native: blood.emit.NativeLinkSpec,
+    img: luce.dev_arm64.Image,
+    native: luce.emit.NativeLinkSpec,
     queued: Vec<K2QueuedNative>,
     group: Vec<u64>,
     cmds: Vec<std.sys.Command>,
     mut done_paths: Vec<str>,
     width: u64,
     mut r: K2Receipt,
-    mut prof: blood.drive_core.RunProfile,
+    mut prof: luce.drive_core.RunProfile,
 ) -> K2Arm64JitOutcome needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
     let total_a = group.len()
     if !std.sys.allows_native_spawn() {
@@ -211,7 +211,7 @@ priv fn k2_run_arm64_jit_batch(
         }
         return K2Arm64JitOutcome { spawn_from: 0u64, handled_all: false, jit_cases: 0u64, run_ns: 0u64, elapsed_ns: 0u64, last_pid: 0u32 }
     }
-    let jit_opt = blood.runner.test_jit_image(img, native)
+    let jit_opt = luce.runner.test_jit_image(img, native)
     let .Some(.Arm64(jit)) = jit_opt else {
         if h.policy.jit {
             k2_mark_batch_gap(h, queued, group, 0u64, total_a, K2_ARM64_JIT_DECLINED, false, mut r)
@@ -314,9 +314,9 @@ fn k2_seed_batch_limit(raw: str) -> u64 {
 /// path in `selected_test_exec.luce:635-640`). Any non-passing row falls back to `k2_observe` so
 /// `run_native_seed_ranges` bisects the exact first failing seed and `bt1_` replay token.
 fn k2_seed_ring_batch_eligible(
-    t: blood.runner.SelectedTest,
-    tier: blood.query.TestTier,
-    policy: blood.runner.TestPolicy,
+    t: luce.runner.SelectedTest,
+    tier: luce.query.TestTier,
+    policy: luce.runner.TestPolicy,
     exec: K2Exec,
     seed_batch_raw: str,
 ) -> bool {
@@ -335,7 +335,7 @@ fn k2_seed_ring_args(dispatch: u32, start: u64, count: u64) -> Vec<str> {
 
 /// Extract the initial non-timeout failure/crash detail from a `-r` `SeedRing` child row
 /// (matching `range_outcome_detail` in `selected_test_exec.luce:366-373`).
-priv fn k2_seed_ring_non_timeout_detail(t: blood.runner.SelectedTest, row: std.sys.BytesOutput, completion: blood.runner.TestCompletion = .Missing) -> Option<str> {
+priv fn k2_seed_ring_non_timeout_detail(t: luce.runner.SelectedTest, row: std.sys.BytesOutput, completion: luce.runner.TestCompletion = .Missing) -> Option<str> {
     if row.spawn is .Some || row.timed_out { return .None }
     let decoded = std.sys.Output {
         status: row.status,
@@ -344,11 +344,11 @@ priv fn k2_seed_ring_non_timeout_detail(t: blood.runner.SelectedTest, row: std.s
         timed_out: false,
         elapsed_ms: row.elapsed_ms,
     }
-    match blood.runner.c3_exit_outcome(decoded, "${decoded.stdout}${decoded.stderr}", decoded.elapsed_ms, t.limit_ms, completion) {
+    match luce.runner.c3_exit_outcome(decoded, "${decoded.stdout}${decoded.stderr}", decoded.elapsed_ms, t.limit_ms, completion) {
         .Fail { message, exit_code, .. } => .Some(if message == "" { "exit $exit_code" } else { message.clone() })
         .Crash { signal, .. } => .Some("signal $signal")
         .Skipped { case_index, .. } => if case_index >= t.span.count {
-            .Some(blood.runner.skip_case_index_detail(case_index, t.span.count))
+            .Some(luce.runner.skip_case_index_detail(case_index, t.span.count))
         } else {
             .None
         }
@@ -358,10 +358,10 @@ priv fn k2_seed_ring_non_timeout_detail(t: blood.runner.SelectedTest, row: std.s
 
 /// Effective guard mode for `t` under `policy`, delegating to [[luce.runner.resolved_guard]].
 priv fn k2_batch_guard(
-    t: blood.runner.SelectedTest,
-    policy: blood.runner.TestPolicy,
-) -> blood.runner.GuardMode {
-    blood.runner.resolved_guard(t, policy)
+    t: luce.runner.SelectedTest,
+    policy: luce.runner.TestPolicy,
+) -> luce.runner.GuardMode {
+    luce.runner.resolved_guard(t, policy)
 }
 
 /// Dispatch one leased window of `cmds[offset..]` via [[luce.runner.run_capture_batch_leased]],
@@ -371,9 +371,9 @@ priv fn run_leased_window(
     offset: u64,
     jobs: u64,
     gib_per_worker: u64,
-    limit: blood.runner.CaptureBatchLimit,
+    limit: luce.runner.CaptureBatchLimit,
 ) -> (u64, Option<Vec<std.sys.BytesOutput>>) needs { std.sys.LuceOs, std.sys.Process } {
-    let capture = blood.runner.run_capture_batch_leased(cmds, offset, jobs, gib_per_worker, limit)
+    let capture = luce.runner.run_capture_batch_leased(cmds, offset, jobs, gib_per_worker, limit)
     match move capture {
         .Captured { submitted, rows } => (submitted, .Some(rows))
         .Failed { submitted, .. } => (submitted, .None)
@@ -384,30 +384,30 @@ priv fn run_leased_window(
 /// cleanly (matching `bisect_native_range` in `selected_test_exec.luce:528-534`), so intermittent
 /// or parallel-load failures can never be masked as cached passes.
 fn k2_seed_ring_reconcile_rerun(
-    t: blood.runner.SelectedTest,
+    t: luce.runner.SelectedTest,
     initial_non_timeout: Option<str>,
-    rerun: blood.runner.TestObservation,
-    policy: blood.runner.TestPolicy,
-) -> blood.runner.TestObservation {
+    rerun: luce.runner.TestObservation,
+    policy: luce.runner.TestPolicy,
+) -> luce.runner.TestObservation {
     if rerun.stop is .Complete | .Skipped {
         if initial_non_timeout is .Some(first_detail) {
             let last = if t.span.count > 0u64 { t.span.start + (t.span.count - 1u64) } else { t.span.start }
             let ran = if rerun.ran > 0u64 { rerun.ran } else { 1u64 }
             let rerun_outcome = if rerun.stop is .Skipped { "skipped" } else { "all passed" }
-            return blood.runner.TestObservation {
+            return luce.runner.TestObservation {
                 engine: t.engine,
                 stop: .Failed,
                 ran,
                 seed: .Some(t.span.start),
                 detail: "batched seed range [${t.span.start}..=${last}] failed (${first_detail}) but smaller/isolated reruns ${rerun_outcome} (non-deterministic or cross-seed state)",
-                rerun: blood.runner.selected_rerun_cmd("${blood.runner.sim_shell_arg(t.name)} --seeds ${t.span.start}:${t.span.count}", t.engine, k2_batch_guard(t, policy), blood.runner.resolved_sanitizer(t, policy)),
+                rerun: luce.runner.selected_rerun_cmd("${luce.runner.sim_shell_arg(t.name)} --seeds ${t.span.start}:${t.span.count}", t.engine, k2_batch_guard(t, policy), luce.runner.resolved_sanitizer(t, policy)),
             }
         }
     }
     rerun.clone()
 }
 
-priv fn k2_note_extra_revoke(mut h: K2TestHost, c: K2Choice, stop: blood.runner.TestStop) {
+priv fn k2_note_extra_revoke(mut h: K2TestHost, c: K2Choice, stop: luce.runner.TestStop) {
     if !(stop is .Failed | .Timeout | .Crash) { return }
     if !(h.verdicts is .On(store) && store.access is .RevokeOnly { .. }) { return }
     if k2_choice_cacheable(c) { h.extra_revoke_choices.push((c.id.clone(), c.name.clone())) }
@@ -421,7 +421,7 @@ fn k2_record_refusal_and_evict(
     mut h: K2TestHost,
     item: K2QueuedNative,
     refusal_text: str,
-    evict_obs: blood.runner.TestObservation,
+    evict_obs: luce.runner.TestObservation,
     mut r: K2Receipt,
 ) needs { std.sys.Fs } {
     if !(evict_obs.stop is .Complete) { r.retry_vetoed = true }
@@ -437,18 +437,18 @@ fn k2_record_refusal_and_evict(
 /// direct `.Image` artifacts stay restricted to plain `.Native` via [[k2_cohort_lane]], while
 /// release, guarded, and sanitized cohorts run their linked `.Binary` concurrently up to
 /// [[k2_parallel_dispatch_width]].
-fn k2_batch_eligible(t: blood.runner.SelectedTest, cut: Option<str>, policy: blood.runner.TestPolicy, exec: K2Exec) -> bool needs { std.sys.LuceOs } {
-    if t.target != blood.drive_core.host_target_triple() || t.abi.vm_only() || t.abi.has_tape { return false }
+fn k2_batch_eligible(t: luce.runner.SelectedTest, cut: Option<str>, policy: luce.runner.TestPolicy, exec: K2Exec) -> bool needs { std.sys.LuceOs } {
+    if t.target != luce.drive_core.host_target_triple() || t.abi.vm_only() || t.abi.has_tape { return false }
     match t.engine {
         .Native | .Release | .Guarded => ()
         .Auto | .Vm => return false
     }
     if cut is .Some(_) || policy.trace { return false }
-    if blood.drive_core.env_text("LUCE_DEV_CAPTURE") != "" { return false }
-    let tier: blood.query.TestTier = if t.process { .HostEffectful } else { t.cone.tier }
+    if luce.drive_core.env_text("LUCE_DEV_CAPTURE") != "" { return false }
+    let tier: luce.query.TestTier = if t.process { .HostEffectful } else { t.cone.tier }
     // `.Seeds` is accepted only for `SeedRing`; `.Single` still requires `policy.source is .Default`.
     if t.abi.kind is .SeedRing { .. } {
-        return k2_seed_ring_batch_eligible(t, tier, policy, exec, blood.drive_core.env_text("LUCE_SEED_BATCH"))
+        return k2_seed_ring_batch_eligible(t, tier, policy, exec, luce.drive_core.env_text("LUCE_SEED_BATCH"))
     }
     if !(t.abi.kind is .Single) || t.span.count != 1u64 || !(policy.source is .Default) {
         return false
@@ -456,7 +456,7 @@ fn k2_batch_eligible(t: blood.runner.SelectedTest, cut: Option<str>, policy: blo
     match exec {
         .Image(dev_img, _, _) => match dev_img {
             .X64(_) => k2_cohort_lane(t, .Assemble(.X64), policy) is .Some(.Direct(.X64))
-                && std.os.linux() && blood.drive_core.env_text("LUCE_DEV_JIT") != "0"
+                && std.os.linux() && luce.drive_core.env_text("LUCE_DEV_JIT") != "0"
             // On macOS, batch both cacheable ARM64 cohorts (via the resident MAP_JIT worker in
             // `k2_flush_native_batch` unless `LUCE_DEV_JIT=0`) and host-effectful cohorts
             // (via `posix_spawn`), leaving `!cacheable && policy.jit` to the refusal path.
@@ -468,10 +468,10 @@ fn k2_batch_eligible(t: blood.runner.SelectedTest, cut: Option<str>, policy: blo
     }
 }
 
-priv fn k2_observe_batch_row(t: blood.runner.SelectedTest, row: std.sys.BytesOutput, policy: blood.runner.TestPolicy, completion: blood.runner.TestCompletion = .Missing) -> blood.runner.TestObservation {
-    let out = blood.runner.TestObservation { engine: t.engine, stop: .Complete, ran: 1u64 }
+priv fn k2_observe_batch_row(t: luce.runner.SelectedTest, row: std.sys.BytesOutput, policy: luce.runner.TestPolicy, completion: luce.runner.TestCompletion = .Missing) -> luce.runner.TestObservation {
+    let out = luce.runner.TestObservation { engine: t.engine, stop: .Complete, ran: 1u64 }
     if row.spawn is .Some {
-        return blood.runner.TestObservation { engine: t.engine, stop: .Gap, detail: "native test did not start", ran: 0u64 }
+        return luce.runner.TestObservation { engine: t.engine, stop: .Gap, detail: "native test did not start", ran: 0u64 }
     }
     let decoded = std.sys.Output {
         status: row.status,
@@ -480,7 +480,7 @@ priv fn k2_observe_batch_row(t: blood.runner.SelectedTest, row: std.sys.BytesOut
         timed_out: row.timed_out,
         elapsed_ms: row.elapsed_ms,
     }
-    let result = blood.runner.c3_exit_outcome(decoded, "${decoded.stdout}${decoded.stderr}", decoded.elapsed_ms, t.limit_ms, completion)
+    let result = luce.runner.c3_exit_outcome(decoded, "${decoded.stdout}${decoded.stderr}", decoded.elapsed_ms, t.limit_ms, completion)
     match result {
         .Pass { stdout, stderr, .. } => {
             if policy.output { out.stdout.push(stdout); out.stderr.push(stderr) }
@@ -496,9 +496,9 @@ priv fn k2_observe_batch_row(t: blood.runner.SelectedTest, row: std.sys.BytesOut
                 return out
             }
             out.stop = .Failed
-            out.detail = blood.runner.skip_case_index_detail(case_index, case_limit)
+            out.detail = luce.runner.skip_case_index_detail(case_index, case_limit)
         }
-        .Refused { .. } => return blood.runner.TestObservation { engine: t.engine, stop: .Gap, detail: "native test did not start", ran: 1u64 }
+        .Refused { .. } => return luce.runner.TestObservation { engine: t.engine, stop: .Gap, detail: "native test did not start", ran: 1u64 }
         .Timeout { limit_ms, .. } => { out.stop = .Timeout; out.detail = "case timed out after $limit_ms ms" }
         .Fail { message, exit_code, .. } => { out.stop = .Failed; out.detail = if message == "" { "exit $exit_code" } else { message.clone() } }
         .Crash { message, signal, .. } => { out.stop = .Crash; out.detail = "signal $signal: $message" }
@@ -507,21 +507,21 @@ priv fn k2_observe_batch_row(t: blood.runner.SelectedTest, row: std.sys.BytesOut
         out.stdout.push(decoded.stdout)
         out.stderr.push(decoded.stderr)
     }
-    let cmd = blood.runner.selected_rerun_cmd(blood.runner.sim_shell_arg(t.name), out.engine, k2_batch_guard(t, policy), blood.runner.resolved_sanitizer(t, policy))
-    out.rerun = if out.stop is .Timeout { blood.runner.format_timeout_rerun_flag(cmd, t.name, t.limit_ms) } else { cmd }
+    let cmd = luce.runner.selected_rerun_cmd(luce.runner.sim_shell_arg(t.name), out.engine, k2_batch_guard(t, policy), luce.runner.resolved_sanitizer(t, policy))
+    out.rerun = if out.stop is .Timeout { luce.runner.format_timeout_rerun_flag(cmd, t.name, t.limit_ms) } else { cmd }
     out
 }
 
-fn k2_fallback_bundle_batch(mut disk: blood.drive_core.Disk, owner: blood.store_v2.Session, pin: blood_core.PublishFence, mut cs: blood.query.QuerySession, cold: bool, mut h: K2TestHost, mut native_memo: Map<(str, str), blood.emit.NativeLinkSpec>, queued: Vec<K2QueuedNative>, group: Vec<u64>, mut r: K2Receipt, mut prof: blood.drive_core.RunProfile, mut phase: blood.drive_core.ProfileSpan) needs { std.sys.LuceOs, std.sys.Fs } {
+fn k2_fallback_bundle_batch(mut disk: luce.drive_core.Disk, owner: luce.store_v2.Session, pin: luce_core.PublishFence, mut cs: luce.query.QuerySession, cold: bool, mut h: K2TestHost, mut native_memo: Map<(str, str), luce.emit.NativeLinkSpec>, queued: Vec<K2QueuedNative>, group: Vec<u64>, mut r: K2Receipt, mut prof: luce.drive_core.RunProfile, mut phase: luce.drive_core.ProfileSpan) needs { std.sys.LuceOs, std.sys.Fs } {
     for qi in group {
         if r.stopped { break }
         let item = queued[qi]
         try {
             let batch = try { cs.selected_test_batch(item.source, [item.test_id])? } catch { f => fail HostRefusal { text: qv2_query_fault_text(f) } }
             let closed = try { cs.closed_test_batch(batch)? } catch { f => fail HostRefusal { text: qv2_query_fault_text(f) } }
-            if !blood.runner.matches_singleton_test(closed, item.t) { fail HostRefusal { text: "closed test does not match its link" } }
+            if !luce.runner.matches_singleton_test(closed, item.t) { fail HostRefusal { text: "closed test does not match its link" } }
             let bundle_sources = K2BundleSources.Deferred(k2_unit_source_pairs(batch.link.units))
-            let obs = k2_observe(mut disk, owner, pin, mut h, cold, mut native_memo, item.path, .Bundle(closed, blood.runner.ValidatedNativeCase.singleton(item.t), move bundle_sources), item.t.clone(), .None, mut prof, mut phase)?
+            let obs = k2_observe(mut disk, owner, pin, mut h, cold, mut native_memo, item.path, .Bundle(closed, luce.runner.ValidatedNativeCase.singleton(item.t), move bundle_sources), item.t.clone(), .None, mut prof, mut phase)?
             r.choices[item.choice_idx].observation = .Some(obs)
             k2_verdict_settle(h, item.remembered, r.choices[item.choice_idx])
             if h.fail_fast && k2_choice_is_failure(r.choices[item.choice_idx]) { r.stopped = true }
@@ -535,8 +535,8 @@ fn k2_fallback_bundle_batch(mut disk: blood.drive_core.Disk, owner: blood.store_
 fn k2_native_batch_program(rep_exec: K2Exec, cwd: str) -> str {
     match rep_exec {
         .Image(.X64(img), _, _) => "cohort:${img.provider.hex()}"
-        .Image(.Arm64(a), _, _) => blood.runner.abs_against(a.path, cwd)
-        .Binary(bin, _) => blood.runner.abs_against(bin, cwd)
+        .Image(.Arm64(a), _, _) => luce.runner.abs_against(a.path, cwd)
+        .Binary(bin, _) => luce.runner.abs_against(bin, cwd)
         .Bundle(_, _, _) => ""
     }
 }
@@ -551,9 +551,9 @@ fn k2_cohort_widen_package(allow_widen: bool, selected_in_pkg: u64, force_widen:
     allow_widen && (force_widen || selected_in_pkg >= K2_COHORT_WIDEN_MIN)
 }
 
-fn k2_flush_native_batch(mut disk: blood.drive_core.Disk, owner: blood.store_v2.Session, pin: blood_core.PublishFence, mut cs: blood.query.QuerySession, cold: bool, mut h: K2TestHost, mut native_memo: Map<(str, str), blood.emit.NativeLinkSpec>, queued: Vec<K2QueuedNative>, mut r: K2Receipt, mut prof: blood.drive_core.RunProfile, mut phase: blood.drive_core.ProfileSpan) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
+fn k2_flush_native_batch(mut disk: luce.drive_core.Disk, owner: luce.store_v2.Session, pin: luce_core.PublishFence, mut cs: luce.query.QuerySession, cold: bool, mut h: K2TestHost, mut native_memo: Map<(str, str), luce.emit.NativeLinkSpec>, queued: Vec<K2QueuedNative>, mut r: K2Receipt, mut prof: luce.drive_core.RunProfile, mut phase: luce.drive_core.ProfileSpan) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
     if queued.len() == 0u64 { return }
-    let dev_jit_off = blood.drive_core.env_text("LUCE_DEV_JIT") == "0"
+    let dev_jit_off = luce.drive_core.env_text("LUCE_DEV_JIT") == "0"
     let groups: Vec<Vec<u64>> = []
     for qi in 0..queued.len() {
         let placed = false
@@ -606,12 +606,12 @@ fn k2_flush_native_batch(mut disk: blood.drive_core.Disk, owner: blood.store_v2.
             let item = queued[qi]
             let v = k2_exec_validated(item.exec)
             if v.test_def != item.t.cone.test_def {
-                r.choices[item.choice_idx].observation = .Some(blood.runner.TestObservation { engine: item.t.engine, stop: .Gap, detail: "mismatched native test dispatch" })
+                r.choices[item.choice_idx].observation = .Some(luce.runner.TestObservation { engine: item.t.engine, stop: .Gap, detail: "mismatched native test dispatch" })
                 valid_group = false
             } else if rep_exec is .Image(.X64(_), _, _) {
                 let in_bounds = if x64_slots is .Some(n) { v.dispatch.to_u64() < n } else { false }
                 if !in_bounds {
-                    r.choices[item.choice_idx].observation = .Some(blood.runner.TestObservation { engine: item.t.engine, stop: .Gap, detail: "native test dispatch outside x64 image" })
+                    r.choices[item.choice_idx].observation = .Some(luce.runner.TestObservation { engine: item.t.engine, stop: .Gap, detail: "native test dispatch outside x64 image" })
                     valid_group = false
                 }
             }
@@ -619,45 +619,45 @@ fn k2_flush_native_batch(mut disk: blood.drive_core.Disk, owner: blood.store_v2.
         if !valid_group { continue }
         let has_host_effectful = for qi in group {
             let item = queued[qi]
-            let tier: blood.query.TestTier = if item.t.process { .HostEffectful } else { item.t.cone.tier }
-            if blood.runner.test_host_temp_needed(tier) { break true }
+            let tier: luce.query.TestTier = if item.t.process { .HostEffectful } else { item.t.cone.tier }
+            if luce.runner.test_host_temp_needed(tier) { break true }
         } else { false }
-        let group_host_tmp: Option<blood.runner.HostTempScope> = if has_host_effectful { blood.runner.test_host_temp_begin(cwd) } else { .None }
-        defer blood.runner.test_host_temp_finish_opt(move group_host_tmp)
-        let group_host_tmp_dir = if group_host_tmp is .Some(s) { blood.runner.HostTempScope.path(s) } else { "" }
+        let group_host_tmp: Option<luce.runner.HostTempScope> = if has_host_effectful { luce.runner.test_host_temp_begin(cwd) } else { .None }
+        defer luce.runner.test_host_temp_finish_opt(move group_host_tmp)
+        let group_host_tmp_dir = if group_host_tmp is .Some(s) { luce.runner.HostTempScope.path(s) } else { "" }
         let group_host_env: Option<Vec<str>> = if has_host_effectful {
-            .Some(blood.runner.test_env_with_temp_dir(blood.runner.test_host_env_for_store(h.policy.store_env, cwd), group_host_tmp_dir))
+            .Some(luce.runner.test_env_with_temp_dir(luce.runner.test_host_env_for_store(h.policy.store_env, cwd), group_host_tmp_dir))
         } else { .None }
         let program = k2_native_batch_program(rep_exec, cwd)
         let cmds: Vec<std.sys.Command> = Vec.with_capacity(group.len())
         let isolated_ok = true
-        let group_gib = blood.runner.test_jobserver_gib_per_worker(.Off, .None)
+        let group_gib = luce.runner.test_jobserver_gib_per_worker(.Off, .None)
         for k in 0..group.len() {
             let item = queued[group[k]]
             let v = k2_exec_validated(item.exec)
-            let tier: blood.query.TestTier = if item.t.process { .HostEffectful } else { item.t.cone.tier }
+            let tier: luce.query.TestTier = if item.t.process { .HostEffectful } else { item.t.cone.tier }
             let case_label = if tier.cacheable() {
                 let cid = next_case_id
                 next_case_id += 1u64
                 "case-$cid"
             } else { "" }
-            if !tier.cacheable() && !blood.runner.test_host_temp_needed(tier) && run_dep_env is .None {
-                run_dep_env = .Some(blood.runner.test_host_env_for_store(h.policy.store_env, cwd))
+            if !tier.cacheable() && !luce.runner.test_host_temp_needed(tier) && run_dep_env is .None {
+                run_dep_env = .Some(luce.runner.test_host_env_for_store(h.policy.store_env, cwd))
             }
-            let cmd_opt = if blood.runner.test_host_temp_needed(tier) {
-                blood.runner.build_native_case_cmd(program, v.dispatch, [], tier, item.t.limit_ms, case_label, "k2-batch", cwd, mut batch_dir, mut group_host_env)
+            let cmd_opt = if luce.runner.test_host_temp_needed(tier) {
+                luce.runner.build_native_case_cmd(program, v.dispatch, [], tier, item.t.limit_ms, case_label, "k2-batch", cwd, mut batch_dir, mut group_host_env)
             } else {
-                blood.runner.build_native_case_cmd(program, v.dispatch, [], tier, item.t.limit_ms, case_label, "k2-batch", cwd, mut batch_dir, mut run_dep_env)
+                luce.runner.build_native_case_cmd(program, v.dispatch, [], tier, item.t.limit_ms, case_label, "k2-batch", cwd, mut batch_dir, mut run_dep_env)
             }
             let .Some(cmd) = cmd_opt else {
                 isolated_ok = false
                 break
             }
             let item_guard = k2_batch_guard(item.t, h.policy)
-            let item_san = blood.runner.resolved_sanitizer(item.t, h.policy)
-            let item_gib = blood.runner.test_jobserver_gib_per_worker(item_guard, item_san)
+            let item_san = luce.runner.resolved_sanitizer(item.t, h.policy)
+            let item_gib = luce.runner.test_jobserver_gib_per_worker(item_guard, item_san)
             if item_gib > group_gib { group_gib = item_gib }
-            blood.runner.apply_selected_child_env(mut cmd, item_guard, item_san)
+            luce.runner.apply_selected_child_env(mut cmd, item_guard, item_san)
             if item.t.abi.kind is .SeedRing { .. } {
                 cmd.args = k2_seed_ring_args(v.dispatch, item.t.span.start, item.t.span.count)
             }
@@ -666,23 +666,23 @@ fn k2_flush_native_batch(mut disk: blood.drive_core.Disk, owner: blood.store_v2.
         if !isolated_ok {
             for qi in group {
                 let item = queued[qi]
-                r.choices[item.choice_idx].observation = .Some(blood.runner.TestObservation { engine: item.t.engine, stop: .Gap, detail: "cannot isolate native test" })
+                r.choices[item.choice_idx].observation = .Some(luce.runner.TestObservation { engine: item.t.engine, stop: .Gap, detail: "cannot isolate native test" })
                 k2_verdict_settle(h, item.remembered, r.choices[item.choice_idx])
             }
             continue
         }
-        let .Some(done_paths) = blood.runner.arm_native_test_cmds(mut cmds, cwd, "k2-batch", mut batch_dir) else {
+        let .Some(done_paths) = luce.runner.arm_native_test_cmds(mut cmds, cwd, "k2-batch", mut batch_dir) else {
             for qi in group {
                 let item = queued[qi]
-                r.choices[item.choice_idx].observation = .Some(blood.runner.TestObservation { engine: item.t.engine, stop: .Gap, detail: "cannot isolate native test" })
+                r.choices[item.choice_idx].observation = .Some(luce.runner.TestObservation { engine: item.t.engine, stop: .Gap, detail: "cannot isolate native test" })
                 k2_verdict_settle(h, item.remembered, r.choices[item.choice_idx])
             }
             continue
         }
-        defer blood.runner.cleanup_test_done_paths(done_paths)
+        defer luce.runner.cleanup_test_done_paths(done_paths)
         let width = k2_parallel_dispatch_width(std.os.cpu_count(), h.policy.jobs, cmds.len())
         let step_w = if width < 1u64 { 1u64 } else { width }
-        let _ = blood.drive_core.advance_span(mut prof, mut phase, .TestRun)
+        let _ = luce.drive_core.advance_span(mut prof, mut phase, .TestRun)
         if rep_exec is .Image(.X64(img), _, _) {
             let total_x = group.len()
             let step_x = if h.fail_fast { step_w } else { total_x }
@@ -693,19 +693,19 @@ fn k2_flush_native_batch(mut disk: blood.drive_core.Disk, owner: blood.store_v2.
                 let sub_cmds: Vec<std.sys.Command> = if take == total_x { cmds.clone() } else { [cmds[xoff + k].clone() for k in 0u64..take] }
                 let sub_w = if take < step_w { take } else { step_w }
                 let t0 = std.rt.monotonic_ns()
-                match blood.dev_x64.run_worker_checked(img, sub_cmds, sub_w) {
+                match luce.dev_x64.run_worker_checked(img, sub_cmds, sub_w) {
                     .Ran(seen) => {
-                        let stats_path = blood.drive_core.env_text("LUCE_DEV_STATS")
-                        if blood.drive_core.dev_stats_path_ok(stats_path) && blood.drive_core.dev_capture_process() {
+                        let stats_path = luce.drive_core.env_text("LUCE_DEV_STATS")
+                        if luce.drive_core.dev_stats_path_ok(stats_path) && luce.drive_core.dev_capture_process() {
                             let direct: u64 = 0u64
                             for hit in seen.direct { if hit { direct += 1u64 } }
                             let line = "runner=x64 pid=${seen.batch.pid} cases=${seen.batch.outputs.len()} witnessed=${seen.direct.len()} direct_x64_executed=$direct companion=${take - direct} run_ns=${seen.batch.run_ns} elapsed_ns=${std.rt.monotonic_ns() - t0}\n"
-                            let _ = blood.drive_core.dev_stats_write_runner(stats_path, line, false)
+                            let _ = luce.drive_core.dev_stats_write_runner(stats_path, line, false)
                         }
                         for k in 0u64..take {
                             let item = queued[group[xoff + k]]
                             let row_ms = seen.batch.outputs[k].elapsed_ms
-                            let completion = blood.runner.consume_test_done_slot(mut done_paths, xoff + k)
+                            let completion = luce.runner.consume_test_done_slot(mut done_paths, xoff + k)
                             let obs = k2_observe_batch_row(item.t, seen.batch.outputs[k], h.policy, completion)
                             k2_record_obs_timing(mut h, item.t.name, obs.stop, row_ms)
                             k2_profile_batch_row(mut h, mut prof, item.t.name, row_ms, group.len())
@@ -765,7 +765,7 @@ fn k2_flush_native_batch(mut disk: blood.drive_core.Disk, owner: blood.store_v2.
                             for k in 0u64..take {
                                 let item = queued[group[off + k]]
                                 let row_ms = out_rows[k].elapsed_ms
-                                let completion = blood.runner.consume_test_done_slot(mut done_paths, off + k)
+                                let completion = luce.runner.consume_test_done_slot(mut done_paths, off + k)
                                 let obs = k2_observe_batch_row(item.t, out_rows[k], h.policy, completion)
                                 k2_record_obs_timing(mut h, item.t.name, obs.stop, row_ms)
                                 k2_profile_batch_row(mut h, mut prof, item.t.name, row_ms, group.len())
@@ -786,7 +786,7 @@ fn k2_flush_native_batch(mut disk: blood.drive_core.Disk, owner: blood.store_v2.
                     }
                 } else {
                     let total_b = group.len()
-                    let limit: blood.runner.CaptureBatchLimit = if h.fail_fast {
+                    let limit: luce.runner.CaptureBatchLimit = if h.fail_fast {
                         .LeaseWidth
                     } else {
                         .All
@@ -801,12 +801,12 @@ fn k2_flush_native_batch(mut disk: blood.drive_core.Disk, owner: blood.store_v2.
                                 let item = queued[group[boff + k]]
                                 let row_ms = out_rows[k].elapsed_ms
                                 let row = out_rows[k]
-                                let completion = blood.runner.consume_test_done_slot(mut done_paths, boff + k)
+                                let completion = luce.runner.consume_test_done_slot(mut done_paths, boff + k)
                                 if item.t.abi.kind is .SeedRing { .. } {
                                     if row.spawn is .None && !row.timed_out && (row.status is .Code { code: 0 }) && completion is .Returned {
                                         k2_record_obs_timing(mut h, item.t.name, .Complete, row_ms)
                                         k2_profile_batch_row(mut h, mut prof, item.t.name, row_ms, group.len())
-                                        r.choices[item.choice_idx].observation = .Some(blood.runner.TestObservation { engine: item.t.engine, stop: .Complete, ran: item.t.span.count })
+                                        r.choices[item.choice_idx].observation = .Some(luce.runner.TestObservation { engine: item.t.engine, stop: .Complete, ran: item.t.span.count })
                                         k2_verdict_settle(h, item.remembered, r.choices[item.choice_idx])
                                     } else {
                                         let initial_obs = k2_observe_batch_row(item.t, row, h.policy, completion)
@@ -861,10 +861,10 @@ fn k2_flush_native_batch(mut disk: blood.drive_core.Disk, owner: blood.store_v2.
                 }
             }
             if arm64_iso && jit_out.jit_cases > 0u64 {
-                let stats_path = blood.drive_core.env_text("LUCE_DEV_STATS")
-                if blood.drive_core.dev_stats_path_ok(stats_path) {
+                let stats_path = luce.drive_core.env_text("LUCE_DEV_STATS")
+                if luce.drive_core.dev_stats_path_ok(stats_path) {
                     let line = "runner=jit pid=${jit_out.last_pid} cases=${jit_out.jit_cases} standalone=$standalone_ran run_ns=${jit_out.run_ns} elapsed_ns=${jit_out.elapsed_ns}\n"
-                    let _ = blood.drive_core.dev_stats_write_runner(stats_path, line, false)
+                    let _ = luce.drive_core.dev_stats_write_runner(stats_path, line, false)
                 }
             }
         }

@@ -4,14 +4,14 @@
 /// spawning the child, and cached single-file scripts validate the `std-store` manifest, the
 /// build/toolchain environment, and resolved compiler digests without opening a project store or
 /// taking store locks.
-namespace blood.drive;
+namespace luce.drive;
 
-priv const RUN_WORKSPACE_KEY_DOMAIN: str = "blood.run.v1"
-priv const RUN_CURSOR_KEY_DOMAIN: str = "blood.run.cursor.v1"
-priv const RUN_OWNER_SCOPE_DOMAIN: str = "blood.run.owner.v1"
+priv const RUN_WORKSPACE_KEY_DOMAIN: str = "luce.run.v1"
+priv const RUN_CURSOR_KEY_DOMAIN: str = "luce.run.cursor.v1"
+priv const RUN_OWNER_SCOPE_DOMAIN: str = "luce.run.owner.v1"
 priv const RUN_OWNER_SCOPE_HEX_LEN: u64 = 32
-priv const RUN_SCRIPT_KEY_DOMAIN: str = "blood.run.script.v3"
-priv const RUN_STD_IDENTITY_DOMAIN: str = "blood.run.std.v1"
+priv const RUN_SCRIPT_KEY_DOMAIN: str = "luce.run.script.v3"
+priv const RUN_STD_IDENTITY_DOMAIN: str = "luce.run.std.v1"
 /// Short prefix of the full 64-hex key used only in ephemeral `.tmp-` staging directory names
 /// (paired with `std.os.temp_dir`'s random suffix) to keep nested paths under Windows `MAX_PATH`.
 priv const RUN_STAGE_PREFIX_HEX_LEN: u64 = 16
@@ -107,7 +107,7 @@ pub fn run_workspace_cache_key(target_entry: str, mode: RunBuildMode, target: st
     run_hash_str(mut h, run_mode_label(mode))
     run_hash_str(mut h, if mode.symbols { "1" } else { "0" })
     run_hash_str(mut h, target)
-    blood.Hash.hex(blood.hash_from_bytes(h.finish()))
+    luce.Hash.hex(luce.hash_from_bytes(h.finish()))
 }
 
 /// Lock stem in `<db>/run` for the K2 cursor domain an unfrozen `luce run` opens (`--frozen`
@@ -121,13 +121,13 @@ priv fn run_cursor_lock_key(cmd: Command, target: str) -> str needs { std.sys.Lu
     if !image { return "cursor-build" }
     let h = std.hash.Blake3.derive_key(RUN_CURSOR_KEY_DOMAIN)
     run_hash_str(mut h, qv2_target_cache_root(K2_CACHE_LEAF, target))
-    let hex = blood.Hash.hex(blood.hash_from_bytes(h.finish()))
+    let hex = luce.Hash.hex(luce.hash_from_bytes(h.finish()))
     "cursor-image-$hex"
 }
 
 /// Domain-separated identity of the resolved `QueryStd` manifest (matching `build_product_base`,
 /// plus a leading `k2` tag so `QueryStd {}` cannot collide with a real K2 sysroot).
-priv fn run_std_identity(lib: QueryStd) -> blood_core.ContentDigest {
+priv fn run_std_identity(lib: QueryStd) -> luce_core.ContentDigest {
     let raw: Vec<u8> = []
     bind.Pack.pack(if lib.k2 { 1u8 } else { 0u8 }, mut raw.items)
     bind.Pack.pack(lib.dir, mut raw.items)
@@ -136,23 +136,23 @@ priv fn run_std_identity(lib: QueryStd) -> blood_core.ContentDigest {
     bind.Pack.pack(lib.sources, mut raw.items)
     bind.Pack.pack(lib.rows_digest, mut raw.items)
     bind.Pack.pack(lib.pack_digest, mut raw.items)
-    blood_core.digest(RUN_STD_IDENTITY_DOMAIN, raw)
+    luce_core.digest(RUN_STD_IDENTITY_DOMAIN, raw)
 }
 
 /// Standalone script environment digest paired with the probed compiler identity so publication
 /// can verify the compiler that actually emitted and linked the binary.
 priv struct RunScriptEnv {
-    priv digest: blood_core.ContentDigest
+    priv digest: luce_core.ContentDigest
     priv toolchain: ObservedBuildCc
 }
 
 /// Metadata inputs to [[run_script_cache_key]], grouped so digest fields cannot be swapped.
 priv struct RunScriptKeyInput {
-    priv image: blood.Hash
+    priv image: luce.Hash
     priv target: str
     priv mode: RunBuildMode
-    priv std_id: blood_core.ContentDigest
-    priv env_id: blood_core.ContentDigest
+    priv std_id: luce_core.ContentDigest
+    priv env_id: luce_core.ContentDigest
 }
 
 /// Whether environment knobs disable reading or publishing the standalone script cache.
@@ -161,8 +161,8 @@ priv struct RunScriptKeyInput {
 priv fn run_script_cache_bypassed() -> bool needs { std.sys.LuceOs } {
     build_cache_env_bypassed() ||
         qv2_cache_mode() is .Cold ||
-        blood.drive_core.env_is_one("LUCE_RT_NOCACHE") ||
-        blood.drive_core.env_value_disabled(blood.drive_core.env_text("LUCE_OBJ_CACHE"))
+        luce.drive_core.env_is_one("LUCE_RT_NOCACHE") ||
+        luce.drive_core.env_value_disabled(luce.drive_core.env_text("LUCE_OBJ_CACHE"))
 }
 
 /// Domain-separated identity of the emitter, shared build/toolchain environment, and effective
@@ -178,38 +178,38 @@ priv fn run_script_cache_bypassed() -> bool needs { std.sys.LuceOs } {
 /// independently after lookup, and a transient failure falls back to `generic`) or leaves a raw
 /// `native` CPU flag in `cc.flags`, or when the compiler cannot be resolved and probed.
 priv fn run_script_env_identity(
-    identity: blood.emit.BinaryIdentity,
+    identity: luce.emit.BinaryIdentity,
     target: str,
     mode: RunBuildMode,
 ) -> Option<RunScriptEnv> needs { std.sys.LuceOs } {
-    if blood.drive_core.host_target().is_apple() && blood.drive_core.env_text("TOOLCHAINS") != "" {
+    if luce.drive_core.host_target().is_apple() && luce.drive_core.env_text("TOOLCHAINS") != "" {
         return .None
     }
-    if blood.drive_core.pgo_mode() is .Use {
+    if luce.drive_core.pgo_mode() is .Use {
         return .None
     }
-    if blood.emit.cc_is_native_cpu_override(blood.drive_core.env_text("LUCE_CPU")) {
+    if luce.emit.cc_is_native_cpu_override(luce.drive_core.env_text("LUCE_CPU")) {
         return .None
     }
-    let parsed_target = (try blood.drive_core.Target.parse_or_host(target)).ok() ?? return .None
-    let purpose: blood.drive_core.EmitPurpose = if run_mode_is_dev(mode) { .Dev } else { .Release }
-    let cc_path = (try blood.drive_core.cc_program_for_link(parsed_target, .Executable, .None)).ok() ?? return .None
+    let parsed_target = (try luce.drive_core.Target.parse_or_host(target)).ok() ?? return .None
+    let purpose: luce.drive_core.EmitPurpose = if run_mode_is_dev(mode) { .Dev } else { .Release }
+    let cc_path = (try luce.drive_core.cc_program_for_link(parsed_target, .Executable, .None)).ok() ?? return .None
     let link_driver = observe_link_driver(cc_path) ?? return .None
-    let info = (try blood.emit.emit_cc_digest_for_build(
-        cc_path, target, purpose, .Executable, .None, blood.drive_core.BuildKnobs {},
+    let info = (try luce.emit.emit_cc_digest_for_build(
+        cc_path, target, purpose, .Executable, .None, luce.drive_core.BuildKnobs {},
     )).ok() ?? return .None
-    let cc = blood.emit.cc_identity_from_digest(info)
-    if blood.emit.emit_backing_spec_from_cc(cc, purpose, false).raw_native_cpu {
+    let cc = luce.emit.cc_identity_from_digest(info)
+    if luce.emit.emit_backing_spec_from_cc(cc, purpose, false).raw_native_cpu {
         return .None
     }
     let toolchain = ObservedBuildCc { cc_path, cc, link_driver }
     let raw: Vec<u8> = []
     bind.Pack.pack(identity.emitter, mut raw.items)
-    bind.Pack.pack(blood.drive_core.StageId.digest(identity.stages.emit), mut raw.items)
+    bind.Pack.pack(luce.drive_core.StageId.digest(identity.stages.emit), mut raw.items)
     bind.Pack.pack(k2_verdict_env_for(.Native), mut raw.items)
     bind.Pack.pack(build_fast_env(), mut raw.items)
     bind.Pack.pack(toolchain, mut raw.items)
-    .Some(RunScriptEnv { digest: blood_core.input_digest(raw.view_of()), toolchain })
+    .Some(RunScriptEnv { digest: luce_core.input_digest(raw.view_of()), toolchain })
 }
 
 /// Full 64 lowercase hex digits of domain-separated, length-framed BLAKE3 for a standalone script,
@@ -217,23 +217,23 @@ priv fn run_script_env_identity(
 /// environment identity, and script bytes.
 priv fn run_script_cache_key(input: RunScriptKeyInput, file_bytes: [u8]) -> str {
     let h = std.hash.Blake3.derive_key(RUN_SCRIPT_KEY_DOMAIN)
-    run_hash_str(mut h, blood.Hash.hex(input.image))
+    run_hash_str(mut h, luce.Hash.hex(input.image))
     run_hash_str(mut h, input.target)
     run_hash_str(mut h, run_mode_label(input.mode))
     run_hash_str(mut h, if input.mode.symbols { "1" } else { "0" })
-    let std_bytes = blood_core.packed(input.std_id)
+    let std_bytes = luce_core.packed(input.std_id)
     run_hash_bytes(mut h, std_bytes.view_of())
-    let env_bytes = blood_core.packed(input.env_id)
+    let env_bytes = luce_core.packed(input.env_id)
     run_hash_bytes(mut h, env_bytes.view_of())
     run_hash_bytes(mut h, file_bytes)
-    blood.Hash.hex(blood.hash_from_bytes(h.finish()))
+    luce.Hash.hex(luce.hash_from_bytes(h.finish()))
 }
 
 /// Executable filename suffix for `target` (empty falls back to the host target profile).
 priv fn run_exe_ext(target: str) -> str {
-    let prof: compiler.TargetProfile = match (try blood.drive_core.Target.parse_or_host(target)).ok() {
+    let prof: compiler.TargetProfile = match (try luce.drive_core.Target.parse_or_host(target)).ok() {
         Option.Some(t) => t.profile()
-        Option.None => blood.drive_core.host_target().profile()
+        Option.None => luce.drive_core.host_target().profile()
     }
     prof.exe_ext()
 }
@@ -252,18 +252,18 @@ priv fn run_script_cache_dir_in(flavor: std.path.PathFlavor, root: str) -> str {
 /// when no valid usable per-user cache root is configured. Never falls back to `TMPDIR`, `/tmp`,
 /// or `.`; invalid or in-checkout `LUCE_CACHE_DIR` fails closed.
 priv fn run_script_cache_base_in(
-    mut disk: blood.drive_core.Disk,
-    env: blood.host.CacheEnv,
+    mut disk: luce.drive_core.Disk,
+    env: luce.host.CacheEnv,
     script_path: str,
-    access: blood.host.CacheAccess,
-    fmt: blood.diag.RenderFormat,
-) -> Result<Option<str>, blood.diag.Rendered> needs { std.sys.LuceOs } {
+    access: luce.host.CacheAccess,
+    fmt: luce.diag.RenderFormat,
+) -> Result<Option<str>, luce.diag.Rendered> needs { std.sys.LuceOs } {
     match env.select() {
         .Absent => .Ok(.None)
         .Invalid { variable } => {
             if variable == "LUCE_CACHE_DIR" {
                 return .Err(render_workspace_store_error(
-                    .Unusable { path: env.cache_dir.clone(), reason: blood.host.INVALID_CACHE_PATH_REASON },
+                    .Unusable { path: env.cache_dir.clone(), reason: luce.host.INVALID_CACHE_PATH_REASON },
                     fmt,
                 ))
             }
@@ -298,9 +298,9 @@ priv fn run_script_cache_base_in(
                     }
                 }
                 if phys_parent_opt is .Some(phys_parent) {
-                    let boundary: Option<(str, blood.drive_core.CheckoutScope)> = match blood.drive_core.pkg_root_above(mut disk, phys_parent) {
+                    let boundary: Option<(str, luce.drive_core.CheckoutScope)> = match luce.drive_core.pkg_root_above(mut disk, phys_parent) {
                         .Some(root) => .Some((root, if is_override { .GitWorktree } else { .Project }))
-                        .None => if is_override && blood.drive_core.pkg_nearest_git_root(mut disk, phys_parent) is .Some(git_root) {
+                        .None => if is_override && luce.drive_core.pkg_nearest_git_root(mut disk, phys_parent) is .Some(git_root) {
                             .Some((git_root, .GitWorktree))
                         } else {
                             .None
@@ -308,13 +308,13 @@ priv fn run_script_cache_base_in(
                     }
                     if boundary is .Some((root, scope)) {
                         for cand in [path.clone(), run_dir.clone()] {
-                            if (try blood.drive_core.check_cache_outside_checkout(cand, root, scope)) is .Err(err) {
+                            if (try luce.drive_core.check_cache_outside_checkout(cand, root, scope)) is .Err(err) {
                                 return .Err(render_workspace_store_error(err, fmt))
                             }
                         }
                     }
                 }
-                if !blood.drive_core.is_cache_dir_usable(path, RUN_CACHE_SUBDIRS, access) {
+                if !luce.drive_core.is_cache_dir_usable(path, RUN_CACHE_SUBDIRS, access) {
                     if is_override {
                         return .Err(render_workspace_store_error(
                             .Unusable { path, reason: "is not a usable cache directory" },
@@ -330,12 +330,12 @@ priv fn run_script_cache_base_in(
 }
 
 priv fn run_script_cache_base(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     script_path: str,
-    access: blood.host.CacheAccess,
-    fmt: blood.diag.RenderFormat,
-) -> Result<Option<str>, blood.diag.Rendered> needs { std.sys.LuceOs } {
-    let env = provide { std.sys.SystemEnv } { blood.host.CacheEnv.from_env() }
+    access: luce.host.CacheAccess,
+    fmt: luce.diag.RenderFormat,
+) -> Result<Option<str>, luce.diag.Rendered> needs { std.sys.LuceOs } {
+    let env = provide { std.sys.SystemEnv } { luce.host.CacheEnv.from_env() }
     run_script_cache_base_in(mut disk, env, script_path, access, fmt)
 }
 
@@ -345,11 +345,11 @@ priv fn run_script_cache_base(
 /// on invalid UTF-8, leaving encoding diagnostics to the subsequent capture step).
 pub fn run_script_namespace(raw: [u8]) -> str {
     let src = try { std.bytes.to_str(raw)? } catch { std.Malformed { .. } => return RUN_SCRIPT_DEFAULT_NS }
-    blood.parse_leading_namespace(src) ?? RUN_SCRIPT_DEFAULT_NS
+    luce.parse_leading_namespace(src) ?? RUN_SCRIPT_DEFAULT_NS
 }
 
 /// Whether `kv` (`KEY=VALUE`) is any internal `LUCE_PROFILE_*` environment variable.
-priv fn run_env_is_blood_profile(kv: str) -> bool {
+priv fn run_env_is_luce_profile(kv: str) -> bool {
     kv.starts_with("LUCE_PROFILE_")
 }
 
@@ -361,10 +361,10 @@ priv fn run_env_is_auto_stripped_posix(kv: str) -> bool {
 }
 
 /// Return a copy of `env` with every `LUCE_PROFILE_*` entry removed.
-pub fn run_env_strip_blood_profile(env: Vec<str>) -> Vec<str> {
+pub fn run_env_strip_luce_profile(env: Vec<str>) -> Vec<str> {
     let out: Vec<str> = Vec.with_capacity(env.len())
     for kv in env {
-        if !run_env_is_blood_profile(kv) {
+        if !run_env_is_luce_profile(kv) {
             out.push(kv.clone())
         }
     }
@@ -414,7 +414,7 @@ priv fn run_child_with(
     if explicit_env is Option.Some(raw_env) {
         let cmd = std.sys.command(program)
         for a in args { std.sys.arg(mut cmd, a) }
-        cmd.env = Option.Some(run_env_strip_blood_profile(raw_env))
+        cmd.env = Option.Some(run_env_strip_luce_profile(raw_env))
         let child = std.sys.spawn_io(cmd, opts)?
         return std.sys.IoChild.wait(move child)?
     }
@@ -422,7 +422,7 @@ priv fn run_child_with(
     let is_win = std.os.target() is .Windows
     let need_filter = false
     for kv in base {
-        if run_env_is_blood_profile(kv) && (is_win || !run_env_is_auto_stripped_posix(kv)) {
+        if run_env_is_luce_profile(kv) && (is_win || !run_env_is_auto_stripped_posix(kv)) {
             need_filter = true
             break
         }
@@ -430,7 +430,7 @@ priv fn run_child_with(
     if need_filter {
         let cmd = std.sys.command(program)
         for a in args { std.sys.arg(mut cmd, a) }
-        cmd.env = Option.Some(run_env_strip_blood_profile(base))
+        cmd.env = Option.Some(run_env_strip_luce_profile(base))
         let child = std.sys.spawn_io(cmd, opts)?
         return std.sys.IoChild.wait(move child)?
     }
@@ -446,17 +446,17 @@ priv fn run_spawn_and_render_as(
     args: Vec<str>,
     explicit_env: Option<Vec<str>>,
     opts: std.sys.SpawnOptions,
-) -> blood.diag.Rendered needs { std.sys.LuceOs } {
+) -> luce.diag.Rendered needs { std.sys.LuceOs } {
     try {
         provide { std.sys.SystemProcess, std.sys.ProcSys } {
             let exit = run_child_with(program, args, explicit_env, opts)?
-            blood.diag.Rendered { text: "", code: run_exit_to_code(exit).to_u8() }
+            luce.diag.Rendered { text: "", code: run_exit_to_code(exit).to_u8() }
         }
     } catch {
         std.sys.IoError { kind, path } => {
             let shown: str = if path == program { display_path.clone() } else { path }
             let code: u8 = if kind is .NotFound { 127 } else { 126 }
-            blood.diag.Rendered { text: "error: failed to run '$shown': ${kind.message()}\n", code }
+            luce.diag.Rendered { text: "error: failed to run '$shown': ${kind.message()}\n", code }
         }
     }
 }
@@ -466,7 +466,7 @@ priv fn run_spawn_and_render(
     args: Vec<str>,
     explicit_env: Option<Vec<str>>,
     opts: std.sys.SpawnOptions,
-) -> blood.diag.Rendered needs { std.sys.LuceOs } {
+) -> luce.diag.Rendered needs { std.sys.LuceOs } {
     run_spawn_and_render_as(program, program, args, explicit_env, opts)
 }
 
@@ -501,7 +501,7 @@ priv fn run_open_parent_nofollow(parent: str, uid: u32, create_missing: bool) ->
             if grand != parent {
                 let gprobe = std.sys.zero_stat()
                 if std.os.lstat_code(grand, mut gprobe) == std.os.ENOENT {
-                    let ok: bool = (try blood.drive_core.ensure_cache_dir(grand)).is_ok()
+                    let ok: bool = (try luce.drive_core.ensure_cache_dir(grand)).is_ok()
                     if !ok { return .None }
                 }
             }
@@ -645,12 +645,12 @@ priv fn run_chmod_file_0700(path: str) -> bool needs { std.sys.LuceOs } {
     }
 }
 
-priv fn run_make_scratch_stage() -> Result<(str, bool), blood.diag.Rendered> needs { std.sys.LuceOs } {
+priv fn run_make_scratch_stage() -> Result<(str, bool), luce.diag.Rendered> needs { std.sys.LuceOs } {
     try {
-        Result<(str, bool), blood.diag.Rendered>.Ok((blood.drive_core.scratch_work_dir("blood-run-script")?, false))
+        Result<(str, bool), luce.diag.Rendered>.Ok((luce.drive_core.scratch_work_dir("luce-run-script")?, false))
     } catch {
-        blood.drive_core.IoFailed { path, code } => Result<(str, bool), blood.diag.Rendered>.Err(
-            blood.diag.Rendered { text: "error: cannot create scratch directory '$path' (errno $code)\n", code: 2u8 }
+        luce.drive_core.IoFailed { path, code } => Result<(str, bool), luce.diag.Rendered>.Err(
+            luce.diag.Rendered { text: "error: cannot create scratch directory '$path' (errno $code)\n", code: 2u8 }
         )
     }
 }
@@ -658,7 +658,7 @@ priv fn run_make_scratch_stage() -> Result<(str, bool), blood.diag.Rendered> nee
 /// Create a private `0700` staging directory, preferring a sibling inside the verified `0700`
 /// `cache_slot` base (so publishing is a same-filesystem rename) and falling back to an ephemeral
 /// private scratch directory whenever persistent caching is disabled or fails verification.
-priv fn run_make_stage_dir(cache_slot: Option<(str, str)>, uid: u32) -> Result<(str, bool), blood.diag.Rendered> needs { std.sys.LuceOs } {
+priv fn run_make_stage_dir(cache_slot: Option<(str, str)>, uid: u32) -> Result<(str, bool), luce.diag.Rendered> needs { std.sys.LuceOs } {
     if cache_slot is .Some((cb, key)) {
         let prefix = key[0..RUN_STAGE_PREFIX_HEX_LEN]
         match move run_open_private_dir(cb, uid, true) {
@@ -710,8 +710,8 @@ priv fn run_try_publish_script_bin_in(cache_base: str, entry_dir: str, key: str,
             .Err(std.os.Errno { code }) => code == std.os.ENOENT
         }
         if !dst_ok { return false }
-        let src_bin = blood.drive_core.path_join_sep(stage_dir, bin_name)
-        let dst_bin = blood.drive_core.path_join_sep(entry_dir, bin_name)
+        let src_bin = luce.drive_core.path_join_sep(stage_dir, bin_name)
+        let dst_bin = luce.drive_core.path_join_sep(entry_dir, bin_name)
         return provide { std.sys.SystemFs } {
             (try std.sys.Fs.rename(src_bin, dst_bin)).is_ok()
         }
@@ -725,7 +725,7 @@ priv fn run_try_publish_script_bin_in(cache_base: str, entry_dir: str, key: str,
 }
 
 priv fn run_try_publish_script_bin(cache_base: str, key: str, stage_dir: str, bin_name: str, uid: u32) -> bool needs { std.sys.LuceOs } {
-    let entry_dir = blood.drive_core.path_join_sep(cache_base, key)
+    let entry_dir = luce.drive_core.path_join_sep(cache_base, key)
     let entry_existed = provide { std.sys.SystemFs } { (try std.sys.Fs.lstat(entry_dir)).ok() is .Some(_) }
     let ok = run_try_publish_script_bin_in(cache_base, entry_dir, key, stage_dir, bin_name, uid)
     if !ok && !entry_existed {
@@ -738,7 +738,7 @@ priv fn run_try_publish_script_bin(cache_base: str, key: str, stage_dir: str, bi
 /// Read a standalone script through [[std.sys.Fs.read_regular_bounded]] (follows symlinks to
 /// regular files, opens `O_NONBLOCK` so writerless FIFOs never hang, rejects directories, devices,
 /// sockets, and files larger than `max_bytes`) and reject embedded NUL bytes.
-priv fn run_read_script_with_cap(script_path: str, max_bytes: u64) -> Result<Vec<u8>, blood.diag.Rendered> needs { std.sys.LuceOs } {
+priv fn run_read_script_with_cap(script_path: str, max_bytes: u64) -> Result<Vec<u8>, luce.diag.Rendered> needs { std.sys.LuceOs } {
     let read_res: Result<std.bytes.Bytes, std.sys.IoError> = provide { std.sys.SystemFs } {
         try {
             Result<std.bytes.Bytes, std.sys.IoError>.Ok(std.sys.Fs.read_regular_bounded(script_path, max_bytes)?)
@@ -754,38 +754,38 @@ priv fn run_read_script_with_cap(script_path: str, max_bytes: u64) -> Result<Vec
                 std.sys.IoKind.Invalid => "cannot read '$path': expected a regular file of at most $max_bytes bytes"
                 _ => "cannot read '$path': ${kind.message()}"
             }
-            return Result<Vec<u8>, blood.diag.Rendered>.Err(blood.diag.Rendered { text: "error: $msg\n", code: 2u8 })
+            return Result<Vec<u8>, luce.diag.Rendered>.Err(luce.diag.Rendered { text: "error: $msg\n", code: 2u8 })
         }
     }
     let raw = std.bytes.Bytes.into_vec(move bytes)
     for i in 0u64..raw.len() {
         if raw[i] == 0u8 {
-            return Result<Vec<u8>, blood.diag.Rendered>.Err(
-                blood.diag.Rendered { text: "error: script contains a NUL byte: $script_path\n", code: 2u8 }
+            return Result<Vec<u8>, luce.diag.Rendered>.Err(
+                luce.diag.Rendered { text: "error: script contains a NUL byte: $script_path\n", code: 2u8 }
             )
         }
     }
-    Result<Vec<u8>, blood.diag.Rendered>.Ok(move raw)
+    Result<Vec<u8>, luce.diag.Rendered>.Ok(move raw)
 }
 
 /// Resolve `std-store` for a standalone script via `LUCE_STD_STORE` or the running compiler's
 /// bundled store, skipping `resolve_std_store`'s `pkg_root_above(".")` check because the script is
 /// staged into an isolated temporary workspace that has no `std/package.luce` of its own.
-priv fn run_resolve_script_std_store(mut disk: blood.drive_core.Disk, local_db: str) -> Option<str> needs { std.sys.LuceOs } fails { blood.drive_core.IoFailed } {
+priv fn run_resolve_script_std_store(mut disk: luce.drive_core.Disk, local_db: str) -> Option<str> needs { std.sys.LuceOs } fails { luce.drive_core.IoFailed } {
     if !disk.is_system() { return Option.None }
     let env_override = std_store_env_override()
-    let exe = if env_override is Option.Some { Option<str>.None } else { blood.drive_core.self_image_path() }
+    let exe = if env_override is Option.Some { Option<str>.None } else { luce.drive_core.self_image_path() }
     resolve_std_store_with(mut disk, local_db, env_override, exe)?
 }
 
 priv fn run_load_std(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     inv: CliInvocation,
-    image: blood.Hash,
+    image: luce.Hash,
     std_source: RunStdSource,
     frozen_lib: bool,
     standalone: bool,
-) -> QueryStd needs { std.sys.LuceOs } fails { blood.drive_core.IoFailed, blood.drive_core.BackingRefused } {
+) -> QueryStd needs { std.sys.LuceOs } fails { luce.drive_core.IoFailed, luce.drive_core.BackingRefused } {
     let lib = match std_source {
         RunStdSource.Default => if standalone {
             // Standalone scripts stage into an ephemeral scratch store and never open `inv.db`,
@@ -809,15 +809,15 @@ priv fn run_load_std(
 /// dropped before the caller spawns the produced binary.
 priv fn run_build_workspace(
     inv: CliInvocation,
-    identity: blood.emit.BinaryIdentity,
+    identity: luce.emit.BinaryIdentity,
     root: str,
     move build_cmd: Command,
-    mut tel: blood.diag.CallTelemetry,
+    mut tel: luce.diag.CallTelemetry,
     std_source: RunStdSource,
-) -> blood.diag.Rendered needs { std.sys.LuceOs } {
+) -> luce.diag.Rendered needs { std.sys.LuceOs } {
     let build_inv = CliInvocation { cmd: build_cmd, verb: "build", ..inv.clone() }
-    let prof = blood.drive_core.RunProfile.off()
-    let disk = blood.drive_core.system_disk()
+    let prof = luce.drive_core.RunProfile.off()
+    let disk = luce.drive_core.system_disk()
     try {
         let lib = run_load_std(mut disk, build_inv, identity.image, std_source, build_inv.frozen, false)?
         let opts = Qv2RunOpts { build_resolved: true, output_mode: .StripGroupOtherWrite }
@@ -825,8 +825,8 @@ priv fn run_build_workspace(
             qv2_run_in_with(build_inv, root, mut lib, identity, mut prof, opts)?
         }
     } catch {
-        blood.drive_core.BackingRefused { dir, fault } => blood.diag.CallTelemetry.fail_store(mut tel, .StdStoreRefused { refused: blood.drive_core.BackingRefused { dir, fault } }, inv.format)
-        blood.drive_core.IoFailed { path, code } => blood.diag.CallTelemetry.fail_store(mut tel, .Io { path, code }, inv.format)
+        luce.drive_core.BackingRefused { dir, fault } => luce.diag.CallTelemetry.fail_store(mut tel, .StdStoreRefused { refused: luce.drive_core.BackingRefused { dir, fault } }, inv.format)
+        luce.drive_core.IoFailed { path, code } => luce.diag.CallTelemetry.fail_store(mut tel, .Io { path, code }, inv.format)
     }
 }
 
@@ -836,8 +836,8 @@ priv fn run_build_workspace(
 priv fn run_open_workspace_run_dir(
     db: str,
     uid: u32,
-    fmt: blood.diag.RenderFormat,
-) -> Result<std.os.DirFd, blood.diag.Rendered> needs { std.sys.LuceOs } {
+    fmt: luce.diag.RenderFormat,
+) -> Result<std.os.DirFd, luce.diag.Rendered> needs { std.sys.LuceOs } {
     let flavor = std.path.host_flavor()
     let clean_db = k2_strip_trailing_dot_segs(flavor, db)
     if ws_kind_at(clean_db) is .Some(kind) {
@@ -864,7 +864,7 @@ priv fn run_open_workspace_run_dir(
         true
     } catch {
         std.os.Errno { code } => if code == std.os.EEXIST { false } else {
-            return .Err(blood.diag.Rendered { text: "error: cannot create '$run_dir' (errno $code)\n", code: 2 })
+            return .Err(luce.diag.Rendered { text: "error: cannot create '$run_dir' (errno $code)\n", code: 2 })
         }
     }
     let origin: RunDirOrigin = if created { .Created } else { .Existing }
@@ -890,8 +890,8 @@ priv fn run_file_stat_private_exec(st: std.sys.CStat, uid: u32) -> bool {
 priv fn run_check_pinned_dir(
     run_dir: str,
     run_id: Option<std.sys.FileId>,
-    fmt: blood.diag.RenderFormat,
-) -> Option<blood.diag.Rendered> {
+    fmt: luce.diag.RenderFormat,
+) -> Option<luce.diag.Rendered> {
     if k2_std_same_dir(run_dir, run_id) { return .None }
     .Some(cli_usage_refusal("refusing run cache directory at $run_dir: directory changed after opening", fmt))
 }
@@ -903,14 +903,14 @@ priv fn run_refuse_unsafe_bin(
     run_dir: str,
     leaf: str,
     uid: u32,
-    fmt: blood.diag.RenderFormat,
-) -> Option<blood.diag.Rendered> needs { std.sys.LuceOs } {
+    fmt: luce.diag.RenderFormat,
+) -> Option<luce.diag.Rendered> needs { std.sys.LuceOs } {
     let shown = std.path.join_in(std.path.host_flavor(), run_dir, leaf)
     let st = match (try run_fd.fstatat_bytes(leaf, std.os.AT_SYMLINK_NOFOLLOW)) {
         .Ok(value) => value
         .Err(std.os.Errno { code }) => {
             if code == std.os.ENOENT { return .None }
-            return .Some(blood.diag.Rendered { text: "error: cannot stat '$shown' (errno $code)\n", code: 2 })
+            return .Some(luce.diag.Rendered { text: "error: cannot stat '$shown' (errno $code)\n", code: 2 })
         }
     }
     let kind = std.sys.stat_meta(st).kind
@@ -928,8 +928,8 @@ priv fn run_lock_key(
     run_dir: str,
     key: str,
     uid: u32,
-    fmt: blood.diag.RenderFormat,
-) -> std.os.Fd needs { std.sys.LuceOs } fails { blood.diag.Rendered } {
+    fmt: luce.diag.RenderFormat,
+) -> std.os.Fd needs { std.sys.LuceOs } fails { luce.diag.Rendered } {
     let leaf = "$key.lock"
     let shown = std.path.join_in(std.path.host_flavor(), run_dir, leaf)
     let flags = std.os.O_RDWR | std.os.O_CREAT | std.os.O_NONBLOCK | std.os.O_CLOEXEC | std.os.o_nofollow()
@@ -939,14 +939,14 @@ priv fn run_lock_key(
             if code == std.os.ELOOP || code == std.os.EISDIR {
                 fail cli_usage_refusal("refusing run lock at $shown: it must be a regular file only you can write", fmt)
             }
-            fail blood.diag.Rendered { text: "error: cannot open '$shown' (errno $code)\n", code: 2 }
+            fail luce.diag.Rendered { text: "error: cannot open '$shown' (errno $code)\n", code: 2 }
         }
     }
     {
         errdefer std.os.close_quiet(move lock)
         let st: std.sys.CStat = match (try lock.borrow().fstat()) {
             .Ok(value) => value
-            .Err(std.os.Errno { code }) => fail blood.diag.Rendered { text: "error: cannot stat '$shown' (errno $code)\n", code: 2 }
+            .Err(std.os.Errno { code }) => fail luce.diag.Rendered { text: "error: cannot stat '$shown' (errno $code)\n", code: 2 }
         }
         if !(std.sys.stat_meta(st).kind is .File && run_file_stat_private(st, uid)) {
             fail cli_usage_refusal("refusing run lock at $shown: it must be a regular file only you can write", fmt)
@@ -956,7 +956,7 @@ priv fn run_lock_key(
         }
         provide { std.sys.SystemFs } {
             try { std.sys.Fs.lock(lock, .Exclusive)? } catch {
-                std.sys.IoError { kind, .. } => fail blood.diag.Rendered { text: "error: cannot lock '$shown': ${kind.message()}\n", code: 2 }
+                std.sys.IoError { kind, .. } => fail luce.diag.Rendered { text: "error: cannot lock '$shown': ${kind.message()}\n", code: 2 }
             }
         }
     }
@@ -1031,7 +1031,7 @@ priv fn run_owner_scope_tag() -> Option<str> needs { std.sys.LuceOs } {
     } else {
         run_hash_str(mut h, "host")
     }
-    let hex = blood.Hash.hex(blood.hash_from_bytes(h.finish()))
+    let hex = luce.Hash.hex(luce.hash_from_bytes(h.finish()))
     .Some(hex[0..RUN_OWNER_SCOPE_HEX_LEN].clone())
 }
 
@@ -1343,8 +1343,8 @@ priv fn run_spawn_pinned(
     args: Vec<str>,
     explicit_env: Option<Vec<str>>,
     opts: std.sys.SpawnOptions,
-    fmt: blood.diag.RenderFormat,
-) -> blood.diag.Rendered needs { std.sys.LuceOs } {
+    fmt: luce.diag.RenderFormat,
+) -> luce.diag.Rendered needs { std.sys.LuceOs } {
     let RunStagedBin { leaf, fd, file_id } = move staged
     let shown = std.path.join_in(std.path.host_flavor(), run_dir, leaf)
     if std.os.target() is .Windows {
@@ -1360,7 +1360,7 @@ priv fn run_spawn_pinned(
         let is_shebang: bool = match (try run_fd_is_shebang(fd.borrow())) {
             .Ok(value) => value
             .Err(std.os.Errno { code }) => {
-                return blood.diag.Rendered { text: "error: cannot read '$shown' (errno $code)\n", code: 2 }
+                return luce.diag.Rendered { text: "error: cannot read '$shown' (errno $code)\n", code: 2 }
             }
         }
         if !is_shebang {
@@ -1388,16 +1388,16 @@ priv struct RunCacheTarget {
 /// never waits on them. Group/other write bits are stripped inside `link_publish` without touching `umask`.
 priv fn run_build_private_bin(
     inv: CliInvocation,
-    identity: blood.emit.BinaryIdentity,
+    identity: luce.emit.BinaryIdentity,
     root: str,
     move build_cmd: Command,
-    mut tel: blood.diag.CallTelemetry,
+    mut tel: luce.diag.CallTelemetry,
     std_source: RunStdSource,
     run_fd: std.os.DirFd,
     run_id: Option<std.sys.FileId>,
     slot: RunCacheTarget,
     uid: u32,
-) -> Result<RunStagedBin, blood.diag.Rendered> needs { std.sys.LuceOs } {
+) -> Result<RunStagedBin, luce.diag.Rendered> needs { std.sys.LuceOs } {
     let cursor_lock: std.os.Fd = match move (try run_lock_key(run_fd, slot.run_dir, slot.cursor_key, uid, inv.format)) {
         .Ok(fd) => fd
         .Err(out) => return .Err(out)
@@ -1417,7 +1417,7 @@ priv fn run_build_private_bin(
     let scope = run_owner_scope_tag()
     run_sweep_private_bins_in(run_fd, slot.key, scope, std.os.current_pid().to_u64(), uid)
     try { .Ok(run_stage_private_bin(run_fd, slot.key, slot.cache_leaf, scope, uid)?) } catch {
-        std.os.Errno { code } => .Err(blood.diag.Rendered {
+        std.os.Errno { code } => .Err(luce.diag.Rendered {
             text: "error: cannot stage '${std.path.join_in(std.path.host_flavor(), slot.run_dir, slot.cache_leaf)}' to run it (errno $code)\n",
             code: 2,
         })
@@ -1425,23 +1425,23 @@ priv fn run_build_private_bin(
 }
 
 priv fn run_workspace_with(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     inv: CliInvocation,
-    identity: blood.emit.BinaryIdentity,
+    identity: luce.emit.BinaryIdentity,
     target_entry: str,
     mode: RunBuildMode,
     target: str,
     args: Vec<str>,
-    mut tel: blood.diag.CallTelemetry,
+    mut tel: luce.diag.CallTelemetry,
     root_override: Option<str>,
     std_source: RunStdSource,
     explicit_env: Option<Vec<str>>,
     opts: std.sys.SpawnOptions,
-) -> blood.diag.Rendered needs { std.sys.LuceOs } {
+) -> luce.diag.Rendered needs { std.sys.LuceOs } {
     if !disk.is_system() {
         return cli_usage_refusal("`luce run` requires a real filesystem checkout; the in-memory legacy driver is removed", inv.format)
     }
-    let access: blood.host.CacheAccess = if inv.frozen { .ReadOnly } else { .ReadWrite }
+    let access: luce.host.CacheAccess = if inv.frozen { .ReadOnly } else { .ReadWrite }
     let db = match cli_resolve_invocation_db(mut disk, inv, access, .Require, .EmitStderr, root_override) {
         .Ok(resolved) => resolved.db
         .Err(refusal) => return refusal
@@ -1451,11 +1451,11 @@ priv fn run_workspace_with(
     // leave empty cache directories behind and workspace members hash their resolved entry name.
     let probe_cmd = Command.Build {
         entry: target_entry.clone(),
-        out: "blood-run",
+        out: "luce-run",
         target: target.clone(),
         dev: run_mode_is_dev(mode),
         symbols: mode.symbols,
-        kind: blood.drive_core.LinkKind.Executable,
+        kind: luce.drive_core.LinkKind.Executable,
     }
     let probe_inv = CliInvocation { cmd: probe_cmd.clone(), verb: "build", ..resolved_inv.clone() }
     let root: str = match root_override {
@@ -1477,13 +1477,13 @@ priv fn run_workspace_with(
     let key = run_workspace_cache_key(resolved_entry, mode, effective_target)
     let bin_leaf = "$key${run_exe_ext(effective_target)}"
     if inv.frozen {
-        let scratch = try { blood.drive_core.scratch_work_dir("blood-run")? } catch {
-            blood.drive_core.IoFailed { path, code } => {
-                return blood.diag.Rendered { text: "error: cannot create scratch directory '$path' (errno $code)\n", code: 2u8 }
+        let scratch = try { luce.drive_core.scratch_work_dir("luce-run")? } catch {
+            luce.drive_core.IoFailed { path, code } => {
+                return luce.diag.Rendered { text: "error: cannot create scratch directory '$path' (errno $code)\n", code: 2u8 }
             }
         }
         defer { run_remove_tree_quiet(scratch) }
-        let cache_bin = blood.drive_core.path_join_sep(scratch, bin_leaf)
+        let cache_bin = luce.drive_core.path_join_sep(scratch, bin_leaf)
         let final_cmd = Command.Build { entry: resolved_entry, out: cache_bin.clone(), target: res_target, dev: res_dev, symbols: res_symbols, kind: res_kind, state_type: res_state, emit_header: res_header, emit_ir: res_emit_ir, rt_prefix: res_rt_prefix, sanitizer: res_san, lto: res_lto, pgo: res_pgo, opt: res_opt }
         let built = run_build_workspace(resolved_inv, identity, root, move final_cmd, mut tel, std_source)
         if built.code != 0u8 { return built }
@@ -1491,7 +1491,7 @@ priv fn run_workspace_with(
     }
     let flavor = std.path.host_flavor()
     let clean_db = k2_strip_trailing_dot_segs(flavor, db)
-    let uid = blood.drive_core.host_geteuid()
+    let uid = luce.drive_core.host_geteuid()
     let run_fd: std.os.DirFd = match move run_open_workspace_run_dir(clean_db, uid, inv.format) {
         .Ok(fd) => fd
         .Err(out) => return out
@@ -1515,21 +1515,21 @@ priv fn run_workspace_with(
 /// and any backing std-store handle close before publishing or executing the binary.
 priv fn run_build_script(
     inv: CliInvocation,
-    identity: blood.emit.BinaryIdentity,
+    identity: luce.emit.BinaryIdentity,
     stage: RunScriptStage,
     mode: RunBuildMode,
     target: str,
-    mut tel: blood.diag.CallTelemetry,
+    mut tel: luce.diag.CallTelemetry,
     move lib: QueryStd,
     cc_capture: CcCapture,
-) -> (blood.diag.Rendered, Option<ObservedBuildCc>) needs { std.sys.LuceOs } {
+) -> (luce.diag.Rendered, Option<ObservedBuildCc>) needs { std.sys.LuceOs } {
     let build_cmd = Command.Build {
         entry: stage.entry.clone(),
         out: stage.out_bin.clone(),
         target: target.clone(),
         dev: run_mode_is_dev(mode),
         symbols: mode.symbols,
-        kind: blood.drive_core.LinkKind.Executable,
+        kind: luce.drive_core.LinkKind.Executable,
     }
     // The staged store under `stage.db` is always a brand-new ephemeral scratch store; keeping
     // `build_inv.frozen = false` allows staging it even when the caller passed `--frozen`, while
@@ -1546,7 +1546,7 @@ priv fn run_build_script(
         verb: "build",
         ..inv.clone()
     }
-    let prof = blood.drive_core.RunProfile.off()
+    let prof = luce.drive_core.RunProfile.off()
     let run_opts = Qv2RunOpts {
         build_resolved: true,
         force_scratch_artifacts: inv.frozen,
@@ -1565,25 +1565,25 @@ priv fn run_build_script(
             qv2_run_observing_cc(mut no_daemon, build_inv, stage.ws_dir, mut loaded_lib, identity, mut prof, run_opts)?
         }
     } catch {
-        blood.drive_core.BackingRefused { dir, fault } => (blood.diag.CallTelemetry.fail_store(mut tel, .StdStoreRefused { refused: blood.drive_core.BackingRefused { dir, fault } }, inv.format), .None)
-        blood.drive_core.IoFailed { path, code } => (blood.diag.CallTelemetry.fail_store(mut tel, .Io { path, code }, inv.format), .None)
+        luce.drive_core.BackingRefused { dir, fault } => (luce.diag.CallTelemetry.fail_store(mut tel, .StdStoreRefused { refused: luce.drive_core.BackingRefused { dir, fault } }, inv.format), .None)
+        luce.drive_core.IoFailed { path, code } => (luce.diag.CallTelemetry.fail_store(mut tel, .Io { path, code }, inv.format), .None)
     }
 }
 
 priv fn run_script_with(
-    disk: blood.drive_core.Disk,
+    disk: luce.drive_core.Disk,
     inv: CliInvocation,
-    identity: blood.emit.BinaryIdentity,
+    identity: luce.emit.BinaryIdentity,
     script_path: str,
     mode: RunBuildMode,
     target: str,
     args: Vec<str>,
-    mut tel: blood.diag.CallTelemetry,
+    mut tel: luce.diag.CallTelemetry,
     cache_base: Option<str>,
     std_source: RunStdSource,
     explicit_env: Option<Vec<str>>,
     opts: std.sys.SpawnOptions,
-) -> blood.diag.Rendered needs { std.sys.LuceOs } {
+) -> luce.diag.Rendered needs { std.sys.LuceOs } {
     if !disk.is_system() {
         return cli_usage_refusal("`luce run` requires a real filesystem checkout; the in-memory legacy driver is removed", inv.format)
     }
@@ -1605,15 +1605,15 @@ priv fn run_script_with(
     // replacing a store in place, or passing a missing/corrupt/disabled `LUCE_STD_STORE` cannot
     // execute a stale cached binary or fail open. Reuse `lib` on cache miss to avoid a double read
     // or a manifest change between cache lookup and build.
-    let std_disk = blood.drive_core.system_disk()
-    let lib_res: Result<QueryStd, blood.diag.Rendered> = try {
-        Result<QueryStd, blood.diag.Rendered>.Ok(run_load_std(mut std_disk, inv, identity.image, std_source, inv.frozen, true)?)
+    let std_disk = luce.drive_core.system_disk()
+    let lib_res: Result<QueryStd, luce.diag.Rendered> = try {
+        Result<QueryStd, luce.diag.Rendered>.Ok(run_load_std(mut std_disk, inv, identity.image, std_source, inv.frozen, true)?)
     } catch {
-        blood.drive_core.BackingRefused { dir, fault } => Result<QueryStd, blood.diag.Rendered>.Err(
-            blood.diag.CallTelemetry.fail_store(mut tel, .StdStoreRefused { refused: blood.drive_core.BackingRefused { dir, fault } }, inv.format)
+        luce.drive_core.BackingRefused { dir, fault } => Result<QueryStd, luce.diag.Rendered>.Err(
+            luce.diag.CallTelemetry.fail_store(mut tel, .StdStoreRefused { refused: luce.drive_core.BackingRefused { dir, fault } }, inv.format)
         )
-        blood.drive_core.IoFailed { path, code } => Result<QueryStd, blood.diag.Rendered>.Err(
-            blood.diag.CallTelemetry.fail_store(mut tel, .Io { path, code }, inv.format)
+        luce.drive_core.IoFailed { path, code } => Result<QueryStd, luce.diag.Rendered>.Err(
+            luce.diag.CallTelemetry.fail_store(mut tel, .Io { path, code }, inv.format)
         )
     }
     let lib = match move lib_res {
@@ -1622,7 +1622,7 @@ priv fn run_script_with(
     }
     let std_id = run_std_identity(lib)
     let bin_name = "bin${run_exe_ext(effective_target)}"
-    let uid = blood.drive_core.host_geteuid()
+    let uid = luce.drive_core.host_geteuid()
     let (cache_slot, expected_env): (Option<(str, str)>, Option<RunScriptEnv>) = if !inv.frozen && !run_script_cache_bypassed() && cache_base is .Some(cb) {
         match run_script_env_identity(identity, effective_target, mode) {
             .Some(env) => {
@@ -1641,7 +1641,7 @@ priv fn run_script_with(
     if cache_slot is .Some((cb, key)) {
         if run_verify_cached_bin(cb, key, bin_name, uid) {
             let _ = move lib
-            let cache_bin = blood.drive_core.path_join_sep(blood.drive_core.path_join_sep(cb, key), bin_name)
+            let cache_bin = luce.drive_core.path_join_sep(luce.drive_core.path_join_sep(cb, key), bin_name)
             return run_spawn_and_render(cache_bin, args, explicit_env, opts)
         }
     }
@@ -1654,20 +1654,20 @@ priv fn run_script_with(
     let entry = "$ns.main"
     let manifest = "Package {\n    name: \"script\"\n    version: \"0.1.0\"\n    entry: \"$entry\"\n}\n"
     let stage = RunScriptStage {
-        ws_dir: blood.drive_core.path_join_sep(stage_dir, "ws"),
-        db: blood.drive_core.path_join_sep(stage_dir, "db"),
+        ws_dir: luce.drive_core.path_join_sep(stage_dir, "ws"),
+        db: luce.drive_core.path_join_sep(stage_dir, "db"),
         entry: move entry,
-        out_bin: blood.drive_core.path_join_sep(stage_dir, bin_name),
+        out_bin: luce.drive_core.path_join_sep(stage_dir, bin_name),
         display_path: script_path.clone(),
     }
-    let stage_err: Option<blood.diag.Rendered> = provide { std.sys.SystemFs } {
+    let stage_err: Option<luce.diag.Rendered> = provide { std.sys.SystemFs } {
         try {
             std.sys.Fs.make_dir_all(stage.ws_dir)?
-            std.sys.Fs.write(blood.drive_core.path_join_sep(stage.ws_dir, "package.luce"), std.bytes.of_str(manifest))?
-            std.sys.Fs.write(blood.drive_core.path_join_sep(stage.ws_dir, RUN_SCRIPT_STAGED_FILE), file_bytes)?
-            Option<blood.diag.Rendered>.None
+            std.sys.Fs.write(luce.drive_core.path_join_sep(stage.ws_dir, "package.luce"), std.bytes.of_str(manifest))?
+            std.sys.Fs.write(luce.drive_core.path_join_sep(stage.ws_dir, RUN_SCRIPT_STAGED_FILE), file_bytes)?
+            Option<luce.diag.Rendered>.None
         } catch {
-            std.sys.IoError { kind, path } => Option.Some(blood.diag.Rendered { text: "error: cannot write '$path': ${kind.message()}\n", code: 2u8 })
+            std.sys.IoError { kind, path } => Option.Some(luce.diag.Rendered { text: "error: cannot write '$path': ${kind.message()}\n", code: 2u8 })
         }
     }
     if stage_err is Option.Some(err) { return err }
@@ -1684,7 +1684,7 @@ priv fn run_script_with(
             && run_script_env_identity(identity, effective_target, mode) is .Some(after)
             && after.digest == expected.digest
         if env_held && run_try_publish_script_bin(cb, key, stage_dir, bin_name, uid) {
-            let cache_bin = blood.drive_core.path_join_sep(blood.drive_core.path_join_sep(cb, key), bin_name)
+            let cache_bin = luce.drive_core.path_join_sep(luce.drive_core.path_join_sep(cb, key), bin_name)
             run_remove_tree_quiet(stage_dir)
             return run_spawn_and_render(cache_bin, args, explicit_env, opts)
         }
@@ -1694,22 +1694,22 @@ priv fn run_script_with(
 
 /// Execute `luce run` (`StorePolicy.NoStore`).
 priv fn exec_run(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     inv: CliInvocation,
-    identity: blood.emit.BinaryIdentity,
+    identity: luce.emit.BinaryIdentity,
     target_entry: str,
     dev: bool,
     symbols: bool,
     target: str,
     args: Vec<str>,
-    mut tel: blood.diag.CallTelemetry,
-) -> blood.diag.Rendered needs { std.sys.LuceOs } {
+    mut tel: luce.diag.CallTelemetry,
+) -> luce.diag.Rendered needs { std.sys.LuceOs } {
     let mode = RunBuildMode {
         profile: if dev { RunOptProfile.Dev } else { RunOptProfile.Release },
         symbols,
     }
-    if (target_entry.ends_with(".luce") || target_entry.ends_with(".blood")) {
-        let access: blood.host.CacheAccess = if inv.frozen || run_script_cache_bypassed() { .ReadOnly } else { .ReadWrite }
+    if (target_entry.ends_with(".luce")) {
+        let access: luce.host.CacheAccess = if inv.frozen || run_script_cache_bypassed() { .ReadOnly } else { .ReadWrite }
         let cache_base = match run_script_cache_base(mut disk, target_entry, access, inv.format) {
             .Ok(base) => base
             .Err(refusal) => return refusal

@@ -2,11 +2,11 @@
 /// repeated-call sync/frozen parity, lazy-vs-full caller parity across free functions,
 /// companions, traits, services, impls, private dots, multi-target queries, already-bound batch
 /// loads, and superseded-pin refusal on batched `PinnedCheckout` reads.
-namespace blood.drive
+namespace luce.drive
 
 priv fn callers_frozen_inv(
     db: str, names: Vec<str>, scope: CallersScope, kind: CallersKind,
-    fmt: blood.diag.RenderFormat,
+    fmt: luce.diag.RenderFormat,
 ) -> CliInvocation {
     CliInvocation {
         db: db.clone(), branch: "main", format: fmt, frozen: true,
@@ -15,10 +15,10 @@ priv fn callers_frozen_inv(
 }
 
 priv fn callers_check_clean(
-    db: str, root: str, id: blood.emit.BinaryIdentity,
+    db: str, root: str, id: luce.emit.BinaryIdentity,
 ) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process }
-  fails { blood.drive_core.IoFailed, blood.drive_core.BackingRefused } {
-    let prof = blood.drive_core.RunProfile.off()
+  fails { luce.drive_core.IoFailed, luce.drive_core.BackingRefused } {
+    let prof = luce.drive_core.RunProfile.off()
     let inv = k2r_inv(db.clone(), .Check { names: [] })
     let res = qv2_run(inv, root, mut QueryStd {}, id, mut prof)?
     assert res.code == 0
@@ -26,20 +26,20 @@ priv fn callers_check_clean(
 
 test "frozen show --callers tracks repeated-call removal, stays lazy, and refuses stale pins" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "b2-callers-fast")?
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         let db = "$dir/db"
         std.sys.Fs.make_dir_all(root)?
-        k2r_put("$root/package.blood", "Package { name: \"example\", entry: \"example.main\" }\n")?
-        k2r_put("$root/extra.blood", "namespace example\npub fn unrelated() -> u64 { 42 }\n")?
+        k2r_put("$root/package.luce", "Package { name: \"example\", entry: \"example.main\" }\n")?
+        k2r_put("$root/extra.luce", "namespace example\npub fn unrelated() -> u64 { 42 }\n")?
         let id = k2r_identity()?
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
 
         let src2 = "namespace example\npriv fn make() -> u64 { 21 }\npub fn main() -> u64 {\n"
         src2.push("    let x = make()\n    let y = make()\n    x + y\n}\n")
-        k2r_put("$root/main.blood", src2)?
+        k2r_put("$root/main.luce", src2)?
         callers_check_clean(db, root, id)?
 
         let inv2 = callers_frozen_inv(db, ["example.make"], .Direct, .Calls, .Json)
@@ -69,12 +69,12 @@ test "frozen show --callers tracks repeated-call removal, stays lazy, and refuse
         // Remove one call: still 1 caller; the stale pin opened earlier must report Superseded.
         let src1 = "namespace example\npriv fn make() -> u64 { 21 }\n"
         src1.push("pub fn main() -> u64 { make() }\n")
-        k2r_put("$root/main.blood", src1)?
+        k2r_put("$root/main.luce", src1)?
         callers_check_clean(db, root, id)?
         let stale_scan = try read.pin.scan_form_refs([], [], [])
-        assert stale_scan is .Err(blood.query.QueryFault.Source(.Superseded))
+        assert stale_scan is .Err(luce.query.QueryFault.Source(.Superseded))
         let stale_mem = try read.pin.members_named([])
-        assert stale_mem is .Err(blood.query.QueryFault.Source(.Superseded))
+        assert stale_mem is .Err(luce.query.QueryFault.Source(.Superseded))
 
         let inv1 = callers_frozen_inv(db, ["example.make"], .Direct, .Calls, .Json)
         let r1 = qv2_read_run(inv1, root, mut QueryStd {}, id, mut prof)
@@ -84,7 +84,7 @@ test "frozen show --callers tracks repeated-call removal, stays lazy, and refuse
 
         // Remove both calls: 0 callers.
         let src0 = "namespace example\npriv fn make() -> u64 { 21 }\npub fn main() -> u64 { 0 }\n"
-        k2r_put("$root/main.blood", src0)?
+        k2r_put("$root/main.luce", src0)?
         callers_check_clean(db, root, id)?
         let inv0 = callers_frozen_inv(db, ["example.make"], .Direct, .Calls, .Json)
         let r0 = qv2_read_run(inv0, root, mut QueryStd {}, id, mut prof)
@@ -95,13 +95,13 @@ test "frozen show --callers tracks repeated-call removal, stays lazy, and refuse
 
 test "fast callers matches full graph across kinds, services, impls, multi-target, and >64 defs" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "b2-callers-parity")?
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         let db = "$dir/db"
         std.sys.Fs.make_dir_all(root)?
-        k2r_put("$root/package.blood", "Package { name: \"app\" }\n")?
+        k2r_put("$root/package.luce", "Package { name: \"app\" }\n")?
         let src = "namespace app\n"
         src.push("pub trait Greet { fn hi(x: Self) -> u64; }\n")
         src.push("pub service Clock { fn now() -> u64; }\n")
@@ -115,9 +115,9 @@ test "fast callers matches full graph across kinds, services, impls, multi-targe
         src.push("pub fn use_all(b: Boxed) -> u64 needs { Clock } {\n")
         src.push("    b.get() + b.hi() + Local { v: 1 }.step() + Clock.now() + free_b()\n}\n")
         for i in 0..72 { src.push("pub fn pad_$i() -> u64 { $i }\n") }
-        k2r_put("$root/lib.blood", src)?
+        k2r_put("$root/lib.luce", src)?
         let id = k2r_identity()?
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
         callers_check_clean(db, root, id)?
 
         let full_inv = callers_frozen_inv(db, ["app.free_a"], .Direct, .All, .Json)

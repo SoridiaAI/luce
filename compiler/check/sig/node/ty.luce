@@ -1,27 +1,27 @@
 /// Interned type predicates and intrinsic `want` lattice checks for signature nodes.
 /// Covers plain-bits, cell placement, runtime-bind safety, SIMD shape, and inner holds.
-namespace blood.check;
+namespace luce.check;
 
 /// Whether `ty` in `types` (resolved against `deps`) is strictly plain-bits: implicitly copyable
 /// with no reference (nor scope-bound, `@interior_mut`, linear, owned, or generic-parameter part).
 /// Fails closed (`false`) on unresolved or masked slots, sibling placeholders, cycles, and depth
 /// overflow so signature signing and layer step checking agree without mutating `types`.
-pub fn sn_type_is_plain_bits(types: blood.Types, deps: blood.Sigs, ty: blood.TyId) -> bool {
-    let i = blood.Ordinal.index(ty)
+pub fn sn_type_is_plain_bits(types: luce.Types, deps: luce.Sigs, ty: luce.TyId) -> bool {
+    let i = luce.Ordinal.index(ty)
     if i >= types.nodes.len() { return false }
     match types.nodes[i] {
         .Unit | .Never | .Bool | .Int | .Float | .Fn => return true
         .Str | .Buf | .View | .Slice | .Mut | .Closure | .Param | .Infer => return false
         _ => ()
     }
-    let grants = blood.own.TypeGrants { def_hash: blood.zero_hash(), copy_params: [], clone_params: [], linear_params: [] }
-    let q = blood.own.TypeQuery.new()
-    blood.own.TypeQuery.is_plain_bits(mut q, grants, types, deps, ty)
+    let grants = luce.own.TypeGrants { def_hash: luce.zero_hash(), copy_params: [], clone_params: [], linear_params: [] }
+    let q = luce.own.TypeQuery.new()
+    luce.own.TypeQuery.is_plain_bits(mut q, grants, types, deps, ty)
 }
 
-pub fn sn_is_u8(types: blood.Types, ty: blood.TyId) -> bool {
-    let i = blood.Ordinal.index(ty)
-    i < types.nodes.len() && types.nodes[i].eq(blood.TyNode.Int { signed: false, bits: 8 })
+pub fn sn_is_u8(types: luce.Types, ty: luce.TyId) -> bool {
+    let i = luce.Ordinal.index(ty)
+    i < types.nodes.len() && types.nodes[i].eq(luce.TyNode.Int { signed: false, bits: 8 })
 }
 
 @derive(Copy)
@@ -29,21 +29,21 @@ priv enum ElemPolicy { PlainBytes, Zeroable }
 
 /// Whether generic parameter `g` is non-linear and carries `std.mem.Zeroable`, `std.Copy`, and
 /// `std.Storable` bounds (matching `std.mem.volatile_zero_slice`).
-priv fn sn_param_zeroable_bounds(deps: blood.Sigs, g: blood.SigGeneric) -> bool {
+priv fn sn_param_zeroable_bounds(deps: luce.Sigs, g: luce.SigGeneric) -> bool {
     if g.linear { return false }
     let has_zero = false
     let has_copy = false
     let has_storable = false
     for b in g.bounds {
         if b.args.len() != 0 { continue }
-        let Option.Some(r) = blood.row_at(deps, b.target) else { continue }
+        let Option.Some(r) = luce.row_at(deps, b.target) else { continue }
         let ri = r.to_u64()
         if ri >= deps.sig_count() { continue }
         let sig = deps.sig_view(ri)
-        let blood.SigNode.Trait { origin, .. } = sig.node else { continue }
-        if origin == blood.STD_MEM_ZEROABLE_ORIGIN { has_zero = true }
-        else if blood.marker_trait_origin(origin) is Option.Some { value: blood.MarkerTrait.Copy } { has_copy = true }
-        else if blood.marker_trait_origin(origin) is Option.Some { value: blood.MarkerTrait.Storable } { has_storable = true }
+        let luce.SigNode.Trait { origin, .. } = sig.node else { continue }
+        if origin == luce.STD_MEM_ZEROABLE_ORIGIN { has_zero = true }
+        else if luce.marker_trait_origin(origin) is Option.Some { value: luce.MarkerTrait.Copy } { has_copy = true }
+        else if luce.marker_trait_origin(origin) is Option.Some { value: luce.MarkerTrait.Storable } { has_storable = true }
     }
     has_zero && has_copy && has_storable
 }
@@ -52,24 +52,24 @@ priv fn sn_param_zeroable_bounds(deps: blood.Sigs, g: blood.SigGeneric) -> bool 
 /// arrays thereof) and `volatile_zero_slice` (`Zeroable`: also `()`, `bool`, and a non-linear type
 /// parameter bounded by `std.mem.Zeroable + std.Copy + std.Storable`, capped at depth 64).
 /// Concrete nominals are rejected under both policies so `Zeroable` cannot bypass its sealed contract.
-priv fn sn_plain_elem_ok(deps: blood.Sigs, types: blood.Types, generics: Vec<blood.SigGeneric>, ty: blood.TyId, depth: u64, policy: ElemPolicy) -> bool {
-    let i = blood.Ordinal.index(ty)
+priv fn sn_plain_elem_ok(deps: luce.Sigs, types: luce.Types, generics: Vec<luce.SigGeneric>, ty: luce.TyId, depth: u64, policy: ElemPolicy) -> bool {
+    let i = luce.Ordinal.index(ty)
     if i >= types.nodes.len() || depth > types.nodes.len() || (depth >= 64 && policy is ElemPolicy.Zeroable) { return false }
     match types.nodes[i] {
-        blood.TyNode.Int | blood.TyNode.Float => true
-        blood.TyNode.Unit | blood.TyNode.Bool => policy is ElemPolicy.Zeroable
-        blood.TyNode.Simd { lane, width } => {
-            let li = blood.Ordinal.index(lane)
-            sig_simd_width_ok(width) && li < types.nodes.len() && (types.nodes[li] is blood.TyNode.Int || types.nodes[li] is blood.TyNode.Float)
+        luce.TyNode.Int | luce.TyNode.Float => true
+        luce.TyNode.Unit | luce.TyNode.Bool => policy is ElemPolicy.Zeroable
+        luce.TyNode.Simd { lane, width } => {
+            let li = luce.Ordinal.index(lane)
+            sig_simd_width_ok(width) && li < types.nodes.len() && (types.nodes[li] is luce.TyNode.Int || types.nodes[li] is luce.TyNode.Float)
         }
-        blood.TyNode.Array { elem, .. } => sn_plain_elem_ok(deps, types, generics, elem, depth + 1, policy)
-        blood.TyNode.Param { index } => policy is ElemPolicy.Zeroable && index.to_u64() < generics.len() && sn_param_zeroable_bounds(deps, generics[index.to_u64()])
+        luce.TyNode.Array { elem, .. } => sn_plain_elem_ok(deps, types, generics, elem, depth + 1, policy)
+        luce.TyNode.Param { index } => policy is ElemPolicy.Zeroable && index.to_u64() < generics.len() && sn_param_zeroable_bounds(deps, generics[index.to_u64()])
         _ => false
     }
 }
 
 /// Whether `ty` is the shared element: the first sight binds it, every later one must match.
-pub fn sn_elem_is(mut elem: Option<blood.TyId>, ty: blood.TyId) -> bool {
+pub fn sn_elem_is(mut elem: Option<luce.TyId>, ty: luce.TyId) -> bool {
     match elem {
         Option.Some(value) => value == ty
         Option.None => { elem = Option.Some(ty); true }
@@ -85,44 +85,44 @@ pub fn sn_lanes_is(mut lanes: Option<u32>, n: u32) -> bool {
 }
 
 /// Whether an atomic row reads `node` at a width it knows: an integer, `bool` or type parameter.
-pub fn sn_atom_node(node: blood.TyNode) -> bool {
-    match node { blood.TyNode.Int { signed: _, bits: _ } | blood.TyNode.Bool | blood.TyNode.Param { index: _ } => true, _ => false }
+pub fn sn_atom_node(node: luce.TyNode) -> bool {
+    match node { luce.TyNode.Int { signed: _, bits: _ } | luce.TyNode.Bool | luce.TyNode.Param { index: _ } => true, _ => false }
 }
 
 /// The element an atomic row's cell operand `ty` holds, as a type of this signature: `ty` itself
 /// when it is an atom, else the one field of a one-field struct (`Atomic<T>`'s `T`, `ScopeCell`'s
 /// `u64`). None for any other operand, or a field type the signature never names, which then can
 /// match none of the row's values.
-pub fn sn_cell_of(deps: blood.Sigs, types: blood.Types, ty: blood.TyId) -> Option<blood.TyId> {
-    let idx = blood.Ordinal.index(ty)
+pub fn sn_cell_of(deps: luce.Sigs, types: luce.Types, ty: luce.TyId) -> Option<luce.TyId> {
+    let idx = luce.Ordinal.index(ty)
     if idx >= types.nodes.len() { return Option.None }
     if sn_atom_node(types.nodes[idx]) { return Option.Some(ty) }
-    let blood.TyNode.Named { slot, args } = types.nodes[idx] else { return Option.None }
-    let r = blood.row_at(deps, slot) ?? return Option.None
+    let luce.TyNode.Named { slot, args } = types.nodes[idx] else { return Option.None }
+    let r = luce.row_at(deps, slot) ?? return Option.None
     let sig = deps.sig_view(r.to_u64())
-    let blood.SigNode.Struct { fields, .. } = sig.node else { return Option.None }
+    let luce.SigNode.Struct { fields, .. } = sig.node else { return Option.None }
     if fields.len() != 1 { return Option.None }
-    let fi = blood.Ordinal.index(fields[0].ty)
+    let fi = luce.Ordinal.index(fields[0].ty)
     if fi >= sig.types.nodes.len() { return Option.None }
     let field = sig.types.nodes[fi]
-    if field is blood.TyNode.Param { index } {
+    if field is luce.TyNode.Param { index } {
         if index.to_u64() >= args.len() { return Option.None }
         let arg = args[index.to_u64()]
-        return if blood.Ordinal.index(arg) < types.nodes.len() { Option.Some(arg) } else { Option.None }
+        return if luce.Ordinal.index(arg) < types.nodes.len() { Option.Some(arg) } else { Option.None }
     }
     if !sn_atom_node(field) { return Option.None }
-    for i in 0..types.nodes.len() { if types.nodes[i].eq(field) { return Option.Some(blood.Ordinal.of(i)) } }
+    for i in 0..types.nodes.len() { if types.nodes[i].eq(field) { return Option.Some(luce.Ordinal.of(i)) } }
     Option.None
 }
 
 /// A number's bit width, or 0 for any other type.
-pub fn sn_num_bits(node: blood.TyNode) -> u8 {
-    match node { blood.TyNode.Int { signed: _, bits } => bits, blood.TyNode.Float { bits } => bits, _ => 0u8 }
+pub fn sn_num_bits(node: luce.TyNode) -> u8 {
+    match node { luce.TyNode.Int { signed: _, bits } => bits, luce.TyNode.Float { bits } => bits, _ => 0u8 }
 }
 
 /// Whether a cell can hold `node` at its own layout: no borrow, fn, closure or `!`.
-pub fn sn_placed(node: blood.TyNode) -> bool {
-    !(node is blood.TyNode.View || node is blood.TyNode.Mut || node is blood.TyNode.Fn || node is blood.TyNode.Closure || node is blood.TyNode.Never || node is blood.TyNode.Infer)
+pub fn sn_placed(node: luce.TyNode) -> bool {
+    !(node is luce.TyNode.View || node is luce.TyNode.Mut || node is luce.TyNode.Fn || node is luce.TyNode.Closure || node is luce.TyNode.Never || node is luce.TyNode.Infer)
 }
 
 @derive(Copy)
@@ -135,7 +135,7 @@ priv const SN_PLACE_DEPTH: u64 = 64
 /// payloads, or `Refined` base) holding one or a non-placed type, which a second slice over the
 /// same cell would duplicate. A type parameter's `linear` is its header's, which
 /// `sn_intrinsic_types` reads.
-pub fn sn_unique_placed(deps: blood.Sigs, types: blood.Types, ty: blood.TyId) -> bool {
+pub fn sn_unique_placed(deps: luce.Sigs, types: luce.Types, ty: luce.TyId) -> bool {
     let visited: Set<u32> = Set.new()
     let memo: Map<u64, u32> = Map.new()
     let low: u32 = 1u32
@@ -148,7 +148,7 @@ pub fn sn_unique_placed(deps: blood.Sigs, types: blood.Types, ty: blood.TyId) ->
 /// nominals, and unguarded `TyNode`/`Refined` cycles. `Linear` nominals and `Param`s remain
 /// allowed behind `View`/`Slice` because the outer borrow is shared and non-owning; the caller
 /// checks top-level linearity and copyability separately.
-priv fn sn_rt_bind_elem_ok(deps: blood.Sigs, types: blood.Types, elem_generics: u64, ty: blood.TyId) -> bool {
+priv fn sn_rt_bind_elem_ok(deps: luce.Sigs, types: luce.Types, elem_generics: u64, ty: luce.TyId) -> bool {
     let visited: Set<u32> = Set.new()
     let memo: Map<u64, u32> = Map.new()
     let low: u32 = 1u32
@@ -163,37 +163,37 @@ priv fn sn_rt_bind_elem_ok(deps: blood.Sigs, types: blood.Types, elem_generics: 
 /// and stripped shells.
 priv fn sn_place_at(
     policy: PlacePolicy,
-    deps: blood.Sigs,
-    types: blood.Types,
+    deps: luce.Sigs,
+    types: luce.Types,
     owner: Option<u32>,
     elem_generics: u64,
-    ty: blood.TyId,
+    ty: luce.TyId,
     depth: u64,
     struct_depth: u32,
     mut low: u32,
     mut visited: Set<u32>,
     mut memo: Map<u64, u32>,
 ) -> bool {
-    let i = blood.Ordinal.index(ty)
+    let i = luce.Ordinal.index(ty)
     if i >= types.nodes.len() || depth >= SN_PLACE_DEPTH || i > std.u32.MAX.to_u64() { return false }
     match types.nodes[i] {
-        blood.TyNode.Unit | blood.TyNode.Bool | blood.TyNode.Str | blood.TyNode.Int | blood.TyNode.Float => return true
-        blood.TyNode.Param { index } => return match owner {
+        luce.TyNode.Unit | luce.TyNode.Bool | luce.TyNode.Str | luce.TyNode.Int | luce.TyNode.Float => return true
+        luce.TyNode.Param { index } => return match owner {
             Option.None => match policy {
                 PlacePolicy.UniquePlaced => true
                 PlacePolicy.RtBindElem => index.to_u64() < elem_generics
             }
             Option.Some(cur) => index.to_u64() < deps.sig_view(cur.to_u64()).generics.len()
         }
-        blood.TyNode.Simd => match policy {
+        luce.TyNode.Simd => match policy {
             PlacePolicy.UniquePlaced => return true
             PlacePolicy.RtBindElem => ()
         }
-        blood.TyNode.View => match policy {
+        luce.TyNode.View => match policy {
             PlacePolicy.UniquePlaced => return false
             PlacePolicy.RtBindElem => ()
         }
-        blood.TyNode.Slice | blood.TyNode.Buf | blood.TyNode.Array | blood.TyNode.Tuple | blood.TyNode.Named => ()
+        luce.TyNode.Slice | luce.TyNode.Buf | luce.TyNode.Array | luce.TyNode.Tuple | luce.TyNode.Named => ()
         _ => return false
     }
     let owner_key = match owner {
@@ -218,18 +218,18 @@ priv fn sn_place_at(
     memo.insert(key, struct_depth)
     let child_low: u32 = struct_depth
     let ok = match types.nodes[i] {
-        blood.TyNode.View { elem } | blood.TyNode.Slice { elem } | blood.TyNode.Buf { elem }
-        | blood.TyNode.Array { elem, .. } =>
+        luce.TyNode.View { elem } | luce.TyNode.Slice { elem } | luce.TyNode.Buf { elem }
+        | luce.TyNode.Array { elem, .. } =>
             sn_place_at(policy, deps, types, owner, elem_generics, elem, depth + 1, struct_depth, mut child_low, mut visited, mut memo)
-        blood.TyNode.Simd { lane, .. } =>
+        luce.TyNode.Simd { lane, .. } =>
             sn_place_at(policy, deps, types, owner, elem_generics, lane, depth + 1, struct_depth, mut child_low, mut visited, mut memo)
-        blood.TyNode.Tuple { items } => for x in items {
+        luce.TyNode.Tuple { items } => for x in items {
             if !sn_place_at(policy, deps, types, owner, elem_generics, x, depth + 1, struct_depth, mut child_low, mut visited, mut memo) { break false }
         } else { true }
-        blood.TyNode.Named { slot, args } => {
+        luce.TyNode.Named { slot, args } => {
             let Option.Some(r) = match owner {
-                Option.None => blood.row_at(deps, slot)
-                Option.Some(cur) => blood.sig_walk(deps, cur, slot, 0)
+                Option.None => luce.row_at(deps, slot)
+                Option.Some(cur) => luce.sig_walk(deps, cur, slot, 0)
             } else { return false }
             let ri = r.to_u64()
             if ri >= deps.sig_count() || r == std.u32.MAX { return false }
@@ -246,10 +246,10 @@ priv fn sn_place_at(
             if policy is PlacePolicy.RtBindElem && deps.shell(ri) is Option.Some { return false }
             let next_owner = Option.Some(r)
             match sig.node {
-                blood.SigNode.Struct { origin, fields, ownership, interior_mut, .. } => {
+                luce.SigNode.Struct { origin, fields, ownership, interior_mut, .. } => {
                     let blocked = match policy {
                         PlacePolicy.UniquePlaced => ownership.is_linear()
-                        PlacePolicy.RtBindElem => interior_mut || blood.is_interior_mut_origin(origin)
+                        PlacePolicy.RtBindElem => interior_mut || luce.is_interior_mut_origin(origin)
                     }
                     if blocked { false }
                     else if !visited.insert(r) { true }
@@ -260,10 +260,10 @@ priv fn sn_place_at(
                         } else { true }
                     }
                 }
-                blood.SigNode.Enum { origin, variants, ownership, .. } => {
+                luce.SigNode.Enum { origin, variants, ownership, .. } => {
                     let blocked = match policy {
                         PlacePolicy.UniquePlaced => ownership.is_linear()
-                        PlacePolicy.RtBindElem => blood.is_interior_mut_origin(origin)
+                        PlacePolicy.RtBindElem => luce.is_interior_mut_origin(origin)
                     }
                     if blocked { false }
                     else if !visited.insert(r) { true }
@@ -277,7 +277,7 @@ priv fn sn_place_at(
                         } else { true }
                     }
                 }
-                blood.SigNode.Refined { base, .. } =>
+                luce.SigNode.Refined { base, .. } =>
                     sn_place_at(policy, deps, sig.types, next_owner, elem_generics, base, depth + 1, struct_depth, mut child_low, mut visited, mut memo)
                 _ => false
             }
@@ -298,240 +298,240 @@ priv fn sn_place_at(
 /// copyable, non-owning, non-linear, non-`@interior_mut` type that statically holds a reference
 /// (including `view T`, `[T]`, and scope-bound nominals such as `std.os.BorrowedFd`) or a
 /// non-linear type parameter (or composite of one) that may instantiate to one.
-priv fn sn_rt_bind_value_ok(deps: blood.Sigs, types: blood.Types, generics: Vec<blood.SigGeneric>, ty: blood.TyId) -> bool {
+priv fn sn_rt_bind_value_ok(deps: luce.Sigs, types: luce.Types, generics: Vec<luce.SigGeneric>, ty: luce.TyId) -> bool {
     sn_rt_bind_value_ok_in(deps, types, generics, generics.len(), ty)
 }
 
 /// Like `sn_rt_bind_value_ok`, allowing root `Param` indices below `elem_generics` behind
 /// `View`/`Slice` so call sites that pass `generics = []` (rejecting a bare uninstantiated `V`)
 /// still admit `[T]` / `view T` for an enclosing function's type parameter `T`.
-priv fn sn_rt_bind_value_ok_in(deps: blood.Sigs, types: blood.Types, generics: Vec<blood.SigGeneric>, elem_generics: u64, ty: blood.TyId) -> bool {
-    let i = blood.Ordinal.index(ty)
+priv fn sn_rt_bind_value_ok_in(deps: luce.Sigs, types: luce.Types, generics: Vec<luce.SigGeneric>, elem_generics: u64, ty: luce.TyId) -> bool {
+    let i = luce.Ordinal.index(ty)
     if i >= types.nodes.len() { return false }
     match types.nodes[i] {
-        blood.TyNode.Unit | blood.TyNode.Never | blood.TyNode.Bool | blood.TyNode.Int | blood.TyNode.Float
-        | blood.TyNode.Simd | blood.TyNode.Str | blood.TyNode.Buf | blood.TyNode.Mut
-        | blood.TyNode.Fn | blood.TyNode.Closure | blood.TyNode.Infer => return false
-        blood.TyNode.View | blood.TyNode.Slice => return sn_rt_bind_elem_ok(deps, types, elem_generics, ty)
-        blood.TyNode.Param { index } => return index.to_u64() < generics.len() && !generics[index.to_u64()].linear
+        luce.TyNode.Unit | luce.TyNode.Never | luce.TyNode.Bool | luce.TyNode.Int | luce.TyNode.Float
+        | luce.TyNode.Simd | luce.TyNode.Str | luce.TyNode.Buf | luce.TyNode.Mut
+        | luce.TyNode.Fn | luce.TyNode.Closure | luce.TyNode.Infer => return false
+        luce.TyNode.View | luce.TyNode.Slice => return sn_rt_bind_elem_ok(deps, types, elem_generics, ty)
+        luce.TyNode.Param { index } => return index.to_u64() < generics.len() && !generics[index.to_u64()].linear
         _ => ()
     }
     let linear_params: Vec<bool> = [g.linear for g in generics]
     let non_lin: Vec<bool> = [!g.linear for g in generics]
-    let grants = blood.own.TypeGrants { def_hash: blood.zero_hash(), copy_params: non_lin.clone(), clone_params: non_lin, linear_params }
-    let q = blood.own.TypeQuery.new()
+    let grants = luce.own.TypeGrants { def_hash: luce.zero_hash(), copy_params: non_lin.clone(), clone_params: non_lin, linear_params }
+    let q = luce.own.TypeQuery.new()
     let ok = try {
-        if blood.own.TypeQuery.basic(mut q, grants, types, deps, blood.own.TypeQ.Linear, ty)? != 0u8 { return false }
-        if blood.own.TypeQuery.basic(mut q, grants, types, deps, blood.own.TypeQ.InlineCell, ty)? != 0u8 { return false }
-        if blood.own.TypeQuery.basic(mut q, grants, types, deps, blood.own.TypeQ.ImplicitCopy, ty)? != 0u8 { return false }
-        if blood.own.TypeQuery.basic(mut q, grants, types, deps, blood.own.TypeQ.OwnsStr, ty)? != 0u8 { return false }
-        let has_param = blood.own.TypeQuery.basic(mut q, grants, types, deps, blood.own.TypeQ.HasParam, ty)? != 0u8
-        let has_ref = blood.own.TypeQuery.basic(mut q, grants, types, deps, blood.own.TypeQ.Reference, ty)? != 0u8
+        if luce.own.TypeQuery.basic(mut q, grants, types, deps, luce.own.TypeQ.Linear, ty)? != 0u8 { return false }
+        if luce.own.TypeQuery.basic(mut q, grants, types, deps, luce.own.TypeQ.InlineCell, ty)? != 0u8 { return false }
+        if luce.own.TypeQuery.basic(mut q, grants, types, deps, luce.own.TypeQ.ImplicitCopy, ty)? != 0u8 { return false }
+        if luce.own.TypeQuery.basic(mut q, grants, types, deps, luce.own.TypeQ.OwnsStr, ty)? != 0u8 { return false }
+        let has_param = luce.own.TypeQuery.basic(mut q, grants, types, deps, luce.own.TypeQ.HasParam, ty)? != 0u8
+        let has_ref = luce.own.TypeQuery.basic(mut q, grants, types, deps, luce.own.TypeQ.Reference, ty)? != 0u8
         // `ImplicitCopy` above already rejects directly nested `Closure`s and owning nominals.
         // `Kind` rechecks that a param-free type is plain bits (0); its answer is ignored under
         // `has_param` because any `Param` answers 2. `Kind` answers 0 for `Fn` and `Closure`, and
         // neither query looks behind `View`/`Slice`, so `sn_rt_bind_elem_ok` below rejects nested
         // `Fn` and `View`/`Slice`-wrapped `Closure`.
-        let kind = blood.own.TypeQuery.basic(mut q, grants, types, deps, blood.own.TypeQ.Kind, ty)?
+        let kind = luce.own.TypeQuery.basic(mut q, grants, types, deps, luce.own.TypeQ.Kind, ty)?
         if !has_param && kind != 0u8 { return false }
         has_ref || has_param
-    } catch { blood.Unsupported { .. } => false }
+    } catch { luce.Unsupported { .. } => false }
     ok && sn_rt_bind_elem_ok(deps, types, elem_generics, ty)
 }
 
 /// Whether `ty` mentions a linear type parameter from `generics` directly or inside a composite.
-priv fn sn_has_linear_param(types: blood.Types, ty: blood.TyId, generics: Vec<blood.SigGeneric>, depth: u64) -> bool {
-    let i = blood.Ordinal.index(ty)
+priv fn sn_has_linear_param(types: luce.Types, ty: luce.TyId, generics: Vec<luce.SigGeneric>, depth: u64) -> bool {
+    let i = luce.Ordinal.index(ty)
     if i >= types.nodes.len() || depth > types.nodes.len() || depth >= 32 { return true }
     match types.nodes[i] {
-        blood.TyNode.Param { index } => index.to_u64() < generics.len() && generics[index.to_u64()].linear
-        blood.TyNode.Slice { elem } | blood.TyNode.Buf { elem } | blood.TyNode.Array { elem, .. } => sn_has_linear_param(types, elem, generics, depth + 1)
-        blood.TyNode.Tuple { items } => for x in items { if sn_has_linear_param(types, x, generics, depth + 1) { break true } } else { false }
-        blood.TyNode.Named { args, .. } => for a in args { if sn_has_linear_param(types, a, generics, depth + 1) { break true } } else { false }
+        luce.TyNode.Param { index } => index.to_u64() < generics.len() && generics[index.to_u64()].linear
+        luce.TyNode.Slice { elem } | luce.TyNode.Buf { elem } | luce.TyNode.Array { elem, .. } => sn_has_linear_param(types, elem, generics, depth + 1)
+        luce.TyNode.Tuple { items } => for x in items { if sn_has_linear_param(types, x, generics, depth + 1) { break true } } else { false }
+        luce.TyNode.Named { args, .. } => for a in args { if sn_has_linear_param(types, a, generics, depth + 1) { break true } } else { false }
         _ => false
     }
 }
 
 /// The sig row a `Named` type names, or None for any other type.
-priv fn sn_named_row(deps: blood.Sigs, node: blood.TyNode) -> Option<u64> {
-    let blood.TyNode.Named { slot, args: _ } = node else { return Option.None }
-    let r = blood.row_at(deps, slot) ?? return Option.None
+priv fn sn_named_row(deps: luce.Sigs, node: luce.TyNode) -> Option<u64> {
+    let luce.TyNode.Named { slot, args: _ } = node else { return Option.None }
+    let r = luce.row_at(deps, slot) ?? return Option.None
     Option.Some(r.to_u64())
 }
 
 /// Whether `node` names a `struct` definition (rejecting `Refined`, `Enum`, and other rows).
-priv fn sn_named_is_struct(deps: blood.Sigs, node: blood.TyNode) -> bool {
+priv fn sn_named_is_struct(deps: luce.Sigs, node: luce.TyNode) -> bool {
     let r = sn_named_row(deps, node) ?? return false
     let sig = deps.sig_view(r)
-    sig.node is blood.SigNode.Struct
+    sig.node is luce.SigNode.Struct
 }
 
 /// Whether `node` names a unit-only enum with `want_origin` and exactly the variant names
 /// `want` lists, in ABI tag order.
-priv fn sn_unit_enum_holds(deps: blood.Sigs, node: blood.TyNode, want_origin: blood.NominalOrigin, want: [str]) -> bool {
+priv fn sn_unit_enum_holds(deps: luce.Sigs, node: luce.TyNode, want_origin: luce.NominalOrigin, want: [str]) -> bool {
     let r = sn_named_row(deps, node) ?? return false
     let sig = deps.sig_view(r)
-    let blood.SigNode.Enum { origin, variants, .. } = sig.node else { return false }
+    let luce.SigNode.Enum { origin, variants, .. } = sig.node else { return false }
     if origin != want_origin || variants.len() != want.len() { return false }
     for i in 0..want.len() { if variants[i].fields.len() != 0 || variants[i].name != want[i] { break false } } else { true }
 }
 
 /// Whether `node` names canonical `std.sync.Ordering` (5 unit variants in ABI tag order).
-pub fn sn_order_holds(deps: blood.Sigs, node: blood.TyNode) -> bool {
-    sn_unit_enum_holds(deps, node, blood.STD_SYNC_ORDERING_ORIGIN, ["Relaxed", "Acquire", "Release", "AcqRel", "SeqCst"])
+pub fn sn_order_holds(deps: luce.Sigs, node: luce.TyNode) -> bool {
+    sn_unit_enum_holds(deps, node, luce.STD_SYNC_ORDERING_ORIGIN, ["Relaxed", "Acquire", "Release", "AcqRel", "SeqCst"])
 }
 
 /// Whether `node` names canonical `std.os.Os` (4 unit variants in `@target(os = ...)` tag order).
-pub fn sn_target_os_enum_holds(deps: blood.Sigs, node: blood.TyNode) -> bool {
-    sn_unit_enum_holds(deps, node, blood.STD_OS_ORIGIN, ["Linux", "MacOs", "Windows", "Wasm"])
+pub fn sn_target_os_enum_holds(deps: luce.Sigs, node: luce.TyNode) -> bool {
+    sn_unit_enum_holds(deps, node, luce.STD_OS_ORIGIN, ["Linux", "MacOs", "Windows", "Wasm"])
 }
 
 /// Whether `node` is an `i64` or a struct of one `i64` field (`std.time.Timestamp`).
-pub fn sn_nanos_holds(deps: blood.Sigs, node: blood.TyNode) -> bool {
-    if node.eq(blood.TyNode.Int { signed: true, bits: 64 }) { return true }
+pub fn sn_nanos_holds(deps: luce.Sigs, node: luce.TyNode) -> bool {
+    if node.eq(luce.TyNode.Int { signed: true, bits: 64 }) { return true }
     let r = sn_named_row(deps, node) ?? return false
     let sig = deps.sig_view(r)
-    let blood.SigNode.Struct { fields, .. } = sig.node else { return false }
+    let luce.SigNode.Struct { fields, .. } = sig.node else { return false }
     if fields.len() != 1 { return false }
-    let fi = blood.Ordinal.index(fields[0].ty)
-    fi < sig.types.nodes.len() && sig.types.nodes[fi].eq(blood.TyNode.Int { signed: true, bits: 64 })
+    let fi = luce.Ordinal.index(fields[0].ty)
+    fi < sig.types.nodes.len() && sig.types.nodes[fi].eq(luce.TyNode.Int { signed: true, bits: 64 })
 }
 
 /// Whether `node` names `std.Result<(), T>` whose `Ok` and `Err` payloads bind `elem` to `T`.
-priv fn sn_result_unit_holds(deps: blood.Sigs, types: blood.Types, mut elem: Option<blood.TyId>, node: blood.TyNode) -> bool {
-    let blood.TyNode.Named { slot, args } = node else { return false }
+priv fn sn_result_unit_holds(deps: luce.Sigs, types: luce.Types, mut elem: Option<luce.TyId>, node: luce.TyNode) -> bool {
+    let luce.TyNode.Named { slot, args } = node else { return false }
     if args.len() != 2 { return false }
-    let a0 = blood.Ordinal.index(args[0])
-    if a0 >= types.nodes.len() || !(types.nodes[a0] is blood.TyNode.Unit) { return false }
+    let a0 = luce.Ordinal.index(args[0])
+    if a0 >= types.nodes.len() || !(types.nodes[a0] is luce.TyNode.Unit) { return false }
     if !sn_elem_is(mut elem, args[1]) { return false }
-    let r = blood.row_at(deps, slot) ?? return false
+    let r = luce.row_at(deps, slot) ?? return false
     let sig = deps.sig_view(r.to_u64())
-    let blood.SigNode.Enum { origin, variants, .. } = sig.node else { return false }
-    if origin != blood.STD_RESULT_ORIGIN || sig.generics.len() != 2 || variants.len() != 2 { return false }
+    let luce.SigNode.Enum { origin, variants, .. } = sig.node else { return false }
+    if origin != luce.STD_RESULT_ORIGIN || sig.generics.len() != 2 || variants.len() != 2 { return false }
     if variants[0].name != "Ok" || variants[0].fields.len() != 1 || variants[1].name != "Err" || variants[1].fields.len() != 1 { return false }
-    let f0 = blood.Ordinal.index(variants[0].fields[0].ty)
-    let f1 = blood.Ordinal.index(variants[1].fields[0].ty)
+    let f0 = luce.Ordinal.index(variants[0].fields[0].ty)
+    let f1 = luce.Ordinal.index(variants[1].fields[0].ty)
     let nodes = sig.types.nodes
-    f0 < nodes.len() && f1 < nodes.len() && nodes[f0].eq(blood.TyNode.Param { index: 0 }) && nodes[f1].eq(blood.TyNode.Param { index: 1 })
+    f0 < nodes.len() && f1 < nodes.len() && nodes[f0].eq(luce.TyNode.Param { index: 0 }) && nodes[f1].eq(luce.TyNode.Param { index: 1 })
 }
 
 /// Whether `ty` is what `want` asks. A `view`/`mut` type is refused except where the row takes
 /// `CellValue` or `Lent`: no other row's lowering reads one (a `view str` result would hand out a
 /// borrow the row never ties to an operand). `elem` binds the row's `T`.
-pub fn sn_want_holds(want: blood.intrinsics.Want, deps: blood.Sigs, types: blood.Types, ty: blood.TyId, mut elem: Option<blood.TyId>, mut lanes: Option<u32>) -> bool {
-    let ti = blood.Ordinal.index(ty)
+pub fn sn_want_holds(want: luce.intrinsics.Want, deps: luce.Sigs, types: luce.Types, ty: luce.TyId, mut elem: Option<luce.TyId>, mut lanes: Option<u32>) -> bool {
+    let ti = luce.Ordinal.index(ty)
     if ti >= types.nodes.len() { return false }
     let node = types.nodes[ti]
-    if (node is blood.TyNode.View { elem: _ } || node is blood.TyNode.Mut { elem: _ }) && !(want is blood.intrinsics.Want.CellValue || want is blood.intrinsics.Want.Lent) { return false }
-    let byte_slice = match node { blood.TyNode.Slice { elem: e } => sn_is_u8(types, e), _ => false }
-    let byte_buf = match node { blood.TyNode.Buf { elem: e } => sn_is_u8(types, e), _ => false }
+    if (node is luce.TyNode.View { elem: _ } || node is luce.TyNode.Mut { elem: _ }) && !(want is luce.intrinsics.Want.CellValue || want is luce.intrinsics.Want.Lent) { return false }
+    let byte_slice = match node { luce.TyNode.Slice { elem: e } => sn_is_u8(types, e), _ => false }
+    let byte_buf = match node { luce.TyNode.Buf { elem: e } => sn_is_u8(types, e), _ => false }
     match want {
-        blood.intrinsics.Want.Unit => node is blood.TyNode.Unit
-        blood.intrinsics.Want.Bool => node is blood.TyNode.Bool
-        blood.intrinsics.Want.Index => blood.is_idx_int(node)
-        blood.intrinsics.Want.Word { bits } => node.eq(blood.TyNode.Int { signed: false, bits })
-        blood.intrinsics.Want.IWord { bits } => node.eq(blood.TyNode.Int { signed: true, bits })
-        blood.intrinsics.Want.Float { bits } => node.eq(blood.TyNode.Float { bits })
-        blood.intrinsics.Want.Num => sn_num_bits(node) != 0u8
-        blood.intrinsics.Want.Int => match node { blood.TyNode.Int { signed: _, bits: _ } => sn_elem_is(mut elem, ty), _ => false }
-        blood.intrinsics.Want.Uint => match node { blood.TyNode.Int { signed, bits: _ } => !signed && sn_elem_is(mut elem, ty), _ => false }
-        blood.intrinsics.Want.Cell => elem is Option.Some
-        blood.intrinsics.Want.Atom => sn_atom_node(node) && sn_elem_is(mut elem, ty)
-        blood.intrinsics.Want.AtomFlag => match node {
-            blood.TyNode.Tuple { items } => items.len() == 2 && blood.Ordinal.index(items[0]) < types.nodes.len() && blood.Ordinal.index(items[1]) < types.nodes.len() && sn_atom_node(types.nodes[blood.Ordinal.index(items[0])]) && sn_elem_is(mut elem, items[0]) && types.nodes[blood.Ordinal.index(items[1])] is blood.TyNode.Bool
+        luce.intrinsics.Want.Unit => node is luce.TyNode.Unit
+        luce.intrinsics.Want.Bool => node is luce.TyNode.Bool
+        luce.intrinsics.Want.Index => luce.is_idx_int(node)
+        luce.intrinsics.Want.Word { bits } => node.eq(luce.TyNode.Int { signed: false, bits })
+        luce.intrinsics.Want.IWord { bits } => node.eq(luce.TyNode.Int { signed: true, bits })
+        luce.intrinsics.Want.Float { bits } => node.eq(luce.TyNode.Float { bits })
+        luce.intrinsics.Want.Num => sn_num_bits(node) != 0u8
+        luce.intrinsics.Want.Int => match node { luce.TyNode.Int { signed: _, bits: _ } => sn_elem_is(mut elem, ty), _ => false }
+        luce.intrinsics.Want.Uint => match node { luce.TyNode.Int { signed, bits: _ } => !signed && sn_elem_is(mut elem, ty), _ => false }
+        luce.intrinsics.Want.Cell => elem is Option.Some
+        luce.intrinsics.Want.Atom => sn_atom_node(node) && sn_elem_is(mut elem, ty)
+        luce.intrinsics.Want.AtomFlag => match node {
+            luce.TyNode.Tuple { items } => items.len() == 2 && luce.Ordinal.index(items[0]) < types.nodes.len() && luce.Ordinal.index(items[1]) < types.nodes.len() && sn_atom_node(types.nodes[luce.Ordinal.index(items[0])]) && sn_elem_is(mut elem, items[0]) && types.nodes[luce.Ordinal.index(items[1])] is luce.TyNode.Bool
             _ => false
         }
-        blood.intrinsics.Want.Lent => match elem {
+        luce.intrinsics.Want.Lent => match elem {
             Option.Some(value) => match node {
-                blood.TyNode.View { elem: e } => e == value
-                blood.TyNode.Slice { elem: e } => sn_is_u8(types, e) && blood.Ordinal.index(value) < types.nodes.len() && types.nodes[blood.Ordinal.index(value)] is blood.TyNode.Str
+                luce.TyNode.View { elem: e } => e == value
+                luce.TyNode.Slice { elem: e } => sn_is_u8(types, e) && luce.Ordinal.index(value) < types.nodes.len() && types.nodes[luce.Ordinal.index(value)] is luce.TyNode.Str
                 _ => false
             }
             Option.None => false
         }
-        blood.intrinsics.Want.Lanes => match node {
-            blood.TyNode.Int { signed: _, bits: _ } => sn_lanes_is(mut lanes, 0u32) && sn_elem_is(mut elem, ty)
-            blood.TyNode.Simd { lane, width } => sig_simd_width_ok(width) && blood.Ordinal.index(lane) < types.nodes.len() && types.nodes[blood.Ordinal.index(lane)] is blood.TyNode.Int { signed: _, bits: _ } && sn_lanes_is(mut lanes, width) && sn_elem_is(mut elem, lane)
+        luce.intrinsics.Want.Lanes => match node {
+            luce.TyNode.Int { signed: _, bits: _ } => sn_lanes_is(mut lanes, 0u32) && sn_elem_is(mut elem, ty)
+            luce.TyNode.Simd { lane, width } => sig_simd_width_ok(width) && luce.Ordinal.index(lane) < types.nodes.len() && types.nodes[luce.Ordinal.index(lane)] is luce.TyNode.Int { signed: _, bits: _ } && sn_lanes_is(mut lanes, width) && sn_elem_is(mut elem, lane)
             _ => false
         }
-        blood.intrinsics.Want.Scalar => (sn_num_bits(node) != 0u8 || node is blood.TyNode.Bool) && sn_elem_is(mut elem, ty)
-        blood.intrinsics.Want.Sized => sn_num_bits(node) != 0u8 && match elem {
-            Option.Some(value) => blood.Ordinal.index(value) < types.nodes.len() && sn_num_bits(types.nodes[blood.Ordinal.index(value)]) == sn_num_bits(node)
+        luce.intrinsics.Want.Scalar => (sn_num_bits(node) != 0u8 || node is luce.TyNode.Bool) && sn_elem_is(mut elem, ty)
+        luce.intrinsics.Want.Sized => sn_num_bits(node) != 0u8 && match elem {
+            Option.Some(value) => luce.Ordinal.index(value) < types.nodes.len() && sn_num_bits(types.nodes[luce.Ordinal.index(value)]) == sn_num_bits(node)
             Option.None => { elem = Option.Some(ty); true }
         }
-        blood.intrinsics.Want.Array => match node { blood.TyNode.Array { len, elem: e } => blood.Ordinal.index(e) < types.nodes.len() && sn_lanes_is(mut lanes, len) && sn_elem_is(mut elem, e), _ => false }
-        blood.intrinsics.Want.Simd => match node {
-            blood.TyNode.Simd { lane, width } => sig_simd_width_ok(width) && blood.Ordinal.index(lane) < types.nodes.len() && sn_lanes_is(mut lanes, width) && sn_elem_is(mut elem, lane)
+        luce.intrinsics.Want.Array => match node { luce.TyNode.Array { len, elem: e } => luce.Ordinal.index(e) < types.nodes.len() && sn_lanes_is(mut lanes, len) && sn_elem_is(mut elem, e), _ => false }
+        luce.intrinsics.Want.Simd => match node {
+            luce.TyNode.Simd { lane, width } => sig_simd_width_ok(width) && luce.Ordinal.index(lane) < types.nodes.len() && sn_lanes_is(mut lanes, width) && sn_elem_is(mut elem, lane)
             _ => false
         }
-        blood.intrinsics.Want.SimdMask => match node {
-            blood.TyNode.Simd { lane, width } => blood.Ordinal.index(lane) < types.nodes.len() && types.nodes[blood.Ordinal.index(lane)] is blood.TyNode.Bool && sig_simd_width_ok(width) && sn_lanes_is(mut lanes, width)
+        luce.intrinsics.Want.SimdMask => match node {
+            luce.TyNode.Simd { lane, width } => luce.Ordinal.index(lane) < types.nodes.len() && types.nodes[luce.Ordinal.index(lane)] is luce.TyNode.Bool && sig_simd_width_ok(width) && sn_lanes_is(mut lanes, width)
             _ => false
         }
-        blood.intrinsics.Want.MaskBits => match (lanes, node) {
-            (Option.Some(w), blood.TyNode.Int { signed: false, bits }) => (w <= 32 && bits == 32) || (w == 64 && bits == 64)
+        luce.intrinsics.Want.MaskBits => match (lanes, node) {
+            (Option.Some(w), luce.TyNode.Int { signed: false, bits }) => (w <= 32 && bits == 32) || (w == 64 && bits == 64)
             _ => false
         }
-        blood.intrinsics.Want.Parts => match node {
-            blood.TyNode.Tuple { items } => items.len() == 3 && blood.Ordinal.index(items[0]) < types.nodes.len() && blood.Ordinal.index(items[1]) < types.nodes.len() && blood.Ordinal.index(items[2]) < types.nodes.len() && blood.is_idx_int(types.nodes[blood.Ordinal.index(items[0])]) && blood.is_idx_int(types.nodes[blood.Ordinal.index(items[1])]) && blood.is_idx_int(types.nodes[blood.Ordinal.index(items[2])])
+        luce.intrinsics.Want.Parts => match node {
+            luce.TyNode.Tuple { items } => items.len() == 3 && luce.Ordinal.index(items[0]) < types.nodes.len() && luce.Ordinal.index(items[1]) < types.nodes.len() && luce.Ordinal.index(items[2]) < types.nodes.len() && luce.is_idx_int(types.nodes[luce.Ordinal.index(items[0])]) && luce.is_idx_int(types.nodes[luce.Ordinal.index(items[1])]) && luce.is_idx_int(types.nodes[luce.Ordinal.index(items[2])])
             _ => false
         }
-        blood.intrinsics.Want.Wrapper => node is blood.TyNode.Named
-        blood.intrinsics.Want.WrapperOrText => node is blood.TyNode.Str || sn_named_is_struct(deps, node)
-        blood.intrinsics.Want.Inner => true
-        blood.intrinsics.Want.Order => sn_order_holds(deps, node)
-        blood.intrinsics.Want.TargetOsEnum => sn_target_os_enum_holds(deps, node)
-        blood.intrinsics.Want.Placed => sn_placed(node)
-        blood.intrinsics.Want.CellValue => match node { blood.TyNode.View { elem: e } => blood.Ordinal.index(e) < types.nodes.len() && sn_placed(types.nodes[blood.Ordinal.index(e)]), _ => sn_placed(node) }
-        blood.intrinsics.Want.Nanos => sn_nanos_holds(deps, node)
-        blood.intrinsics.Want.Coordinator => match node { blood.TyNode.Closure { params, ret, .. } => params.len() == 0 && blood.Ordinal.index(ret) < types.nodes.len() && types.nodes[blood.Ordinal.index(ret)] is blood.TyNode.Unit, _ => false }
-        blood.intrinsics.Want.Text => node is blood.TyNode.Str
-        blood.intrinsics.Want.Bytes => byte_slice || byte_buf
-        blood.intrinsics.Want.ByteText => byte_slice || node is blood.TyNode.Str
-        blood.intrinsics.Want.ByteSlice => byte_slice
-        blood.intrinsics.Want.SliceText => match node {
-            blood.TyNode.Slice { elem: e } => blood.Ordinal.index(e) < types.nodes.len() && sn_elem_is(mut elem, e)
-            blood.TyNode.Str => match elem { Option.Some(value) => sn_is_u8(types, value), Option.None => false }
+        luce.intrinsics.Want.Wrapper => node is luce.TyNode.Named
+        luce.intrinsics.Want.WrapperOrText => node is luce.TyNode.Str || sn_named_is_struct(deps, node)
+        luce.intrinsics.Want.Inner => true
+        luce.intrinsics.Want.Order => sn_order_holds(deps, node)
+        luce.intrinsics.Want.TargetOsEnum => sn_target_os_enum_holds(deps, node)
+        luce.intrinsics.Want.Placed => sn_placed(node)
+        luce.intrinsics.Want.CellValue => match node { luce.TyNode.View { elem: e } => luce.Ordinal.index(e) < types.nodes.len() && sn_placed(types.nodes[luce.Ordinal.index(e)]), _ => sn_placed(node) }
+        luce.intrinsics.Want.Nanos => sn_nanos_holds(deps, node)
+        luce.intrinsics.Want.Coordinator => match node { luce.TyNode.Closure { params, ret, .. } => params.len() == 0 && luce.Ordinal.index(ret) < types.nodes.len() && types.nodes[luce.Ordinal.index(ret)] is luce.TyNode.Unit, _ => false }
+        luce.intrinsics.Want.Text => node is luce.TyNode.Str
+        luce.intrinsics.Want.Bytes => byte_slice || byte_buf
+        luce.intrinsics.Want.ByteText => byte_slice || node is luce.TyNode.Str
+        luce.intrinsics.Want.ByteSlice => byte_slice
+        luce.intrinsics.Want.SliceText => match node {
+            luce.TyNode.Slice { elem: e } => luce.Ordinal.index(e) < types.nodes.len() && sn_elem_is(mut elem, e)
+            luce.TyNode.Str => match elem { Option.Some(value) => sn_is_u8(types, value), Option.None => false }
             _ => false
         }
-        blood.intrinsics.Want.ByteBuf => byte_buf
-        blood.intrinsics.Want.Buf => match node { blood.TyNode.Buf { elem: e } => blood.Ordinal.index(e) < types.nodes.len() && sn_elem_is(mut elem, e), _ => false }
-        blood.intrinsics.Want.Slice => match node { blood.TyNode.Slice { elem: e } => blood.Ordinal.index(e) < types.nodes.len() && sn_elem_is(mut elem, e), _ => false }
-        blood.intrinsics.Want.PlainSlice => match node { blood.TyNode.Slice { elem: e } => blood.Ordinal.index(e) < types.nodes.len() && sn_plain_elem_ok(deps, types, [], e, 0u64, ElemPolicy.PlainBytes) && sn_elem_is(mut elem, e), _ => false }
-        blood.intrinsics.Want.PlacedSlice => match node { blood.TyNode.Slice { elem: e } => blood.Ordinal.index(e) < types.nodes.len() && sn_unique_placed(deps, types, e) && sn_elem_is(mut elem, e), _ => false }
-        blood.intrinsics.Want.SlicePair => match node {
-            blood.TyNode.Tuple { items } => items.len() == 2
-                && blood.Ordinal.index(items[0]) < types.nodes.len()
-                && blood.Ordinal.index(items[1]) < types.nodes.len()
-                && match (types.nodes[blood.Ordinal.index(items[0])], types.nodes[blood.Ordinal.index(items[1])]) {
-                    (blood.TyNode.Slice { elem: e0 }, blood.TyNode.Slice { elem: e1 }) =>
-                        blood.Ordinal.index(e0) < types.nodes.len()
-                        && blood.Ordinal.index(e1) < types.nodes.len()
+        luce.intrinsics.Want.ByteBuf => byte_buf
+        luce.intrinsics.Want.Buf => match node { luce.TyNode.Buf { elem: e } => luce.Ordinal.index(e) < types.nodes.len() && sn_elem_is(mut elem, e), _ => false }
+        luce.intrinsics.Want.Slice => match node { luce.TyNode.Slice { elem: e } => luce.Ordinal.index(e) < types.nodes.len() && sn_elem_is(mut elem, e), _ => false }
+        luce.intrinsics.Want.PlainSlice => match node { luce.TyNode.Slice { elem: e } => luce.Ordinal.index(e) < types.nodes.len() && sn_plain_elem_ok(deps, types, [], e, 0u64, ElemPolicy.PlainBytes) && sn_elem_is(mut elem, e), _ => false }
+        luce.intrinsics.Want.PlacedSlice => match node { luce.TyNode.Slice { elem: e } => luce.Ordinal.index(e) < types.nodes.len() && sn_unique_placed(deps, types, e) && sn_elem_is(mut elem, e), _ => false }
+        luce.intrinsics.Want.SlicePair => match node {
+            luce.TyNode.Tuple { items } => items.len() == 2
+                && luce.Ordinal.index(items[0]) < types.nodes.len()
+                && luce.Ordinal.index(items[1]) < types.nodes.len()
+                && match (types.nodes[luce.Ordinal.index(items[0])], types.nodes[luce.Ordinal.index(items[1])]) {
+                    (luce.TyNode.Slice { elem: e0 }, luce.TyNode.Slice { elem: e1 }) =>
+                        luce.Ordinal.index(e0) < types.nodes.len()
+                        && luce.Ordinal.index(e1) < types.nodes.len()
                         && sn_elem_is(mut elem, e0)
                         && sn_elem_is(mut elem, e1)
                     _ => false
                 }
             _ => false
         }
-        blood.intrinsics.Want.Elem => sn_elem_is(mut elem, ty)
-        blood.intrinsics.Want.SimdAny => match node {
-            blood.TyNode.Simd { lane, width } => sig_simd_width_ok(width) && blood.Ordinal.index(lane) < types.nodes.len() && sn_num_bits(types.nodes[blood.Ordinal.index(lane)]) != 0u8,
+        luce.intrinsics.Want.Elem => sn_elem_is(mut elem, ty)
+        luce.intrinsics.Want.SimdAny => match node {
+            luce.TyNode.Simd { lane, width } => sig_simd_width_ok(width) && luce.Ordinal.index(lane) < types.nodes.len() && sn_num_bits(types.nodes[luce.Ordinal.index(lane)]) != 0u8,
             _ => false
         }
-        blood.intrinsics.Want.ResultUnitT => sn_result_unit_holds(deps, types, mut elem, node)
+        luce.intrinsics.Want.ResultUnitT => sn_result_unit_holds(deps, types, mut elem, node)
     }
 }
 
 /// The exact integer SIMD shape `(signed, bits, width)` of `ty`, or `None` for any other type.
-priv fn sn_simd_shape(types: blood.Types, ty: blood.TyId) -> Option<(bool, u8, u32)> {
-    let i = blood.Ordinal.index(ty)
+priv fn sn_simd_shape(types: luce.Types, ty: luce.TyId) -> Option<(bool, u8, u32)> {
+    let i = luce.Ordinal.index(ty)
     if i >= types.nodes.len() { return Option.None }
     match types.nodes[i] {
-        blood.TyNode.Simd { lane, width } => if !sig_simd_width_ok(width) { Option.None } else {
-            let li = blood.Ordinal.index(lane)
+        luce.TyNode.Simd { lane, width } => if !sig_simd_width_ok(width) { Option.None } else {
+            let li = luce.Ordinal.index(lane)
             if li >= types.nodes.len() { return Option.None }
             match types.nodes[li] {
-                blood.TyNode.Int { signed, bits } => Option.Some((signed, bits, width)),
+                luce.TyNode.Int { signed, bits } => Option.Some((signed, bits, width)),
                 _ => Option.None
             }
         }
@@ -540,7 +540,7 @@ priv fn sn_simd_shape(types: blood.Types, ty: blood.TyId) -> Option<(bool, u8, u
 }
 
 /// Whether `ty` is exactly the integer vector `simd<uN|iN, width>`.
-priv fn sn_simd_exact(types: blood.Types, ty: blood.TyId, signed: bool, bits: u8, width: u32) -> bool {
+priv fn sn_simd_exact(types: luce.Types, ty: luce.TyId, signed: bool, bits: u8, width: u32) -> bool {
     match sn_simd_shape(types, ty) {
         Option.Some((s, b, w)) => s == signed && b == bits && w == width,
         Option.None => false
@@ -553,14 +553,14 @@ priv fn sn_simd_exact(types: blood.Types, ty: blood.TyId, signed: bool, bits: u8
 /// Dropping the other fields, reading a `priv` one or skipping a `linear` struct's consumption is
 /// raw memory (`Cap.Unsafe`): only a struct std or the compiler binds may be unwrapped so; any other
 /// must be one plain public field of a non-linear struct.
-pub fn sn_inner_holds(deps: blood.Sigs, types: blood.Types, operand: blood.TyId, ret: blood.TyId) -> bool {
-    let oi = blood.Ordinal.index(operand)
+pub fn sn_inner_holds(deps: luce.Sigs, types: luce.Types, operand: luce.TyId, ret: luce.TyId) -> bool {
+    let oi = luce.Ordinal.index(operand)
     if oi >= types.nodes.len() { return false }
-    let blood.TyNode.Named { slot, args } = types.nodes[oi] else { return false }
-    let r = (blood.row_at(deps, slot) ?? return false).to_u64()
+    let luce.TyNode.Named { slot, args } = types.nodes[oi] else { return false }
+    let r = (luce.row_at(deps, slot) ?? return false).to_u64()
     let sig = deps.sig_view(r)
-    let blood.SigNode.Struct { fields, ownership, .. } = sig.node else { return false }
-    let trusted = r < deps.names.len() && blood.resolve.realm_name(deps.names[r])
+    let luce.SigNode.Struct { fields, ownership, .. } = sig.node else { return false }
+    let trusted = r < deps.names.len() && luce.resolve.realm_name(deps.names[r])
     let plain = fields.len() == 1 && !fields[0].private && !ownership.is_linear()
     fields.len() > 0 && (plain || trusted) && sn_same_field(deps, slot, sig.types, fields[0].ty, args, types, ret, 0)
 }
@@ -568,34 +568,34 @@ pub fn sn_inner_holds(deps: blood.Sigs, types: blood.Types, operand: blood.TyId,
 /// `field` (in the struct's own `ftypes`, its slots relative to `prefix`, its parameters bound to
 /// `args`) is the type `ty` in `types`: the same nominal row with the same arguments, the bound
 /// argument for a parameter, or the same scalar. Any other shape is refused (fail closed).
-priv fn sn_same_field(deps: blood.Sigs, prefix: blood.SlotPath, ftypes: blood.Types, field: blood.TyId, args: Vec<blood.TyId>, types: blood.Types, ty: blood.TyId, depth: u32) -> bool {
+priv fn sn_same_field(deps: luce.Sigs, prefix: luce.SlotPath, ftypes: luce.Types, field: luce.TyId, args: Vec<luce.TyId>, types: luce.Types, ty: luce.TyId, depth: u32) -> bool {
     if depth > 16u32 { return false }
-    let ti = blood.Ordinal.index(ty)
+    let ti = luce.Ordinal.index(ty)
     if ti >= types.nodes.len() { return false }
-    let fi = blood.Ordinal.index(field)
+    let fi = luce.Ordinal.index(field)
     if fi >= ftypes.nodes.len() { return false }
     let want = types.nodes[ti]
     match ftypes.nodes[fi] {
-        blood.TyNode.Param { index } => {
+        luce.TyNode.Param { index } => {
             if index.to_u64() >= args.len() { return false }
             let arg = args[index.to_u64()]
             if arg == ty { return true }
-            let ai = blood.Ordinal.index(arg)
+            let ai = luce.Ordinal.index(arg)
             ai < types.nodes.len() && types.nodes[ai].eq(want)
         }
-        blood.TyNode.Named { slot: fslot, args: fargs } => {
-            let blood.TyNode.Named { slot: wslot, args: wargs } = want else { return false }
-            let rebased = try { sig_rebase_path(deps, prefix, fslot, blood.Site.Whole)? } catch { blood.Unsupported { .. } => return false }
-            let (Option.Some(a), Option.Some(b)) = (blood.row_at(deps, rebased), blood.row_at(deps, wslot)) else { return false }
+        luce.TyNode.Named { slot: fslot, args: fargs } => {
+            let luce.TyNode.Named { slot: wslot, args: wargs } = want else { return false }
+            let rebased = try { sig_rebase_path(deps, prefix, fslot, luce.Site.Whole)? } catch { luce.Unsupported { .. } => return false }
+            let (Option.Some(a), Option.Some(b)) = (luce.row_at(deps, rebased), luce.row_at(deps, wslot)) else { return false }
             a == b && fargs.len() == wargs.len() && for i in 0..fargs.len() {
                 if !sn_same_field(deps, prefix, ftypes, fargs[i], args, types, wargs[i], depth + 1u32) { break false }
             } else { true }
         }
-        blood.TyNode.Int { signed, bits } => want.eq(blood.TyNode.Int { signed, bits })
-        blood.TyNode.Float { bits } => want.eq(blood.TyNode.Float { bits })
-        blood.TyNode.Bool => want is blood.TyNode.Bool
-        blood.TyNode.Str => want is blood.TyNode.Str
-        blood.TyNode.Unit => want is blood.TyNode.Unit
+        luce.TyNode.Int { signed, bits } => want.eq(luce.TyNode.Int { signed, bits })
+        luce.TyNode.Float { bits } => want.eq(luce.TyNode.Float { bits })
+        luce.TyNode.Bool => want is luce.TyNode.Bool
+        luce.TyNode.Str => want is luce.TyNode.Str
+        luce.TyNode.Unit => want is luce.TyNode.Unit
         _ => false
     }
 }

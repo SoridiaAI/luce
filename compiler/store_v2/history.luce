@@ -1,4 +1,4 @@
-namespace blood.store_v2
+namespace luce.store_v2
 
 /// The v4 frame ends with a packed Vec<Snapshot>. Read its count, not a Vec. Keep verified
 /// suffix descriptors only during replay; the base history stays on disk until a cross-base
@@ -7,9 +7,9 @@ namespace blood.store_v2
 priv struct Prefix {
     priv format: u64
     priv serial: u64
-    priv previous: blood_core.ContentDigest
-    priv expected: Option<blood_core.PublishFence>
-    priv fence: blood_core.PublishFence
+    priv previous: luce_core.ContentDigest
+    priv expected: Option<luce_core.PublishFence>
+    priv fence: luce_core.PublishFence
     priv writer: u64
     priv issued: u64
     priv start: u64
@@ -19,7 +19,7 @@ priv struct Prefix {
 }
 
 priv struct Frontier {
-    priv last: blood_core.Snapshot
+    priv last: luce_core.Snapshot
     priv count: u64
     priv history: IndexTree = IndexTree {}
 }
@@ -45,15 +45,15 @@ priv fn as_frame(move p: Prefix) -> Frame {
     }
 }
 
-priv fn revision(data: [u8], mut cursor: bind.Reader) -> blood_core.Snapshot fails { DiskFault } {
-    let s = part_value<blood_core.Snapshot>(data, mut cursor) ?? fail DiskFault.Corrupt
+priv fn revision(data: [u8], mut cursor: bind.Reader) -> luce_core.Snapshot fails { DiskFault } {
+    let s = part_value<luce_core.Snapshot>(data, mut cursor) ?? fail DiskFault.Corrupt
     s
 }
 
 /// The verified suffix is an in-memory membership table while replaying. A fork crossing the
 /// checkpoint needs one indexed descriptor, never a scan of [0, offset). Current and forward
 /// nodes are not inserted yet.
-priv fn earlier(store: Store, fd: std.os.Fd, frontier: Frontier, wanted: blood_core.SnapshotId, mut reads: Reads) -> Option<blood_core.Snapshot> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
+priv fn earlier(store: Store, fd: std.os.Fd, frontier: Frontier, wanted: luce_core.SnapshotId, mut reads: Reads) -> Option<luce_core.Snapshot> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
     if store.version(wanted) is .Some(s) { return .Some(s) }
     archived(fd, frontier.history, wanted, mut reads)?
 }
@@ -73,8 +73,8 @@ priv fn tip_replay(mut store: Store, mut frontier: Frontier, fd: std.os.Fd, offs
     for _ in 0..count {
         let s = revision(data, mut cursor)?
         let id = s.id()
-        if s.parents != blood_core.Parents.One(latest) {
-            let parents: Vec<blood_core.SnapshotId> = match s.parents {
+        if s.parents != luce_core.Parents.One(latest) {
+            let parents: Vec<luce_core.SnapshotId> = match s.parents {
                 .Genesis => fail DiskFault.Corrupt
                 .One(p) => [p]
                 .Merge { left, right } => {
@@ -213,26 +213,26 @@ priv fn expand_history(mut s: Session, move live: Store) fails { DiskFault } {
 pub struct Base {
     format: u64
     serial: u64
-    fence: blood_core.PublishFence
+    fence: luce_core.PublishFence
     writer: u64
     issued: u64
     count: u64
-    tip: blood_core.Snapshot
-    last: blood_core.Snapshot
+    tip: luce_core.Snapshot
+    last: luce_core.Snapshot
     objects: IndexTree
     history: IndexTree
     tickets: Locator
 }
 
 @derive(bind.Pack)
-priv struct SavedRevision { priv position: u64, priv at: blood_core.Snapshot }
+priv struct SavedRevision { priv position: u64, priv at: luce_core.Snapshot }
 
 @derive(Copy)
-pub struct OrderedId { key: blood_core.ContentDigest, position: u64 }
+pub struct OrderedId { key: luce_core.ContentDigest, position: u64 }
 
 /// Sort by snapshot id for point membership, keep insertion order explicitly for exact history
 /// expansion. No dependence on the current checkout order.
-priv fn stream_pack_history(mut sink: PackSink, fd: std.os.Fd, history: [blood_core.Snapshot]) -> IndexTree needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
+priv fn stream_pack_history(mut sink: PackSink, fd: std.os.Fd, history: [luce_core.Snapshot]) -> IndexTree needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
     let order = Vec.with_capacity<OrderedId>(history.len)
     for position in 0..history.len { order.push(OrderedId { key: history[position].id().root, position }) }
     order.sort_unstable_by(|a: OrderedId, b: OrderedId| -> Ordering { digest_order(a.key, b.key) })
@@ -246,7 +246,7 @@ priv fn stream_pack_history(mut sink: PackSink, fd: std.os.Fd, history: [blood_c
             rows.push(SavedRevision { position, at: history[position] })
             i += 1
         }
-        let index = stream_page(mut sink, fd, blood_core.packed(rows))?
+        let index = stream_page(mut sink, fd, luce_core.packed(rows))?
         leaves.push(IndexPage { first, last: order[i - 1].key, start: index.at, index })
     }
     stream_finish_tree(mut sink, fd, move leaves)?
@@ -255,7 +255,7 @@ priv fn stream_pack_history(mut sink: PackSink, fd: std.os.Fd, history: [blood_c
 /// A leaf holds one ascending run of ids, each row carrying its recorded position.
 priv fn read_revisions(fd: std.os.Fd, p: IndexPage, mut reads: Reads) -> Vec<SavedRevision> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
     let raw = read_checked(fd, p.index, mut reads)?
-    let rows = blood_core.unpacked<Vec<SavedRevision>>(raw) ?? fail DiskFault.Corrupt
+    let rows = luce_core.unpacked<Vec<SavedRevision>>(raw) ?? fail DiskFault.Corrupt
     if rows.len() == 0 || rows.len() > FANOUT || p.start != p.index.at { fail DiskFault.Corrupt }
     let previous = p.first
     for i in 0..rows.len() {
@@ -268,7 +268,7 @@ priv fn read_revisions(fd: std.os.Fd, p: IndexPage, mut reads: Reads) -> Vec<Sav
     rows
 }
 
-pub fn archived(fd: std.os.Fd, tree: IndexTree, id: blood_core.SnapshotId, mut reads: Reads) -> Option<blood_core.Snapshot> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
+pub fn archived(fd: std.os.Fd, tree: IndexTree, id: luce_core.SnapshotId, mut reads: Reads) -> Option<luce_core.Snapshot> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
     let d = Directory { pages: Map.new() }
     let .Some(p) = locate_leaf(mut d, fd, tree, id.root, mut reads)? else { return .None }
     for row in read_revisions(fd, p, mut reads)? { if row.at.id() == id { return .Some(row.at) } }
@@ -278,8 +278,8 @@ pub fn archived(fd: std.os.Fd, tree: IndexTree, id: blood_core.SnapshotId, mut r
 /// One 32-byte commitment per publication after genesis. A ticket includes the original physical
 /// prior and exact frame hash, even for a publication folded into a checkpoint at the same commit
 /// point.
-pub fn ticket_id(ticket: PublishTicket) -> blood_core.ContentDigest {
-    blood_core.digest("k2.base.ticket.v1", blood_core.packed(ticket))
+pub fn ticket_id(ticket: PublishTicket) -> luce_core.ContentDigest {
+    luce_core.digest("k2.base.ticket.v1", luce_core.packed(ticket))
 }
 
 pub fn record_ticket(mut ledger: std.bytes.Bytes, prior: Anchor, installed: Anchor) {
@@ -319,7 +319,7 @@ pub fn base_anchor(b: Base, raw: [u8]) -> Anchor fails { DiskFault } {
     check_tree(b.objects, root.start)?
     Anchor {
         format: b.format, fence: b.fence, serial: b.serial, extent: tickets.at + tickets.len,
-        journal: raw.len, checksum: blood_core.digest("k2.base.link.v1", raw)
+        journal: raw.len, checksum: luce_core.digest("k2.base.link.v1", raw)
     }
 }
 
@@ -333,8 +333,8 @@ pub enum ScrubKind { Definitions, Assets, Names, Candidates, References, Retired
 /// once; the same bytes at another position or role are still checked there.
 @derive(Eq, Hash)
 priv struct ScrubKey {
-    priv page: blood_core.ContentDigest
-    priv paired: blood_core.ContentDigest
+    priv page: luce_core.ContentDigest
+    priv paired: luce_core.ContentDigest
     priv kind: ScrubKind
     priv depth: u64
     priv route: u64
@@ -343,7 +343,7 @@ priv struct ScrubKey {
 /// Every tree one revision names: both image halves, the assets, the index
 /// record and all six index trees.
 priv fn scrub_snapshot(
-    f: Forest, at: blood_core.Snapshot, mut seen: Set<ScrubKey>,
+    f: Forest, at: luce_core.Snapshot, mut seen: Set<ScrubKey>,
 ) fails { Demand } {
     scrub_map(f, at.image.definitions, .Some(at.image.bindings), .Definitions, TREE_DEPTH, 0, mut seen)?
     scrub_map(f, at.image.assets, .None, .Assets, TREE_DEPTH, 0, mut seen)?
@@ -364,20 +364,20 @@ priv fn scrub_leaf_key_ok(rows: Vec<Cell>, i: u64, routed: u64) -> bool {
 
 /// Validate one depth-0 `.Definitions` leaf cell against its paired `bindings` cell and return
 /// its referenced `DefContent` blob digest, or `.None` if malformed.
-priv fn scrub_def_leaf_blob(row: Cell, meta: Cell) -> Option<blood_core.ContentDigest> {
+priv fn scrub_def_leaf_blob(row: Cell, meta: Cell) -> Option<luce_core.ContentDigest> {
     if meta.key != row.key { return .None }
-    let _ = blood_core.unpacked<blood_core.DefId>(row.key.view_of()) ?? return .None
-    let body = blood_core.unpacked<blood_core.ContentHash>(row.value.view_of()) ?? return .None
-    let _ = blood_core.unpacked<blood_core.DefName>(meta.value.view_of()) ?? return .None
+    let _ = luce_core.unpacked<luce_core.DefId>(row.key.view_of()) ?? return .None
+    let body = luce_core.unpacked<luce_core.ContentHash>(row.value.view_of()) ?? return .None
+    let _ = luce_core.unpacked<luce_core.DefName>(meta.value.view_of()) ?? return .None
     .Some(body.blob)
 }
 
 /// Validate one depth-0 `.Assets` leaf cell and return its `(blob, spec_id)` digests, or `.None`
 /// if malformed.
-priv fn scrub_asset_leaf_blobs(row: Cell) -> Option<(blood_core.ContentDigest, blood_core.ContentDigest)> {
-    let file = blood_core.unpacked<blood_core.AssetEntry>(row.value.view_of()) ?? return .None
-    if row.key != blood_core.packed(blood_core.path_id(file.spec.path)) { return .None }
-    .Some((file.blob, blood_core.blob_id(blood_core.packed(file.spec).view_of())))
+priv fn scrub_asset_leaf_blobs(row: Cell) -> Option<(luce_core.ContentDigest, luce_core.ContentDigest)> {
+    let file = luce_core.unpacked<luce_core.AssetEntry>(row.value.view_of()) ?? return .None
+    if row.key != luce_core.packed(luce_core.path_id(file.spec.path)) { return .None }
+    .Some((file.blob, luce_core.blob_id(luce_core.packed(file.spec).view_of())))
 }
 
 /// A full audit must validate both halves of every definition and every asset. Walk the paired
@@ -385,7 +385,7 @@ priv fn scrub_asset_leaf_blobs(row: Cell) -> Option<(blood_core.ContentDigest, b
 /// workspace-sized diffs and a sorted Catalog whose rows the audit would immediately discard.
 /// Every cell must sit at the leaf its key routes to, so a lookup can find it.
 priv fn scrub_map(
-    f: Forest, root: blood_core.ContentDigest, bindings: Option<blood_core.ContentDigest>,
+    f: Forest, root: luce_core.ContentDigest, bindings: Option<luce_core.ContentDigest>,
     kind: ScrubKind, depth: u64, routed: u64, mut seen: Set<ScrubKey>,
 ) fails { Demand } {
     if kind is .Definitions && bindings is .None { fail damaged() }
@@ -393,7 +393,7 @@ priv fn scrub_map(
         if bindings is .Some(h) && !h.is_zero() { fail damaged() }
         return
     }
-    if !seen.insert(ScrubKey { page: root, paired: bindings ?? blood_core.ContentDigest.zero(), kind, depth, route: routed }) { return }
+    if !seen.insert(ScrubKey { page: root, paired: bindings ?? luce_core.ContentDigest.zero(), kind, depth, route: routed }) { return }
     if depth > 0 {
         let links = unpack<Vec<Link>>(f.bytes(root)?)?
         // A writer prunes an emptied subtree to a zero root and drops its link
@@ -406,7 +406,7 @@ priv fn scrub_map(
             let link = links[i]
             if !dir_link_step_ok(link, i, prev) { fail damaged() }
             prev = link.slot
-            let paired: Option<blood_core.ContentDigest> = .None
+            let paired: Option<luce_core.ContentDigest> = .None
             if bindings is .Some(_) {
                 if other[i].slot != link.slot || other[i].address.is_zero() { fail damaged() }
                 paired = .Some(other[i].address)
@@ -425,7 +425,7 @@ priv fn scrub_map(
         match kind {
             .Definitions => {
                 let blob = scrub_def_leaf_blob(row, meta[i]) ?? fail damaged()
-                let _ = unpack<blood_core.DefContent>(f.bytes(blob)?)?
+                let _ = unpack<luce_core.DefContent>(f.bytes(blob)?)?
             }
             .Assets => {
                 let (blob, spec_id) = scrub_asset_leaf_blobs(row) ?? fail damaged()
@@ -433,19 +433,19 @@ priv fn scrub_map(
                 let _ = f.bytes(spec_id)?
             }
             .Names => {
-                let _ = unpack<blood_core.ContentDigest>(row.key)?
-                let _ = unpack<blood_core.DefId>(row.value)?
+                let _ = unpack<luce_core.ContentDigest>(row.key)?
+                let _ = unpack<luce_core.DefId>(row.value)?
             }
             .Candidates => {
-                let _ = unpack<blood_core.ContentDigest>(row.key)?
-                if unpack<Vec<blood_core.DefId>>(row.value)?.len() == 0 { fail damaged() }
+                let _ = unpack<luce_core.ContentDigest>(row.key)?
+                if unpack<Vec<luce_core.DefId>>(row.value)?.len() == 0 { fail damaged() }
             }
             .References => {
-                let _ = unpack<blood_core.DefId>(row.key)?
+                let _ = unpack<luce_core.DefId>(row.key)?
                 if unpack<i64>(row.value)? <= 0 { fail damaged() }
             }
             .Retired => {
-                let _ = unpack<blood_core.DefId>(row.key)?
+                let _ = unpack<luce_core.DefId>(row.key)?
                 if row.value.len() != 1 || row.value[0] != 1u8 { fail damaged() }
             }
             .Paths => {
@@ -454,8 +454,8 @@ priv fn scrub_map(
                 if n.source < 0 || n.asset < 0 || n.descendants < 0 || (n.source == 0 && n.asset == 0 && n.descendants == 0) { fail damaged() }
             }
             .Members => {
-                let path = unpack<blood_core.WorkspacePath>(row.value)?
-                if row.key != blood_core.packed(blood_core.path_id(path)) { fail damaged() }
+                let path = unpack<luce_core.WorkspacePath>(row.value)?
+                if row.key != luce_core.packed(luce_core.path_id(path)) { fail damaged() }
             }
         }
     }

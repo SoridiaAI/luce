@@ -3,35 +3,35 @@
 /// - private lookup & disambiguation in `exec_show` and `exec_check` (pain #49).
 /// - `exec_edit` explicit `ManifestMark.Group` batch staging + missing-file removal (pain #48).
 /// - `luce lint` wired to `luce.lint`.
-namespace blood.drive;
+namespace luce.drive;
 
 priv fn dx_valid_json(text: str) -> bool {
     try { let _ = std.json.decode<std.json.Value>(text)?; true } catch { std.json.Bad { .. } => false }
 }
 
-priv fn dx_id() -> blood.emit.BinaryIdentity fails { blood.emit.EmitFault } {
-    blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 0x41, b: 0x42, c: 0x43, d: 0x44 }, "")?
+priv fn dx_id() -> luce.emit.BinaryIdentity fails { luce.emit.EmitFault } {
+    luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 0x41, b: 0x42, c: 0x43, d: 0x44 }, "")?
 }
 
-priv fn dx_k2_inv(db: str, fmt: blood.diag.RenderFormat, frozen: bool, cmd: Command) -> CliInvocation {
+priv fn dx_k2_inv(db: str, fmt: luce.diag.RenderFormat, frozen: bool, cmd: Command) -> CliInvocation {
     CliInvocation { db: db.clone(), branch: "main", format: fmt, frozen, cmd: cmd.clone() }
 }
 
-priv fn dx_k2_run(db: str, root: str, fmt: blood.diag.RenderFormat, cmd: Command, id: blood.emit.BinaryIdentity) -> blood.diag.Rendered needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { blood.drive_core.IoFailed, blood.drive_core.BackingRefused } {
-    blood.dev_x64.enable_test_host_override()
+priv fn dx_k2_run(db: str, root: str, fmt: luce.diag.RenderFormat, cmd: Command, id: luce.emit.BinaryIdentity) -> luce.diag.Rendered needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { luce.drive_core.IoFailed, luce.drive_core.BackingRefused } {
+    luce.dev_x64.enable_test_host_override()
     let lib = QueryStd {}
-    let prof = blood.drive_core.RunProfile.off()
+    let prof = luce.drive_core.RunProfile.off()
     qv2_run(dx_k2_inv(db, fmt, false, cmd), root, mut lib, id, mut prof)?
 }
 
-priv fn dx_k2_frozen(db: str, root: str, fmt: blood.diag.RenderFormat, cmd: Command, id: blood.emit.BinaryIdentity) -> blood.diag.Rendered needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { blood.drive_core.IoFailed, blood.drive_core.BackingRefused } {
-    blood.dev_x64.enable_test_host_override()
+priv fn dx_k2_frozen(db: str, root: str, fmt: luce.diag.RenderFormat, cmd: Command, id: luce.emit.BinaryIdentity) -> luce.diag.Rendered needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { luce.drive_core.IoFailed, luce.drive_core.BackingRefused } {
+    luce.dev_x64.enable_test_host_override()
     let lib = QueryStd {}
-    let prof = blood.drive_core.RunProfile.off()
+    let prof = luce.drive_core.RunProfile.off()
     qv2_run(dx_k2_inv(db, fmt, true, cmd), root, mut lib, id, mut prof)?
 }
 
-priv fn dx_slot_follows(mut cs: blood.query.QuerySession, id: blood_core.DefId, stage: blood.drive_core.Stage, dep: blood_core.DefId) -> bool needs { std.sys.Fs } {
+priv fn dx_slot_follows(mut cs: luce.query.QuerySession, id: luce_core.DefId, stage: luce.drive_core.Stage, dep: luce_core.DefId) -> bool needs { std.sys.Fs } {
     let own = query_own_slot_targets(mut cs, id, stage)
     for target in own {
         if target is QuerySlotTarget.Follow(found) && found == dep { return true }
@@ -41,7 +41,7 @@ priv fn dx_slot_follows(mut cs: blood.query.QuerySession, id: blood_core.DefId, 
 
 priv const DX_APP_PKG: str = "Package { name: \"app\", src: \"src\" }\n"
 
-priv fn dx_find_expr_id(d: blood.Def) -> Option<u32> {
+priv fn dx_find_expr_id(d: luce.Def) -> Option<u32> {
     for i in 0..d.exprs.len() {
         if d.exprs[i] is std.meta.ExprNode.Lit { .. }
             || d.exprs[i] is std.meta.ExprNode.Bool { .. }
@@ -54,29 +54,29 @@ priv fn dx_find_expr_id(d: blood.Def) -> Option<u32> {
 
 test "dx wiring: render_fault_with_context renders file:line:col + carets and falls back cleanly" {
     let src = "namespace demo;\n\nfn bad() -> u64 {\n    let ok = true\n    ok\n}\n"
-    let surf = blood.parse(src)?
-    let names = blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: blood.resolve.std_prelude() }
-    let presented = blood.resolve.resolve_presented(surf, 0, names)?
+    let surf = luce.parse(src)?
+    let names = luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: luce.resolve.std_prelude() }
+    let presented = luce.resolve.resolve_presented(surf, 0, names)?
     let expr_id = dx_find_expr_id(presented.draft.def) ?? fail NotFound {}
-    let diag = blood.Diag { code: blood.Code.TypeMismatch, site: blood.Site.Expr { id: expr_id }, args: [] }
-    let fault = blood.drive_core.Fault.rejected(blood.drive_core.Stage.Check, "demo.bad", [diag])
+    let diag = luce.Diag { code: luce.Code.TypeMismatch, site: luce.Site.Expr { id: expr_id }, args: [] }
+    let fault = luce.drive_core.Fault.rejected(luce.drive_core.Stage.Check, "demo.bad", [diag])
 
-    let plain = blood.diag.render_fault_with_context(fault.clone(), Option<blood.diag.DiagSpanContext>.None, blood.diag.RenderFormat.Tty)
+    let plain = luce.diag.render_fault_with_context(fault.clone(), Option<luce.diag.DiagSpanContext>.None, luce.diag.RenderFormat.Tty)
     assert plain.contains("at expression $expr_id")
     assert !plain.contains("^^^")
 
-    let ctx_pres = blood.diag.DiagSpanContext.Presented { path: "src/demo.blood", source: src.clone(), presented: presented.clone() }
-    let with_pres = blood.diag.render_fault_with_context(fault.clone(), Option<blood.diag.DiagSpanContext>.Some(ctx_pres), blood.diag.RenderFormat.Tty)
-    assert with_pres.contains("--> src/demo.blood:4:")
+    let ctx_pres = luce.diag.DiagSpanContext.Presented { path: "src/demo.luce", source: src.clone(), presented: presented.clone() }
+    let with_pres = luce.diag.render_fault_with_context(fault.clone(), Option<luce.diag.DiagSpanContext>.Some(ctx_pres), luce.diag.RenderFormat.Tty)
+    assert with_pres.contains("--> src/demo.luce:4:")
     assert with_pres.contains("4 |     let ok = true")
     assert with_pres.contains("^^^^ type_mismatch")
     assert !with_pres.contains("at expression $expr_id")
 
-    let expr_spans = [blood.ingest.ExprSpan { rel_lo: presented.expr_offsets[i], len: if presented.expr_ends[i] >= presented.expr_offsets[i] { presented.expr_ends[i] - presented.expr_offsets[i] } else { 0u32 } } for i in 0..presented.expr_offsets.len()]
-    let smap = blood.ingest.SourceMap { text_key: blood.zero_hash(), prefix_bytes: 0u32, docs_len: 0u32, expr_spans, locals: presented.presentation.locals.clone(), type_params: presented.presentation.type_params.clone() }
-    let ctx_store = blood.diag.DiagSpanContext.Store { ctx: blood.diag.StoreSpanContext { path: "src/demo.blood", item_text: src.clone(), smap, anchor: Option.None, pres: presented.presentation } }
-    let with_store = blood.diag.render_fault_with_context(fault, Option<blood.diag.DiagSpanContext>.Some(ctx_store), blood.diag.RenderFormat.Tty)
-    assert with_store.contains("--> src/demo.blood:4:")
+    let expr_spans = [luce.ingest.ExprSpan { rel_lo: presented.expr_offsets[i], len: if presented.expr_ends[i] >= presented.expr_offsets[i] { presented.expr_ends[i] - presented.expr_offsets[i] } else { 0u32 } } for i in 0..presented.expr_offsets.len()]
+    let smap = luce.ingest.SourceMap { text_key: luce.zero_hash(), prefix_bytes: 0u32, docs_len: 0u32, expr_spans, locals: presented.presentation.locals.clone(), type_params: presented.presentation.type_params.clone() }
+    let ctx_store = luce.diag.DiagSpanContext.Store { ctx: luce.diag.StoreSpanContext { path: "src/demo.luce", item_text: src.clone(), smap, anchor: Option.None, pres: presented.presentation } }
+    let with_store = luce.diag.render_fault_with_context(fault, Option<luce.diag.DiagSpanContext>.Some(ctx_store), luce.diag.RenderFormat.Tty)
+    assert with_store.contains("--> src/demo.luce:4:")
     assert with_store.contains("^^^^ type_mismatch")
 }
 
@@ -87,30 +87,30 @@ test "dx wiring: check and edit render caret snippets for rejected Site.Expr dia
         let root = "$dir/repo"
         let db = "$dir/db"
         let id = dx_id()?
-        b2b_put(root, "package.blood", DX_APP_PKG)
-        b2b_put(root, "src/ok.blood", "namespace demo;\nfn good(x: u64) -> u64 { x + 1 }\n")
-        b2b_put(root, "src/bad.blood", "namespace demo;\nfn bad() -> u64 {\n    true\n}\n")
+        b2b_put(root, "package.luce", DX_APP_PKG)
+        b2b_put(root, "src/ok.luce", "namespace demo;\nfn good(x: u64) -> u64 { x + 1 }\n")
+        b2b_put(root, "src/bad.luce", "namespace demo;\nfn bad() -> u64 {\n    true\n}\n")
 
-        let ck_ok = dx_k2_run(db, root, .Tty, .Check { names: ["src/ok.blood"] }, id.clone())?
+        let ck_ok = dx_k2_run(db, root, .Tty, .Check { names: ["src/ok.luce"] }, id.clone())?
         assert ck_ok.code == 0u8
 
-        let ck_bad = dx_k2_run(db, root, .Tty, .Check { names: ["src/bad.blood"] }, id)?
+        let ck_bad = dx_k2_run(db, root, .Tty, .Check { names: ["src/bad.luce"] }, id)?
         assert ck_bad.code == 1u8
-        assert ck_bad.text.contains("--> src/bad.blood:3:5")
+        assert ck_bad.text.contains("--> src/bad.luce:3:5")
         assert ck_bad.text.contains("3 |     true")
         assert ck_bad.text.contains("^^^^ type_mismatch")
     }
 }
 
-test "dx wiring: blood lint verb parses and reports semantic findings in human and JSON modes" {
-    let p_all = parse_args(["lint"], DRIVE_DEFAULT_DB, blood.diag.RenderFormat.Tty)?
+test "dx wiring: luce lint verb parses and reports semantic findings in human and JSON modes" {
+    let p_all = parse_args(["lint"], DRIVE_DEFAULT_DB, luce.diag.RenderFormat.Tty)?
     assert p_all.cmd is Command.Lint { targets, .. } && targets.len() == 0
-    let p_some = parse_args(["--json", "lint", "app.flaggy"], DRIVE_DEFAULT_DB, blood.diag.RenderFormat.Tty)?
-    assert p_some.format is blood.diag.RenderFormat.Json
+    let p_some = parse_args(["--json", "lint", "app.flaggy"], DRIVE_DEFAULT_DB, luce.diag.RenderFormat.Tty)?
+    assert p_some.format is luce.diag.RenderFormat.Json
     assert p_some.cmd is Command.Lint { targets, .. } && targets.len() == 1 && targets[0] == "app.flaggy"
 
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let quiet = lc_quiet()
         defer { lc_restore(quiet) }
         let dir = std.os.temp_dir(sse_tmp(), "dx-lint")?
@@ -119,8 +119,8 @@ test "dx wiring: blood lint verb parses and reports semantic findings in human a
         let db = "$dir/db"
         let id = dx_id()?
         let src = "namespace lintdemo;\nfn flaggy(a: bool, b: bool) -> bool { a && b }\nfn copy_scalar(x: u64) -> u64 { let unused: u64 = 7; x.clone() }\nfn clean(x: u64) -> u64 { x + 1 }\n"
-        b2b_put(root, "package.blood", DX_APP_PKG)
-        b2b_put(root, "src/lintdemo.blood", src)
+        b2b_put(root, "package.luce", DX_APP_PKG)
+        b2b_put(root, "src/lintdemo.luce", src)
 
         let clean_out = b2b_lint(root, dx_k2_inv(db, .Tty, false, .Lint { targets: ["lintdemo.clean"], fix: .None }), id.clone())
         assert clean_out.code == 0u8
@@ -138,9 +138,9 @@ test "dx wiring: blood lint verb parses and reports semantic findings in human a
     }
 }
 
-test "dx wiring: blood lint accepts directory targets, skips package.blood manifests and errors on missing directories" {
+test "dx wiring: luce lint accepts directory targets, skips package.luce manifests and errors on missing directories" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let quiet = lc_quiet()
         defer { lc_restore(quiet) }
         let dir = std.os.temp_dir(sse_tmp(), "dx-lint-dirs")?
@@ -148,17 +148,17 @@ test "dx wiring: blood lint accepts directory targets, skips package.blood manif
         let root = "$dir/repo"
         let db = "$dir/db"
         let id = dx_id()?
-        b2b_put(root, "workspace.blood", "Workspace { members: [\"src\", \"other\"] }\n")
-        b2b_put(root, "src/package.blood", "Package { name: \"app\", batches: [Batch { name: \"app\", include: [\"src/\"] }] }\n")
-        b2b_put(root, "other/package.blood", "Package { name: \"other\", batches: [Batch { name: \"other\", include: [\"other/\"] }] }\n")
-        b2b_put(root, "src/sub/a.blood", "namespace app;\nfn main() -> u8 { 0u8 }\nfn unwired_helper(x: u64) -> u64 { x.clone() }\n")
-        b2b_put(root, "src/sub/a_tests.blood", "namespace app;\ntest \"uses helper\" { let _ = unwired_helper(1); () }\n")
-        b2b_put(root, "other/b.blood", "namespace other;\nfn two_bools(a: bool, b: bool) -> bool { a && b }\n")
+        b2b_put(root, "workspace.luce", "Workspace { members: [\"src\", \"other\"] }\n")
+        b2b_put(root, "src/package.luce", "Package { name: \"app\", batches: [Batch { name: \"app\", include: [\"src/\"] }] }\n")
+        b2b_put(root, "other/package.luce", "Package { name: \"other\", batches: [Batch { name: \"other\", include: [\"other/\"] }] }\n")
+        b2b_put(root, "src/sub/a.luce", "namespace app;\nfn main() -> u8 { 0u8 }\nfn unwired_helper(x: u64) -> u64 { x.clone() }\n")
+        b2b_put(root, "src/sub/a_tests.luce", "namespace app;\ntest \"uses helper\" { let _ = unwired_helper(1); () }\n")
+        b2b_put(root, "other/b.luce", "namespace other;\nfn two_bools(a: bool, b: bool) -> bool { a && b }\n")
         assert b2b_check(root, db, id.clone()).code == 0u8
 
-        let pkg_only = b2b_lint(root, dx_k2_inv(db, .Tty, false, .Lint { targets: ["src/package.blood"], fix: .None }), id.clone())
+        let pkg_only = b2b_lint(root, dx_k2_inv(db, .Tty, false, .Lint { targets: ["src/package.luce"], fix: .None }), id.clone())
         assert pkg_only.code == 0u8 && pkg_only.text.contains("0 lint findings")
-        let root_pkg = b2b_lint(root, dx_k2_inv(db, .Tty, false, .Lint { targets: ["package.blood"], fix: .None }), id.clone())
+        let root_pkg = b2b_lint(root, dx_k2_inv(db, .Tty, false, .Lint { targets: ["package.luce"], fix: .None }), id.clone())
         assert root_pkg.code == 0u8 && root_pkg.text.contains("0 lint findings")
 
         for dir_arg in ["src/", "src", "./src/sub/", "$root/src/"] {
@@ -168,32 +168,32 @@ test "dx wiring: blood lint accepts directory targets, skips package.blood manif
             assert !dir_out.text.contains("bool_param_flag")
         }
 
-        let alongside = b2b_lint(root, dx_k2_inv(db, .Tty, false, .Lint { targets: ["src/package.blood", "src/sub/a.blood"], fix: .None }), id.clone())
+        let alongside = b2b_lint(root, dx_k2_inv(db, .Tty, false, .Lint { targets: ["src/package.luce", "src/sub/a.luce"], fix: .None }), id.clone())
         assert alongside.code == 1u8 && alongside.text.contains("redundant_self_copy")
 
         // Under `--frozen`, a real edit or deletion is refused instead of auto-syncing.
-        b2b_put(root, "src/sub/a.blood", "namespace app;\nfn main() -> u8 { 1u8 }\nfn unwired_helper(x: u64) -> u64 { x.clone() }\n")
-        let dirty_rel = b2b_lint(root, dx_k2_inv(db, .Tty, true, .Lint { targets: ["src/sub/a.blood"], fix: .None }), id)
+        b2b_put(root, "src/sub/a.luce", "namespace app;\nfn main() -> u8 { 1u8 }\nfn unwired_helper(x: u64) -> u64 { x.clone() }\n")
+        let dirty_rel = b2b_lint(root, dx_k2_inv(db, .Tty, true, .Lint { targets: ["src/sub/a.luce"], fix: .None }), id)
         assert dirty_rel.code == 1u8 && dirty_rel.text.contains("differs from the accepted head")
-        std.sys.Fs.remove("$root/src/sub/a.blood")?
-        let gone_rel = b2b_lint(root, dx_k2_inv(db, .Tty, true, .Lint { targets: ["src/sub/a.blood"], fix: .None }), id)
+        std.sys.Fs.remove("$root/src/sub/a.luce")?
+        let gone_rel = b2b_lint(root, dx_k2_inv(db, .Tty, true, .Lint { targets: ["src/sub/a.luce"], fix: .None }), id)
         assert gone_rel.code == 1u8 && gone_rel.text.contains("unbound_name") && gone_rel.text.contains("unwired_helper")
-        b2b_put(root, "src/sub/a.blood", "namespace app;\nfn main() -> u8 { 0u8 }\nfn unwired_helper(x: u64) -> u64 { x.clone() }\n")
-        std.sys.Fs.remove("$root/src/sub/a_tests.blood")?
-        let gone_leaf = b2b_lint(root, dx_k2_inv(db, .Tty, true, .Lint { targets: ["src/sub/a_tests.blood"], fix: .None }), id)
+        b2b_put(root, "src/sub/a.luce", "namespace app;\nfn main() -> u8 { 0u8 }\nfn unwired_helper(x: u64) -> u64 { x.clone() }\n")
+        std.sys.Fs.remove("$root/src/sub/a_tests.luce")?
+        let gone_leaf = b2b_lint(root, dx_k2_inv(db, .Tty, true, .Lint { targets: ["src/sub/a_tests.luce"], fix: .None }), id)
         assert gone_leaf.code == 1u8 && gone_leaf.text.contains("differs from the accepted head")
-        b2b_put(root, "src/sub/a_tests.blood", "namespace app;\ntest \"uses helper\" { let _ = unwired_helper(1); () }\n")
+        b2b_put(root, "src/sub/a_tests.luce", "namespace app;\ntest \"uses helper\" { let _ = unwired_helper(1); () }\n")
 
-        for bad_arg in ["src_typo/", "src_typo", "src/missing.blood"] {
+        for bad_arg in ["src_typo/", "src_typo", "src/missing.luce"] {
             let miss = b2b_lint(root, dx_k2_inv(db, .Tty, false, .Lint { targets: [bad_arg.clone()], fix: .None }), id)
             assert miss.code != 0u8 && miss.text.contains("not found") && miss.text.contains(bad_arg)
         }
     }
 }
 
-test "dx wiring: blood lint skips a shell-globbed package.blood and matches directory prefixes of staged files" {
+test "dx wiring: luce lint skips a shell-globbed package.luce and matches directory prefixes of staged files" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let quiet = lc_quiet()
         defer { lc_restore(quiet) }
         let dir = std.os.temp_dir(sse_tmp(), "dx-lint-glob")?
@@ -201,15 +201,15 @@ test "dx wiring: blood lint skips a shell-globbed package.blood and matches dire
         let root = "$dir/repo"
         let db = "$dir/db"
         let id = dx_id()?
-        b2b_put(root, "workspace.blood", "Workspace { members: [\"pkg/foo\"] }\n")
-        b2b_put(root, "pkg/foo/package.blood", "Package { name: \"foo\", batches: [Batch { name: \"foo\", include: [\"pkg/foo/\"] }] }\n")
-        b2b_put(root, "pkg/foo/http.blood", "namespace foo;\nfn echo(x: u64) -> u64 { x.clone() }\n")
-        b2b_put(root, "pkg/foo/net/server.blood", "namespace foo.net;\nfn listen(port: u64) -> u64 { port.clone() }\n")
+        b2b_put(root, "workspace.luce", "Workspace { members: [\"pkg/foo\"] }\n")
+        b2b_put(root, "pkg/foo/package.luce", "Package { name: \"foo\", batches: [Batch { name: \"foo\", include: [\"pkg/foo/\"] }] }\n")
+        b2b_put(root, "pkg/foo/http.luce", "namespace foo;\nfn echo(x: u64) -> u64 { x.clone() }\n")
+        b2b_put(root, "pkg/foo/net/server.luce", "namespace foo.net;\nfn listen(port: u64) -> u64 { port.clone() }\n")
 
-        let globbed = b2b_lint(root, dx_k2_inv(db, .Tty, false, .Lint { targets: ["pkg/foo/http.blood", "pkg/foo/package.blood"], fix: .None }), id.clone())
+        let globbed = b2b_lint(root, dx_k2_inv(db, .Tty, false, .Lint { targets: ["pkg/foo/http.luce", "pkg/foo/package.luce"], fix: .None }), id.clone())
         assert globbed.code == 1u8 && globbed.text.contains("redundant_self_copy") && !globbed.text.contains("not found")
 
-        let manifest_only = b2b_lint(root, dx_k2_inv(db, .Tty, false, .Lint { targets: ["workspace.blood"], fix: .None }), id.clone())
+        let manifest_only = b2b_lint(root, dx_k2_inv(db, .Tty, false, .Lint { targets: ["workspace.luce"], fix: .None }), id.clone())
         assert manifest_only.code == 0u8 && manifest_only.text.contains("0 lint findings")
 
         for dir_arg in ["pkg/foo", "pkg/foo/", "pkg/foo/net", "pkg/foo/net/"] {
@@ -221,39 +221,39 @@ test "dx wiring: blood lint skips a shell-globbed package.blood and matches dire
     }
 }
 
-priv fn dx_stage_and_check_diag(src: str, item: str) -> (blood.Diag, blood.diag.StoreSpanContext) needs { std.sys.LuceOs } fails { NotFound, std.sys.IoError, blood.store_v2.DiskFault, ImportFault, blood.query.QueryFault } {
+priv fn dx_stage_and_check_diag(src: str, item: str) -> (luce.Diag, luce.diag.StoreSpanContext) needs { std.sys.LuceOs } fails { NotFound, std.sys.IoError, luce.store_v2.DiskFault, ImportFault, luce.query.QueryFault } {
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", blood.query.K2_WRITER, "main", mut cuts)?
-            let owner = blood.store_v2.recover_tip("/store")?
-            let app = blood.PkgMeta { id: blood.PackageId.of_root("src"), root: "src", entry: "", trust: .User, allow_ffi: false }
-            let names: Map<blood.PackageId, str> = Map.new()
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", luce.query.K2_WRITER, "main", mut cuts)?
+            let owner = luce.store_v2.recover_tip("/store")?
+            let app = luce.PkgMeta { id: luce.PackageId.of_root("src"), root: "src", entry: "", trust: .User, allow_ffi: false }
+            let names: Map<luce.PackageId, str> = Map.new()
             names.insert(app.id, "app")
-            let delta = blood.ingest.IngestDelta {
+            let delta = luce.ingest.IngestDelta {
                 pkgs: [app.clone()],
-                ops: [.Upsert { unit: blood.ingest.SourceUnit { path: "src/own.blood", batch: "app", text: src.clone() } }],
+                ops: [.Upsert { unit: luce.ingest.SourceUnit { path: "src/own.luce", batch: "app", text: src.clone() } }],
             }
             let decls: Vec<V2Decl> = []
             let sites = ImportSites {}
             let edits = import_query_edits(mut owner, QueryStd {}, delta, .WhenClean, [], 1, names.clone(), mut decls, mut sites)?
-            let _ = blood.query.ingest_k2(mut owner, move edits)?
+            let _ = luce.query.ingest_k2(mut owner, move edits)?
             let catalog = owner.admit_catalog()?
-            let found: Option<(blood_core.DefId, blood_core.DefName)> = for e in catalog {
-                if blood.declared_join(e.name.ns.clone(), e.name.label.clone()) == item {
+            let found: Option<(luce_core.DefId, luce_core.DefName)> = for e in catalog {
+                if luce.declared_join(e.name.ns.clone(), e.name.label.clone()) == item {
                     break .Some((e.id, e.name.clone()))
                 }
             } else { .None }
             let .Some((id, def_name)) = found else { fail NotFound {} }
             let ctx = sites.context(def_name) ?? fail NotFound {}
             let q = evidence_request()
-            q.scope = .Roots([blood.query.member_product(id, .Check), blood.query.member_product(id, .Access)])
+            q.scope = .Roots([luce.query.member_product(id, .Check), luce.query.member_product(id, .Access)])
             qv2_pkg_parameters(names, [app], [], mut q)
-            let cs = blood.query.QuerySession.check(move owner, q)?
+            let cs = luce.query.QuerySession.check(move owner, q)?
             defer cs.close()
-            for issue in blood.query.reported_issues(cs.result.issues.view_of()) {
-                if issue.member_id() == .Some(id) && (try blood_core.unpacked<blood.drive_core.Fault>(issue.fault.view_of())).ok() is .Some(fault) {
+            for issue in luce.query.reported_issues(cs.result.issues.view_of()) {
+                if issue.member_id() == .Some(id) && (try luce_core.unpacked<luce.drive_core.Fault>(issue.fault.view_of())).ok() is .Some(fault) {
                     if fault.why is Why.Rejected { diags } && diags.len() > 0 {
                         return (diags[0].clone(), ctx)
                     }
@@ -272,44 +272,44 @@ test "dx wiring: causal ownership diagnostics hydrate real variable names and se
 
         let lv2_src = "namespace own;\nfn keep_view(mut record: str) -> str {\n    let key = record\n    record = \"y\"\n    key.clone()\n}\n"
         let (d_lv2, ctx_lv2) = dx_stage_and_check_diag(lv2_src, "own.keep_view")?
-        assert d_lv2.code is blood.Code.LiveView
-        let lv2_rendered = blood.diag.render_diag_causal_with_store(d_lv2, ctx_lv2)
+        assert d_lv2.code is luce.Code.LiveView
+        let lv2_rendered = luce.diag.render_diag_causal_with_store(d_lv2, ctx_lv2)
         assert lv2_rendered.contains("while view")
-        assert lv2_rendered.contains("--> src/own.blood:4:5")
-        assert lv2_rendered.contains("--> src/own.blood:3:15")
+        assert lv2_rendered.contains("--> src/own.luce:4:5")
+        assert lv2_rendered.contains("--> src/own.luce:3:15")
         assert lv2_rendered.contains("borrows")
 
         let uam_src = "namespace own;\nfn sink(move s: str) { () }\nfn use_moved(move records: str) -> str {\n    sink(move records)\n    records\n}\n"
         let (d_uam, ctx_uam) = dx_stage_and_check_diag(uam_src, "own.use_moved")?
-        assert d_uam.code is blood.Code.UseAfterMove
-        let uam_rendered = blood.diag.render_diag_causal_with_store(d_uam, ctx_uam)
+        assert d_uam.code is luce.Code.UseAfterMove
+        let uam_rendered = luce.diag.render_diag_causal_with_store(d_uam, ctx_uam)
         assert uam_rendered.contains("use of moved value")
-        assert uam_rendered.contains("--> src/own.blood:5:5")
-        assert uam_rendered.contains("--> src/own.blood:4:")
+        assert uam_rendered.contains("--> src/own.luce:5:5")
+        assert uam_rendered.contains("--> src/own.luce:4:")
         assert uam_rendered.contains("moved here")
 
         let mrp_src = "namespace own;\nfn steal(items: str) -> str {\n    let todo = items\n    todo\n}\n"
         let (d_mrp, ctx_mrp) = dx_stage_and_check_diag(mrp_src, "own.steal")?
-        assert d_mrp.code is blood.Code.MovedReadParam
-        let mrp_rendered = blood.diag.render_diag_causal_with_store(d_mrp.clone(), ctx_mrp.clone())
+        assert d_mrp.code is luce.Code.MovedReadParam
+        let mrp_rendered = luce.diag.render_diag_causal_with_store(d_mrp.clone(), ctx_mrp.clone())
         assert mrp_rendered.contains("because it borrows read parameter `items`")
-        assert mrp_rendered.contains("--> src/own.blood:4:5")
-        assert mrp_rendered.contains("--> src/own.blood:3:16")
+        assert mrp_rendered.contains("--> src/own.luce:4:5")
+        assert mrp_rendered.contains("--> src/own.luce:3:16")
         assert mrp_rendered.contains("borrows `items` here")
-        let mrp_fault = blood.diag.render_fault_with_store_context(blood.drive_core.Fault.rejected(blood.drive_core.Stage.Access, "own.steal", [d_mrp.clone()]), ctx_mrp, blood.diag.RenderFormat.Tty)
+        let mrp_fault = luce.diag.render_fault_with_store_context(luce.drive_core.Fault.rejected(luce.drive_core.Stage.Access, "own.steal", [d_mrp.clone()]), ctx_mrp, luce.diag.RenderFormat.Tty)
         assert mrp_fault.contains("because it borrows read parameter `items`")
 
         let ca_src = "namespace own;\nfn touch(mut a: str, b: str) { a = b.clone(); () }\nfn alias_call(mut buf: str) {\n    let alias = buf\n    touch(mut buf, alias)\n}\n"
         let (d_ca, ctx_ca) = dx_stage_and_check_diag(ca_src, "own.alias_call")?
-        assert d_ca.code is blood.Code.CallAliases
-        let ca_rendered = blood.diag.render_diag_causal_with_store(d_ca, ctx_ca)
+        assert d_ca.code is luce.Code.CallAliases
+        let ca_rendered = luce.diag.render_diag_causal_with_store(d_ca, ctx_ca)
         assert ca_rendered.contains("while another argument also uses it")
         assert ca_rendered.contains("mutably borrows")
         assert ca_rendered.contains("conflicting argument also uses")
-        assert ca_rendered.contains("--> src/own.blood:4:17")
+        assert ca_rendered.contains("--> src/own.luce:4:17")
 
-        let cmib = blood.Diag { code: blood.Code.CannotMutateImmutableBorrow, site: d_ca.site, args: [blood.DiagArg.Num { n: 0 }, blood.DiagArg.Word { text: "param" }, blood.DiagArg.Num { n: 0 }] }
-        let cmib_text = blood.diag.render_diag_causal_with_store(cmib, ctx_ca)
+        let cmib = luce.Diag { code: luce.Code.CannotMutateImmutableBorrow, site: d_ca.site, args: [luce.DiagArg.Num { n: 0 }, luce.DiagArg.Word { text: "param" }, luce.DiagArg.Num { n: 0 }] }
+        let cmib_text = luce.diag.render_diag_causal_with_store(cmib, ctx_ca)
         assert cmib_text.contains("cannot mutate read parameter `buf`")
 
         let own_hdr = """
@@ -323,8 +323,8 @@ fn consume(move t: Token) -> u64 { let Token { id } = move t; id }
         let lo_src = "${own_hdr}fn overwrite(mut p: Pair, move s: Token) { p.a = move s }\n"
         let (d_lo, ctx_lo) = dx_stage_and_check_diag(lo_src, "own.overwrite")?
         assert d_lo.code is .LinearNotConsumed
-        let lo_r = blood.drive_core.Fault.rejected(.Access, "own.overwrite", [d_lo])
-        let lo_fault = blood.diag.render_fault_with_store_context(lo_r, ctx_lo, .Tty)
+        let lo_r = luce.drive_core.Fault.rejected(.Access, "own.overwrite", [d_lo])
+        let lo_fault = luce.diag.render_fault_with_store_context(lo_r, ctx_lo, .Tty)
         assert lo_fault.contains("overwriting `p.a` would discard its unconsumed `linear` value")
         assert lo_fault.contains("let old = move p.a; p.a = ...")
         assert !lo_fault.contains("consume `p`")
@@ -333,8 +333,8 @@ fn consume(move t: Token) -> u64 { let Token { id } = move t; id }
         let lp_src = "${own_hdr}fn overwrite(mut p: LinPair, move s: Token) { p.a = move s }\n"
         let (d_lp, ctx_lp) = dx_stage_and_check_diag(lp_src, "own.overwrite")?
         assert d_lp.code is .LinearNotConsumed
-        let lp_r = blood.drive_core.Fault.rejected(.Access, "own.overwrite", [d_lp])
-        let lp_fault = blood.diag.render_fault_with_store_context(lp_r, ctx_lp, .Tty)
+        let lp_r = luce.drive_core.Fault.rejected(.Access, "own.overwrite", [d_lp])
+        let lp_fault = luce.diag.render_fault_with_store_context(lp_r, ctx_lp, .Tty)
         assert lp_fault.contains("overwriting `p.a` would discard its unconsumed `linear` value")
         assert lp_fault.contains("std.mem.replace(mut p.a, ...)")
         assert lp_fault.contains("std.Storable")
@@ -344,8 +344,8 @@ fn consume(move t: Token) -> u64 { let Token { id } = move t; id }
             "${own_hdr}fn overwrite(mut o: Outer, move s: Token) { o.inner.a = move s }\n"
         let (d_ln, ctx_ln) = dx_stage_and_check_diag(ln_src, "own.overwrite")?
         assert d_ln.code is .LinearNotConsumed
-        let ln_r = blood.drive_core.Fault.rejected(.Access, "own.overwrite", [d_ln])
-        let ln_fault = blood.diag.render_fault_with_store_context(ln_r, ctx_ln, .Tty)
+        let ln_r = luce.drive_core.Fault.rejected(.Access, "own.overwrite", [d_ln])
+        let ln_fault = luce.diag.render_fault_with_store_context(ln_r, ctx_ln, .Tty)
         assert ln_fault.contains("overwriting `o.inner.a` would discard its unconsumed `linear`")
         assert ln_fault.contains("let old = move o.inner.a; o.inner.a = ...")
 
@@ -354,8 +354,8 @@ fn consume(move t: Token) -> u64 { let Token { id } = move t; id }
         let pm_src = "${own_hdr}${pm_fn}${pm_body}"
         let (d_pm, ctx_pm) = dx_stage_and_check_diag(pm_src, "own.overwrite")?
         assert d_pm.code is .LinearNotConsumed
-        let pm_r = blood.drive_core.Fault.rejected(.Access, "own.overwrite", [d_pm])
-        let pm_fault = blood.diag.render_fault_with_store_context(pm_r, ctx_pm, .Tty)
+        let pm_r = luce.drive_core.Fault.rejected(.Access, "own.overwrite", [d_pm])
+        let pm_fault = luce.diag.render_fault_with_store_context(pm_r, ctx_pm, .Tty)
         assert pm_fault.contains("overwriting `p` would discard its remaining unconsumed `linear`")
         assert pm_fault.contains("consume the remaining live fields or value of `p` before")
         assert !pm_fault.contains("let old = move p")
@@ -371,8 +371,8 @@ fn overwrite(n: u64, skip: bool) {
 """
         let (d_ll, ctx_ll) = dx_stage_and_check_diag("${own_hdr}${ll_body}", "own.overwrite")?
         assert d_ll.code is .LinearNotConsumed
-        let ll_r = blood.drive_core.Fault.rejected(.Access, "own.overwrite", [d_ll])
-        let ll_fault = blood.diag.render_fault_with_store_context(ll_r, ctx_ll, .Tty)
+        let ll_r = luce.drive_core.Fault.rejected(.Access, "own.overwrite", [d_ll])
+        let ll_fault = luce.diag.render_fault_with_store_context(ll_r, ctx_ll, .Tty)
         assert ll_fault.contains("must be consumed before scope exit")
         assert !ll_fault.contains("overwriting `f`")
     }
@@ -395,8 +395,8 @@ test "dx wiring: another namespace cannot resolve a private item, and the refusa
         let id = dx_id()?
         let owner = "namespace mod_owner;\npriv fn secret(x: u64) -> u64 { x + 1 }\nfn pub_owner(x: u64) -> u64 { secret(x) }\n"
         let other = "namespace mod_other;\nfn peek(x: u64) -> u64 { secret(x) }\n"
-        b2b_put(root, "package.blood", DX_APP_PKG)
-        b2b_put(root, "src/owner.blood", owner)
+        b2b_put(root, "package.luce", DX_APP_PKG)
+        b2b_put(root, "src/owner.luce", owner)
 
         let ck_owner = dx_k2_run(db, root, .Json, .Check { names: [] }, id.clone())?
         assert ck_owner.code == 0u8 && dx_valid_json(ck_owner.text)
@@ -405,17 +405,17 @@ test "dx wiring: another namespace cannot resolve a private item, and the refusa
         let head_owner = b2b_head(db)
         assert head_owner != "absent"
 
-        b2b_put(root, "src/other.blood", other)
+        b2b_put(root, "src/other.luce", other)
         let ck_other = dx_k2_run(db, root, .Tty, .Check { names: [] }, id.clone())?
         assert ck_other.code == 1u8
         assert ck_other.text.contains("unbound_name")
         assert ck_other.text.contains("secret")
-        assert !ck_other.text.contains(blood.ingest.PRIV_BINDING_PREFIX)
+        assert !ck_other.text.contains(luce.ingest.PRIV_BINDING_PREFIX)
         assert b2b_head(db) == head_owner
 
         // K2 binds the whole checkout; removing the rejected file confirms the accepted owner survives intact under `--frozen`.
-        std.sys.Fs.remove("$root/src/other.blood")?
-        let ck_after = dx_k2_frozen(db, root, .Json, .Check { names: ["src/owner.blood"] }, id)?
+        std.sys.Fs.remove("$root/src/other.luce")?
+        let ck_after = dx_k2_frozen(db, root, .Json, .Check { names: ["src/owner.luce"] }, id)?
         assert ck_after.code == 0u8 && dx_valid_json(ck_after.text)
         let r_after = std.json.decode<V2Report>(ck_after.text.trim())?
         assert r_after.ok && r_after.defs == 2 && r_after.records == 0
@@ -429,11 +429,11 @@ test "dx wiring: each escaping loop element gets its own error, borrow and hint"
         let root = "$dir/repo"
         let db = "$dir/db"
         let id = dx_id()?
-        b2b_put(root, "package.blood", DX_APP_PKG)
+        b2b_put(root, "package.luce", DX_APP_PKG)
         let src = "namespace demo;\nfn count(args: [str]) -> u64 { args.len }\nfn bad() {\n"
         src.push("    for flag in [\"-a\"] { let n = count([flag]) }\n")
         src.push("    for other in [\"-b\"] { let n = count([other]) }\n}\n")
-        b2b_put(root, "src/demo.blood", src)
+        b2b_put(root, "src/demo.luce", src)
         let human = dx_k2_run(db, root, .Tty, .Check { names: [] }, id)?
         assert human.code == 1u8
         assert human.text.split("rejected view_escapes").len() == 3
@@ -449,17 +449,17 @@ test "dx wiring: each escaping loop element gets its own error, borrow and hint"
             assert line.split(": borrowed here").len() == 2
             if line.contains("flag.clone()") {
                 assert !line.contains("other.clone()")
-                assert line.contains("demo.blood:4:") && !line.contains("demo.blood:5:")
+                assert line.contains("demo.luce:4:") && !line.contains("demo.luce:5:")
             } else {
                 assert line.contains("other.clone()")
-                assert line.contains("demo.blood:5:") && !line.contains("demo.blood:4:")
+                assert line.contains("demo.luce:5:") && !line.contains("demo.luce:4:")
             }
         }
         assert human.text.contains("flag.clone()") && human.text.contains("other.clone()")
 
         let be = lsp_backend_new(LspBackendConfig { root: root.clone(), identity: id, std_store: .Some("0") })
         defer lsp_backend_close(mut be)
-        let uri = blood.lsp.path_to_uri("$root/src/demo.blood")?
+        let uri = luce.lsp.path_to_uri("$root/src/demo.luce")?
         let opened = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(uri.clone(), 1, src.clone()) })
         let (_, diags) = lt_diags_for(opened, uri) ?? fail NotFound {}
         assert diags.len() == 2
@@ -480,12 +480,12 @@ test "dx wiring: query_issue_contexts names direct nominal type mismatches in hu
         let root = "$dir/repo"
         let db = "$dir/db"
         let id = dx_id()?
-        b2b_put(root, "package.blood", DX_APP_PKG)
-        b2b_put(root, "src/demo.blood", "namespace demo;\nstruct Alpha {}\nstruct Beta {}\nfn take_beta(b: Beta) { let _ = b }\nfn bad() { take_beta(Alpha {}) }\n")
-        let human = dx_k2_run(db, root, .Tty, .Check { names: ["src/demo.blood"] }, id.clone())?
+        b2b_put(root, "package.luce", DX_APP_PKG)
+        b2b_put(root, "src/demo.luce", "namespace demo;\nstruct Alpha {}\nstruct Beta {}\nfn take_beta(b: Beta) { let _ = b }\nfn bad() { take_beta(Alpha {}) }\n")
+        let human = dx_k2_run(db, root, .Tty, .Check { names: ["src/demo.luce"] }, id.clone())?
         assert human.code == 1u8
         assert human.text.contains("expected `demo.Beta`, found `demo.Alpha`")
-        let json = dx_k2_run(db, root, .Json, .Check { names: ["src/demo.blood"] }, id)?
+        let json = dx_k2_run(db, root, .Json, .Check { names: ["src/demo.luce"] }, id)?
         assert json.code == 1u8 && dx_valid_json(json.text)
         assert json.text.contains("expected `demo.Beta`, found `demo.Alpha`")
     }
@@ -498,9 +498,9 @@ test "dx wiring: query_issue_contexts names a private nominal without its store 
         let root = "$dir/repo"
         let db = "$dir/db"
         let id = dx_id()?
-        b2b_put(root, "package.blood", DX_APP_PKG)
-        b2b_put(root, "src/demo.blood", "namespace demo;\n@derive(Copy) priv struct Secret { x: u64 }\npriv fn take(x: u64) { let _ = x }\npriv fn leak(s: Secret) { take(s) }\n")
-        let out = dx_k2_run(db, root, .Tty, .Check { names: ["src/demo.blood"] }, id)?
+        b2b_put(root, "package.luce", DX_APP_PKG)
+        b2b_put(root, "src/demo.luce", "namespace demo;\n@derive(Copy) priv struct Secret { x: u64 }\npriv fn take(x: u64) { let _ = x }\npriv fn leak(s: Secret) { take(s) }\n")
+        let out = dx_k2_run(db, root, .Tty, .Check { names: ["src/demo.luce"] }, id)?
         assert out.code == 1u8
         assert out.text.contains("type_mismatch")
         assert out.text.contains("demo.Secret")
@@ -566,9 +566,9 @@ test "dx wiring: query_issue_contexts hydrates deep callee-signature slot names"
         let root = "$dir/repo"
         let db = "$dir/db"
         let id = dx_id()?
-        b2b_put(root, "package.blood", DX_APP_PKG)
-        b2b_put(root, "src/demo.blood", "namespace demo;\nstruct Todo { n: u64 }\nfn take_todo(t: Todo) -> u64 { 1u64 }\nfn bad_todo() -> u64 { take_todo(\"no\") }\nstruct Boom {}\nfn may_boom() -> u64 fails { Boom } { fail Boom {} }\nfn bad_boom() -> u64 { may_boom() }\n")
-        let out = dx_k2_run(db, root, .Tty, .Check { names: ["src/demo.blood"] }, id)?
+        b2b_put(root, "package.luce", DX_APP_PKG)
+        b2b_put(root, "src/demo.luce", "namespace demo;\nstruct Todo { n: u64 }\nfn take_todo(t: Todo) -> u64 { 1u64 }\nfn bad_todo() -> u64 { take_todo(\"no\") }\nstruct Boom {}\nfn may_boom() -> u64 fails { Boom } { fail Boom {} }\nfn bad_boom() -> u64 { may_boom() }\n")
+        let out = dx_k2_run(db, root, .Tty, .Check { names: ["src/demo.luce"] }, id)?
         assert out.code == 1u8
         assert out.text.contains("expected `demo.Todo`, found `str`")
         assert out.text.contains("`demo.may_boom` raises `demo.Boom`")
@@ -582,10 +582,10 @@ test "dx wiring: query_issue_contexts hydrates a three-hop field type through a 
         let root = "$dir/repo"
         let db = "$dir/db"
         let id = dx_id()?
-        b2b_put(root, "package.blood", DX_APP_PKG)
-        b2b_put(root, "src/leaf.blood", "namespace demo;\n@derive(Copy) struct Leaf { n: u64 }\n")
-        b2b_put(root, "src/mid.blood", "namespace demo;\nstruct Wrap { item: Leaf }\nfn mk_wrap() -> Wrap { Wrap { item: Leaf { n: 1u64 } } }\n")
-        b2b_put(root, "src/main.blood", "namespace demo;\nfn take_u64(x: u64) { let _ = x }\nfn bad() -> u64 { take_u64(mk_wrap().item); 0u64 }\n")
+        b2b_put(root, "package.luce", DX_APP_PKG)
+        b2b_put(root, "src/leaf.luce", "namespace demo;\n@derive(Copy) struct Leaf { n: u64 }\n")
+        b2b_put(root, "src/mid.luce", "namespace demo;\nstruct Wrap { item: Leaf }\nfn mk_wrap() -> Wrap { Wrap { item: Leaf { n: 1u64 } } }\n")
+        b2b_put(root, "src/main.luce", "namespace demo;\nfn take_u64(x: u64) { let _ = x }\nfn bad() -> u64 { take_u64(mk_wrap().item); 0u64 }\n")
         let out = dx_k2_run(db, root, .Tty, .Check { names: [] }, id)?
         assert out.code == 1u8
         assert out.text.contains("expected `u64`, found `demo.Leaf`")
@@ -596,43 +596,43 @@ test "dx wiring: query_issue_contexts resolves an unshared extern service origin
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", blood.query.K2_WRITER, "main", mut cuts)?
-            let owner = blood.store_v2.recover_tip("/store")?
-            let app = blood.PkgMeta {
-                id: blood.PackageId.of_root("src")
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", luce.query.K2_WRITER, "main", mut cuts)?
+            let owner = luce.store_v2.recover_tip("/store")?
+            let app = luce.PkgMeta {
+                id: luce.PackageId.of_root("src")
                 trust: .User
                 allow_ffi: true
                 is_root: true
-                caps: blood.Cap.Ffi.bit()
+                caps: luce.Cap.Ffi.bit()
                 root: "src"
                 entry: ""
             }
-            let names: Map<blood.PackageId, str> = Map.new()
+            let names: Map<luce.PackageId, str> = Map.new()
             names.insert(app.id, "app")
             // `mid.main` reaches `Ping.ping` only through the open dot-call closing slot
             // `p.ping()`. The @export method is its own authorized root, so it wires `RawEnv`
             // locally without `mid` or `use_env` ever naming it.
             let src = "namespace demo;\nextern service RawEnv { fn read() -> u64 = \"raw_read\"; }\n@derive(Copy) @repr(C) pub struct Ping { n: u64 }\n@export(\"wire_ping\") pub fn Ping.ping(p: Ping) -> u64 { let _ = p; provide { RawEnv } { RawEnv.read() } }\nfn mid.main() -> u64 { let p = Ping { n: 0u64 }; p.ping() }\nfn use_env.main() -> u64 { mid.main() }\n"
-            let delta = blood.ingest.IngestDelta {
+            let delta = luce.ingest.IngestDelta {
                 pkgs: [app.clone()]
-                ops: [.Upsert { unit: blood.ingest.SourceUnit { path: "src/own.blood", batch: "app", text: src } }]
+                ops: [.Upsert { unit: luce.ingest.SourceUnit { path: "src/own.luce", batch: "app", text: src } }]
             }
             let decls: Vec<V2Decl> = []
             let sites = ImportSites {}
             let edits = import_query_edits(mut owner, QueryStd {}, delta, .WhenClean, [], 1, names, mut decls, mut sites)?
-            let _ = blood.query.ingest_k2(mut owner, move edits)?
+            let _ = luce.query.ingest_k2(mut owner, move edits)?
             let catalog = owner.admit_catalog()?
-            let raw_env_found: Option<blood_core.DefId> = .None
-            let ping_found: Option<blood_core.DefId> = .None
-            let mid_found: Option<blood_core.DefId> = .None
-            let use_env_found: Option<blood_core.DefId> = .None
+            let raw_env_found: Option<luce_core.DefId> = .None
+            let ping_found: Option<luce_core.DefId> = .None
+            let mid_found: Option<luce_core.DefId> = .None
+            let use_env_found: Option<luce_core.DefId> = .None
             for entry in catalog {
-                let full = blood.declared_join(entry.name.ns, entry.name.label)
-                if full == "demo.RawEnv" { raw_env_found = Option<blood_core.DefId>.Some { value: entry.id } }
-                if full == "Ping.ping" || full.ends_with(".Ping.ping") { ping_found = Option<blood_core.DefId>.Some { value: entry.id } }
-                if full == "mid.main" || full.ends_with(".mid.main") { mid_found = Option<blood_core.DefId>.Some { value: entry.id } }
-                if full == "use_env.main" || full.ends_with(".use_env.main") { use_env_found = Option<blood_core.DefId>.Some { value: entry.id } }
+                let full = luce.declared_join(entry.name.ns, entry.name.label)
+                if full == "demo.RawEnv" { raw_env_found = Option<luce_core.DefId>.Some { value: entry.id } }
+                if full == "Ping.ping" || full.ends_with(".Ping.ping") { ping_found = Option<luce_core.DefId>.Some { value: entry.id } }
+                if full == "mid.main" || full.ends_with(".mid.main") { mid_found = Option<luce_core.DefId>.Some { value: entry.id } }
+                if full == "use_env.main" || full.ends_with(".use_env.main") { use_env_found = Option<luce_core.DefId>.Some { value: entry.id } }
             }
             let raw_env_id = raw_env_found ?? fail NotFound {}
             let ping_id = ping_found ?? fail NotFound {}
@@ -640,14 +640,14 @@ test "dx wiring: query_issue_contexts resolves an unshared extern service origin
             let use_env_id = use_env_found ?? fail NotFound {}
             let q = evidence_request()
             q.scope = .Roots([
-                blood.query.member_product(raw_env_id, .Contract)
-                blood.query.member_product(ping_id, .Check)
-                blood.query.member_product(mid_id, .Check)
-                blood.query.member_product(use_env_id, .Check)
-                blood.query.member_product(use_env_id, .Access)
+                luce.query.member_product(raw_env_id, .Contract)
+                luce.query.member_product(ping_id, .Check)
+                luce.query.member_product(mid_id, .Check)
+                luce.query.member_product(use_env_id, .Check)
+                luce.query.member_product(use_env_id, .Access)
             ])
             qv2_pkg_parameters(names, [app], [], mut q)
-            let cs = blood.query.QuerySession.check(move owner, q)?
+            let cs = luce.query.QuerySession.check(move owner, q)?
             defer cs.close()
             assert cs.result.issues.len() == 0u64
             // Non-vacuity: RawEnv is absent from mid's and use_env's direct targets and from
@@ -655,11 +655,11 @@ test "dx wiring: query_issue_contexts resolves an unshared extern service origin
             // closing slot through Ping.ping.
             let .Some(mid_member) = cs.member_at(mid_id)? else { fail NotFound {} }
             for target in mid_member.targets {
-                if target is blood.ingest.Target.Follow { lineage } { assert blood.query.as_id(lineage) != raw_env_id }
+                if target is luce.ingest.Target.Follow { lineage } { assert luce.query.as_id(lineage) != raw_env_id }
             }
             let .Some(use_member) = cs.member_at(use_env_id)? else { fail NotFound {} }
             for target in use_member.targets {
-                if target is blood.ingest.Target.Follow { lineage } { assert blood.query.as_id(lineage) != raw_env_id }
+                if target is luce.ingest.Target.Follow { lineage } { assert luce.query.as_id(lineage) != raw_env_id }
             }
             assert dx_slot_follows(mut cs, use_env_id, .Access, mid_id)
             assert !dx_slot_follows(mut cs, use_env_id, .Access, raw_env_id)
@@ -669,7 +669,7 @@ test "dx wiring: query_issue_contexts resolves an unshared extern service origin
             assert dx_slot_follows(mut cs, ping_id, .Access, raw_env_id)
             let .Some(raw_row) = cs.contract_row(raw_env_id)? else { fail NotFound {} }
             let orig = match raw_row.sig.node {
-                blood.SigNode.Service { origin, foreign, .. } => {
+                luce.SigNode.Service { origin, foreign, .. } => {
                     assert foreign
                     origin
                 }
@@ -677,25 +677,25 @@ test "dx wiring: query_issue_contexts resolves an unshared extern service origin
             }
             let clean = query_issue_contexts(mut cs, sites)
             assert clean.len() == 0u64
-            let diag = blood.Diag {
-                code: blood.Code.WorkerViolation
-                site: blood.Site.Whole
+            let diag = luce.Diag {
+                code: luce.Code.WorkerViolation
+                site: luce.Site.Whole
                 args: [
-                    blood.DiagArg.Word { text: "unshared_extern" }
-                    blood.DiagArg.Num { n: orig.a }
-                    blood.DiagArg.Num { n: orig.b }
+                    luce.DiagArg.Word { text: "unshared_extern" }
+                    luce.DiagArg.Num { n: orig.a }
+                    luce.DiagArg.Num { n: orig.b }
                 ]
             }
-            let fault = blood.drive_core.Fault.rejected(blood.drive_core.Stage.Access, "use_env.main", [diag])
-            cs.result.issues.push(blood.query.QueryIssue.for_member(use_env_id, false, blood_core.packed(fault)))
+            let fault = luce.drive_core.Fault.rejected(luce.drive_core.Stage.Access, "use_env.main", [diag])
+            cs.result.issues.push(luce.query.QueryIssue.for_member(use_env_id, false, luce_core.packed(fault)))
             let contexts = query_issue_contexts(mut cs, sites)
             let ctx = contexts.get_cloned(use_env_id) ?? fail NotFound {}
             let sctx = match ctx {
-                blood.diag.DiagSpanContext.Store { ctx: store_ctx } => store_ctx
+                luce.diag.DiagSpanContext.Store { ctx: store_ctx } => store_ctx
                 _ => fail NotFound {}
             }
             assert sctx.origins.lookup(orig) == .Some("demo.RawEnv")
-            let rendered = blood.diag.render_fault_with_context(fault, Option<blood.diag.DiagSpanContext>.Some(blood.diag.DiagSpanContext.Store { ctx: sctx }), blood.diag.RenderFormat.Tty)
+            let rendered = luce.diag.render_fault_with_context(fault, Option<luce.diag.DiagSpanContext>.Some(luce.diag.DiagSpanContext.Store { ctx: sctx }), luce.diag.RenderFormat.Tty)
             assert rendered.contains("the worker reaches `extern service demo.RawEnv`, which is not declared `shareable`")
         }
     }
@@ -705,45 +705,45 @@ test "dx wiring: query_issue_contexts drops trailing SlotUse.none dot candidates
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", blood.query.K2_WRITER, "main", mut cuts)?
-            let owner = blood.store_v2.recover_tip("/store")?
-            let app = blood.PkgMeta { id: blood.PackageId.of_root("src"), root: "src", entry: "", trust: .User, allow_ffi: false }
-            let names: Map<blood.PackageId, str> = Map.new()
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", luce.query.K2_WRITER, "main", mut cuts)?
+            let owner = luce.store_v2.recover_tip("/store")?
+            let app = luce.PkgMeta { id: luce.PackageId.of_root("src"), root: "src", entry: "", trust: .User, allow_ffi: false }
+            let names: Map<luce.PackageId, str> = Map.new()
             names.insert(app.id, "app")
             let src = "namespace demo;\n@derive(Copy) priv struct Decoy {}\npriv fn Decoy.ping(d: Decoy) -> u64 { 1u64 }\n@derive(Copy) pub struct Live {}\npub fn Live.ping(l: Live) -> u64 { 2u64 }\nfn bad(l: Live) -> u64 { l.ping(); \"nope\" }\nfn bad_live(l: Live) -> Live { l.ping(); \"nope\" }\n"
-            let delta = blood.ingest.IngestDelta {
+            let delta = luce.ingest.IngestDelta {
                 pkgs: [app.clone()]
-                ops: [.Upsert { unit: blood.ingest.SourceUnit { path: "src/own.blood", batch: "app", text: src } }]
+                ops: [.Upsert { unit: luce.ingest.SourceUnit { path: "src/own.luce", batch: "app", text: src } }]
             }
             let decls: Vec<V2Decl> = []
             let sites = ImportSites {}
             let edits = import_query_edits(mut owner, QueryStd {}, delta, .WhenClean, [], 1, names, mut decls, mut sites)?
-            let _ = blood.query.ingest_k2(mut owner, move edits)?
+            let _ = luce.query.ingest_k2(mut owner, move edits)?
             let catalog = owner.admit_catalog()?
-            let bad_found: Option<blood_core.DefId> = .None
-            let bad_live_found: Option<blood_core.DefId> = .None
+            let bad_found: Option<luce_core.DefId> = .None
+            let bad_live_found: Option<luce_core.DefId> = .None
             for entry in catalog {
-                let full = blood.declared_join(entry.name.ns, entry.name.label)
-                if full == "demo.bad" { bad_found = Option<blood_core.DefId>.Some { value: entry.id } }
-                if full == "demo.bad_live" { bad_live_found = Option<blood_core.DefId>.Some { value: entry.id } }
+                let full = luce.declared_join(entry.name.ns, entry.name.label)
+                if full == "demo.bad" { bad_found = Option<luce_core.DefId>.Some { value: entry.id } }
+                if full == "demo.bad_live" { bad_live_found = Option<luce_core.DefId>.Some { value: entry.id } }
             }
             let bad_id = bad_found ?? fail NotFound {}
             let bad_live_id = bad_live_found ?? fail NotFound {}
             let q = evidence_request()
             q.scope = .Roots([
-                blood.query.member_product(bad_id, .Check)
-                blood.query.member_product(bad_live_id, .Check)
-                blood.query.member_product(bad_id, .Access)
+                luce.query.member_product(bad_id, .Check)
+                luce.query.member_product(bad_live_id, .Check)
+                luce.query.member_product(bad_id, .Access)
             ])
             qv2_pkg_parameters(names, [app], [], mut q)
-            let cs = blood.query.QuerySession.check(move owner, q)?
+            let cs = luce.query.QuerySession.check(move owner, q)?
             defer cs.close()
             assert cs.result.issues.len() != 0u64
             let contexts = query_issue_contexts(mut cs, sites)
             let ctx = contexts.get_cloned(bad_id) ?? fail NotFound {}
             let sctx = match ctx {
-                blood.diag.DiagSpanContext.Store { ctx: store_ctx } => store_ctx
+                luce.diag.DiagSpanContext.Store { ctx: store_ctx } => store_ctx
                 _ => fail NotFound {}
             }
             let has_decoy = false
@@ -765,23 +765,23 @@ test "dx wiring: query_pinned_target_at drops body-only pinned slots and keeps i
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", blood.query.K2_WRITER, "main", mut cuts)?
-            let owner = blood.store_v2.recover_tip("/store")?
-            let names = blood.resolve.spec_names(["demo.E", "demo.ext_helper"])
-            let draft = blood.resolve.spec_resolve("namespace demo;\nfn f(x: E) -> u64 { ext_helper(); 0u64 }\n", names)?
-            let sealed = blood.ingest.seal_bound_draft(draft)?
-            let blood.ingest.SealedDraft { slot_form, targets } = sealed
-            let iface_pin = blood.zero_hash()
-            let body_pin = blood.zero_hash()
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", luce.query.K2_WRITER, "main", mut cuts)?
+            let owner = luce.store_v2.recover_tip("/store")?
+            let names = luce.resolve.spec_names(["demo.E", "demo.ext_helper"])
+            let draft = luce.resolve.spec_resolve("namespace demo;\nfn f(x: E) -> u64 { ext_helper(); 0u64 }\n", names)?
+            let sealed = luce.ingest.seal_bound_draft(draft)?
+            let luce.ingest.SealedDraft { slot_form, targets } = sealed
+            let iface_pin = luce.zero_hash()
+            let body_pin = luce.zero_hash()
             let iface_idx = std.u64.MAX
             let body_idx = std.u64.MAX
-            let sem_targets: Vec<blood.query.DraftSlot> = Vec.with_capacity<blood.query.DraftSlot>(targets.len())
+            let sem_targets: Vec<luce.query.DraftSlot> = Vec.with_capacity<luce.query.DraftSlot>(targets.len())
             for t in targets {
                 match t {
                     .Pinned { def } => {
                         let idx = sem_targets.len()
-                        sem_targets.push(blood.query.DraftSlot.Pinned(def))
+                        sem_targets.push(luce.query.DraftSlot.Pinned(def))
                         if idx < slot_form.slots.len() && slot_form.slots[idx].iface {
                             iface_idx = idx
                             iface_pin = def
@@ -794,7 +794,7 @@ test "dx wiring: query_pinned_target_at drops body-only pinned slots and keeps i
                 }
             }
             assert iface_idx != std.u64.MAX && body_idx != std.u64.MAX
-            let member = blood.query.SemanticDraft {
+            let member = luce.query.SemanticDraft {
                 form: slot_form
                 visibility: .Public
                 trust: .User
@@ -802,25 +802,25 @@ test "dx wiring: query_pinned_target_at drops body-only pinned slots and keeps i
                 targets: sem_targets
                 buckets: []
             }
-            let body = blood.query.draft_definition(move member)?
-            let name = blood.store_v2.named("main", "demo", "f")
-            let edit = blood_core.EditOp.CreateDef {
-                birth: blood_core.Birth.Fresh(blood_core.DraftId { index: 1u32 })
+            let body = luce.query.draft_definition(move member)?
+            let name = luce.store_v2.named("main", "demo", "f")
+            let edit = luce_core.EditOp.CreateDef {
+                birth: luce_core.Birth.Fresh(luce_core.DraftId { index: 1u32 })
                 name
                 body
             }
-            let _ = blood.query.ingest_k2(mut owner, [edit])?
+            let _ = luce.query.ingest_k2(mut owner, [edit])?
             let catalog = owner.admit_catalog()?
-            let f_found: Option<blood_core.DefId> = .None
+            let f_found: Option<luce_core.DefId> = .None
             for entry in catalog {
-                if blood.declared_join(entry.name.ns, entry.name.label) == "demo.f" {
-                    f_found = Option<blood_core.DefId>.Some { value: entry.id }
+                if luce.declared_join(entry.name.ns, entry.name.label) == "demo.f" {
+                    f_found = Option<luce_core.DefId>.Some { value: entry.id }
                 }
             }
             let f_id = f_found ?? fail NotFound {}
             let q = evidence_request()
             q.scope = .Roots([])
-            let cs = blood.query.QuerySession.inspect(move owner, q)?
+            let cs = luce.query.QuerySession.inspect(move owner, q)?
             defer cs.close()
             let cache = QueryDiagNameCache {}
             let iface_target = query_pinned_target_at(mut cs, mut cache, f_id, iface_idx)

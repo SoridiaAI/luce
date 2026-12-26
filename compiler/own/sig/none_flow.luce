@@ -1,4 +1,4 @@
-namespace blood.own;
+namespace luce.own;
 
 priv const SG_NONE_DEPTH: u64 = 8
 priv const SG_NONE_BUDGET: u64 = 256
@@ -7,27 +7,27 @@ priv const SG_NONE_BUDGET: u64 = 256
 priv enum SgNoneStep { Pass, Kill, Fail }
 
 /// Whether `site` targets any place rooted at `root` (failing closed if out of bounds).
-priv fn sg_site_hits_root(g: blood.cfg.Cfg, site: blood.cfg.UseId, root: blood.cfg.Root) -> bool {
-    let ui = blood.Ordinal.index(site)
+priv fn sg_site_hits_root(g: luce.cfg.Cfg, site: luce.cfg.UseId, root: luce.cfg.Root) -> bool {
+    let ui = luce.Ordinal.index(site)
     if ui >= g.uses.rows.len() { return true }
-    let pi = blood.Ordinal.index(g.uses.rows[ui].place)
+    let pi = luce.Ordinal.index(g.uses.rows[ui].place)
     pi >= g.places.rows.len() || g.places.rows[pi].root == root
 }
 
 /// Whether `site` is a `Use.Mut` targeting any place rooted at `root` (failing closed if out of
 /// bounds).
-priv fn sg_site_muts_root(g: blood.cfg.Cfg, site: blood.cfg.UseId, root: blood.cfg.Root) -> bool {
-    let ui = blood.Ordinal.index(site)
+priv fn sg_site_muts_root(g: luce.cfg.Cfg, site: luce.cfg.UseId, root: luce.cfg.Root) -> bool {
+    let ui = luce.Ordinal.index(site)
     if ui >= g.uses.rows.len() { return true }
-    g.uses.rows[ui].how is blood.cfg.Use.Mut && sg_site_hits_root(g, site, root)
+    g.uses.rows[ui].how is luce.cfg.Use.Mut && sg_site_hits_root(g, site, root)
 }
 
 /// Whether any argument of an `Op.Call` mutably touches `root`.
-priv fn sg_args_mut_root(g: blood.cfg.Cfg, args: Vec<blood.cfg.Arg>, conventions: Vec<blood.Binder>, root: blood.cfg.Root) -> bool {
+priv fn sg_args_mut_root(g: luce.cfg.Cfg, args: Vec<luce.cfg.Arg>, conventions: Vec<luce.Binder>, root: luce.cfg.Root) -> bool {
     for i: u64 in 0..args.len() {
         let hits = match args[i] {
-            blood.cfg.Arg.Site { site } => sg_site_muts_root(g, site, root)
-            blood.cfg.Arg.Temp { temp } => root == (blood.cfg.Root.Temp { temp }) && (i >= conventions.len() || conventions[i] is blood.Binder.Mut)
+            luce.cfg.Arg.Site { site } => sg_site_muts_root(g, site, root)
+            luce.cfg.Arg.Temp { temp } => root == (luce.cfg.Root.Temp { temp }) && (i >= conventions.len() || conventions[i] is luce.Binder.Mut)
         }
         if hits { return true }
     }
@@ -37,27 +37,27 @@ priv fn sg_args_mut_root(g: blood.cfg.Cfg, args: Vec<blood.cfg.Arg>, conventions
 /// Whether `op` is a call to a non-generic `extern service` method where every mutable occurrence
 /// of `root` is a whole-root `@ptr mut std.Option<[T]>` of plain bits. That ABI passes only the
 /// slice data pointer (`NULL` for `None`) and can never replace the `Option` tag or header.
-priv fn sg_is_element_only_ptr_mut_use(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, op: blood.cfg.OpId, root: blood.cfg.Root) -> bool {
-    let oi = blood.Ordinal.index(op)
+priv fn sg_is_element_only_ptr_mut_use(g: luce.cfg.Cfg, env: luce.Sigs, domains: BodyDomains, op: luce.cfg.OpId, root: luce.cfg.Root) -> bool {
+    let oi = luce.Ordinal.index(op)
     if oi >= g.ops.rows.len() { return false }
-    let blood.cfg.Op.Call { callee, args, conventions, .. } = g.ops.rows[oi] else { return false }
-    let blood.Callee.Op { slot, op: which } = callee else { return false }
-    let Option.Some { value: row } = blood.row_at(env, blood.SlotPath { slots: [slot] }) else { return false }
+    let luce.cfg.Op.Call { callee, args, conventions, .. } = g.ops.rows[oi] else { return false }
+    let luce.Callee.Op { slot, op: which } = callee else { return false }
+    let Option.Some { value: row } = luce.row_at(env, luce.SlotPath { slots: [slot] }) else { return false }
     if row.to_u64() >= env.sig_count() { return false }
     let sig = env.sig_view(row.to_u64())
     if sig.generics.len() != 0 { return false }
-    let blood.SigNode.Service { ops, foreign, .. } = sig.node else { return false }
+    let luce.SigNode.Service { ops, foreign, .. } = sig.node else { return false }
     if !foreign || which.to_u64() >= ops.len() { return false }
     let method = ops[which.to_u64()].clone()
     if (method.symbol ?? "") == "" || method.params.len() != args.len() || conventions.len() != args.len() { return false }
     for i: u64 in 0..args.len() {
         let mut_hit = false
         match args[i] {
-            blood.cfg.Arg.Site { site } => {
-                let ui = blood.Ordinal.index(site)
+            luce.cfg.Arg.Site { site } => {
+                let ui = luce.Ordinal.index(site)
                 if ui >= g.uses.rows.len() { return false }
-                if g.uses.rows[ui].how is blood.cfg.Use.Mut {
-                    let pi = blood.Ordinal.index(g.uses.rows[ui].place)
+                if g.uses.rows[ui].how is luce.cfg.Use.Mut {
+                    let pi = luce.Ordinal.index(g.uses.rows[ui].place)
                     if pi >= g.places.rows.len() { return false }
                     if g.places.rows[pi].root == root {
                         if g.places.rows[pi].steps.len() != 0 { return false }
@@ -65,54 +65,54 @@ priv fn sg_is_element_only_ptr_mut_use(g: blood.cfg.Cfg, env: blood.Sigs, domain
                     }
                 }
             }
-            blood.cfg.Arg.Temp { temp } => {
-                if conventions[i] is blood.Binder.Mut && root == (blood.cfg.Root.Temp { temp }) { mut_hit = true }
+            luce.cfg.Arg.Temp { temp } => {
+                if conventions[i] is luce.Binder.Mut && root == (luce.cfg.Root.Temp { temp }) { mut_hit = true }
             }
         }
         if !mut_hit { continue }
         let is_ptr = i < 64 && ((method.ptr_params >> i) & 1) != 0
-        if !is_ptr || !(method.params[i].binder is blood.Binder.Mut) { return false }
+        if !is_ptr || !(method.params[i].binder is luce.Binder.Mut) { return false }
         if !sg_option_bits_slice(g, env, domains, sg_arg_ty(g, args[i]), false) { return false }
     }
     true
 }
 
-priv fn sg_none_arg_root(g: blood.cfg.Cfg, arg: blood.cfg.Arg) -> Option<blood.cfg.Root> {
+priv fn sg_none_arg_root(g: luce.cfg.Cfg, arg: luce.cfg.Arg) -> Option<luce.cfg.Root> {
     match arg {
-        blood.cfg.Arg.Temp { temp } => {
-            if blood.Ordinal.index(temp) < g.temps.rows.len() { return Option.Some { value: blood.cfg.Root.Temp { temp } } }
+        luce.cfg.Arg.Temp { temp } => {
+            if luce.Ordinal.index(temp) < g.temps.rows.len() { return Option.Some { value: luce.cfg.Root.Temp { temp } } }
             Option.None
         }
-        blood.cfg.Arg.Site { site } => {
-            let ui = blood.Ordinal.index(site)
+        luce.cfg.Arg.Site { site } => {
+            let ui = luce.Ordinal.index(site)
             if ui >= g.uses.rows.len() { return Option.None }
-            let pi = blood.Ordinal.index(g.uses.rows[ui].place)
+            let pi = luce.Ordinal.index(g.uses.rows[ui].place)
             if pi >= g.places.rows.len() || g.places.rows[pi].steps.len() != 0 { return Option.None }
-            if g.places.rows[pi].root is blood.cfg.Root.Arena { return Option.None }
+            if g.places.rows[pi].root is luce.cfg.Root.Arena { return Option.None }
             Option.Some { value: g.places.rows[pi].root }
         }
     }
 }
 
-priv fn sg_none_step(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, rpo: RpoCfg, root: blood.cfg.Root, bi: u64, pos: u64, depth: u64, mut budget: u64) -> SgNoneStep {
+priv fn sg_none_step(g: luce.cfg.Cfg, env: luce.Sigs, domains: BodyDomains, rpo: RpoCfg, root: luce.cfg.Root, bi: u64, pos: u64, depth: u64, mut budget: u64) -> SgNoneStep {
     let op_id = g.blocks.rows[bi].ops[pos]
-    let oi = blood.Ordinal.index(op_id)
+    let oi = luce.Ordinal.index(op_id)
     if oi >= g.ops.rows.len() { return SgNoneStep.Fail }
     match g.ops.rows[oi] {
-        blood.cfg.Op.Fill { dst, src } => {
-            let pi = blood.Ordinal.index(dst)
+        luce.cfg.Op.Fill { dst, src } => {
+            let pi = luce.Ordinal.index(dst)
             if pi >= g.places.rows.len() { return SgNoneStep.Fail }
             if g.places.rows[pi].root != root { return SgNoneStep.Pass }
             if g.places.rows[pi].steps.len() != 0 { return SgNoneStep.Fail }
-            if sg_arg_is_none_before(g, env, domains, rpo, blood.cfg.Arg.Temp { temp: src }, bi, pos, depth + 1, mut budget) {
+            if sg_arg_is_none_before(g, env, domains, rpo, luce.cfg.Arg.Temp { temp: src }, bi, pos, depth + 1, mut budget) {
                 SgNoneStep.Kill
             } else {
                 SgNoneStep.Fail
             }
         }
-        blood.cfg.Op.Bind { local: bound, site } => {
-            if root is blood.cfg.Root.Local { local } && bound == local {
-                if sg_arg_is_none_before(g, env, domains, rpo, blood.cfg.Arg.Site { site }, bi, pos, depth + 1, mut budget) {
+        luce.cfg.Op.Bind { local: bound, site } => {
+            if root is luce.cfg.Root.Local { local } && bound == local {
+                if sg_arg_is_none_before(g, env, domains, rpo, luce.cfg.Arg.Site { site }, bi, pos, depth + 1, mut budget) {
                     SgNoneStep.Kill
                 } else {
                     SgNoneStep.Fail
@@ -123,9 +123,9 @@ priv fn sg_none_step(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, rp
                 SgNoneStep.Pass
             }
         }
-        blood.cfg.Op.Make { dst, shape, parts } => {
-            if root is blood.cfg.Root.Temp { temp } && dst == temp {
-                if shape is blood.cfg.Shape.Enum { variant } && variant == 0u32 && parts.len() == 0 {
+        luce.cfg.Op.Make { dst, shape, parts } => {
+            if root is luce.cfg.Root.Temp { temp } && dst == temp {
+                if shape is luce.cfg.Shape.Enum { variant } && variant == 0u32 && parts.len() == 0 {
                     SgNoneStep.Kill
                 } else {
                     SgNoneStep.Fail
@@ -134,15 +134,15 @@ priv fn sg_none_step(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, rp
                 SgNoneStep.Pass
             }
         }
-        blood.cfg.Op.Read { dst, site } => {
-            if root is blood.cfg.Root.Temp { temp } && dst == temp {
-                if sg_arg_is_none_before(g, env, domains, rpo, blood.cfg.Arg.Site { site }, bi, pos, depth + 1, mut budget) {
+        luce.cfg.Op.Read { dst, site } => {
+            if root is luce.cfg.Root.Temp { temp } && dst == temp {
+                if sg_arg_is_none_before(g, env, domains, rpo, luce.cfg.Arg.Site { site }, bi, pos, depth + 1, mut budget) {
                     SgNoneStep.Kill
                 } else {
                     SgNoneStep.Fail
                 }
             } else if sg_site_muts_root(g, site, root) {
-                let ui = blood.Ordinal.index(site)
+                let ui = luce.Ordinal.index(site)
                 if ui < rpo.use_consumer.len() && rpo.use_consumer[ui] != op_id && sg_is_element_only_ptr_mut_use(g, env, domains, rpo.use_consumer[ui], root) {
                     SgNoneStep.Pass
                 } else {
@@ -152,52 +152,52 @@ priv fn sg_none_step(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, rp
                 SgNoneStep.Pass
             }
         }
-        blood.cfg.Op.Call { dst, args, conventions, .. } => {
-            if root is blood.cfg.Root.Temp { temp } && dst == temp { return SgNoneStep.Fail }
+        luce.cfg.Op.Call { dst, args, conventions, .. } => {
+            if root is luce.cfg.Root.Temp { temp } && dst == temp { return SgNoneStep.Fail }
             if sg_args_mut_root(g, args, conventions, root) {
                 if sg_is_element_only_ptr_mut_use(g, env, domains, op_id, root) { SgNoneStep.Pass } else { SgNoneStep.Fail }
             } else {
                 SgNoneStep.Pass
             }
         }
-        blood.cfg.Op.Intrinsic { dst, row, args, .. } => {
-            if root is blood.cfg.Root.Temp { temp } && dst == temp { return SgNoneStep.Fail }
+        luce.cfg.Op.Intrinsic { dst, row, args, .. } => {
+            if root is luce.cfg.Root.Temp { temp } && dst == temp { return SgNoneStep.Fail }
             for a in args {
                 match a {
-                    blood.cfg.Arg.Site { site } => if sg_site_muts_root(g, site, root) || (row is blood.intrinsics.IntrinsicId.Lend && sg_site_hits_root(g, site, root)) { return SgNoneStep.Fail }
-                    blood.cfg.Arg.Temp { temp } => if root == (blood.cfg.Root.Temp { temp }) { return SgNoneStep.Fail }
+                    luce.cfg.Arg.Site { site } => if sg_site_muts_root(g, site, root) || (row is luce.intrinsics.IntrinsicId.Lend && sg_site_hits_root(g, site, root)) { return SgNoneStep.Fail }
+                    luce.cfg.Arg.Temp { temp } => if root == (luce.cfg.Root.Temp { temp }) { return SgNoneStep.Fail }
                 }
             }
             SgNoneStep.Pass
         }
-        blood.cfg.Op.Pure { dst, args, .. } => {
-            if root is blood.cfg.Root.Temp { temp } && dst == temp { return SgNoneStep.Fail }
+        luce.cfg.Op.Pure { dst, args, .. } => {
+            if root is luce.cfg.Root.Temp { temp } && dst == temp { return SgNoneStep.Fail }
             for a in args {
-                if a is blood.cfg.Arg.Site { site } && sg_site_muts_root(g, site, root) { return SgNoneStep.Fail }
+                if a is luce.cfg.Arg.Site { site } && sg_site_muts_root(g, site, root) { return SgNoneStep.Fail }
             }
             SgNoneStep.Pass
         }
-        blood.cfg.Op.Closure { dst, captures, .. } => {
-            if root is blood.cfg.Root.Temp { temp } && dst == temp { return SgNoneStep.Fail }
+        luce.cfg.Op.Closure { dst, captures, .. } => {
+            if root is luce.cfg.Root.Temp { temp } && dst == temp { return SgNoneStep.Fail }
             for site in captures {
                 if sg_site_muts_root(g, site, root) { return SgNoneStep.Fail }
             }
             SgNoneStep.Pass
         }
-        blood.cfg.Op.SpliceMut { site } => {
-            let ui = blood.Ordinal.index(site)
+        luce.cfg.Op.SpliceMut { site } => {
+            let ui = luce.Ordinal.index(site)
             if ui >= g.uses.rows.len() { return SgNoneStep.Fail }
-            let pi = blood.Ordinal.index(g.uses.rows[ui].place)
+            let pi = luce.Ordinal.index(g.uses.rows[ui].place)
             if pi >= g.places.rows.len() || g.places.rows[pi].root == root { SgNoneStep.Fail } else { SgNoneStep.Pass }
         }
-        blood.cfg.Op.ScopeEnd { locals } => {
-            if root is blood.cfg.Root.Local { local } && locals.contains(local) { SgNoneStep.Fail } else { SgNoneStep.Pass }
+        luce.cfg.Op.ScopeEnd { locals } => {
+            if root is luce.cfg.Root.Local { local } && locals.contains(local) { SgNoneStep.Fail } else { SgNoneStep.Pass }
         }
-        blood.cfg.Op.Assert | blood.cfg.Op.Enter | blood.cfg.Op.Leave => SgNoneStep.Pass
+        luce.cfg.Op.Assert | luce.cfg.Op.Enter | luce.cfg.Op.Leave => SgNoneStep.Pass
     }
 }
 
-priv fn sg_scan_none_block(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, rpo: RpoCfg, root: blood.cfg.Root, bi: u64, end_pos: u64, depth: u64, mut budget: u64) -> SgNoneStep {
+priv fn sg_scan_none_block(g: luce.cfg.Cfg, env: luce.Sigs, domains: BodyDomains, rpo: RpoCfg, root: luce.cfg.Root, bi: u64, end_pos: u64, depth: u64, mut budget: u64) -> SgNoneStep {
     let idx = end_pos
     while idx > 0 {
         idx = idx - 1
@@ -210,18 +210,18 @@ priv fn sg_scan_none_block(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomai
     SgNoneStep.Pass
 }
 
-priv fn sg_push_none_preds(g: blood.cfg.Cfg, rpo: RpoCfg, root: blood.cfg.Root, bi: u64, mut visited_full: Vec<bool>, mut work: Vec<blood.cfg.BlockId>) -> bool {
+priv fn sg_push_none_preds(g: luce.cfg.Cfg, rpo: RpoCfg, root: luce.cfg.Root, bi: u64, mut visited_full: Vec<bool>, mut work: Vec<luce.cfg.BlockId>) -> bool {
     let n_blocks = g.blocks.rows.len()
-    if bi == blood.Ordinal.index(g.entry) { return false }
-    let bid: blood.cfg.BlockId = blood.Ordinal.of(bi)
-    if root is blood.cfg.Root.Temp { temp } {
+    if bi == luce.Ordinal.index(g.entry) { return false }
+    let bid: luce.cfg.BlockId = luce.Ordinal.of(bi)
+    if root is luce.cfg.Root.Temp { temp } {
         for bp in g.blocks.rows[bi].params { if bp.temp == temp { return false } }
     }
     for pred in rpo.preds[bi] {
-        let pi = blood.Ordinal.index(pred)
+        let pi = luce.Ordinal.index(pred)
         if pi >= n_blocks || !rpo.reached[pi] { continue }
-        if root is blood.cfg.Root.Temp { temp } {
-            if g.blocks.rows[pi].term is blood.cfg.Term.Fallible { failures, .. } {
+        if root is luce.cfg.Root.Temp { temp } {
+            if g.blocks.rows[pi].term is luce.cfg.Term.Fallible { failures, .. } {
                 for ci: u64 in 0..failures.len() { if failures[ci].to == bid && failures[ci].error == temp { return false } }
             }
         }
@@ -233,16 +233,16 @@ priv fn sg_push_none_preds(g: blood.cfg.Cfg, rpo: RpoCfg, root: blood.cfg.Root, 
     true
 }
 
-priv fn sg_arg_is_none_before(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, rpo: RpoCfg, arg: blood.cfg.Arg, bi: u64, pos: u64, depth: u64, mut budget: u64) -> bool {
+priv fn sg_arg_is_none_before(g: luce.cfg.Cfg, env: luce.Sigs, domains: BodyDomains, rpo: RpoCfg, arg: luce.cfg.Arg, bi: u64, pos: u64, depth: u64, mut budget: u64) -> bool {
     let Option.Some { value: root } = sg_none_arg_root(g, arg) else { return false }
     sg_root_is_none_before(g, env, domains, rpo, root, bi, pos, depth, mut budget)
 }
 
-priv fn sg_root_is_none_before(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, rpo: RpoCfg, root: blood.cfg.Root, start_bi: u64, start_pos: u64, depth: u64, mut budget: u64) -> bool {
+priv fn sg_root_is_none_before(g: luce.cfg.Cfg, env: luce.Sigs, domains: BodyDomains, rpo: RpoCfg, root: luce.cfg.Root, start_bi: u64, start_pos: u64, depth: u64, mut budget: u64) -> bool {
     if depth >= SG_NONE_DEPTH || budget == 0 { return false }
     budget = budget - 1
-    if root is blood.cfg.Root.Local { local } {
-        let li = blood.Ordinal.index(local)
+    if root is luce.cfg.Root.Local { local } {
+        let li = luce.Ordinal.index(local)
         if li < g.header.param_count.to_u64() || li >= g.locals.rows.len() { return false }
         for cl in g.closures.rows { if cl.captures.contains(local) { return false } }
     }
@@ -250,7 +250,7 @@ priv fn sg_root_is_none_before(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyD
     // Leave `start_bi` unmarked during its partial prefix scan so a loop back-edge re-enters and
     // scans the full block from its end, catching writes after `start_pos`.
     let visited_full = Vec.filled(n_blocks, false)
-    let work: Vec<blood.cfg.BlockId> = []
+    let work: Vec<luce.cfg.BlockId> = []
     match sg_scan_none_block(g, env, domains, rpo, root, start_bi, start_pos, depth, mut budget) {
         SgNoneStep.Fail => return false
         SgNoneStep.Kill => return true
@@ -260,7 +260,7 @@ priv fn sg_root_is_none_before(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyD
     }
     while work.len() > 0 {
         let cur = work.pop() ?? break
-        let ci = blood.Ordinal.index(cur)
+        let ci = luce.Ordinal.index(cur)
         match sg_scan_none_block(g, env, domains, rpo, root, ci, g.blocks.rows[ci].ops.len(), depth, mut budget) {
             SgNoneStep.Fail => return false
             SgNoneStep.Kill => ()
@@ -276,13 +276,13 @@ priv fn sg_root_is_none_before(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyD
 /// every reaching path from entry, via a backward CFG traversal. Used for `@ptr mut Option<[T]>`,
 /// where C receives `NULL` and writes no slice elements, because `check_handles_writable` requires
 /// a `Mut` loan on every `VariantField` slice path even when `Some` is inactive.
-priv fn sg_option_none_arg(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, call_op: blood.cfg.OpId, arg: blood.cfg.Arg) -> bool {
+priv fn sg_option_none_arg(g: luce.cfg.Cfg, env: luce.Sigs, domains: BodyDomains, call_op: luce.cfg.OpId, arg: luce.cfg.Arg) -> bool {
     let n_blocks = g.blocks.rows.len()
-    if blood.Ordinal.index(g.entry) >= n_blocks || blood.Ordinal.index(call_op) >= g.ops.rows.len() { return false }
+    if luce.Ordinal.index(g.entry) >= n_blocks || luce.Ordinal.index(call_op) >= g.ops.rows.len() { return false }
     let Option.Some { value: root } = sg_none_arg_root(g, arg) else { return false }
     if !sg_is_element_only_ptr_mut_use(g, env, domains, call_op, root) { return false }
     let rpo = mode_graph(g)
-    let bi = blood.Ordinal.index(rpo.op_block[blood.Ordinal.index(call_op)])
+    let bi = luce.Ordinal.index(rpo.op_block[luce.Ordinal.index(call_op)])
     if bi >= n_blocks || !rpo.reached[bi] { return false }
     let pos: u64 = std.u64.MAX
     for i: u64 in 0..g.blocks.rows[bi].ops.len() {

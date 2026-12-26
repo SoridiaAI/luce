@@ -2,9 +2,9 @@
 /// checked for storage taken out of a borrow at its storage (`check_owned_value`): what its view
 /// positions borrow, and a lender set a call states for it, stay theirs to carry, as a pure
 /// view's loans do.
-namespace blood.own;
+namespace luce.own;
 
-priv fn mixed(src: str, want: str) -> str fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
+priv fn mixed(src: str, want: str) -> str fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported } {
     compile_probe_closed("${STRICT_STD}${src}", want)?.verdict
 }
 
@@ -56,8 +56,8 @@ priv fn probe_reject(src: str, want: str) -> str fails { std.Malformed, NotFound
     try {
         mixed(src, want)?
     } catch {
-        blood.Rejected { diags } => blood.code_name(diags[0].code)
-        blood.Unsupported { feature, .. } => "unsup:${blood.feature_name(feature)}"
+        luce.Rejected { diags } => luce.code_name(diags[0].code)
+        luce.Unsupported { feature, .. } => "unsup:${luce.feature_name(feature)}"
         _ => ?
     }
 }
@@ -135,31 +135,31 @@ test "issue 2872: capturing closures, std.Storable, and borrow-bearing composite
     assert mixed("${P0_STD}${sh_src}fn ok(move o: lib.Outer) -> (lib.Outer, lib.Outer) { dup<lib.Outer>(move o) }", ".ok")? == "accepted"
     let sh_p = compile_probe_closed("${STRICT_STD}${P0_STD}${sh_src}fn keep(i: lib.Inner, o: lib.Outer) { let _ = i\n let _ = o }", ".keep")?
     assert sh_p.verdict == "accepted"
-    let .Named { slot: in_slot, .. } = sh_p.cfg.types.nodes[blood.Ordinal.index(sh_p.cfg.locals.rows[0].ty)] else {
+    let .Named { slot: in_slot, .. } = sh_p.cfg.types.nodes[luce.Ordinal.index(sh_p.cfg.locals.rows[0].ty)] else {
         assert false
         return
     }
-    let .Some(in_row) = blood.row_at(sh_p.env, in_slot) else {
+    let .Some(in_row) = luce.row_at(sh_p.env, in_slot) else {
         assert false
         return
     }
     let in_facts = nominal_shell_facts(sh_p.env.sig_view(in_row.to_u64()), sh_p.env, [], false)
-    assert (in_facts.flags & blood.SHELL_NEEDS_FIELDS) != 0 && (in_facts.flags & blood.SHELL_HOLDS_REF) == 0
+    assert (in_facts.flags & luce.SHELL_NEEDS_FIELDS) != 0 && (in_facts.flags & luce.SHELL_HOLDS_REF) == 0
     assert (in_facts.packet & 3u8) == 1u8
-    let .Named { slot: out_slot, .. } = sh_p.cfg.types.nodes[blood.Ordinal.index(sh_p.cfg.locals.rows[1].ty)] else {
+    let .Named { slot: out_slot, .. } = sh_p.cfg.types.nodes[luce.Ordinal.index(sh_p.cfg.locals.rows[1].ty)] else {
         assert false
         return
     }
-    let .Some(out_row) = blood.row_at(sh_p.env, out_slot) else {
+    let .Some(out_row) = luce.row_at(sh_p.env, out_slot) else {
         assert false
         return
     }
     let out_env = sh_p.env.clone()
     out_env.slot = [e ?? std.u32.MAX for e in sh_p.env.edges[out_row.to_u64()]]
-    let out_deps: Vec<Option<blood.NominalShellFacts>> = Vec.filled(out_env.sig_count(), .None)
+    let out_deps: Vec<Option<luce.NominalShellFacts>> = Vec.filled(out_env.sig_count(), .None)
     out_deps[in_row.to_u64()] = .Some(in_facts)
     let out_facts = nominal_shell_facts(sh_p.env.sig_view(out_row.to_u64()), out_env, out_deps, false)
-    assert (out_facts.flags & blood.SHELL_NEEDS_FIELDS) != 0 && (out_facts.flags & blood.SHELL_HOLDS_REF) == 0
+    assert (out_facts.flags & luce.SHELL_NEEDS_FIELDS) != 0 && (out_facts.flags & luce.SHELL_HOLDS_REF) == 0
     assert (out_facts.packet & 3u8) == 1u8
     // Any composite mixing a `fn` pointer with a real borrow (`view`, slice, `BorrowedFd`,
     // recursive view) stays fail-closed.

@@ -1,11 +1,11 @@
 /// K2 lint target resolution tests.
-namespace blood.drive
+namespace luce.drive
 
 priv fn lft_k2_member(lo: u64, move pkg: str, move ns: str, move label: str, move full: str, move path: str) -> LintMember {
-    let empty_def = blood.Def {
-        stem: blood.zero_hash(),
-        iface_stem: blood.zero_hash(),
-        kind: blood.DefKind.Struct { origin: [0u8; 16], ownership: blood.DeclOwnership.Affine, type_params: [], fields: [] },
+    let empty_def = luce.Def {
+        stem: luce.zero_hash(),
+        iface_stem: luce.zero_hash(),
+        kind: luce.DefKind.Struct { origin: [0u8; 16], ownership: luce.DeclOwnership.Affine, type_params: [], fields: [] },
         slots: [],
         group: Option.None,
         refs: [],
@@ -14,20 +14,20 @@ priv fn lft_k2_member(lo: u64, move pkg: str, move ns: str, move label: str, mov
         pats: [],
     }
     LintMember {
-        id: blood_core.DefId { hi: 1, lo },
-        name: blood_core.DefName { pkg, ns, label },
+        id: luce_core.DefId { hi: 1, lo },
+        name: luce_core.DefName { pkg, ns, label },
         full: full.clone(),
         key: full,
         path,
         is_test: false,
-        vis: blood.lint.Visibility.Public,
-        trust: blood.PackageTrust.User,
+        vis: luce.lint.Visibility.Public,
+        trust: luce.PackageTrust.User,
         def: empty_def,
         open: [],
         sig: .None,
-        def_hash: blood.zero_hash(),
+        def_hash: luce.zero_hash(),
         checked: .None,
-        env: blood.Sigs.empty(),
+        env: luce.Sigs.empty(),
         refs: [],
         line: 1,
         lines: 1,
@@ -39,11 +39,11 @@ priv fn lft_k2_member(lo: u64, move pkg: str, move ns: str, move label: str, mov
     }
 }
 
-priv fn lft_exec_k2(db: str, root: str, move targets: Vec<str>, id: blood.emit.BinaryIdentity) -> blood.diag.Rendered needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { blood.drive_core.IoFailed, blood.drive_core.BackingRefused, blood.drive_core.Corrupt } {
-    blood.dev_x64.enable_test_host_override()
-    let prof = blood.drive_core.RunProfile.with_sink(.Off)
+priv fn lft_exec_k2(db: str, root: str, move targets: Vec<str>, id: luce.emit.BinaryIdentity) -> luce.diag.Rendered needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { luce.drive_core.IoFailed, luce.drive_core.BackingRefused, luce.drive_core.Corrupt } {
+    luce.dev_x64.enable_test_host_override()
+    let prof = luce.drive_core.RunProfile.with_sink(.Off)
     let lib = QueryStd {}
-    let inv = CliInvocation { db: db.clone(), branch: "main", format: blood.diag.RenderFormat.Compact, cmd: Command.Lint { targets, fix: Option<Apply>.None } }
+    let inv = CliInvocation { db: db.clone(), branch: "main", format: luce.diag.RenderFormat.Compact, cmd: Command.Lint { targets, fix: Option<Apply>.None } }
     exec_lint_v2(inv, root, mut lib, id, mut prof)?
 }
 
@@ -59,29 +59,29 @@ test "lint target resolution picks a checkout directory ahead of an exact public
     let dotted_src = "namespace dotted;\npub fn copy_it(x: u64) -> u64 { x.clone() }\n"
     let empty_src = "// Definition-free loaded file.\n"
 
-    assert blood.drive_core.path_is_drive_prefix("C:\\work\\repo\\sub")
-    assert blood.drive_core.path_is_drive_prefix("c:\\work\\repo\\bare_empty")
-    assert !blood.drive_core.path_is_drive_prefix("top.blood:sub")
+    assert luce.drive_core.path_is_drive_prefix("C:\\work\\repo\\sub")
+    assert luce.drive_core.path_is_drive_prefix("c:\\work\\repo\\bare_empty")
+    assert !luce.drive_core.path_is_drive_prefix("top.luce:sub")
 
 
     // Direct `lint_k2_select` checks for definition-free directories, explicit directories (`sub/`,
     // `bare_empty/`, `.`, and unmatched `solo/`), and Windows drive-prefixed paths (`C:\...`).
     let k2_members: Vec<LintMember> = [
-        lft_k2_member(1, "demo", "", "sub", "sub", "top.blood"),
-        lft_k2_member(2, "demo", "", "bare_empty", "bare_empty", "top.blood"),
-        lft_k2_member(3, "demo", "", "solo", "solo", "top.blood"),
-        lft_k2_member(4, "demo", "demo", "hit", "demo.hit", "named.blood"),
-        lft_k2_member(5, "demo", "inner", "echo", "inner.echo", "sub/inner.blood"),
-        lft_k2_member(6, "demo", "dotted", "copy_it", "dotted.copy_it", "demo.hit/inner.blood"),
+        lft_k2_member(1, "demo", "", "sub", "sub", "top.luce"),
+        lft_k2_member(2, "demo", "", "bare_empty", "bare_empty", "top.luce"),
+        lft_k2_member(3, "demo", "", "solo", "solo", "top.luce"),
+        lft_k2_member(4, "demo", "demo", "hit", "demo.hit", "named.luce"),
+        lft_k2_member(5, "demo", "inner", "echo", "inner.echo", "sub/inner.luce"),
+        lft_k2_member(6, "demo", "dotted", "copy_it", "dotted.copy_it", "demo.hit/inner.luce"),
     ]
-    let k2_obs = Map.new<str, blood_core.ContentDigest>()
-    k2_obs.insert("top.blood", blood.query.as_digest(blood.ingest.source_digest(top_src)))
-    k2_obs.insert("named.blood", blood.query.as_digest(blood.ingest.source_digest(named_src)))
-    k2_obs.insert("sub/inner.blood", blood.query.as_digest(blood.ingest.source_digest(sub_src)))
-    k2_obs.insert("demo.hit/inner.blood", blood.query.as_digest(blood.ingest.source_digest(dotted_src)))
-    k2_obs.insert("bare_empty/notes.blood", blood.query.as_digest(blood.ingest.source_digest(empty_src)))
-    let fmt = blood.diag.RenderFormat.Compact
-    let empty_prog = blood.drive_core.PkgProgram { root: Option<blood.drive_core.PackageManifest>.None, files: [], pkgs: [] }
+    let k2_obs = Map.new<str, luce_core.ContentDigest>()
+    k2_obs.insert("top.luce", luce.query.as_digest(luce.ingest.source_digest(top_src)))
+    k2_obs.insert("named.luce", luce.query.as_digest(luce.ingest.source_digest(named_src)))
+    k2_obs.insert("sub/inner.luce", luce.query.as_digest(luce.ingest.source_digest(sub_src)))
+    k2_obs.insert("demo.hit/inner.luce", luce.query.as_digest(luce.ingest.source_digest(dotted_src)))
+    k2_obs.insert("bare_empty/notes.luce", luce.query.as_digest(luce.ingest.source_digest(empty_src)))
+    let fmt = luce.diag.RenderFormat.Compact
+    let empty_prog = luce.drive_core.PkgProgram { root: Option<luce.drive_core.PackageManifest>.None, files: [], pkgs: [] }
 
     let sel_empty = lint_k2_select(k2_members.view_of(), ["bare_empty"], ".", k2_obs, empty_prog, fmt)
     assert sel_empty is Result.Ok(se) && se.names.len() == 0 && se.wire_paths == ["bare_empty"] && !se.any_symbol
@@ -113,11 +113,11 @@ test "lint target resolution picks a checkout directory ahead of an exact public
     let sel_win_miss = lint_k2_select(k2_members.view_of(), ["C:\\work\\repo\\solo"], "C:\\work\\repo", k2_obs, empty_prog, fmt)
     assert sel_win_miss is Result.Err
 
-    let sel_file_sym = lint_k2_select(k2_members.view_of(), ["top.blood:sub"], "C:\\work\\repo", k2_obs, empty_prog, fmt)
+    let sel_file_sym = lint_k2_select(k2_members.view_of(), ["top.luce:sub"], "C:\\work\\repo", k2_obs, empty_prog, fmt)
     assert sel_file_sym is Result.Ok(sfs) && sfs.names.len() == 1 && sfs.names.contains("sub") && sfs.any_symbol
 
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        let tmp_base = blood.drive_core.env_text("TMPDIR")
+        let tmp_base = luce.drive_core.env_text("TMPDIR")
         let dir = std.os.temp_dir(if tmp_base != "" { tmp_base } else { "/tmp" }, "lft-dir-over-sym")?
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/repo"
@@ -125,14 +125,14 @@ test "lint target resolution picks a checkout directory ahead of an exact public
         std.sys.Fs.make_dir_all("$root/sub")?
         std.sys.Fs.make_dir_all("$root/demo.hit")?
         std.sys.Fs.make_dir_all("$root/bare_empty")?
-        std.sys.Fs.write("$root/package.blood", std.bytes.of_str(pkg_src))?
-        std.sys.Fs.write("$root/top.blood", std.bytes.of_str(top_src))?
-        std.sys.Fs.write("$root/named.blood", std.bytes.of_str(named_src))?
-        std.sys.Fs.write("$root/sub/inner.blood", std.bytes.of_str(sub_src))?
-        std.sys.Fs.write("$root/demo.hit/inner.blood", std.bytes.of_str(dotted_src))?
-        std.sys.Fs.write("$root/bare_empty/notes.blood", std.bytes.of_str(empty_src))?
+        std.sys.Fs.write("$root/package.luce", std.bytes.of_str(pkg_src))?
+        std.sys.Fs.write("$root/top.luce", std.bytes.of_str(top_src))?
+        std.sys.Fs.write("$root/named.luce", std.bytes.of_str(named_src))?
+        std.sys.Fs.write("$root/sub/inner.luce", std.bytes.of_str(sub_src))?
+        std.sys.Fs.write("$root/demo.hit/inner.luce", std.bytes.of_str(dotted_src))?
+        std.sys.Fs.write("$root/bare_empty/notes.luce", std.bytes.of_str(empty_src))?
 
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 0x61, b: 0x72, c: 0x83, d: 0x9a }, "")?
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 0x61, b: 0x72, c: 0x83, d: 0x9a }, "")?
         let k2_sub = lft_exec_k2(db, root, ["sub"], id)?
         assert k2_sub.code == 1u8 && k2_sub.text.contains("redundant_self_copy") && !k2_sub.text.contains("bool_param_flag")
 
@@ -159,12 +159,12 @@ test "lint target resolution picks a checkout directory ahead of an exact public
     }
 }
 
-priv fn lft_edit(symbol: str, lo: u64, hi: u64, after: str, rule: Option<blood.lint.RuleId>, expr: Option<u32>) -> LintFixEdit {
+priv fn lft_edit(symbol: str, lo: u64, hi: u64, after: str, rule: Option<luce.lint.RuleId>, expr: Option<u32>) -> LintFixEdit {
     LintFixEdit {
-        path: "lib.blood",
+        path: "lib.luce",
         symbol: symbol.clone(),
         label: symbol.clone(),
-        edit: blood.rewrite.SpanEdit { lo, hi, after: after.clone() },
+        edit: luce.rewrite.SpanEdit { lo, hi, after: after.clone() },
         before: "",
         rule,
         expr,
@@ -239,10 +239,10 @@ test "lint_select_file_edits picks innermost non-overlapping edits and rejects o
 }
 
 test "lint_k2_fix_left matches expression rewrites by symbol, rule, and expr id" {
-    let report = blood.lint.LintReport.empty()
-    report.push(blood.lint.LintFinding { rule: .NeedlessClone, severity: .Warning, def_name: "app.f", site: .Expr { id: 1u32 }, message: "m1" })
-    report.push(blood.lint.LintFinding { rule: .NeedlessClone, severity: .Warning, def_name: "app.f", site: .Expr { id: 2u32 }, message: "m2" })
-    report.push(blood.lint.LintFinding { rule: .DeadProvideArena, severity: .Advice, def_name: "app.f", site: .Expr { id: 3u32 }, message: "adv" })
+    let report = luce.lint.LintReport.empty()
+    report.push(luce.lint.LintFinding { rule: .NeedlessClone, severity: .Warning, def_name: "app.f", site: .Expr { id: 1u32 }, message: "m1" })
+    report.push(luce.lint.LintFinding { rule: .NeedlessClone, severity: .Warning, def_name: "app.f", site: .Expr { id: 2u32 }, message: "m2" })
+    report.push(luce.lint.LintFinding { rule: .DeadProvideArena, severity: .Advice, def_name: "app.f", site: .Expr { id: 3u32 }, message: "adv" })
     let none = LintFixPlan { edits: [], unmarked: [] }
     assert lint_k2_fix_left(report, none) == 2u64
     let wrong_rule = LintFixPlan {
@@ -264,17 +264,17 @@ test "lint_k2_fix_left matches expression rewrites by symbol, rule, and expr id"
 
 test "lint --fix expression rewrites preserve embedded LF and CRLF in captured literals and lines" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        let tmp_base = blood.drive_core.env_text("TMPDIR")
+        let tmp_base = luce.drive_core.env_text("TMPDIR")
         let dir = std.os.temp_dir(if tmp_base != "" { tmp_base } else { "/tmp" }, "lft-fix-eol")?
         defer { let _ = try std.os.remove_all(dir) }
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 0x44, b: 0x55, c: 0x66, d: 0x77 }, "")?
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 0x44, b: 0x55, c: 0x66, d: 0x77 }, "")?
 
         // 1. Mixed-EOL file (majority CRLF so `ws_line_ending` chooses `\r\n`): dead
         //    `provide { std.mem.Arena }` and needless `.clone()` wrapping multiline raw, regular,
         //    and byte string literals plus LF-ended code and `//` comment lines.
         let m_root = "$dir/mixed-app"
         let m_db = "$dir/mixed-db"
-        b2b_put(m_root, "package.blood", "Package { name: \"app\", version: \"0.1.0\" }\n")
+        b2b_put(m_root, "package.luce", "Package { name: \"app\", version: \"0.1.0\" }\n")
         let m_hdr = "namespace std.mem;\r\nservice Arena {}\r\nnamespace app;\r\n"
         let m_f1_in = "pub fn raw_wrap() -> str {\r\n    provide { std.mem.Arena } { r#\"line1\nline2\r\nline3\"# }\r\n}\r\n"
         let m_f1_ok = "pub fn raw_wrap() -> str {\r\n    r#\"line1\nline2\r\nline3\"#\r\n}\r\n"
@@ -286,15 +286,15 @@ test "lint --fix expression rewrites preserve embedded LF and CRLF in captured l
         let m_f4_ok = "pub fn raw_clone() -> str {\r\n    r#\"line1\nline2\r\nline3\"#\r\n}\r\n"
         let mixed_src = "${m_hdr}${m_f1_in}${m_f2_in}${m_f3_in}${m_f4_in}"
         let mixed_want = "${m_hdr}${m_f1_ok}${m_f2_ok}${m_f3_ok}${m_f4_ok}"
-        b2b_put(m_root, "lib.blood", mixed_src)
+        b2b_put(m_root, "lib.luce", mixed_src)
         let m_inv = CliInvocation {
             format: .Json,
-            ..b2b_inv(m_db, Command.Lint { targets: ["lib.blood"], fix: .Some(.Commit) })
+            ..b2b_inv(m_db, Command.Lint { targets: ["lib.luce"], fix: .Some(.Commit) })
         }
         let mr1 = b2b_lint(m_root, m_inv, id)
-        let ma1 = b2b_read(m_root, "lib.blood")
+        let ma1 = b2b_read(m_root, "lib.luce")
         let mr2 = b2b_lint(m_root, m_inv, id)
-        let ma2 = b2b_read(m_root, "lib.blood")
+        let ma2 = b2b_read(m_root, "lib.luce")
         assert mr1.code == 0u8 && mr1.text.contains("\"written\": true") && mr1.text.contains("\"sites\": 4")
         assert ma1 == mixed_want
         assert mr2.code == 0u8 && ma2 == ma1 && mr2.text.contains("\"count\":0")
@@ -303,31 +303,31 @@ test "lint --fix expression rewrites preserve embedded LF and CRLF in captured l
         //    captured LF lines and literal bytes stay verbatim without introducing spurious `\r`.
         let l_root = "$dir/lf-app"
         let l_db = "$dir/lf-db"
-        b2b_put(l_root, "package.blood", "Package { name: \"app\", version: \"0.1.0\" }\n")
+        b2b_put(l_root, "package.luce", "Package { name: \"app\", version: \"0.1.0\" }\n")
         let lf_src = "namespace std.mem;\nservice Arena {}\nnamespace app;\npub fn keep_lf() -> str {\n    provide { std.mem.Arena } {\n        let s = r#\"line1\nline2\r\nline3\"#\n        s\n    }\n}\n"
         let lf_want = "namespace std.mem;\nservice Arena {}\nnamespace app;\npub fn keep_lf() -> str {\n    { let s = r#\"line1\nline2\r\nline3\"#\n        s\n    }\n}\n"
-        b2b_put(l_root, "lib.blood", lf_src)
+        b2b_put(l_root, "lib.luce", lf_src)
         let l_inv = CliInvocation {
             format: .Json,
-            ..b2b_inv(l_db, Command.Lint { targets: ["lib.blood"], fix: .Some(.Commit) })
+            ..b2b_inv(l_db, Command.Lint { targets: ["lib.luce"], fix: .Some(.Commit) })
         }
         let lr1 = b2b_lint(l_root, l_inv, id)
-        let la1 = b2b_read(l_root, "lib.blood")
+        let la1 = b2b_read(l_root, "lib.luce")
         assert lr1.code == 0u8 && lr1.text.contains("\"written\": true") && la1 == lf_want
 
         // 3. Pure-CRLF file stays pure-CRLF after expression rewrites (no bare LF introduced).
         let c_root = "$dir/crlf-app"
         let c_db = "$dir/crlf-db"
-        b2b_put(c_root, "package.blood", "Package { name: \"app\", version: \"0.1.0\" }\n")
+        b2b_put(c_root, "package.luce", "Package { name: \"app\", version: \"0.1.0\" }\n")
         let crlf_src = "namespace std.mem;\r\nservice Arena {}\r\nnamespace app;\r\npub fn keep_crlf(x: u64) -> u64 {\r\n    provide { std.mem.Arena } {\r\n        let t = x + 1u64\r\n        t\r\n    }\r\n}\r\n"
         let crlf_want = "namespace std.mem;\r\nservice Arena {}\r\nnamespace app;\r\npub fn keep_crlf(x: u64) -> u64 {\r\n    { let t = x + 1u64\r\n        t\r\n    }\r\n}\r\n"
-        b2b_put(c_root, "lib.blood", crlf_src)
+        b2b_put(c_root, "lib.luce", crlf_src)
         let c_inv = CliInvocation {
             format: .Json,
-            ..b2b_inv(c_db, Command.Lint { targets: ["lib.blood"], fix: .Some(.Commit) })
+            ..b2b_inv(c_db, Command.Lint { targets: ["lib.luce"], fix: .Some(.Commit) })
         }
         let cr1 = b2b_lint(c_root, c_inv, id)
-        let ca1 = b2b_read(c_root, "lib.blood")
+        let ca1 = b2b_read(c_root, "lib.luce")
         assert cr1.code == 0u8 && cr1.text.contains("\"written\": true") && ca1 == crlf_want
         for i in 0..ca1.len() { if ca1.byte(i) == '\n' { assert i > 0u64 && ca1.byte(i - 1u64) == '\r' } }
     }
@@ -345,68 +345,68 @@ test "lint package-name target selection keeps strictly package-owned files and 
     let root_src = "namespace rootpkg;\npub fn rfn() -> u64 { 3u64 }\n"
     let symbol_src = "namespace sym;\npub fn alpha() -> u64 { 4u64 }\npub fn solo() -> u64 { 5u64 }\n"
     let k2_members: Vec<LintMember> = [
-        lft_k2_member(1, "alpha", "alpha", "echo", "alpha.echo", "packages/alpha/src/lib.blood"),
-        lft_k2_member(2, "outer", "outer", "ofn", "outer.ofn", "packages/outer/lib.blood"),
-        lft_k2_member(3, "inner", "inner", "ifn", "inner.ifn", "packages/outer/inner/lib.blood"),
-        lft_k2_member(4, "rootpkg", "rootpkg", "rfn", "rootpkg.rfn", "source/lib.blood"),
-        lft_k2_member(5, "sym", "sym", "alpha", "alpha", "symbols/lib.blood"),
-        lft_k2_member(6, "sym", "sym", "solo", "solo", "symbols/lib.blood"),
+        lft_k2_member(1, "alpha", "alpha", "echo", "alpha.echo", "packages/alpha/src/lib.luce"),
+        lft_k2_member(2, "outer", "outer", "ofn", "outer.ofn", "packages/outer/lib.luce"),
+        lft_k2_member(3, "inner", "inner", "ifn", "inner.ifn", "packages/outer/inner/lib.luce"),
+        lft_k2_member(4, "rootpkg", "rootpkg", "rfn", "rootpkg.rfn", "source/lib.luce"),
+        lft_k2_member(5, "sym", "sym", "alpha", "alpha", "symbols/lib.luce"),
+        lft_k2_member(6, "sym", "sym", "solo", "solo", "symbols/lib.luce"),
     ]
-    let observed = Map.new<str, blood_core.ContentDigest>()
-    observed.insert("packages/alpha/src/lib.blood", blood.query.as_digest(blood.ingest.source_digest(alpha_src)))
-    observed.insert("packages/outer/lib.blood", blood.query.as_digest(blood.ingest.source_digest(outer_src)))
-    observed.insert("packages/outer/inner/lib.blood", blood.query.as_digest(blood.ingest.source_digest(inner_src)))
-    observed.insert("source/lib.blood", blood.query.as_digest(blood.ingest.source_digest(root_src)))
-    observed.insert("symbols/lib.blood", blood.query.as_digest(blood.ingest.source_digest(symbol_src)))
-    let alpha_id = blood.PackageId.of_root("packages/alpha/src")
-    let outer_id = blood.PackageId.of_root("packages/outer")
-    let inner_id = blood.PackageId.of_root("packages/outer/inner")
-    let root_id = blood.PackageId.of_root("")
-    let empty_id = blood.PackageId.of_root("packages/empty")
-    let sym_id = blood.PackageId.of_root("symbols")
-    let names = Map.new<blood.PackageId, str>()
+    let observed = Map.new<str, luce_core.ContentDigest>()
+    observed.insert("packages/alpha/src/lib.luce", luce.query.as_digest(luce.ingest.source_digest(alpha_src)))
+    observed.insert("packages/outer/lib.luce", luce.query.as_digest(luce.ingest.source_digest(outer_src)))
+    observed.insert("packages/outer/inner/lib.luce", luce.query.as_digest(luce.ingest.source_digest(inner_src)))
+    observed.insert("source/lib.luce", luce.query.as_digest(luce.ingest.source_digest(root_src)))
+    observed.insert("symbols/lib.luce", luce.query.as_digest(luce.ingest.source_digest(symbol_src)))
+    let alpha_id = luce.PackageId.of_root("packages/alpha/src")
+    let outer_id = luce.PackageId.of_root("packages/outer")
+    let inner_id = luce.PackageId.of_root("packages/outer/inner")
+    let root_id = luce.PackageId.of_root("")
+    let empty_id = luce.PackageId.of_root("packages/empty")
+    let sym_id = luce.PackageId.of_root("symbols")
+    let names = Map.new<luce.PackageId, str>()
     names.insert(alpha_id, "alpha")
     names.insert(outer_id, "outer")
     names.insert(inner_id, "inner")
     names.insert(root_id, "rootpkg")
     names.insert(empty_id, "empty")
     names.insert(sym_id, "sym")
-    let program = blood.drive_core.PkgProgram {
-        root: Option<blood.drive_core.PackageManifest>.None,
+    let program = luce.drive_core.PkgProgram {
+        root: Option<luce.drive_core.PackageManifest>.None,
         files: [
-            blood.drive_core.ManifestFile { path: "packages/alpha/src/lib.blood", batch: "alpha" },
-            blood.drive_core.ManifestFile { path: "packages/outer/lib.blood", batch: "outer" },
-            blood.drive_core.ManifestFile { path: "packages/outer/inner/lib.blood", batch: "inner" },
-            blood.drive_core.ManifestFile { path: "source/lib.blood", batch: "rootpkg" },
-            blood.drive_core.ManifestFile { path: "symbols/lib.blood", batch: "sym" },
+            luce.drive_core.ManifestFile { path: "packages/alpha/src/lib.luce", batch: "alpha" },
+            luce.drive_core.ManifestFile { path: "packages/outer/lib.luce", batch: "outer" },
+            luce.drive_core.ManifestFile { path: "packages/outer/inner/lib.luce", batch: "inner" },
+            luce.drive_core.ManifestFile { path: "source/lib.luce", batch: "rootpkg" },
+            luce.drive_core.ManifestFile { path: "symbols/lib.luce", batch: "sym" },
         ],
         pkgs: [
-            blood.PkgMeta { id: alpha_id, trust: blood.PackageTrust.User, allow_ffi: false, root: "packages/alpha/src", entry: "" },
-            blood.PkgMeta { id: outer_id, trust: blood.PackageTrust.User, allow_ffi: false, root: "packages/outer", entry: "" },
-            blood.PkgMeta { id: inner_id, trust: blood.PackageTrust.User, allow_ffi: false, root: "packages/outer/inner", entry: "" },
-            blood.PkgMeta { id: root_id, trust: blood.PackageTrust.User, allow_ffi: false, root: "", entry: "" },
-            blood.PkgMeta { id: empty_id, trust: blood.PackageTrust.User, allow_ffi: false, root: "packages/empty", entry: "" },
-            blood.PkgMeta { id: sym_id, trust: blood.PackageTrust.User, allow_ffi: false, root: "symbols", entry: "" },
+            luce.PkgMeta { id: alpha_id, trust: luce.PackageTrust.User, allow_ffi: false, root: "packages/alpha/src", entry: "" },
+            luce.PkgMeta { id: outer_id, trust: luce.PackageTrust.User, allow_ffi: false, root: "packages/outer", entry: "" },
+            luce.PkgMeta { id: inner_id, trust: luce.PackageTrust.User, allow_ffi: false, root: "packages/outer/inner", entry: "" },
+            luce.PkgMeta { id: root_id, trust: luce.PackageTrust.User, allow_ffi: false, root: "", entry: "" },
+            luce.PkgMeta { id: empty_id, trust: luce.PackageTrust.User, allow_ffi: false, root: "packages/empty", entry: "" },
+            luce.PkgMeta { id: sym_id, trust: luce.PackageTrust.User, allow_ffi: false, root: "symbols", entry: "" },
         ],
         names,
     }
-    let fmt = blood.diag.RenderFormat.Compact
+    let fmt = luce.diag.RenderFormat.Compact
 
     // Package name whose directory differs selects its own files and beats a bare symbol of the same name.
     let sel_alpha = lint_k2_select(k2_members.view_of(), ["alpha"], ".", observed, program, fmt)
-    assert sel_alpha is Result.Ok(sa) && sa.names.len() == 1 && sa.names.contains("alpha.echo") && !sa.names.contains("alpha") && sa.wire_paths == ["packages/alpha/src/lib.blood"] && !sa.any_symbol
+    assert sel_alpha is Result.Ok(sa) && sa.names.len() == 1 && sa.names.contains("alpha.echo") && !sa.names.contains("alpha") && sa.wire_paths == ["packages/alpha/src/lib.luce"] && !sa.any_symbol
     let tp_alpha = lint_k2_target_paths(["alpha"], ".", observed, [], program, fmt)
-    assert tp_alpha is LintTargets.Paths(tpa) && tpa.paths.len() == 1 && tpa.paths.contains("packages/alpha/src/lib.blood") && tpa.wire_paths == ["packages/alpha/src/lib.blood"]
+    assert tp_alpha is LintTargets.Paths(tpa) && tpa.paths.len() == 1 && tpa.paths.contains("packages/alpha/src/lib.luce") && tpa.wire_paths == ["packages/alpha/src/lib.luce"]
 
     // Nested child workspace member isolation: outer never includes outer/inner, and inner is selectable.
     let sel_outer = lint_k2_select(k2_members.view_of(), ["outer"], ".", observed, program, fmt)
-    assert sel_outer is Result.Ok(so) && so.names.len() == 1 && so.names.contains("outer.ofn") && !so.names.contains("inner.ifn") && so.wire_paths == ["packages/outer/lib.blood"] && !so.any_symbol
+    assert sel_outer is Result.Ok(so) && so.names.len() == 1 && so.names.contains("outer.ofn") && !so.names.contains("inner.ifn") && so.wire_paths == ["packages/outer/lib.luce"] && !so.any_symbol
     let sel_inner = lint_k2_select(k2_members.view_of(), ["inner"], ".", observed, program, fmt)
-    assert sel_inner is Result.Ok(si) && si.names.len() == 1 && si.names.contains("inner.ifn") && si.wire_paths == ["packages/outer/inner/lib.blood"]
+    assert sel_inner is Result.Ok(si) && si.names.len() == 1 && si.names.contains("inner.ifn") && si.wire_paths == ["packages/outer/inner/lib.luce"]
 
     // Root package (pkg.root == "") works through package ownership and does not swallow child members.
     let sel_root = lint_k2_select(k2_members.view_of(), ["rootpkg"], ".", observed, program, fmt)
-    assert sel_root is Result.Ok(sr) && sr.names.len() == 1 && sr.names.contains("rootpkg.rfn") && sr.wire_paths == ["source/lib.blood"] && !sr.any_symbol
+    assert sel_root is Result.Ok(sr) && sr.names.len() == 1 && sr.names.contains("rootpkg.rfn") && sr.wire_paths == ["source/lib.luce"] && !sr.any_symbol
 
     // Explicit trailing slash stays a directory target and misses when no observed path is under it.
     let sel_slash = lint_k2_select(k2_members.view_of(), ["alpha/"], ".", observed, program, fmt)
@@ -427,7 +427,7 @@ test "lint package-name target selection keeps strictly package-owned files and 
 test "lint package-name targets reject path spellings, renamed member directories, and empty targets from a subdirectory" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         if std.os.target() is .Windows | .Wasm { return }
-        let tmp_base = blood.drive_core.env_text("TMPDIR")
+        let tmp_base = luce.drive_core.env_text("TMPDIR")
         let dir = std.os.temp_dir(if tmp_base != "" { tmp_base } else { "/tmp" }, "lft-pkg-subdir")?
         defer { std.os.remove_all(dir) ?? () }
         std.sys.Fs.make_dir_all("$dir/repo/pkg/toml")?
@@ -436,7 +436,7 @@ test "lint package-name targets reject path spellings, renamed member directorie
         std.sys.Fs.make_dir_all("$dir/repo/apps/foo")?
         let saved_cwd = provide { std.sys.FsSys } { std.sys.cwd()? }
         defer { let _ = try { provide { PfPosixCwd } { PfPosixCwd.chdir(saved_cwd)? } } }
-        let sys = blood.drive_core.system_disk()
+        let sys = luce.drive_core.system_disk()
         let root = checkout_dir_key(sys, "$dir/repo") ?? "$dir/repo"
         provide { PfPosixCwd } { let _ = PfPosixCwd.chdir("$root/apps/foo")? }
 
@@ -445,51 +445,51 @@ test "lint package-name targets reject path spellings, renamed member directorie
         let root_src = "namespace rootpkg;\npub fn rfn() -> u64 { 3u64 }\n"
         let sym_src = "namespace sym;\npub fn sub() -> u64 { 5u64 }\n"
         let k2_members: Vec<LintMember> = [
-            lft_k2_member(1, "toml", "toml", "echo", "toml.echo", "pkg/toml/lib.blood"),
-            lft_k2_member(2, "renamed_sub", "renamed_sub", "echo", "renamed_sub.echo", "sub/lib.blood"),
-            lft_k2_member(3, "rootpkg", "rootpkg", "rfn", "rootpkg.rfn", "apps/foo/lib.blood"),
-            lft_k2_member(4, "sympkg", "sym", "sub", "sub", "symbols/lib.blood"),
+            lft_k2_member(1, "toml", "toml", "echo", "toml.echo", "pkg/toml/lib.luce"),
+            lft_k2_member(2, "renamed_sub", "renamed_sub", "echo", "renamed_sub.echo", "sub/lib.luce"),
+            lft_k2_member(3, "rootpkg", "rootpkg", "rfn", "rootpkg.rfn", "apps/foo/lib.luce"),
+            lft_k2_member(4, "sympkg", "sym", "sub", "sub", "symbols/lib.luce"),
         ]
-        let observed = Map.new<str, blood_core.ContentDigest>()
-        observed.insert("pkg/toml/lib.blood", blood.query.as_digest(blood.ingest.source_digest(toml_src)))
-        observed.insert("sub/lib.blood", blood.query.as_digest(blood.ingest.source_digest(renamed_src)))
-        observed.insert("apps/foo/lib.blood", blood.query.as_digest(blood.ingest.source_digest(root_src)))
-        observed.insert("symbols/lib.blood", blood.query.as_digest(blood.ingest.source_digest(sym_src)))
-        let toml_id = blood.PackageId.of_root("pkg/toml")
-        let renamed_id = blood.PackageId.of_root("sub")
-        let root_id = blood.PackageId.of_root("")
-        let sym_id = blood.PackageId.of_root("symbols")
-        let names = Map.new<blood.PackageId, str>()
+        let observed = Map.new<str, luce_core.ContentDigest>()
+        observed.insert("pkg/toml/lib.luce", luce.query.as_digest(luce.ingest.source_digest(toml_src)))
+        observed.insert("sub/lib.luce", luce.query.as_digest(luce.ingest.source_digest(renamed_src)))
+        observed.insert("apps/foo/lib.luce", luce.query.as_digest(luce.ingest.source_digest(root_src)))
+        observed.insert("symbols/lib.luce", luce.query.as_digest(luce.ingest.source_digest(sym_src)))
+        let toml_id = luce.PackageId.of_root("pkg/toml")
+        let renamed_id = luce.PackageId.of_root("sub")
+        let root_id = luce.PackageId.of_root("")
+        let sym_id = luce.PackageId.of_root("symbols")
+        let names = Map.new<luce.PackageId, str>()
         names.insert(toml_id, "toml")
         names.insert(renamed_id, "renamed_sub")
         names.insert(root_id, "rootpkg")
         names.insert(sym_id, "sympkg")
-        let program = blood.drive_core.PkgProgram {
-            root: Option<blood.drive_core.PackageManifest>.None,
+        let program = luce.drive_core.PkgProgram {
+            root: Option<luce.drive_core.PackageManifest>.None,
             files: [
-                blood.drive_core.ManifestFile { path: "pkg/toml/lib.blood", batch: "toml" },
-                blood.drive_core.ManifestFile { path: "sub/lib.blood", batch: "renamed_sub" },
-                blood.drive_core.ManifestFile { path: "apps/foo/lib.blood", batch: "rootpkg" },
-                blood.drive_core.ManifestFile { path: "symbols/lib.blood", batch: "sympkg" },
+                luce.drive_core.ManifestFile { path: "pkg/toml/lib.luce", batch: "toml" },
+                luce.drive_core.ManifestFile { path: "sub/lib.luce", batch: "renamed_sub" },
+                luce.drive_core.ManifestFile { path: "apps/foo/lib.luce", batch: "rootpkg" },
+                luce.drive_core.ManifestFile { path: "symbols/lib.luce", batch: "sympkg" },
             ],
             pkgs: [
-                blood.PkgMeta { id: toml_id, trust: blood.PackageTrust.User, allow_ffi: false, root: "pkg/toml", entry: "" },
-                blood.PkgMeta { id: renamed_id, trust: blood.PackageTrust.User, allow_ffi: false, root: "sub", entry: "" },
-                blood.PkgMeta { id: root_id, trust: blood.PackageTrust.User, allow_ffi: false, root: "", entry: "" },
-                blood.PkgMeta { id: sym_id, trust: blood.PackageTrust.User, allow_ffi: false, root: "symbols", entry: "" },
+                luce.PkgMeta { id: toml_id, trust: luce.PackageTrust.User, allow_ffi: false, root: "pkg/toml", entry: "" },
+                luce.PkgMeta { id: renamed_id, trust: luce.PackageTrust.User, allow_ffi: false, root: "sub", entry: "" },
+                luce.PkgMeta { id: root_id, trust: luce.PackageTrust.User, allow_ffi: false, root: "", entry: "" },
+                luce.PkgMeta { id: sym_id, trust: luce.PackageTrust.User, allow_ffi: false, root: "symbols", entry: "" },
             ],
             names,
             member_dirs: ["./pkg/toml", "pkg/toml", "sub", ""],
         }
-        let fmt = blood.diag.RenderFormat.Compact
+        let fmt = luce.diag.RenderFormat.Compact
 
         // Exact package names still resolve, including a root package with an empty root.
         let sel_renamed = lint_k2_select(k2_members.view_of(), ["renamed_sub"], root.clone(), observed, program, fmt)
-        assert sel_renamed is Result.Ok(sr) && sr.names.len() == 1 && sr.names.contains("renamed_sub.echo") && !sr.names.contains("sub") && sr.wire_paths == ["sub/lib.blood"] && !sr.any_symbol
+        assert sel_renamed is Result.Ok(sr) && sr.names.len() == 1 && sr.names.contains("renamed_sub.echo") && !sr.names.contains("sub") && sr.wire_paths == ["sub/lib.luce"] && !sr.any_symbol
         let tp_renamed = lint_k2_target_paths(["renamed_sub"], root.clone(), observed, [], program, fmt)
-        assert tp_renamed is LintTargets.Paths(tpr) && tpr.paths.len() == 1 && tpr.paths.contains("sub/lib.blood")
+        assert tp_renamed is LintTargets.Paths(tpr) && tpr.paths.len() == 1 && tpr.paths.contains("sub/lib.luce")
         let sel_root = lint_k2_select(k2_members.view_of(), ["rootpkg"], root.clone(), observed, program, fmt)
-        assert sel_root is Result.Ok(sr0) && sr0.names.len() == 1 && sr0.names.contains("rootpkg.rfn") && sr0.wire_paths == ["apps/foo/lib.blood"] && !sr0.any_symbol
+        assert sel_root is Result.Ok(sr0) && sr0.names.len() == 1 && sr0.names.contains("rootpkg.rfn") && sr0.wire_paths == ["apps/foo/lib.luce"] && !sr0.any_symbol
 
         // A bare renamed member directory does not shadow the symbol of the same name.
         let sel_sub = lint_k2_select(k2_members.view_of(), ["sub"], root.clone(), observed, program, fmt)
@@ -511,40 +511,40 @@ test "lint package-name targets reject path spellings, renamed member directorie
     }
 }
 
-test "lint target helpers skip fetched .blood/pkgs unless explicitly named" {
-    let ext_dir = ".blood/pkgs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-    let ext_file = "$ext_dir/lib.blood"
-    let local_file = "main.blood"
-    let ws_pkg_file = "pkg/ui/lib.blood"
-    let fmt = blood.diag.RenderFormat.Compact
+test "lint target helpers skip fetched .luce/pkgs unless explicitly named" {
+    let ext_dir = ".luce/pkgs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    let ext_file = "$ext_dir/lib.luce"
+    let local_file = "main.luce"
+    let ws_pkg_file = "pkg/ui/lib.luce"
+    let fmt = luce.diag.RenderFormat.Compact
 
     assert lint_in_target_dir(local_file, ".")
     assert lint_in_target_dir(ws_pkg_file, ".")
     assert !lint_in_target_dir(ext_file, ".")
     assert !lint_in_target_dir(ext_file, "")
-    assert !lint_in_target_dir(ext_file, ".blood")
-    assert lint_in_target_dir(ext_file, ".blood/pkgs")
+    assert !lint_in_target_dir(ext_file, ".luce")
+    assert lint_in_target_dir(ext_file, ".luce/pkgs")
     assert lint_in_target_dir(ext_file, ext_dir)
 
-    let observed = Map.new<str, blood_core.ContentDigest>()
-    observed.insert(local_file.clone(), blood.query.as_digest(blood.ingest.source_digest("namespace demo\npub fn local() -> u64 { 1 }\n")))
-    observed.insert(ws_pkg_file.clone(), blood.query.as_digest(blood.ingest.source_digest("namespace ui\npub fn show() -> u64 { 2 }\n")))
-    observed.insert(ext_file.clone(), blood.query.as_digest(blood.ingest.source_digest("namespace extdep\npub struct ExtBox { pub v: u64 }\n")))
-    let root_id = blood.PackageId.of_root("")
-    let ext_id = blood.PackageId.of_root(ext_dir)
-    let names = Map.new<blood.PackageId, str>()
+    let observed = Map.new<str, luce_core.ContentDigest>()
+    observed.insert(local_file.clone(), luce.query.as_digest(luce.ingest.source_digest("namespace demo\npub fn local() -> u64 { 1 }\n")))
+    observed.insert(ws_pkg_file.clone(), luce.query.as_digest(luce.ingest.source_digest("namespace ui\npub fn show() -> u64 { 2 }\n")))
+    observed.insert(ext_file.clone(), luce.query.as_digest(luce.ingest.source_digest("namespace extdep\npub struct ExtBox { pub v: u64 }\n")))
+    let root_id = luce.PackageId.of_root("")
+    let ext_id = luce.PackageId.of_root(ext_dir)
+    let names = Map.new<luce.PackageId, str>()
     names.insert(root_id, "demo")
     names.insert(ext_id, "extdep")
-    let program = blood.drive_core.PkgProgram {
+    let program = luce.drive_core.PkgProgram {
         root: .None,
         files: [
-            blood.drive_core.ManifestFile { path: local_file.clone(), batch: "demo" },
-            blood.drive_core.ManifestFile { path: ws_pkg_file.clone(), batch: "demo" },
-            blood.drive_core.ManifestFile { path: ext_file.clone(), batch: "extdep" },
+            luce.drive_core.ManifestFile { path: local_file.clone(), batch: "demo" },
+            luce.drive_core.ManifestFile { path: ws_pkg_file.clone(), batch: "demo" },
+            luce.drive_core.ManifestFile { path: ext_file.clone(), batch: "extdep" },
         ],
         pkgs: [
-            blood.PkgMeta { id: root_id, trust: .User, allow_ffi: false, root: "", entry: "" },
-            blood.PkgMeta { id: ext_id, trust: .User, allow_ffi: false, is_external: true, root: ext_dir.clone(), entry: "" },
+            luce.PkgMeta { id: root_id, trust: .User, allow_ffi: false, root: "", entry: "" },
+            luce.PkgMeta { id: ext_id, trust: .User, allow_ffi: false, is_external: true, root: ext_dir.clone(), entry: "" },
         ],
         names,
         member_dirs: ["", "./pkg/ui", "pkg/ui"],
@@ -555,11 +555,11 @@ test "lint target helpers skip fetched .blood/pkgs unless explicitly named" {
 
     // Existing directory holding only `.luce/pkgs/` files yields 0 eligible files, not `.Missing`;
     // a truly absent directory still returns `.Missing`.
-    let dot_blood = lint_k2_target_paths([".blood/"], ".", observed, [], program, fmt)
-    assert dot_blood is .Paths(dot_blood_paths) && dot_blood_paths.paths.len() == 0 && dot_blood_paths.wire_paths == [".blood"]
+    let dot_luce = lint_k2_target_paths([".luce/"], ".", observed, [], program, fmt)
+    assert dot_luce is .Paths(dot_luce_paths) && dot_luce_paths.paths.len() == 0 && dot_luce_paths.wire_paths == [".luce"]
     assert lint_k2_target_paths(["missing/"], ".", observed, [], program, fmt) is .Missing
 
-    let pkgs_dir = lint_k2_target_paths([".blood/pkgs"], ".", observed, [], program, fmt)
+    let pkgs_dir = lint_k2_target_paths([".luce/pkgs"], ".", observed, [], program, fmt)
     assert pkgs_dir is .Paths(pkgs_paths) && pkgs_paths.paths.len() == 1 && pkgs_paths.paths.contains(ext_file)
     let ext_dir_tp = lint_k2_target_paths([ext_dir.clone()], ".", observed, [], program, fmt)
     assert ext_dir_tp is .Paths(ext_dir_paths) && ext_dir_paths.paths.len() == 1 && ext_dir_paths.paths.contains(ext_file)
@@ -583,18 +583,18 @@ test "lint target helpers skip fetched .blood/pkgs unless explicitly named" {
     let sel_mixed = lint_k2_select(members.view_of(), [".", "extdep.ExtBox"], ".", observed, program, fmt)
     assert sel_mixed is .Ok(sm) && sm.names.len() == 2 && sm.names.contains("demo.local") && sm.names.contains("extdep.ExtBox") && !sm.names.contains("extdep.dead_ext")
 
-    let empty_obs = Map.new<str, blood_core.ContentDigest>()
+    let empty_obs = Map.new<str, luce_core.ContentDigest>()
     let warm_bare = lint_k2_bare_local_targets(program, empty_obs)
     assert warm_bare is .Some(warm_paths) && warm_paths.paths.contains(local_file) && warm_paths.paths.contains(ws_pkg_file) && !warm_paths.paths.contains(ext_file) && warm_paths.wire_paths.len() == 0
 
-    let only_ext_obs = Map.new<str, blood_core.ContentDigest>()
-    only_ext_obs.insert(ext_file.clone(), blood.query.as_digest(blood.ingest.source_digest("namespace extdep\npub struct ExtBox { pub v: u64 }\n")))
-    let only_ext_names = Map.new<blood.PackageId, str>()
+    let only_ext_obs = Map.new<str, luce_core.ContentDigest>()
+    only_ext_obs.insert(ext_file.clone(), luce.query.as_digest(luce.ingest.source_digest("namespace extdep\npub struct ExtBox { pub v: u64 }\n")))
+    let only_ext_names = Map.new<luce.PackageId, str>()
     only_ext_names.insert(ext_id, "extdep")
-    let only_ext_prog = blood.drive_core.PkgProgram {
+    let only_ext_prog = luce.drive_core.PkgProgram {
         root: .None,
-        files: [blood.drive_core.ManifestFile { path: ext_file.clone(), batch: "extdep" }],
-        pkgs: [blood.PkgMeta { id: ext_id, trust: .User, allow_ffi: false, is_external: true, root: ext_dir.clone(), entry: "" }],
+        files: [luce.drive_core.ManifestFile { path: ext_file.clone(), batch: "extdep" }],
+        pkgs: [luce.PkgMeta { id: ext_id, trust: .User, allow_ffi: false, is_external: true, root: ext_dir.clone(), entry: "" }],
         names: only_ext_names,
         member_dirs: [],
     }
@@ -603,31 +603,31 @@ test "lint target helpers skip fetched .blood/pkgs unless explicitly named" {
     let only_ext_dot = lint_k2_target_paths(["."], ".", only_ext_obs, [], only_ext_prog, fmt)
     assert only_ext_dot is .Paths(oed) && oed.paths.len() == 0 && oed.wire_paths == ["."]
 
-    let local_only_obs = Map.new<str, blood_core.ContentDigest>()
-    local_only_obs.insert(local_file.clone(), blood.query.as_digest(blood.ingest.source_digest("namespace demo\npub fn local() -> u64 { 1 }\n")))
-    let local_only_names = Map.new<blood.PackageId, str>()
+    let local_only_obs = Map.new<str, luce_core.ContentDigest>()
+    local_only_obs.insert(local_file.clone(), luce.query.as_digest(luce.ingest.source_digest("namespace demo\npub fn local() -> u64 { 1 }\n")))
+    let local_only_names = Map.new<luce.PackageId, str>()
     local_only_names.insert(root_id, "demo")
-    let local_only_prog = blood.drive_core.PkgProgram {
+    let local_only_prog = luce.drive_core.PkgProgram {
         root: .None,
-        files: [blood.drive_core.ManifestFile { path: local_file.clone(), batch: "demo" }],
-        pkgs: [blood.PkgMeta { id: root_id, trust: .User, allow_ffi: false, root: "", entry: "" }],
+        files: [luce.drive_core.ManifestFile { path: local_file.clone(), batch: "demo" }],
+        pkgs: [luce.PkgMeta { id: root_id, trust: .User, allow_ffi: false, root: "", entry: "" }],
         names: local_only_names,
         member_dirs: [""],
     }
     assert lint_k2_bare_local_targets(local_only_prog, local_only_obs) is .None
 }
 
-test "lint and lint --fix skip read-only external .blood/pkgs dependencies unless explicitly passed" {
+test "lint and lint --fix skip read-only external .luce/pkgs dependencies unless explicitly passed" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         if std.os.target() is .Windows | .Wasm { return }
-        let tmp_base = blood.drive_core.env_text("TMPDIR")
+        let tmp_base = luce.drive_core.env_text("TMPDIR")
         let dir = std.os.temp_dir(if tmp_base != "" { tmp_base } else { "/tmp" }, "lft-ext-pkgs")?
         defer { pf_cleanup(dir) }
         let saved_env = bp_save_env(["LUCE_PKG_CACHE", "LUCE_PKG_ALLOW_LOCAL", "LUCE_GIT"])
         defer { bp_restore_env(saved_env) }
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "$dir/cache")
-        blood.drive_core.host_setenv("LUCE_PKG_ALLOW_LOCAL", "1")
-        blood.drive_core.host_setenv("LUCE_GIT", "")
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "$dir/cache")
+        luce.drive_core.host_setenv("LUCE_PKG_ALLOW_LOCAL", "1")
+        luce.drive_core.host_setenv("LUCE_GIT", "")
 
         let ext_repo = pcli_init_repo(
             dir,
@@ -638,8 +638,8 @@ test "lint and lint --fix skip read-only external .blood/pkgs dependencies unles
         )?
         let app = "$dir/app"
         std.sys.Fs.make_dir_all(app)?
-        pf_write("$app/package.blood", "Package { name: \"app\", version: \"0.1.0\" }\n")
-        pf_write("$app/main.blood", "namespace app\npub struct Point { pub x: u64, pub y: u64 }\npub fn main() -> u64 { extdep.used_ext() }\npriv fn dead_local() -> u64 { 3 }\n")
+        pf_write("$app/package.luce", "Package { name: \"app\", version: \"0.1.0\" }\n")
+        pf_write("$app/main.luce", "namespace app\npub struct Point { pub x: u64, pub y: u64 }\npub fn main() -> u64 { extdep.used_ext() }\npriv fn dead_local() -> u64 { 3 }\n")
         let added = exec_pkg_from_with_opts(
             app,
             .Add { req: PkgAddRequest { spec: "file://$ext_repo", tag: .Some("v1.0.0") } },
@@ -655,15 +655,15 @@ test "lint and lint --fix skip read-only external .blood/pkgs dependencies unles
         }
         assert ext_hash.starts_with("blake3:")
         let ext_hex = ext_hash[7..ext_hash.len()]
-        let ext_rel_dir = ".blood/pkgs/$ext_hex"
-        let ext_rel_file = "$ext_rel_dir/main.blood"
+        let ext_rel_dir = ".luce/pkgs/$ext_hex"
+        let ext_rel_file = "$ext_rel_dir/main.luce"
         let ext_cache_root = "$dir/cache"
-        let ext_cache_file = "$ext_hex/main.blood"
-        assert !std.sys.Fs.exists("$app/.blood/pkgs")?
+        let ext_cache_file = "$ext_hex/main.luce"
+        assert !std.sys.Fs.exists("$app/.luce/pkgs")?
         let orig_ext = b2b_read(ext_cache_root, ext_cache_file)
         assert !orig_ext.contains("@derive(Copy)")
         let db = "$dir/db"
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 0x51, b: 0x52, c: 0x53, d: 0x54 }, "")?
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 0x51, b: 0x52, c: 0x53, d: 0x54 }, "")?
 
         // 1. Bare lint covers local files only.
         let bare = b2b_lint(app, CliInvocation { format: .Json, ..b2b_inv(db, .Lint { targets: [], fix: .None }) }, id)
@@ -677,15 +677,15 @@ test "lint and lint --fix skip read-only external .blood/pkgs dependencies unles
 
         // 3. Bare --dead skips unreachable external definitions.
         let dead = b2b_lint(app, CliInvocation { format: .Json, ..b2b_inv(db, .Lint { targets: [], fix: .None, dead: true }) }, id)
-        assert dead.text.contains("dead_local") && dead.text.contains("main.blood") && !dead.text.contains("dead_ext") && !dead.text.contains("ExtBox") && !dead.text.contains(".blood/pkgs")
+        assert dead.text.contains("dead_local") && dead.text.contains("main.luce") && !dead.text.contains("dead_ext") && !dead.text.contains("ExtBox") && !dead.text.contains(".luce/pkgs")
 
         // 3b. Targeted --dead: `.` skips external defs, symbol-only and manifest-only stay scoped,
         // and mixed `.` + explicit external symbol keeps the requested external symbol without siblings.
         let dead_dot = b2b_lint(app, CliInvocation { format: .Json, ..b2b_inv(db, .Lint { targets: ["."], fix: .None, dead: true }) }, id)
-        assert dead_dot.text.contains("dead_local") && !dead_dot.text.contains("dead_ext") && !dead_dot.text.contains("ExtBox") && !dead_dot.text.contains(".blood/pkgs")
+        assert dead_dot.text.contains("dead_local") && !dead_dot.text.contains("dead_ext") && !dead_dot.text.contains("ExtBox") && !dead_dot.text.contains(".luce/pkgs")
         let dead_sym = b2b_lint(app, CliInvocation { format: .Json, ..b2b_inv(db, .Lint { targets: ["Point"], fix: .None, dead: true }) }, id)
         assert dead_sym.text.contains("\"dead_count\":1") && dead_sym.text.contains("app.Point") && !dead_sym.text.contains("dead_local") && !dead_sym.text.contains("dead_ext") && !dead_sym.text.contains("ExtBox")
-        let dead_manifest = b2b_lint(app, CliInvocation { format: .Json, ..b2b_inv(db, .Lint { targets: ["package.blood"], fix: .None, dead: true }) }, id)
+        let dead_manifest = b2b_lint(app, CliInvocation { format: .Json, ..b2b_inv(db, .Lint { targets: ["package.luce"], fix: .None, dead: true }) }, id)
         assert dead_manifest.code == 0 && dead_manifest.text.contains("\"dead_count\":0") && !dead_manifest.text.contains("dead_local") && !dead_manifest.text.contains("dead_ext")
         let dead_mixed = b2b_lint(app, CliInvocation { format: .Json, ..b2b_inv(db, .Lint { targets: [".", "extdep.ExtBox"], fix: .None, dead: true }) }, id)
         assert dead_mixed.text.contains("\"dead_count\":3") && dead_mixed.text.contains("dead_local") && dead_mixed.text.contains("extdep.ExtBox") && !dead_mixed.text.contains("dead_ext")
@@ -700,7 +700,7 @@ test "lint and lint --fix skip read-only external .blood/pkgs dependencies unles
         // 5. Bare --fix rewrites the local file and leaves the cached tree byte-identical.
         let fix_bare = b2b_lint(app, CliInvocation { format: .Json, ..b2b_inv(db, .Lint { targets: [], fix: .Some(.Commit) }) }, id)
         assert fix_bare.code == 0 && fix_bare.text.contains("\"written\": true")
-        assert b2b_read(app, "main.blood").contains("@derive(Copy)")
+        assert b2b_read(app, "main.luce").contains("@derive(Copy)")
         assert b2b_read(ext_cache_root, ext_cache_file) == orig_ext
 
         // 6. Warm bare lint on the sealed checkout reports zero findings.
@@ -710,11 +710,11 @@ test "lint and lint --fix skip read-only external .blood/pkgs dependencies unles
         assert warm_compact.code == 0 && warm_compact.text.contains("ok: 0 lint findings") && !warm_compact.text.contains("ExtBox")
 
         // 7. Directory --fix rewrites a new local unmarked copy without touching the cached tree.
-        let before_pair = b2b_read(app, "main.blood")
-        b2b_put(app, "main.blood", "${before_pair}pub struct Pair { pub a: u64, pub b: u64 }\n")
+        let before_pair = b2b_read(app, "main.luce")
+        b2b_put(app, "main.luce", "${before_pair}pub struct Pair { pub a: u64, pub b: u64 }\n")
         let fix_dot = b2b_lint(app, CliInvocation { format: .Json, ..b2b_inv(db, .Lint { targets: ["."], fix: .Some(.Commit) }) }, id)
         assert fix_dot.code == 0 && fix_dot.text.contains("\"written\": true")
-        let after_dot = b2b_read(app, "main.blood")
+        let after_dot = b2b_read(app, "main.luce")
         assert after_dot.contains("@derive(Copy)\npub struct Pair")
         assert b2b_read(ext_cache_root, ext_cache_file) == orig_ext
 
@@ -726,7 +726,7 @@ test "lint and lint --fix skip read-only external .blood/pkgs dependencies unles
         // 9. External-only checkout (zero local files): bare and `.` lint/--dead/--fix emit nothing
         // and do not touch the cached tree, unknown `--entry` names are still rejected, and mixed
         // `. extdep.ExtBox` still reports the explicitly named external symbol.
-        b2b_put(app, "workspace.blood", "Workspace { members: [] }\n")
+        b2b_put(app, "workspace.luce", "Workspace { members: [] }\n")
         let empty_db = "$dir/db-empty"
         let empty_bare = b2b_lint(app, CliInvocation { format: .Json, ..b2b_inv(empty_db, .Lint { targets: [], fix: .None }) }, id)
         assert empty_bare.code == 0 && empty_bare.text.contains("\"count\":0") && !empty_bare.text.contains("ExtBox")

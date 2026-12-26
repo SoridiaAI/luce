@@ -1,6 +1,6 @@
 /// Object keying, host object-cache directory resolution, atomic publish and write
 /// fan-out, and small filesystem helpers for `cc.luce`.
-namespace blood.emit;
+namespace luce.emit;
 
 /// Content-addressed object key folding the compiler identity and emitted unit bytes.
 /// On `-Os`/`-Oz` builds (both Clang and libLLVM), folds [[EMIT_SIZE_RECIPE]] into the key so
@@ -9,15 +9,15 @@ namespace blood.emit;
 priv fn emit_obj_key(cc: CcIdentity, bytes_hex: str) -> compiler.DefHash {
     if libllvm_level_is_size(emit_flags_opt_level(cc.flags.view_of())) {
         let tagged = CcIdentity { version: "${cc.version} $EMIT_SIZE_RECIPE", ..cc.clone() }
-        compiler.derive_key("blood.unit.obj.v4", tagged, bytes_hex)
+        compiler.derive_key("luce.unit.obj.v4", tagged, bytes_hex)
     } else {
-        compiler.derive_key("blood.unit.obj.v4", cc, bytes_hex)
+        compiler.derive_key("luce.unit.obj.v4", cc, bytes_hex)
     }
 }
 
 /// Path for one object file in `objs_dir` (`blob_path`'s `o<hex>.o`).
 priv fn emit_obj_path(objs_dir: str, cc: CcIdentity, bytes_hex: str) -> str {
-    blob_path(objs_dir, BlobKind.Obj, blood.Hash.of_def(emit_obj_key(cc, bytes_hex)))
+    blob_path(objs_dir, BlobKind.Obj, luce.Hash.of_def(emit_obj_key(cc, bytes_hex)))
 }
 
 priv fn emit_trim_slash(p: str) -> str {
@@ -27,9 +27,9 @@ priv fn emit_trim_slash(p: str) -> str {
 /// Per-user cache root directory resolved via [[luce.host.CacheEnv]] (never
 /// `LUCE_OBJ_CACHE`), so an object-cache override cannot redirect the per-user plan-cache key.
 priv fn emit_host_cache_base_dir() -> Option<str> needs { std.sys.LuceOs } {
-    let env = provide { std.sys.SystemEnv } { blood.host.CacheEnv.from_env() }
+    let env = provide { std.sys.SystemEnv } { luce.host.CacheEnv.from_env() }
     let .Some(base) = env.root() else { return .None }
-    if blood.drive_core.is_cache_dir_usable(base, [], .ReadOnly) { .Some(base) } else { .None }
+    if luce.drive_core.is_cache_dir_usable(base, [], .ReadOnly) { .Some(base) } else { .None }
 }
 
 /// Pure result of selecting the shared host object cache from `LUCE_OBJ_CACHE` and `CacheEnv`.
@@ -44,11 +44,11 @@ pub enum ObjCacheSelection {
 /// values use `env.root()` plus `objs`; trimmed values matching
 /// [[luce.drive_core.env_value_disabled]] disable the cache; any other value must pass
 /// [[luce.host.cache_override_dir]] untrimmed.
-pub fn emit_host_obj_cache_select(env_raw: str, env: blood.host.CacheEnv) -> ObjCacheSelection {
+pub fn emit_host_obj_cache_select(env_raw: str, env: luce.host.CacheEnv) -> ObjCacheSelection {
     let trimmed = std.text.trim(env_raw)
     if trimmed != "" {
-        if blood.drive_core.env_value_disabled(trimmed) { return .Disabled }
-        return match blood.host.cache_override_dir(env.flavor, env_raw) {
+        if luce.drive_core.env_value_disabled(trimmed) { return .Disabled }
+        return match luce.host.cache_override_dir(env.flavor, env_raw) {
             .Some(dir) => .Override(dir)
             .None => .Invalid
         }
@@ -62,23 +62,23 @@ pub fn emit_host_obj_cache_select(env_raw: str, env: blood.host.CacheEnv) -> Obj
 /// [[luce.host.CacheEnv]], returning `None` when disabled, invalid, or unusable.
 pub fn emit_host_obj_cache_dir() -> Option<str> {
     provide { std.sys.LuceOs } {
-        let env = provide { std.sys.SystemEnv } { blood.host.CacheEnv.from_env() }
-        let raw = blood.drive_core.env_text("LUCE_OBJ_CACHE")
+        let env = provide { std.sys.SystemEnv } { luce.host.CacheEnv.from_env() }
+        let raw = luce.drive_core.env_text("LUCE_OBJ_CACHE")
         match emit_host_obj_cache_select(raw, env) {
             .Disabled => .None
             .Invalid => {
-                std.os.write_stderr("luce: ignoring LUCE_OBJ_CACHE (${blood.host.INVALID_CACHE_PATH_REASON}); object cache disabled\n")
+                std.os.write_stderr("luce: ignoring LUCE_OBJ_CACHE (${luce.host.INVALID_CACHE_PATH_REASON}); object cache disabled\n")
                 .None
             }
             .Override(dir) => {
-                if !blood.drive_core.is_cache_dir_usable(dir, [], .ReadOnly) {
+                if !luce.drive_core.is_cache_dir_usable(dir, [], .ReadOnly) {
                     std.os.write_stderr("luce: ignoring LUCE_OBJ_CACHE (directory is not usable); object cache disabled\n")
                     return .None
                 }
                 .Some(dir)
             }
             .Default { root, dir } => {
-                if !blood.drive_core.is_cache_dir_usable(root, ["objs"], .ReadOnly) { return .None }
+                if !luce.drive_core.is_cache_dir_usable(root, ["objs"], .ReadOnly) { return .None }
                 .Some(dir)
             }
         }
@@ -127,7 +127,7 @@ priv fn emit_publish_obj(src: str, dst: str) -> bool needs { std.sys.LuceOs } {
 /// Returns `Some(obj_cas_digest)` hashed directly from in-RAM `bytes` when our write landed
 /// (`err == 0` and valid object size), avoiding reopening/rereading `.o` from NTFS during seal;
 /// returns `None` when another writer already won so sealing re-hashes the winning on-disk file.
-priv fn emit_write_obj_bytes(dst: str, bytes: [u8]) -> Option<blood.Hash> needs { std.sys.LuceOs } fails { EmitFault } {
+priv fn emit_write_obj_bytes(dst: str, bytes: [u8]) -> Option<luce.Hash> needs { std.sys.LuceOs } fails { EmitFault } {
     let err: i32 = try { std.os.replace_file(dst, bytes, std.os.Durability.RenameOnly)?; 0 } catch {
         std.os.Errno { code } => code
     }
@@ -144,7 +144,7 @@ priv fn emit_write_obj_bytes(dst: str, bytes: [u8]) -> Option<blood.Hash> needs 
 priv fn emit_populate_host_cache(job_obj: str, cached: str, cache_dir: str, mut state: HostCacheDirState) needs { std.sys.LuceOs } {
     if state is HostCacheDirState.Failed { return }
     if state is HostCacheDirState.Unchecked {
-        state = try { blood.drive_core.ensure_cache_dir(cache_dir)?; .Ready } catch {
+        state = try { luce.drive_core.ensure_cache_dir(cache_dir)?; .Ready } catch {
             std.os.Errno { .. } => .Failed
         }
     }
@@ -189,13 +189,13 @@ priv fn emit_obj_io_par<R: std.Portable, S: std.Portable>(
 /// object first to the least-loaded worker (`partition_weighted`), so a multi-MB write and hash
 /// starts early instead of trailing a contiguous slice. Every job owns a distinct `obj`
 /// (`CcStage.seen`), so no two workers ever write one name; a job whose compile failed writes nothing.
-priv fn emit_write_objs_par(jobs: Vec<CcJob>, raw: Vec<LlvmEmitResult>, slot_of_job: Vec<u64>) -> Vec<std.Result<Option<blood.Hash>, EmitFault>> needs { std.sys.LuceOs } fails { EmitFault } {
+priv fn emit_write_objs_par(jobs: Vec<CcJob>, raw: Vec<LlvmEmitResult>, slot_of_job: Vec<u64>) -> Vec<std.Result<Option<luce.Hash>, EmitFault>> needs { std.sys.LuceOs } fails { EmitFault } {
     let n: u64 = jobs.len()
     let ix: Vec<u64> = [j for j: u64 in 0..n]
     let dispatched = emit_obj_io_par(
         raw, slot_of_job, ix,
-        |j: u64| -> std.Result<Option<blood.Hash>, EmitFault> { emit_write_obj_job(jobs[j], raw[slot_of_job[j]]) },
-        |chunk: Vec<u64>| -> Vec<(u64, std.Result<Option<blood.Hash>, EmitFault>)> {
+        |j: u64| -> std.Result<Option<luce.Hash>, EmitFault> { emit_write_obj_job(jobs[j], raw[slot_of_job[j]]) },
+        |chunk: Vec<u64>| -> Vec<(u64, std.Result<Option<luce.Hash>, EmitFault>)> {
             [(j, emit_write_obj_job(jobs[j], raw[slot_of_job[j]])) for j in chunk]
         },
     )
@@ -208,11 +208,11 @@ priv fn emit_write_objs_par(jobs: Vec<CcJob>, raw: Vec<LlvmEmitResult>, slot_of_
 /// Scatters the per-span `(job, result)` answers of `emit_write_objs_par` back into job order
 /// `0..n`. A span count other than `spans_len`, a job index out of range or answered twice, or a
 /// job left unanswered is an emitter fault, never a shorter or reordered answer.
-priv fn emit_scatter_write_parts(n: u64, spans_len: u64, move parts: Vec<Vec<(u64, std.Result<Option<blood.Hash>, EmitFault>)>>) -> Vec<std.Result<Option<blood.Hash>, EmitFault>> fails { EmitFault } {
+priv fn emit_scatter_write_parts(n: u64, spans_len: u64, move parts: Vec<Vec<(u64, std.Result<Option<luce.Hash>, EmitFault>)>>) -> Vec<std.Result<Option<luce.Hash>, EmitFault>> fails { EmitFault } {
     if parts.len() != spans_len {
         fail EmitFault.BodyGap { item: "emit_write_objs", reason: "parallel object write returned mismatched span count" }
     }
-    let rows: Vec<Option<std.Result<Option<blood.Hash>, EmitFault>>> = Vec.filled<Option<std.Result<Option<blood.Hash>, EmitFault>>>(n, Option.None)
+    let rows: Vec<Option<std.Result<Option<luce.Hash>, EmitFault>>> = Vec.filled<Option<std.Result<Option<luce.Hash>, EmitFault>>>(n, Option.None)
     for part in move parts {
         for entry in move part {
             let (j, w) = move entry
@@ -225,7 +225,7 @@ priv fn emit_scatter_write_parts(n: u64, spans_len: u64, move parts: Vec<Vec<(u6
             rows[j] = Option.Some(move w)
         }
     }
-    let out: Vec<std.Result<Option<blood.Hash>, EmitFault>> = Vec.with_capacity(n)
+    let out: Vec<std.Result<Option<luce.Hash>, EmitFault>> = Vec.with_capacity(n)
     for slot in mut rows {
         let row = slot.take() ?? fail EmitFault.BodyGap { item: "emit_write_objs", reason: "parallel object write dropped job result" }
         out.push(move row)
@@ -234,11 +234,11 @@ priv fn emit_scatter_write_parts(n: u64, spans_len: u64, move parts: Vec<Vec<(u6
 }
 
 /// Write one job's compiled object; a job whose compile failed writes nothing.
-priv fn emit_write_obj_job(job: CcJob, res: LlvmEmitResult) -> std.Result<Option<blood.Hash>, EmitFault> needs { std.sys.LuceOs } {
+priv fn emit_write_obj_job(job: CcJob, res: LlvmEmitResult) -> std.Result<Option<luce.Hash>, EmitFault> needs { std.sys.LuceOs } {
     if res is LlvmEmitResult.Ok { bytes } {
         try { .Ok(emit_write_obj_bytes(job.obj, bytes.view_of())?) } catch { f => .Err(f) }
     } else {
-        .Ok(Option<blood.Hash>.None)
+        .Ok(Option<luce.Hash>.None)
     }
 }
 
@@ -274,7 +274,7 @@ priv fn emit_populate_host_cache_par(jobs: Vec<CcJob>, raw: Vec<LlvmEmitResult>,
         if owned[j] && jobs[j].cached is Option.Some { .. } && raw[slot_of_job[j]] is LlvmEmitResult.Ok { .. } { ix.push(j) }
     }
     if ix.len() == 0u64 { return [] }
-    let ready: bool = try { blood.drive_core.ensure_cache_dir(cache_dir)?; true } catch { std.os.Errno { .. } => false }
+    let ready: bool = try { luce.drive_core.ensure_cache_dir(cache_dir)?; true } catch { std.os.Errno { .. } => false }
     if !ready { return [] }
     let dispatched = emit_obj_io_par(
         raw, slot_of_job, ix,
@@ -316,18 +316,18 @@ priv fn emit_obj_present(path: str) -> bool needs { std.sys.LuceOs } fails { Emi
 }
 
 priv fn emit_make_dir(path: str) needs { std.sys.LuceOs } fails { EmitFault } {
-    let disk = blood.drive_core.system_disk()
-    try { blood.drive_core.disk_make_dir(mut disk, path)? } catch {
-        blood.drive_core.IoFailed { path: p, code } => fail EmitFault.StoreIo { path: p, code }
+    let disk = luce.drive_core.system_disk()
+    try { luce.drive_core.disk_make_dir(mut disk, path)? } catch {
+        luce.drive_core.IoFailed { path: p, code } => fail EmitFault.StoreIo { path: p, code }
     }
 }
 
 /// `path` and every missing parent: an object directory a fresh database has never held is made
 /// before a receipt build drops its private scratch inside it.
 priv fn emit_make_dir_all(path: str) needs { std.sys.LuceOs } fails { EmitFault } {
-    let disk = blood.drive_core.system_disk()
-    try { blood.drive_core.disk_make_dir_all(mut disk, path)? } catch {
-        blood.drive_core.IoFailed { path: p, code } => fail EmitFault.StoreIo { path: p, code }
+    let disk = luce.drive_core.system_disk()
+    try { luce.drive_core.disk_make_dir_all(mut disk, path)? } catch {
+        luce.drive_core.IoFailed { path: p, code } => fail EmitFault.StoreIo { path: p, code }
     }
 }
 

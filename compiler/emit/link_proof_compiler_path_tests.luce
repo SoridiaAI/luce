@@ -1,5 +1,5 @@
 /// Regression tests for `prove_native_inputs` ELF linker hashing under `COMPILER_PATH`.
-namespace blood.emit
+namespace luce.emit
 
 priv fn write_file_in_place(path: str, text: str) needs { std.sys.LuceOs } fails { std.os.Errno } {
     let bytes = std.bytes.of_str(text)
@@ -18,20 +18,20 @@ priv fn prove_elf_sh(script: str, arg1: str, arg2: str) -> u32 needs { std.sys.L
     let out: std.sys.Output = provide { std.sys.SystemProcess } {
         try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => return 1u32 }
     }
-    blood.drive_core.exit_code(out.status)
+    luce.drive_core.exit_code(out.status)
 }
 
 @derive(Copy)
 priv enum DirectLdSetting { Default, Disabled }
 
 priv fn prove_elf_host_digest(
-    purpose: blood.drive_core.EmitPurpose,
+    purpose: luce.drive_core.EmitPurpose,
     host_triple: str,
     objs_dir: str,
     cc_path: str,
     cc: CcIdentity,
-) -> Option<blood.Hash> needs { std.sys.LuceOs } {
-    let disk = blood.drive_core.system_disk()
+) -> Option<luce.Hash> needs { std.sys.LuceOs } {
+    let disk = luce.drive_core.system_disk()
     let .Some(proof) = prove_native_inputs(
         NativeLinkSpec {}, purpose, .Executable, host_triple, objs_dir, cc_path, cc, mut disk,
     ) else {
@@ -61,7 +61,7 @@ test "prove_native_inputs hashes COMPILER_PATH ELF linker on edit, rename, symli
             "CCC_OVERRIDE_OPTIONS", "CLANG_CONFIG_PATH", "CLANG_NO_DEFAULT_CONFIG",
             "CLANG_CONFIG_FILE_USER_DIR", "CLANG_CONFIG_FILE_SYSTEM_DIR",
         ] {
-            blood.drive_core.host_unsetenv(k)
+            luce.drive_core.host_unsetenv(k)
         }
         let dir = lpt_scratch()?
         defer { std.os.remove_all(dir) ?? () }
@@ -73,9 +73,9 @@ test "prove_native_inputs hashes COMPILER_PATH ELF linker on edit, rename, symli
         std.os.mkdir_all(home)?
         std.os.mkdir_all("$dir/t1")?
         std.os.mkdir_all("$dir/t2")?
-        blood.drive_core.host_setenv("PATH", bin)
-        blood.drive_core.host_setenv("HOME", home)
-        blood.drive_core.host_setenv("COMPILER_PATH", cp)
+        luce.drive_core.host_setenv("PATH", bin)
+        luce.drive_core.host_setenv("HOME", home)
+        luce.drive_core.host_setenv("COMPILER_PATH", cp)
         let clang = "$bin/clang"
         lpt_write(clang, "#!/bin/sh\nset -f\nfor a in \"$$@\"; do\n  case \"$$a\" in\n    -print-prog-name=*)\n      name=$${a#-print-prog-name=}\n      old_ifs=$$IFS\n      IFS=:\n      for e in $$COMPILER_PATH; do\n        [ -n \"$$e\" ] || continue\n        case \"$$e\" in\n          */) c=\"$${e}$${name}\" ;;\n          *) c=\"$${e}/$${name}\" ;;\n        esac\n        if [ -x \"$$c\" ] && [ ! -d \"$$c\" ]; then\n          IFS=$$old_ifs\n          printf '%s\\n' \"$$c\"\n          exit 0\n        fi\n      done\n      IFS=$$old_ifs\n      printf '%s\\n' \"$$name\"\n      exit 0\n      ;;\n  esac\ndone\nexit 0\n")?
         lpt_chmod(clang, 493u32)?
@@ -85,22 +85,22 @@ test "prove_native_inputs hashes COMPILER_PATH ELF linker on edit, rename, symli
         lpt_write("$bin/ld.lld-23", "#!/bin/sh\n# path lld 23\n")?
         lpt_chmod("$bin/ld.lld-23", 493u32)?
         let cp_lld = "$cp/ld.lld"
-        let host = blood.drive_core.physical_host_target()
+        let host = luce.drive_core.physical_host_target()
         let host_triple = host.triple()
         let cc = CcIdentity { version: "fake-clang", target: host_triple.clone(), flags: [] }
         let v1 = "#!/bin/sh\n# v1\n"
         let v2 = "#!/bin/sh\n# v2 -rpath /opt/x\n"
         let v3 = "#!/bin/sh\n# v3-aaaa\n"
         let v4 = "#!/bin/sh\n# v4-bbbb\n"
-        let variants: [(blood.drive_core.EmitPurpose, DirectLdSetting)] = [
+        let variants: [(luce.drive_core.EmitPurpose, DirectLdSetting)] = [
             (.Release, .Default),
             (.Dev, .Default),
             (.Release, .Disabled),
         ]
         for (purpose, direct_ld) in variants {
-            blood.drive_core.host_unsetenv("LUCE_DIRECT_LD")
-            if direct_ld is .Disabled { blood.drive_core.host_setenv("LUCE_DIRECT_LD", "0") }
-            blood.drive_core.host_setenv("COMPILER_PATH", cp)
+            luce.drive_core.host_unsetenv("LUCE_DIRECT_LD")
+            if direct_ld is .Disabled { luce.drive_core.host_setenv("LUCE_DIRECT_LD", "0") }
+            luce.drive_core.host_setenv("COMPILER_PATH", cp)
             write_file_in_place(path_lld, "#!/bin/sh\n# path lld\n")?
             lpt_write(cp_lld, v1)?
             lpt_chmod(cp_lld, 493u32)?
@@ -139,15 +139,15 @@ test "prove_native_inputs hashes COMPILER_PATH ELF linker on edit, rename, symli
             lpt_write(cp_lld, v1)?
             lpt_chmod(cp_lld, 493u32)?
             for bad_cp in [":$cp", "$cp::", ":", "$cp::$cp"] {
-                blood.drive_core.host_setenv("COMPILER_PATH", bad_cp)
+                luce.drive_core.host_setenv("COMPILER_PATH", bad_cp)
                 assert prove_elf_host_digest(purpose, host_triple, "$dir/objs", clang, cc) is .None
             }
-            blood.drive_core.host_setenv("COMPILER_PATH", "$cp:")
+            luce.drive_core.host_setenv("COMPILER_PATH", "$cp:")
             if prove_elf_host_digest(purpose, host_triple, "$dir/objs", clang, cc) is .None {
                 assert false
                 return
             }
-            blood.drive_core.host_setenv("COMPILER_PATH", cp)
+            luce.drive_core.host_setenv("COMPILER_PATH", cp)
             std.os.unlink(cp_lld)?
             let wrap_text = "#!/bin/sh\n# wrap\n"
             lpt_write("$dir/t1/wrap", wrap_text)?
@@ -191,8 +191,8 @@ test "prove_native_inputs hashes COMPILER_PATH ELF linker on edit, rename, symli
             std.os.unlink(cp21)?
         }
 
-        blood.drive_core.host_unsetenv("LUCE_DIRECT_LD")
-        blood.drive_core.host_setenv("COMPILER_PATH", cp)
+        luce.drive_core.host_unsetenv("LUCE_DIRECT_LD")
+        luce.drive_core.host_setenv("COMPILER_PATH", cp)
         lpt_write(cp_lld, v1)?
         lpt_chmod(cp_lld, 493u32)?
 
@@ -222,7 +222,7 @@ test "prove_native_inputs hashes COMPILER_PATH ELF linker on edit, rename, symli
         std.os.mkdir_all(cpb)?
         lpt_write("$cpb/ld.lld", v1)?
         lpt_chmod("$cpb/ld.lld", 493u32)?
-        blood.drive_core.host_setenv("COMPILER_PATH", "$cpa:$cpb")
+        luce.drive_core.host_setenv("COMPILER_PATH", "$cpa:$cpb")
         let .Some(db) = prove_elf_host_digest(.Release, host_triple, "$dir/objs", clang, cc) else {
             assert false
             return
@@ -248,9 +248,9 @@ test "prove_native_inputs hashes COMPILER_PATH ELF linker on edit, rename, symli
         lpt_write(wrap_clang, "#!/bin/sh\nfor a in \"$$@\"; do\n  case \"$$a\" in\n    -print-prog-name=*) printf '%s\\n' ${q_other_lld}; exit 0 ;;\n  esac\ndone\nexit 0\n")?
         lpt_chmod(wrap_clang, 493u32)?
         assert prove_elf_host_digest(.Release, host_triple, "$dir/objs", wrap_clang, cc) is .None
-        blood.drive_core.host_setenv("LUCE_DIRECT_LD", "0")
+        luce.drive_core.host_setenv("LUCE_DIRECT_LD", "0")
         assert prove_elf_host_digest(.Release, host_triple, "$dir/objs", wrap_clang, cc) is .None
-        blood.drive_core.host_unsetenv("LUCE_DIRECT_LD")
+        luce.drive_core.host_unsetenv("LUCE_DIRECT_LD")
         write_file_in_place(other_lld, v2)?
         assert prove_elf_host_digest(.Release, host_triple, "$dir/objs", wrap_clang, cc) is .None
     }

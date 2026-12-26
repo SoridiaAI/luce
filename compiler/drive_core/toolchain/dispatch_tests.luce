@@ -1,5 +1,5 @@
 /// Unit tests for `toolchain: "X.Y.Z"` parsing, root-only validation, and pre-load dispatch.
-namespace blood.drive_core;
+namespace luce.drive_core;
 
 priv fn tc_test_write(path: str, text: str) needs { std.sys.LuceOs } fails { std.sys.IoError } {
     provide { std.sys.SystemFs } {
@@ -52,7 +52,7 @@ priv fn tc_extract_show(src: str) -> str {
             Option.None => "none"
         }
     } catch {
-        blood.Rejected { .. } => "rejected"
+        luce.Rejected { .. } => "rejected"
         err => "merr:${pkg_error_plain(err)}"
     }
 }
@@ -93,7 +93,7 @@ test "toolchain manifest extraction ignores unknown future fields and fails clos
     }
 }
 
-test "toolchain field is allowed on standalone package and rejected in workspace member or root package with workspace.blood" {
+test "toolchain field is allowed on standalone package and rejected in workspace member or root package with workspace.luce" {
     provide { std.sys.LuceOs } {
         let root = std.os.temp_dir(host_temp_dir(), "tc-root-only")?
         defer tc_test_rm_rf(root)
@@ -102,29 +102,29 @@ test "toolchain field is allowed on standalone package and rejected in workspace
             std.sys.Fs.make_dir_all("$root/ws/src")?
             std.sys.Fs.make_dir_all("$root/ws_both/src")?
         }
-        tc_test_write("$root/solo/package.blood", "Package { name: \"solo\", toolchain: \"0.0.16\" }\n")?
-        tc_test_write("$root/solo/main.blood", "namespace solo; pub fn main() {}\n")?
+        tc_test_write("$root/solo/package.luce", "Package { name: \"solo\", toolchain: \"0.0.16\" }\n")?
+        tc_test_write("$root/solo/main.luce", "namespace solo; pub fn main() {}\n")?
         let disk = system_disk()
         let solo_prog = pkg_discover(mut disk, "$root/solo")?
         assert solo_prog.pkgs.len() == 1u64
 
         // Member package.luce declaring toolchain inside a workspace must fail.
-        tc_test_write("$root/ws/workspace.blood", "Workspace { toolchain: \"0.0.16\", members: [\"src\"] }\n")?
-        tc_test_write("$root/ws/src/package.blood", "Package { name: \"app\", toolchain: \"0.0.16\" }\n")?
-        tc_test_write("$root/ws/src/main.blood", "namespace app; pub fn main() {}\n")?
+        tc_test_write("$root/ws/workspace.luce", "Workspace { toolchain: \"0.0.16\", members: [\"src\"] }\n")?
+        tc_test_write("$root/ws/src/package.luce", "Package { name: \"app\", toolchain: \"0.0.16\" }\n")?
+        tc_test_write("$root/ws/src/main.luce", "namespace app; pub fn main() {}\n")?
         let member_refused = try { let _ = pkg_discover(mut disk, "$root/ws")?; false } catch {
-            WorkspaceFault.Malformed { at, .. } => at.contains("root-only") && at.contains("workspace.blood")
+            WorkspaceFault.Malformed { at, .. } => at.contains("root-only") && at.contains("workspace.luce")
             err => fail err
         }
         assert member_refused
 
         // Unlisted root package.luce declaring toolchain beside workspace.luce must fail.
-        tc_test_write("$root/ws_both/workspace.blood", "Workspace { members: [\"src\"] }\n")?
-        tc_test_write("$root/ws_both/package.blood", "Package { name: \"rootpkg\", toolchain: \"0.0.16\" }\n")?
-        tc_test_write("$root/ws_both/src/package.blood", "Package { name: \"app\" }\n")?
-        tc_test_write("$root/ws_both/src/main.blood", "namespace app; pub fn main() {}\n")?
+        tc_test_write("$root/ws_both/workspace.luce", "Workspace { members: [\"src\"] }\n")?
+        tc_test_write("$root/ws_both/package.luce", "Package { name: \"rootpkg\", toolchain: \"0.0.16\" }\n")?
+        tc_test_write("$root/ws_both/src/package.luce", "Package { name: \"app\" }\n")?
+        tc_test_write("$root/ws_both/src/main.luce", "namespace app; pub fn main() {}\n")?
         let both_refused = try { let _ = pkg_discover(mut disk, "$root/ws_both")?; false } catch {
-            WorkspaceFault.Malformed { at, .. } => at.contains("root-only") && at.contains("workspace.blood")
+            WorkspaceFault.Malformed { at, .. } => at.contains("root-only") && at.contains("workspace.luce")
             err => fail err
         }
         assert both_refused
@@ -132,12 +132,12 @@ test "toolchain field is allowed on standalone package and rejected in workspace
         // manifest_workspace_snapshot_with shares the exact same root-only validator.
         provide { SystemManifestWorkspaceReader } {
             let snap_member_refused = try { let _ = manifest_workspace_snapshot_with("$root/ws", "", Option.None)?; false } catch {
-                WorkspaceFault.Malformed { at, .. } => at.contains("root-only") && at.contains("workspace.blood")
+                WorkspaceFault.Malformed { at, .. } => at.contains("root-only") && at.contains("workspace.luce")
                 err => fail err
             }
             assert snap_member_refused
             let snap_both_refused = try { let _ = manifest_workspace_snapshot_with("$root/ws_both", "", Option.None)?; false } catch {
-                WorkspaceFault.Malformed { at, .. } => at.contains("root-only") && at.contains("workspace.blood")
+                WorkspaceFault.Malformed { at, .. } => at.contains("root-only") && at.contains("workspace.luce")
                 err => fail err
             }
             assert snap_both_refused
@@ -169,21 +169,21 @@ test "toolchain_is_self_verb and std-store unset policy" {
     assert !toolchain_should_unset_std_store(Option.Some("off"))
     assert !toolchain_should_unset_std_store(Option.Some("none"))
     assert toolchain_should_unset_std_store(Option.Some("false"))
-    assert toolchain_should_unset_std_store(Option.Some("/opt/blood-0.0.15/std-store"))
+    assert toolchain_should_unset_std_store(Option.Some("/opt/luce-0.0.15/std-store"))
 }
 
 test "toolchain_plan_dispatch handles skip guards, climbing, precedence, miss, and hit" {
     provide { std.sys.LuceOs } {
         let root = std.os.temp_dir(host_temp_dir(), "tc-dispatch")?
         defer tc_test_rm_rf(root)
-        let tc_root = "$root/blood-home"
+        let tc_root = "$root/luce-home"
         let ws = "$root/repo"
         provide { std.sys.SystemFs } {
             std.sys.Fs.make_dir_all("$ws/sub/deep")?
             std.sys.Fs.make_dir_all("$tc_root/toolchains/v0.0.99")?
         }
-        tc_test_write("$ws/workspace.blood", "Workspace { toolchain: \"0.0.99\", members: [\"sub\"], future_field: 123 }\n")?
-        tc_test_write("$ws/sub/package.blood", "Package { name: \"sub\" }\n")?
+        tc_test_write("$ws/workspace.luce", "Workspace { toolchain: \"0.0.99\", members: [\"sub\"], future_field: 123 }\n")?
+        tc_test_write("$ws/sub/package.luce", "Package { name: \"sub\" }\n")?
         let disk = system_disk()
 
         // Skip guards always run in place even when target is missing.
@@ -199,28 +199,28 @@ test "toolchain_plan_dispatch handles skip guards, climbing, precedence, miss, a
         assert toolchain_plan_dispatch(mut disk, "$ws/sub/deep", ["check"], "../evil", "", Option.None, tc_root, "0.0.15") is ToolchainDispatchPlan.Fail { .. }
 
         let miss = toolchain_plan_dispatch(mut disk, "$ws/sub/deep", ["check"], "", "", Option.None, tc_root, "0.0.15")
-        assert miss is ToolchainDispatchPlan.Fail { message } && message.contains("blood toolchain install 0.0.99")
+        assert miss is ToolchainDispatchPlan.Fail { message } && message.contains("luce toolchain install 0.0.99")
         let auto_miss = toolchain_plan_dispatch(mut disk, "$ws/sub/deep", ["check"], "", "", .Some("/old/std-store"), tc_root, "0.0.15", .Auto)
-        assert auto_miss is ToolchainDispatchPlan.Install { version: "0.0.99", source: ToolchainPinSource.Manifest { path }, unset_std_store: true } && path == "$ws/workspace.blood"
+        assert auto_miss is ToolchainDispatchPlan.Install { version: "0.0.99", source: ToolchainPinSource.Manifest { path }, unset_std_store: true } && path == "$ws/workspace.luce"
         let prompt_miss = toolchain_plan_dispatch(mut disk, "$ws/sub/deep", ["check"], "", "", .Some("/old/std-store"), tc_root, "0.0.15", .Prompt)
-        assert prompt_miss is .PromptInstall { version: "0.0.99", source: .Manifest { path }, unset_std_store: true } && path == "$ws/workspace.blood"
+        assert prompt_miss is .PromptInstall { version: "0.0.99", source: .Manifest { path }, unset_std_store: true } && path == "$ws/workspace.luce"
 
         // Standalone package.luce pin installs with its own package path as the source.
         let solo = "$root/solo"
         provide { std.sys.SystemFs } { std.sys.Fs.make_dir_all(solo)? }
-        tc_test_write("$solo/package.blood", "Package { name: \"solo\", toolchain: \"0.0.77\" }\n")?
+        tc_test_write("$solo/package.luce", "Package { name: \"solo\", toolchain: \"0.0.77\" }\n")?
         let solo_install = toolchain_plan_dispatch(mut disk, solo, ["check"], "", "", .None, tc_root, "0.0.15", .Auto)
-        assert solo_install is ToolchainDispatchPlan.Install { version: "0.0.77", source: ToolchainPinSource.Manifest { path }, .. } && path == "$solo/package.blood"
+        assert solo_install is ToolchainDispatchPlan.Install { version: "0.0.77", source: ToolchainPinSource.Manifest { path }, .. } && path == "$solo/package.luce"
 
         // A Luce source file named workspace.luce inside a subdirectory does not hide the standalone package pin.
         provide { std.sys.SystemFs } { std.sys.Fs.make_dir_all("$solo/src")? }
-        tc_test_write("$solo/src/workspace.blood", "namespace solo\n\npub fn ok() -> u64 { 1 }\n")?
+        tc_test_write("$solo/src/workspace.luce", "namespace solo\n\npub fn ok() -> u64 { 1 }\n")?
         let solo_sub_ws = toolchain_plan_dispatch(mut disk, "$solo/src", ["check"], "", "", .None, tc_root, "0.0.15", .Auto)
-        assert solo_sub_ws is .Install { version: "0.0.77", source: .Manifest { path }, .. } && path == "$solo/package.blood"
+        assert solo_sub_ws is .Install { version: "0.0.77", source: .Manifest { path }, .. } && path == "$solo/package.luce"
         // A non-Workspace file at checkout-root workspace.luce follows the root contract (not silently treated as package.luce).
-        tc_test_write("$solo/workspace.blood", "namespace solo\n\npub fn ok() -> u64 { 1 }\n")?
+        tc_test_write("$solo/workspace.luce", "namespace solo\n\npub fn ok() -> u64 { 1 }\n")?
         assert toolchain_plan_dispatch(mut disk, solo, ["check"], "", "", .None, tc_root, "0.0.15", .Auto) is .RunInPlace { notice: .None }
-        provide { std.sys.SystemFs } { std.sys.Fs.remove("$solo/workspace.blood")? }
+        provide { std.sys.SystemFs } { std.sys.Fs.remove("$solo/workspace.luce")? }
 
         // LUCE_TOOLCHAIN env override with auto-install records the Env source.
         let env_auto = toolchain_plan_dispatch(mut disk, "$ws/sub/deep", ["check"], "0.0.88", "", .None, tc_root, "0.0.15", .Auto)
@@ -242,7 +242,7 @@ test "toolchain_plan_dispatch handles skip guards, climbing, precedence, miss, a
         tc_test_chmod(bin)?
         if !(std.os.target() is .Windows) {
             let incomplete = toolchain_plan_dispatch(mut disk, "$ws/sub/deep", ["check"], "", "", Option.None, tc_root, "0.0.15")
-            assert incomplete is ToolchainDispatchPlan.Fail { message } && message.contains("blood toolchain install 0.0.99")
+            assert incomplete is ToolchainDispatchPlan.Fail { message } && message.contains("luce toolchain install 0.0.99")
             let incomplete_auto = toolchain_plan_dispatch(mut disk, "$ws/sub/deep", ["check"], "", "", .None, tc_root, "0.0.15", .Auto)
             assert incomplete_auto is ToolchainDispatchPlan.Install { version: "0.0.99", .. }
             provide { std.sys.SystemFs } { std.sys.Fs.make_dir_all("$tc_root/toolchains/v0.0.99/std-store")? }
@@ -270,14 +270,14 @@ test "toolchain_plan_dispatch handles skip guards, climbing, precedence, miss, a
         assert override_hit is ToolchainDispatchPlan.Exec { version: "0.0.88", bin: b88, .. } && b88 == bin88
 
         // workspace.luce takes precedence over a sibling package.luce at the root.
-        tc_test_write("$ws/package.blood", "Package { name: \"rootpkg\", toolchain: \"0.0.88\" }\n")?
+        tc_test_write("$ws/package.luce", "Package { name: \"rootpkg\", toolchain: \"0.0.88\" }\n")?
         let ws_wins = toolchain_plan_dispatch(mut disk, "$ws", ["check"], "", "", Option.None, tc_root, "0.0.15")
         assert ws_wins is ToolchainDispatchPlan.Exec { version: "0.0.99", .. }
 
         // Duplicate toolchain pin fails closed during dispatch even for verbs that skip workspace loading (e.g. --version).
         let dup_dir = "$root/dup"
         provide { std.sys.SystemFs } { std.sys.Fs.make_dir_all(dup_dir)? }
-        tc_test_write("$dup_dir/workspace.blood", "Workspace { toolchain: \"0.0.88\", toolchain: \"0.0.99\", members: [] }\n")?
+        tc_test_write("$dup_dir/workspace.luce", "Workspace { toolchain: \"0.0.88\", toolchain: \"0.0.99\", members: [] }\n")?
         assert toolchain_plan_dispatch(mut disk, dup_dir, ["--version"], "", "", Option.None, tc_root, "0.0.15") is ToolchainDispatchPlan.Fail { .. }
 
         // Unset or invalid tc_root fails closed.
@@ -292,9 +292,9 @@ test "toolchain_plan_dispatch rejects symlinked install roots and components" {
         let root = std.os.temp_dir(host_temp_dir(), "tc-dispatch-sym")?
         defer tc_test_rm_rf(root)
         let ws = "$root/repo"
-        let tc_root = "$root/blood-home"
+        let tc_root = "$root/luce-home"
         provide { std.sys.SystemFs } { std.sys.Fs.make_dir_all(ws.clone())? }
-        tc_test_write("$ws/workspace.blood", "Workspace { toolchain: \"0.0.99\", members: [\"sub\"] }\n")?
+        tc_test_write("$ws/workspace.luce", "Workspace { toolchain: \"0.0.99\", members: [\"sub\"] }\n")?
         tc_test_make_complete(tc_root, "0.0.99")?
         let disk = system_disk()
         let bin = toolchain_bin_path(tc_root, "0.0.99")
@@ -342,13 +342,13 @@ test "toolchain_auto_install_notice names the pin source and skip switches" {
     provide { std.sys.LuceOs } {
         tc_expect(
             "manifest_notice",
-            toolchain_auto_install_notice("0.0.99", ToolchainPinSource.Manifest { path: "/repo/workspace.blood" }),
-            "blood: toolchain 0.0.99 pinned by /repo/workspace.blood; auto-installing (set LUCE_TOOLCHAIN_AUTO=0 or LUCE_TOOLCHAIN=local to skip)\n",
+            toolchain_auto_install_notice("0.0.99", ToolchainPinSource.Manifest { path: "/repo/workspace.luce" }),
+            "luce: toolchain 0.0.99 pinned by /repo/workspace.luce; auto-installing (set LUCE_TOOLCHAIN_AUTO=0 or LUCE_TOOLCHAIN=local to skip)\n",
         )
         tc_expect(
             "env_notice",
             toolchain_auto_install_notice("0.0.88", ToolchainPinSource.Env),
-            "blood: toolchain 0.0.88 requested by LUCE_TOOLCHAIN; auto-installing (set LUCE_TOOLCHAIN_AUTO=0 or LUCE_TOOLCHAIN=local to skip)\n",
+            "luce: toolchain 0.0.88 requested by LUCE_TOOLCHAIN; auto-installing (set LUCE_TOOLCHAIN_AUTO=0 or LUCE_TOOLCHAIN=local to skip)\n",
         )
     }
 }
@@ -361,7 +361,7 @@ test "host_unsetenv removes variable instead of leaving empty string" {
         host_unsetenv(key)
         assert provide { std.sys.SystemEnv } { std.sys.Env.var(key) } == Option.None
         if !(std.os.target() is .Windows) && !(std.os.target() is .Wasm) {
-            assert host_exec_replace("/nonexistent-blood-toolchain-bin", [], std.sys.EnvMap.empty()) == 127u8
+            assert host_exec_replace("/nonexistent-luce-toolchain-bin", [], std.sys.EnvMap.empty()) == 127u8
         }
     }
 }
@@ -385,7 +385,7 @@ test "toolchain_dispatch_env sets LUCE_TOOLCHAIN_ACTIVE, toggles LUCE_STD_STORE,
     assert keep_env.get("LUCE_STD_STORE") == Option.Some("/old")
     assert keep_env.get("LUCE_TOOLCHAIN_ACTIVE") == Option.Some("1")
 
-    let win_base: std.sys.EnvMap = std.sys.EnvMap.from_in(.AsciiFold, [("blood_std_store", "C:\\old")])?
+    let win_base: std.sys.EnvMap = std.sys.EnvMap.from_in(.AsciiFold, [("luce_std_store", "C:\\old")])?
     let win_env: std.sys.EnvMap = toolchain_dispatch_env(move win_base, true)?
     assert win_env.get("LUCE_STD_STORE") is Option.None
     assert win_env.get("LUCE_TOOLCHAIN_ACTIVE") == Option.Some("1")
@@ -394,7 +394,7 @@ test "toolchain_dispatch_env sets LUCE_TOOLCHAIN_ACTIVE, toggles LUCE_STD_STORE,
 test "host_exec_replace delivers explicit env without mutating parent environ" {
     if std.os.target() is .Windows || std.os.target() is .Wasm { return }
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemEnv, std.sys.ProcSys, std.r#test.TrapChild } {
-        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("blood-tc-exec")?
+        let td: std.r#test.TempDir = std.r#test.TempDir.with_prefix("luce-tc-exec")?
         defer std.r#test.TempDir.close_quiet(move td)
         let out_path = "${std.r#test.TempDir.path(td)}/env.txt"
         let raw_path = "${std.r#test.TempDir.path(td)}/raw.bin"
@@ -421,21 +421,21 @@ test "host_exec_replace delivers explicit env without mutating parent environ" {
 }
 
 test "toolchain_bin_path normalizes roots and keeps Windows verbatim literal slashes" {
-    let suffix = if std.os.target() is .Windows { "bin/blood.exe" } else { "blood" }
-    assert toolchain_bin_path("/opt/blood/.", "0.1.0") == "/opt/blood/toolchains/v0.1.0/$suffix"
-    assert toolchain_bin_path("/opt/blood/", "0.1.0") == "/opt/blood/toolchains/v0.1.0/$suffix"
-    assert toolchain_bin_path_for(PathStyle.Posix, "/opt/blood/.", "0.1.0") == "/opt/blood/toolchains/v0.1.0/blood"
-    assert toolchain_bin_path_for(PathStyle.Posix, "/", "0.1.0") == "/toolchains/v0.1.0/blood"
-    assert toolchain_bin_path_for(PathStyle.Posix, "", "0.1.0") == "toolchains/v0.1.0/blood"
-    assert toolchain_bin_path_for(PathStyle.Windows, "C:\\Blood\\.", "0.1.0") == "C:\\Blood/toolchains/v0.1.0/bin/blood.exe"
-    assert toolchain_bin_path_for(PathStyle.Windows, "C:\\Blood\\", "0.1.0") == "C:\\Blood/toolchains/v0.1.0/bin/blood.exe"
-    assert toolchain_bin_path_for(PathStyle.Windows, "\\\\?\\C:\\a/", "0.1.0") == "\\\\?\\C:\\a/\\toolchains\\v0.1.0\\bin\\blood.exe"
+    let suffix = if std.os.target() is .Windows { "bin/luce.exe" } else { "luce" }
+    assert toolchain_bin_path("/opt/luce/.", "0.1.0") == "/opt/luce/toolchains/v0.1.0/$suffix"
+    assert toolchain_bin_path("/opt/luce/", "0.1.0") == "/opt/luce/toolchains/v0.1.0/$suffix"
+    assert toolchain_bin_path_for(PathStyle.Posix, "/opt/luce/.", "0.1.0") == "/opt/luce/toolchains/v0.1.0/luce"
+    assert toolchain_bin_path_for(PathStyle.Posix, "/", "0.1.0") == "/toolchains/v0.1.0/luce"
+    assert toolchain_bin_path_for(PathStyle.Posix, "", "0.1.0") == "toolchains/v0.1.0/luce"
+    assert toolchain_bin_path_for(PathStyle.Windows, "C:\\Luce\\.", "0.1.0") == "C:\\Luce/toolchains/v0.1.0/bin/luce.exe"
+    assert toolchain_bin_path_for(PathStyle.Windows, "C:\\Luce\\", "0.1.0") == "C:\\Luce/toolchains/v0.1.0/bin/luce.exe"
+    assert toolchain_bin_path_for(PathStyle.Windows, "\\\\?\\C:\\a/", "0.1.0") == "\\\\?\\C:\\a/\\toolchains\\v0.1.0\\bin\\luce.exe"
 }
 
 test "tc_pin_too_old enforces OLDEST_CHECKOUT_PIN boundary and fails closed" {
     assert pkg_toolchain_version_ok(OLDEST_CHECKOUT_PIN)
     assert !tc_pin_too_old(OLDEST_CHECKOUT_PIN)
-    assert !tc_pin_too_old(blood.LUCE_VERSION)
+    assert !tc_pin_too_old(luce.LUCE_VERSION)
     for old in [
         "0.0.0", "0.0.9", "0.0.17", "0.0.18", "0.0.19",
         "0.0.20-rc.1", "0.0.20-0", "0.0.20+build",
@@ -452,32 +452,32 @@ test "toolchain_plan_dispatch rejects manifest pins older than OLDEST_CHECKOUT_P
     provide { std.sys.LuceOs } {
         let root = std.os.temp_dir(host_temp_dir(), "tc-min-pin")?
         defer tc_test_rm_rf(root)
-        let tc_root = "$root/blood-home"
+        let tc_root = "$root/luce-home"
         let solo = "$root/solo"
         let ws = "$root/repo"
         provide { std.sys.SystemFs } {
             std.sys.Fs.make_dir_all(solo)?
             std.sys.Fs.make_dir_all("$ws/sub/deep")?
         }
-        tc_test_write("$ws/sub/package.blood", "Package { name: \"sub\" }\n")?
+        tc_test_write("$ws/sub/package.luce", "Package { name: \"sub\" }\n")?
         tc_test_make_complete(tc_root, "0.0.17")?
         let disk = system_disk()
 
         // An old standalone package pin fails with the manifest path, pin, floor, and overrides.
-        tc_test_write("$solo/package.blood", "Package { name: \"solo\", toolchain: \"0.0.9\" }\n")?
+        tc_test_write("$solo/package.luce", "Package { name: \"solo\", toolchain: \"0.0.9\" }\n")?
         let too_old = toolchain_plan_dispatch(mut disk, solo, ["check"], "", "", .None, tc_root, "0.0.19", .Auto)
         let too_old_msg = match too_old {
             ToolchainDispatchPlan.Fail { message } => message,
             _ => "",
         }
-        assert too_old_msg.contains("$solo/package.blood")
+        assert too_old_msg.contains("$solo/package.luce")
         assert too_old_msg.contains("0.0.9")
         assert too_old_msg.contains(OLDEST_CHECKOUT_PIN)
         assert too_old_msg.contains("LUCE_TOOLCHAIN=0.0.9")
         assert too_old_msg.contains("LUCE_TOOLCHAIN=local")
 
         // An installed older pin still fails instead of planning Exec.
-        tc_test_write("$solo/package.blood", "Package { name: \"solo\", toolchain: \"0.0.17\" }\n")?
+        tc_test_write("$solo/package.luce", "Package { name: \"solo\", toolchain: \"0.0.17\" }\n")?
         let installed_old = toolchain_plan_dispatch(mut disk, solo, ["check"], "", "", .None, tc_root, "0.0.19", .Deny)
         assert installed_old is ToolchainDispatchPlan.Fail { message } && message.contains(OLDEST_CHECKOUT_PIN)
 
@@ -486,14 +486,14 @@ test "toolchain_plan_dispatch rejects manifest pins older than OLDEST_CHECKOUT_P
         assert no_root is ToolchainDispatchPlan.Fail { message } && message.contains(OLDEST_CHECKOUT_PIN)
 
         // A workspace pin fails when discovered from a nested subdirectory.
-        tc_test_write("$ws/workspace.blood", "Workspace { toolchain: \"0.0.17\", members: [\"sub\"] }\n")?
+        tc_test_write("$ws/workspace.luce", "Workspace { toolchain: \"0.0.17\", members: [\"sub\"] }\n")?
         let ws_old = toolchain_plan_dispatch(mut disk, "$ws/sub/deep", ["check"], "", "", .None, tc_root, "0.0.19", .Auto)
-        assert ws_old is ToolchainDispatchPlan.Fail { message } && message.contains("$ws/workspace.blood") && message.contains(OLDEST_CHECKOUT_PIN)
+        assert ws_old is ToolchainDispatchPlan.Fail { message } && message.contains("$ws/workspace.luce") && message.contains(OLDEST_CHECKOUT_PIN)
 
         // The exact floor pin is allowed to install and then exec.
-        tc_test_write("$ws/workspace.blood", "Workspace { toolchain: \"0.0.20\", members: [\"sub\"] }\n")?
+        tc_test_write("$ws/workspace.luce", "Workspace { toolchain: \"0.0.20\", members: [\"sub\"] }\n")?
         let boundary_install = toolchain_plan_dispatch(mut disk, "$ws/sub/deep", ["check"], "", "", .None, tc_root, "0.0.21", .Auto)
-        assert boundary_install is ToolchainDispatchPlan.Install { version: "0.0.20", source: ToolchainPinSource.Manifest { path }, .. } && path == "$ws/workspace.blood"
+        assert boundary_install is ToolchainDispatchPlan.Install { version: "0.0.20", source: ToolchainPinSource.Manifest { path }, .. } && path == "$ws/workspace.luce"
         tc_test_make_complete(tc_root, "0.0.20")?
         let boundary_bin = toolchain_bin_path(tc_root, "0.0.20")
         let boundary_exec = toolchain_plan_dispatch(mut disk, "$ws/sub/deep", ["check"], "", "", .None, tc_root, "0.0.21", .Deny)
@@ -543,7 +543,7 @@ test "tc_is_version_request matches pre-verb --version, -V, and version only" {
     assert !tc_is_version_request(["check", "--version"])
     assert !tc_is_version_request(["check", "-V"])
     assert !tc_is_version_request(["run", "app", "--", "--version"])
-    assert !tc_is_version_request(["script.blood", "--version"])
+    assert !tc_is_version_request(["script.luce", "--version"])
     assert !tc_is_version_request(["--", "--version"])
     assert !tc_is_version_request(["--", "-V"])
     assert !tc_is_version_request(["-"])
@@ -574,7 +574,7 @@ test "toolchain_plan_dispatch skips auto-install for --version, -V, and version 
     provide { std.sys.LuceOs } {
         let root = std.os.temp_dir(host_temp_dir(), "tc-dispatch-version")?
         defer tc_test_rm_rf(root)
-        let tc_root = "$root/blood-home"
+        let tc_root = "$root/luce-home"
         let ws = "$root/ws"
         let solo = "$root/solo"
         let old_ws = "$root/old"
@@ -584,9 +584,9 @@ test "toolchain_plan_dispatch skips auto-install for --version, -V, and version 
             std.sys.Fs.make_dir_all(old_ws)?
             std.sys.Fs.make_dir_all("$tc_root/toolchains")?
         }
-        tc_test_write("$ws/workspace.blood", "Workspace { toolchain: \"99.99.99\", members: [\"sub\"] }\n")?
-        tc_test_write("$solo/package.blood", "Package { name: \"solo\", toolchain: \"99.99.99\" }\n")?
-        tc_test_write("$old_ws/workspace.blood", "Workspace { toolchain: \"0.0.17\", members: [] }\n")?
+        tc_test_write("$ws/workspace.luce", "Workspace { toolchain: \"99.99.99\", members: [\"sub\"] }\n")?
+        tc_test_write("$solo/package.luce", "Package { name: \"solo\", toolchain: \"99.99.99\" }\n")?
+        tc_test_write("$old_ws/workspace.luce", "Workspace { toolchain: \"0.0.17\", members: [] }\n")?
         let disk = system_disk()
 
         // Missing manifest-pinned toolchain runs in place for --version / -V / version (both workspace and standalone package),
@@ -634,14 +634,14 @@ test "toolchain_plan_dispatch skips auto-install for --version, -V, and version 
 
         // Symlinked toolchain root is still ignored (never followed) and runs in place for manifest --version.
         if !(std.os.target() is .Windows) {
-            let sym_root = "$root/sym-blood-home"
+            let sym_root = "$root/sym-luce-home"
             provide { std.sys.SystemFs } { std.sys.Fs.symlink(tc_root, sym_root)? }
             assert toolchain_plan_dispatch(mut disk, ws, ["--version"], "", "", .None, sym_root, "0.0.19", .Auto) is .RunInPlace { notice: .None }
         }
 
         // Explicit LUCE_TOOLCHAIN never auto-installs on --version / -V: missing fails closed, installed execs.
         let env_miss = toolchain_plan_dispatch(mut disk, ws, ["--version"], "0.0.88", "", .None, tc_root, "0.0.19", .Auto)
-        assert env_miss is ToolchainDispatchPlan.Fail { message } && message.contains("blood toolchain install 0.0.88")
+        assert env_miss is ToolchainDispatchPlan.Fail { message } && message.contains("luce toolchain install 0.0.88")
         assert toolchain_plan_dispatch(mut disk, ws, ["-V"], "0.0.88", "", .None, tc_root, "0.0.19", .Auto) is .Fail
         assert toolchain_plan_dispatch(mut disk, ws, ["--version"], "0.0.88", "", .None, "", "0.0.19", .Auto) is .Fail
         tc_test_make_complete(tc_root, "0.0.88")?
@@ -654,12 +654,12 @@ test "toolchain_plan_dispatch skips auto-install for --version, -V, and version 
 }
 
 test "toolchain_root_dir_for validates POSIX and Windows home directories" {
-    assert toolchain_root_dir_for(.Posix, "/home/alice") == "/home/alice/.blood"
-    assert toolchain_root_dir_for(.Posix, "/home/alice/") == "/home/alice/.blood"
-    assert toolchain_root_dir_for(.Posix, "/home/alice\\") == "/home/alice\\/.blood"
-    assert toolchain_root_dir_for(.Windows, "C:\\Users\\alice\\AppData\\Local") == "C:\\Users\\alice\\AppData\\Local\\Blood"
-    assert toolchain_root_dir_for(.Windows, "C:\\Users\\alice\\AppData\\Local\\") == "C:\\Users\\alice\\AppData\\Local\\Blood"
-    assert toolchain_root_dir_for(.Windows, "C:/Users/alice/AppData/Local") == "C:/Users/alice/AppData/Local\\Blood"
+    assert toolchain_root_dir_for(.Posix, "/home/alice") == "/home/alice/.luce"
+    assert toolchain_root_dir_for(.Posix, "/home/alice/") == "/home/alice/.luce"
+    assert toolchain_root_dir_for(.Posix, "/home/alice\\") == "/home/alice\\/.luce"
+    assert toolchain_root_dir_for(.Windows, "C:\\Users\\alice\\AppData\\Local") == "C:\\Users\\alice\\AppData\\Local\\Luce"
+    assert toolchain_root_dir_for(.Windows, "C:\\Users\\alice\\AppData\\Local\\") == "C:\\Users\\alice\\AppData\\Local\\Luce"
+    assert toolchain_root_dir_for(.Windows, "C:/Users/alice/AppData/Local") == "C:/Users/alice/AppData/Local\\Luce"
 
     for bad_posix in ["", "   ", ".home", "home", " /tmp/h", "/tmp/h ", "/tmp/a\0b", "/tmp/a/../b", "/tmp/./b", "//server/share"] {
         assert toolchain_root_dir_for(.Posix, bad_posix) == ""
@@ -679,26 +679,26 @@ test "toolchain_root_dir_for validates POSIX and Windows home directories" {
             }
             host_setenv("HOME", "relative/home")
             assert toolchain_root_dir() == ""
-            host_setenv("HOME", "/tmp/valid-blood-home")
-            assert toolchain_root_dir() == "/tmp/valid-blood-home/.blood"
+            host_setenv("HOME", "/tmp/valid-luce-home")
+            assert toolchain_root_dir() == "/tmp/valid-luce-home/.luce"
         }
     }
 }
 
 test "toolchain_install_prompt formats source, older-version note, and control bytes" {
-    assert toolchain_install_prompt("0.0.99", .Manifest { path: "/repo/workspace.blood" }, "0.0.22")
-        == "/repo/workspace.blood asks for Blood 0.0.99. Download and run it? [y/N] "
-    assert toolchain_install_prompt("0.0.20", .Manifest { path: "/repo/workspace.blood" }, "0.0.22")
-        == "/repo/workspace.blood asks for Blood 0.0.20, older than this one (0.0.22). Download and run it? [y/N] "
+    assert toolchain_install_prompt("0.0.99", .Manifest { path: "/repo/workspace.luce" }, "0.0.22")
+        == "/repo/workspace.luce asks for Luce 0.0.99. Download and run it? [y/N] "
+    assert toolchain_install_prompt("0.0.20", .Manifest { path: "/repo/workspace.luce" }, "0.0.22")
+        == "/repo/workspace.luce asks for Luce 0.0.20, older than this one (0.0.22). Download and run it? [y/N] "
     assert toolchain_install_prompt("0.0.99", .Env, "0.0.22")
-        == "LUCE_TOOLCHAIN asks for Blood 0.0.99. Download and run it? [y/N] "
+        == "LUCE_TOOLCHAIN asks for Luce 0.0.99. Download and run it? [y/N] "
     assert toolchain_install_prompt("0.0.17", .Env, "0.0.22")
-        == "LUCE_TOOLCHAIN asks for Blood 0.0.17, older than this one (0.0.22). Download and run it? [y/N] "
+        == "LUCE_TOOLCHAIN asks for Luce 0.0.17, older than this one (0.0.22). Download and run it? [y/N] "
 
-    let control_path = "/repo/bad\x1b[31m/workspace.blood"
+    let control_path = "/repo/bad\x1b[31m/workspace.luce"
     let quoted = std.text.fmt_quoted(control_path)
     let rendered = toolchain_install_prompt("0.0.99", .Manifest { path: control_path }, "0.0.22")
-    assert rendered == "$quoted asks for Blood 0.0.99. Download and run it? [y/N] "
+    assert rendered == "$quoted asks for Luce 0.0.99. Download and run it? [y/N] "
     assert !rendered.contains("\x1b")
 }
 
@@ -713,7 +713,7 @@ priv fn toolchain_test_run_confirm(input: [u8], prompt_text: str) -> (bool, Vec<
 }
 
 test "toolchain_confirm_install defaults to no, writes stderr only, and stops at newline" {
-    let prompt_text = "LUCE_TOOLCHAIN asks for Blood 0.0.99. Download and run it? [y/N] "
+    let prompt_text = "LUCE_TOOLCHAIN asks for Luce 0.0.99. Download and run it? [y/N] "
     for rejected in ["\n", "\r\n", "", "y", "yes", "YES\r", "n\n", "no\n", "maybe\n", "yes please\n"] {
         let (accepted, rest, out, err) = toolchain_test_run_confirm(rejected, prompt_text)?
         assert !accepted
@@ -756,7 +756,7 @@ test "toolchain_plan_dispatch runs lsp in place with a notice instead of prompti
     provide { std.sys.LuceOs } {
         let root = std.os.temp_dir(host_temp_dir(), "tc-dispatch-lsp")?
         defer tc_test_rm_rf(root)
-        let tc_root = "$root/blood-home"
+        let tc_root = "$root/luce-home"
         let ws = "$root/ws"
         let old_ws = "$root/old"
         let bad_ws = "$root/bad"
@@ -768,10 +768,10 @@ test "toolchain_plan_dispatch runs lsp in place with a notice instead of prompti
             std.sys.Fs.make_dir_all(dup_ws)?
             std.sys.Fs.make_dir_all("$tc_root/toolchains")?
         }
-        tc_test_write("$ws/workspace.blood", "Workspace { toolchain: \"99.99.99\", members: [] }\n")?
-        tc_test_write("$old_ws/workspace.blood", "Workspace { toolchain: \"0.0.17\", members: [] }\n")?
-        tc_test_write("$bad_ws/workspace.blood", "Workspace { toolchain: \"v0.0.99\", members: [] }\n")?
-        tc_test_write("$dup_ws/workspace.blood", "Workspace { toolchain: \"0.0.88\", toolchain: \"0.0.99\", members: [] }\n")?
+        tc_test_write("$ws/workspace.luce", "Workspace { toolchain: \"99.99.99\", members: [] }\n")?
+        tc_test_write("$old_ws/workspace.luce", "Workspace { toolchain: \"0.0.17\", members: [] }\n")?
+        tc_test_write("$bad_ws/workspace.luce", "Workspace { toolchain: \"v0.0.99\", members: [] }\n")?
+        tc_test_write("$dup_ws/workspace.luce", "Workspace { toolchain: \"0.0.88\", toolchain: \"0.0.99\", members: [] }\n")?
         let disk = system_disk()
 
         // A missing manifest-pinned toolchain runs in place with a notice for every install policy.
@@ -781,7 +781,7 @@ test "toolchain_plan_dispatch runs lsp in place with a notice instead of prompti
             assert plan is .RunInPlace { notice: .Some(message) }
                 && message.contains("99.99.99")
                 && message.contains("0.0.22")
-                && message.contains("blood toolchain install 99.99.99")
+                && message.contains("luce toolchain install 99.99.99")
         }
 
         // Pre-verb --version wins over a trailing lsp token and stays silent.
@@ -807,7 +807,7 @@ test "toolchain_plan_dispatch runs lsp in place with a notice instead of prompti
         tc_test_write(bin99, "")?
         tc_test_chmod(bin99)?
         let incomplete = toolchain_plan_dispatch(mut disk, ws, ["lsp"], "", "", .None, tc_root, "0.0.22", .Auto)
-        assert incomplete is .RunInPlace { notice: .Some(message) } && message.contains("blood toolchain install 99.99.99")
+        assert incomplete is .RunInPlace { notice: .Some(message) } && message.contains("luce toolchain install 99.99.99")
 
         // Complete valid manifest pin still execs.
         tc_test_make_complete(tc_root, "99.99.99")?
@@ -821,7 +821,7 @@ test "toolchain_plan_dispatch runs lsp in place with a notice instead of prompti
         // Missing explicit LUCE_TOOLCHAIN fails closed for lsp even with .Auto or .Prompt.
         for policy in policies {
             let env_miss = toolchain_plan_dispatch(mut disk, ws, ["lsp"], "0.0.88", "", .None, tc_root, "0.0.22", policy)
-            assert env_miss is .Fail { message } && message.contains("blood toolchain install 0.0.88")
+            assert env_miss is .Fail { message } && message.contains("luce toolchain install 0.0.88")
         }
     }
 }

@@ -1,28 +1,28 @@
-namespace blood.query;
+namespace luce.query;
 
-fn asserts_test_run(std_src: str, app_src: str) -> QuerySession needs { std.sys.Fs, std.sys.Process } fails { QueryFault, blood.store_v2.DiskFault, std.sys.IoError, blood.drive.ImportFault, NotFound } {
+fn asserts_test_run(std_src: str, app_src: str) -> QuerySession needs { std.sys.Fs, std.sys.Process } fails { QueryFault, luce.store_v2.DiskFault, std.sys.IoError, luce.drive.ImportFault, NotFound } {
     std.sys.Fs.make_dir_all("/cache")?
-    let cuts = blood.store_v2.Cuts {}
-    blood.store_v2.initialize("/store", 7, "app", mut cuts)?
-    let owner = blood.store_v2.recover_tip("/store")?
-    let std_pkg = blood.PkgMeta { id: blood.PackageId.of_root("std"), root: "std", entry: "", trust: .Std, allow_ffi: false }
-    let app_pkg = blood.PkgMeta { id: blood.PackageId.of_root("app"), root: "app", entry: "", trust: .User, allow_ffi: false }
-    let names = Map.new<blood.PackageId, str>()
+    let cuts = luce.store_v2.Cuts {}
+    luce.store_v2.initialize("/store", 7, "app", mut cuts)?
+    let owner = luce.store_v2.recover_tip("/store")?
+    let std_pkg = luce.PkgMeta { id: luce.PackageId.of_root("std"), root: "std", entry: "", trust: .Std, allow_ffi: false }
+    let app_pkg = luce.PkgMeta { id: luce.PackageId.of_root("app"), root: "app", entry: "", trust: .User, allow_ffi: false }
+    let names = Map.new<luce.PackageId, str>()
     names.insert(std_pkg.id, "std")
     names.insert(app_pkg.id, "app")
-    let delta = blood.ingest.IngestDelta {
+    let delta = luce.ingest.IngestDelta {
         pkgs: [std_pkg, app_pkg]
         ops: [
-            .Upsert { unit: blood.ingest.SourceUnit { path: "std/asserts.blood", batch: "std", text: std_src.clone() } }
-            .Upsert { unit: blood.ingest.SourceUnit { path: "app/main.blood", batch: "app", text: app_src.clone() } }
+            .Upsert { unit: luce.ingest.SourceUnit { path: "std/asserts.luce", batch: "std", text: std_src.clone() } }
+            .Upsert { unit: luce.ingest.SourceUnit { path: "app/main.luce", batch: "app", text: app_src.clone() } }
         ]
     }
-    let registry: Vec<blood.drive.V2Decl> = []
-    let sites = blood.drive.ImportSites {}
-    let edits = blood.drive.import_query_edits(mut owner, blood.drive.QueryStd {}, delta, .WhenClean, [], 1, names, mut registry, mut sites)?
+    let registry: Vec<luce.drive.V2Decl> = []
+    let sites = luce.drive.ImportSites {}
+    let edits = luce.drive.import_query_edits(mut owner, luce.drive.QueryStd {}, delta, .WhenClean, [], 1, names, mut registry, mut sites)?
     let _ = ingest_k2(mut owner, move edits)?
-    let target_name = blood_core.DefName { pkg: "app", ns: "app", label: "case" }
-    let test_id: Option<blood_core.DefId> = .None
+    let target_name = luce_core.DefName { pkg: "app", ns: "app", label: "case" }
+    let test_id: Option<luce_core.DefId> = .None
     for e in owner.admit_catalog()? {
         if e.name == target_name { test_id = .Some(e.id); break }
     }

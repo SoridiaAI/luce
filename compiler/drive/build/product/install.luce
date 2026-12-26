@@ -1,5 +1,5 @@
 /// Build-product save preparation, linking, header/dSYM/dev-image installation, and receipt persistence.
-namespace blood.drive;
+namespace luce.drive;
 
 /// Populate `product.effective` and `product.closure` from the closed bundle `prog`
 /// before `cs.release_for_emit` drops the query heap, reusing `product.effective`
@@ -7,14 +7,14 @@ namespace blood.drive;
 /// `sources` is the caller's per-unit source map populated by the artifacts pass; set
 /// `sources_complete` to `true` only when every row in `link.units` was visited against the
 /// current `sites` (so an absent `UnitId` means `query_unit_source` returned `None`).
-fn build_product_prepare_save(mut product: BuildProduct, mut cs: blood.query.QuerySession, disk: blood.drive_core.Disk, inv: CliInvocation, root_dir: str, lib: QueryStd, identity: blood.emit.BinaryIdentity, request: blood.query.QueryRequest, root: V2Root, shape: V2BuildShape, source_request: blood.emit.SourceRequest, sites: ImportSites, sources: Map<blood.link.UnitId, compiler.UnitSource>, sources_complete: bool, program: blood.drive_core.PkgProgram, link: blood.query.LinkInputs, prog: blood.query.ClosedBundle, digests: Vec<blood_core.ContentDigest>, extra_paths: Map<blood_core.DefName, str>, move pre_closure: Option<BuildClosurePre>) needs { std.sys.LuceOs, std.sys.Fs } {
+fn build_product_prepare_save(mut product: BuildProduct, mut cs: luce.query.QuerySession, disk: luce.drive_core.Disk, inv: CliInvocation, root_dir: str, lib: QueryStd, identity: luce.emit.BinaryIdentity, request: luce.query.QueryRequest, root: V2Root, shape: V2BuildShape, source_request: luce.emit.SourceRequest, sites: ImportSites, sources: Map<luce.link.UnitId, compiler.UnitSource>, sources_complete: bool, program: luce.drive_core.PkgProgram, link: luce.query.LinkInputs, prog: luce.query.ClosedBundle, digests: Vec<luce_core.ContentDigest>, extra_paths: Map<luce_core.DefName, str>, move pre_closure: Option<BuildClosurePre>) needs { std.sys.LuceOs, std.sys.Fs } {
     if inv.frozen || product.slot is .None || product.key is .None { return }
     if product.effective is .Some(_) && product.closure is .Some(_) { return }
     if !cs.complete_selection() { return }
     if root.path == "" || !(root.product.phase is .Link) { return }
     let (_, base) = build_product_base(disk, inv, root_dir, lib, identity, request) ?? return
     if product.effective is .None && !(link.request.roots is .Tests) {
-        if !request.parameters.contains(blood.query.close_target_key()) { return }
+        if !request.parameters.contains(luce.query.close_target_key()) { return }
         let link_digest_opt = (try cs.output_digest(root.product, .LinkInputs)).ok() ?? return
         let link_digest = link_digest_opt ?? return
         let cached_rt = build_product_rt_consts_from_closed(mut cs, link, prog) ?? return
@@ -32,26 +32,26 @@ fn build_product_prepare_save(mut product: BuildProduct, mut cs: blood.query.Que
 /// which step failed, its exit code and the tool's own stderr (clang's diagnostics included).
 /// `proved` links through [[luce.emit.link_package_with_proof]] and answers its output receipt and
 /// compiled objects; otherwise it links plainly and answers neither.
-fn build_link_run(plan: blood.drive_core.LinkPlan, spec: blood.emit.NativeLinkSpec, proof: Option<blood.emit.NativeBuildProof>, proved: bool, name: str, dir: str, cc_path: str, cc: blood.emit.CcIdentity, mut disk: blood.drive_core.Disk) -> (Option<blood.emit.OutputReceipt>, Vec<str>) needs { std.sys.LuceOs } fails { HostRefusal } {
+fn build_link_run(plan: luce.drive_core.LinkPlan, spec: luce.emit.NativeLinkSpec, proof: Option<luce.emit.NativeBuildProof>, proved: bool, name: str, dir: str, cc_path: str, cc: luce.emit.CcIdentity, mut disk: luce.drive_core.Disk) -> (Option<luce.emit.OutputReceipt>, Vec<str>) needs { std.sys.LuceOs } fails { HostRefusal } {
     let out = plan.out_path.clone()
     let head = "native link failed for $name -> $out"
     try {
         if proved {
-            let (_, _, output, compiled) = blood.emit.link_package_with_proof(plan, spec, proof, dir, cc_path, cc, mut disk)?
+            let (_, _, output, compiled) = luce.emit.link_package_with_proof(plan, spec, proof, dir, cc_path, cc, mut disk)?
             (output, compiled)
         } else {
-            let _ = blood.emit.link_package(plan, spec, dir, cc_path, cc, mut disk)?
+            let _ = luce.emit.link_package(plan, spec, dir, cc_path, cc, mut disk)?
             (.None, [])
         }
     } catch {
-        blood.emit.NativeFault.Cc { at, exit, stderr } => fail HostRefusal { text: "$head\n$at: clang exited $exit\n${std.text.trim(stderr)}" }
-        blood.emit.NativeFault.Spawn { at, path } => fail HostRefusal { text: "$head\n$at: could not start $path" }
-        blood.emit.NativeFault.Io { op, code, path } => fail HostRefusal { text: "$head\n${blood.emit.io_fault_text(op, code, path)}" }
-        blood.drive_core.LinkFault.Cc { at, exit, stderr } => fail HostRefusal { text: "$head\n$at: exited $exit\n${std.text.trim(stderr)}" }
-        blood.drive_core.LinkFault.Spawn { at, path } => fail HostRefusal { text: "$head\n$at: could not start $path" }
+        luce.emit.NativeFault.Cc { at, exit, stderr } => fail HostRefusal { text: "$head\n$at: clang exited $exit\n${std.text.trim(stderr)}" }
+        luce.emit.NativeFault.Spawn { at, path } => fail HostRefusal { text: "$head\n$at: could not start $path" }
+        luce.emit.NativeFault.Io { op, code, path } => fail HostRefusal { text: "$head\n${luce.emit.io_fault_text(op, code, path)}" }
+        luce.drive_core.LinkFault.Cc { at, exit, stderr } => fail HostRefusal { text: "$head\n$at: exited $exit\n${std.text.trim(stderr)}" }
+        luce.drive_core.LinkFault.Spawn { at, path } => fail HostRefusal { text: "$head\n$at: could not start $path" }
         std.os.Errno { code } => fail HostRefusal { text: "$head\nerrno $code" }
         NotFound { .. } => fail HostRefusal { text: "$head\na native input is missing" }
-        blood.drive_core.IoFailed { path, code } => fail HostRefusal { text: "$head\n$path: errno $code" }
+        luce.drive_core.IoFailed { path, code } => fail HostRefusal { text: "$head\n$path: errno $code" }
     }
 }
 /// Prove native inputs around the link and install a receipt only when the proof
@@ -59,7 +59,7 @@ fn build_link_run(plan: blood.drive_core.LinkPlan, spec: blood.emit.NativeLinkSp
 /// content-addressed by its job key) and, when a proof also preceded the link,
 /// agrees with it digest for digest. A cold build, whose objects did not exist
 /// before linking, therefore installs on its first run.
-fn build_product_link(mut product: BuildProduct, root: V2Root, plan: blood.drive_core.LinkPlan, dir: str, cc_path: str, cc: blood.emit.CcIdentity, mut disk: blood.drive_core.Disk) needs { std.sys.LuceOs } fails { HostRefusal } {
+fn build_product_link(mut product: BuildProduct, root: V2Root, plan: luce.drive_core.LinkPlan, dir: str, cc_path: str, cc: luce.emit.CcIdentity, mut disk: luce.drive_core.Disk) needs { std.sys.LuceOs } fails { HostRefusal } {
     let capture_cc = product.cc_capture is .Record
     let link_before: Option<ObservedLinkDriver> = if capture_cc {
         observe_link_driver(cc_path)
@@ -71,14 +71,14 @@ fn build_product_link(mut product: BuildProduct, root: V2Root, plan: blood.drive
     }
     let target_triple = plan.target.triple()
     let probe = build_product_resolve(root.native, plan.purpose, plan.kind, target_triple, dir, cc_path, cc, mut disk)
-    let pre_digest: Option<blood.Hash> = if probe.proof is .Some(native) { .Some(native.input_digest) } else { .None }
+    let pre_digest: Option<luce.Hash> = if probe.proof is .Some(native) { .Some(native.input_digest) } else { .None }
     let stage_apple_dsym = plan.debug_symbols
         && plan.target.is_apple()
-        && blood.drive_core.link_is_image(plan.kind)
+        && luce.drive_core.link_is_image(plan.kind)
         && std.os.target() is .MacOs
         && plan.state_abi is .None
         && disk.is_system()
-        && blood.drive_core.path_basename(plan.out_path) != ""
+        && luce.drive_core.path_basename(plan.out_path) != ""
     let (output, compiled) = if stage_apple_dsym {
         build_product_link_apple_dsym(plan, root.native, probe.proof, root.name, dir, cc_path, cc, mut disk)?
     } else {
@@ -86,11 +86,11 @@ fn build_product_link(mut product: BuildProduct, root: V2Root, plan: blood.drive
     }
     if capture_cc { product.observed_cc = finish_observed_cc(cc_path, cc, link_before) }
     let .Some(stamp) = output else { return }
-    let cutoff = blood.drive_core.probe_cutoff()
-    let .Some(after) = blood.emit.prove_native_inputs(root.native, plan.purpose, plan.kind, target_triple, dir, cc_path, cc, mut disk) else { return }
+    let cutoff = luce.drive_core.probe_cutoff()
+    let .Some(after) = luce.emit.prove_native_inputs(root.native, plan.purpose, plan.kind, target_triple, dir, cc_path, cc, mut disk) else { return }
     if pre_digest is .Some(before) && !after.input_digest.eq(before) { return }
     let proved: Vec<str> = [j.obj.clone() for j in after.jobs]
-    if blood.sorted<str>(proved) != blood.sorted<str>(compiled) { return }
+    if luce.sorted<str>(proved) != luce.sorted<str>(compiled) { return }
     let fast = build_fast_proof(root.native, after, cutoff, product.root, plan.purpose, plan.kind, target_triple, dir, cc_path, cc, mut disk)
     product.installed = .Some(BuildInstalled {
         name: root.name.clone(), path: root.path.clone(), recipe: probe.recipe, native: after.input_digest, output: stamp,
@@ -101,15 +101,15 @@ fn build_product_link(mut product: BuildProduct, root: V2Root, plan: blood.drive
 /// Stamp the C header `--emit-header` just wrote as a companion of the installed output, so a hit
 /// verifies it with the library. The stamp must read back as `text` exactly and hold across that
 /// read; anything else (a link, a directory, a concurrent write) installs no receipt at all.
-fn build_product_header(mut product: BuildProduct, path: str, text: str, mut disk: blood.drive_core.Disk) needs { std.sys.LuceOs } {
+fn build_product_header(mut product: BuildProduct, path: str, text: str, mut disk: luce.drive_core.Disk) needs { std.sys.LuceOs } {
     let .Some(installed) = std.mem.take(mut product.installed) else { return }
-    let .Some(stamp) = blood.emit.stamp_output_file(path, mut disk) else { return }
-    let bytes = try { blood.drive_core.disk_read(mut disk, path)? } catch {
+    let .Some(stamp) = luce.emit.stamp_output_file(path, mut disk) else { return }
+    let bytes = try { luce.drive_core.disk_read(mut disk, path)? } catch {
         NotFound { .. } => return
-        blood.drive_core.IoFailed { .. } => return
+        luce.drive_core.IoFailed { .. } => return
     }
     if bytes != std.bytes.of_str(text) { return }
-    let .Some(again) = blood.emit.stamp_output_file(path, mut disk) else { return }
+    let .Some(again) = luce.emit.stamp_output_file(path, mut disk) else { return }
     if !(again == stamp) { return }
     installed.output.companions.push(stamp)
     product.installed = .Some(installed)
@@ -138,13 +138,13 @@ priv fn build_product_replay_warnings(warnings: [str]) needs { std.sys.LuceOs } 
 }
 
 priv fn build_product_dsym_paths(out: str) -> Option<(str, str)> {
-    let base = blood.drive_core.path_basename(out)
+    let base = luce.drive_core.path_basename(out)
     if base == "" { return .None }
     let dsym = "$out.dSYM"
     .Some(("$dsym/Contents/Info.plist", "$dsym/Contents/Resources/DWARF/$base"))
 }
 
-priv fn build_product_dsym_companions_ok(companions: Vec<blood.emit.OutputFileStamp>, out: str) -> bool {
+priv fn build_product_dsym_companions_ok(companions: Vec<luce.emit.OutputFileStamp>, out: str) -> bool {
     let .Some((want_plist, want_dwarf)) = build_product_dsym_paths(out) else { return false }
     companions.any(|c| c.path == want_plist) && companions.any(|c| c.path == want_dwarf)
 }
@@ -163,15 +163,15 @@ priv fn build_product_dsym_dirs_ok(dsym_dir: str) -> bool needs { std.sys.LuceOs
     true
 }
 
-priv fn build_product_dsym_stamp_at(dsym_dir: str, out: str, mut disk: blood.drive_core.Disk) -> Option<(blood.emit.OutputFileStamp, blood.emit.OutputFileStamp)> needs { std.sys.LuceOs } {
+priv fn build_product_dsym_stamp_at(dsym_dir: str, out: str, mut disk: luce.drive_core.Disk) -> Option<(luce.emit.OutputFileStamp, luce.emit.OutputFileStamp)> needs { std.sys.LuceOs } {
     let .Some((want_plist, want_dwarf)) = build_product_dsym_paths(out) else { return .None }
-    let base = blood.drive_core.path_basename(out)
+    let base = luce.drive_core.path_basename(out)
     if disk.is_system() && !build_product_dsym_dirs_ok(dsym_dir) { return .None }
-    let .Some(plist_raw) = blood.emit.stamp_output_file("$dsym_dir/Contents/Info.plist", mut disk) else { return .None }
-    let .Some(dwarf_raw) = blood.emit.stamp_output_file("$dsym_dir/Contents/Resources/DWARF/$base", mut disk) else { return .None }
+    let .Some(plist_raw) = luce.emit.stamp_output_file("$dsym_dir/Contents/Info.plist", mut disk) else { return .None }
+    let .Some(dwarf_raw) = luce.emit.stamp_output_file("$dsym_dir/Contents/Resources/DWARF/$base", mut disk) else { return .None }
     if disk.is_system() && !build_product_dsym_dirs_ok(dsym_dir) { return .None }
-    let plist = blood.emit.OutputFileStamp { path: want_plist, ..plist_raw }
-    let dwarf = blood.emit.OutputFileStamp { path: want_dwarf, ..dwarf_raw }
+    let plist = luce.emit.OutputFileStamp { path: want_plist, ..plist_raw }
+    let dwarf = luce.emit.OutputFileStamp { path: want_dwarf, ..dwarf_raw }
     .Some((plist, dwarf))
 }
 
@@ -181,42 +181,42 @@ priv fn build_product_dsym_stamp_at(dsym_dir: str, out: str, mut disk: blood.dri
 /// owns its own inner stage directory and does not forward `.dSYM` sidecars, so staging here keeps
 /// the `.dSYM` intact without modifying `compiler/emit/`.
 priv fn build_product_link_apple_dsym(
-    plan: blood.drive_core.LinkPlan,
-    spec: blood.emit.NativeLinkSpec,
-    proof: Option<blood.emit.NativeBuildProof>,
+    plan: luce.drive_core.LinkPlan,
+    spec: luce.emit.NativeLinkSpec,
+    proof: Option<luce.emit.NativeBuildProof>,
     name: str,
     dir: str,
     cc_path: str,
-    cc: blood.emit.CcIdentity,
-    mut disk: blood.drive_core.Disk,
-) -> (Option<blood.emit.OutputReceipt>, Vec<str>) needs { std.sys.LuceOs } fails { HostRefusal } {
+    cc: luce.emit.CcIdentity,
+    mut disk: luce.drive_core.Disk,
+) -> (Option<luce.emit.OutputReceipt>, Vec<str>) needs { std.sys.LuceOs } fails { HostRefusal } {
     let out = plan.out_path.clone()
     let head = "native link failed for $name -> $out"
-    let base = blood.drive_core.path_basename(out)
-    let parent = blood.drive_core.path_parent_dir(out)
-    let stage = try { blood.drive_core.link_open_stage_dir(parent, .Dsym)? } catch {
+    let base = luce.drive_core.path_basename(out)
+    let parent = luce.drive_core.path_parent_dir(out)
+    let stage = try { luce.drive_core.link_open_stage_dir(parent, .Dsym)? } catch {
         std.os.Errno { code } => fail HostRefusal { text: "$head\nerrno $code" }
     }
     let staged_out = stage.payload_path(base)
     defer {
-        blood.drive_core.link_unlink_publish_lock(staged_out)
-        blood.drive_core.LinkStageDir.cleanup(move stage)
+        luce.drive_core.link_unlink_publish_lock(staged_out)
+        luce.drive_core.LinkStageDir.cleanup(move stage)
     }
-    let staged_plan = blood.drive_core.LinkPlan {
+    let staged_plan = luce.drive_core.LinkPlan {
         out_path: staged_out.clone(),
         debug_symbols: false,
         ..plan.clone()
     }
     let (raw_output, compiled) = build_link_run(staged_plan, spec, proof, true, name, dir, cc_path, cc, mut disk)?
-    let (dsym_stage, warn) = blood.drive_core.link_stage_dsym_apple(staged_out)
+    let (dsym_stage, warn) = luce.drive_core.link_stage_dsym_apple(staged_out)
     if warn is Option.Some(msg) {
         std.os.eprint("$msg\n") ?? ()
     }
-    let dsym_stamps: Option<(blood.emit.OutputFileStamp, blood.emit.OutputFileStamp)> = match dsym_stage {
+    let dsym_stamps: Option<(luce.emit.OutputFileStamp, luce.emit.OutputFileStamp)> = match dsym_stage {
         .Some(dsym_src) => build_product_dsym_stamp_at(dsym_src, out, mut disk)
         .None => .None
     }
-    let final_output: Option<blood.emit.OutputReceipt> = match raw_output {
+    let final_output: Option<luce.emit.OutputReceipt> = match raw_output {
         .Some(rec) => match dsym_stamps {
             .Some((plist, dwarf)) => {
                 if rec.primary.path == staged_out
@@ -224,8 +224,8 @@ priv fn build_product_link_apple_dsym(
                     && rec.absent.len() == 1u64
                     && rec.absent[0] == "${staged_out}.state-abi.json"
                 {
-                    let primary = blood.emit.OutputFileStamp { path: out.clone(), ..rec.primary }
-                    .Some(blood.emit.OutputReceipt {
+                    let primary = luce.emit.OutputFileStamp { path: out.clone(), ..rec.primary }
+                    .Some(luce.emit.OutputReceipt {
                         primary,
                         companions: [plist, dwarf],
                         absent: ["${out}.state-abi.json"],
@@ -238,13 +238,13 @@ priv fn build_product_link_apple_dsym(
         }
         .None => .None
     }
-    let keep_syms = blood.drive_core.link_effective_keep_syms(plan, plan.knobs, blood.drive_core.env_is_one("LUCE_KEEP_SYMS"))
-    let sidecars = blood.drive_core.PublishSidecars {
+    let keep_syms = luce.drive_core.link_effective_keep_syms(plan, plan.knobs, luce.drive_core.env_is_one("LUCE_KEEP_SYMS"))
+    let sidecars = luce.drive_core.PublishSidecars {
         keep_syms,
         retire_dsym: true,
         dsym_stage,
     }
-    try { blood.drive_core.link_publish_staged(out, staged_out, sidecars)? } catch {
+    try { luce.drive_core.link_publish_staged(out, staged_out, sidecars)? } catch {
         std.os.Errno { code } => fail HostRefusal { text: "$head\nerrno $code" }
     }
     (final_output, compiled)
@@ -255,7 +255,7 @@ priv fn build_product_link_apple_dsym(
 /// each intermediate directory is a real directory (not a symlink). Drops `product.installed` when
 /// the bundle is absent, incomplete, or symlinked so no receipt is saved without a verified
 /// `.dSYM`. Preserves companions already stamped during staged publication.
-fn build_product_dsym(mut product: BuildProduct, out: str, mut disk: blood.drive_core.Disk) needs { std.sys.LuceOs } {
+fn build_product_dsym(mut product: BuildProduct, out: str, mut disk: luce.drive_core.Disk) needs { std.sys.LuceOs } {
     let .Some(installed) = std.mem.take(mut product.installed) else { return }
     if build_product_dsym_companions_ok(installed.output.companions, out) {
         product.installed = .Some(installed)
@@ -270,23 +270,23 @@ fn build_product_dsym(mut product: BuildProduct, out: str, mut disk: blood.drive
 const BUILD_PRODUCT_DEV_MAX_COMPANIONS: u64 = 256u64
 
 struct DevNativePreProof {
-    recipe: blood_core.ContentDigest
-    native: blood.Hash
+    recipe: luce_core.ContentDigest
+    native: luce.Hash
     cc_path: str
     provider_dir: str
-    provider_tool: blood.emit.DevProviderTool
-    provider_cc: blood.emit.CcIdentity
+    provider_tool: luce.emit.DevProviderTool
+    provider_cc: luce.emit.CcIdentity
 }
 
-priv fn build_product_dev_is_provider(published: blood.emit.DevPublished) -> bool {
+priv fn build_product_dev_is_provider(published: luce.emit.DevPublished) -> bool {
     if published.dynamic_layer1 { return false }
     match published.image {
-        .X64(ximg) => ximg.provider != blood.dev_x64.standalone_provider()
+        .X64(ximg) => ximg.provider != luce.dev_x64.standalone_provider()
         .Arm64(_) => true
     }
 }
 
-priv fn build_product_dev_tool_matches(published: blood.emit.DevPublished, pre: DevNativePreProof) -> bool {
+priv fn build_product_dev_tool_matches(published: luce.emit.DevPublished, pre: DevNativePreProof) -> bool {
     let tool_ok = match published.provider_tool {
         .Some(tool) => tool == pre.provider_tool
         .None => false
@@ -301,7 +301,7 @@ priv fn build_product_dev_tool_matches(published: blood.emit.DevPublished, pre: 
 /// Drop `pre_proof` when a provider-backed `published` image disagrees with the probed
 /// compiler driver/generation/x64-tool snapshot or `CcIdentity` (or lacks one), so a
 /// `B -> A -> B` toolchain swap between probe and build declines receipt installation.
-priv fn build_product_match_dev_pre_proof(published: Option<blood.emit.DevPublished>, move pre_proof: Option<DevNativePreProof>) -> Option<DevNativePreProof> {
+priv fn build_product_match_dev_pre_proof(published: Option<luce.emit.DevPublished>, move pre_proof: Option<DevNativePreProof>) -> Option<DevNativePreProof> {
     let .Some(pub_img) = published else { return move pre_proof }
     let .Some(pre) = move pre_proof else { return .None }
     if !build_product_dev_is_provider(pub_img) || build_product_dev_tool_matches(pub_img, pre) {
@@ -310,57 +310,57 @@ priv fn build_product_match_dev_pre_proof(published: Option<blood.emit.DevPublis
     .None
 }
 
-fn build_product_dev_x64_recipe(base: blood_core.ContentDigest, linker_id: str, compiler_id: blood.Hash) -> blood_core.ContentDigest {
+fn build_product_dev_x64_recipe(base: luce_core.ContentDigest, linker_id: str, compiler_id: luce.Hash) -> luce_core.ContentDigest {
     let bytes: Vec<u8> = []
     bind.Pack.pack(base, mut bytes.items)
     bind.Pack.pack(linker_id, mut bytes.items)
     bind.Pack.pack(compiler_id, mut bytes.items)
-    blood_core.digest("b2.drive.artifact-dev-x64-recipe.v2", bytes)
+    luce_core.digest("b2.drive.artifact-dev-x64-recipe.v2", bytes)
 }
 
 priv fn build_product_expected_dev_provider_dir(x64: bool, dir: str, frozen: bool, checkout_root: Option<str> = .None) -> str needs { std.sys.LuceOs } {
     let host_cache = qv2_host_obj_cache_dir(frozen, false, checkout_root)
     let access = qv2_host_cache_access(frozen)
-    blood.emit.dev_provider_cache_dir(x64, dir, host_cache, access)
+    luce.emit.dev_provider_cache_dir(x64, dir, host_cache, access)
 }
 
 fn build_product_dev_provider_matches(saved_dir: str, want_raw: str, x64: bool) -> bool needs { std.sys.LuceOs } {
     let want = provide { std.sys.SystemFs } { (try std.sys.Fs.resolve(want_raw)).ok() } ?? return false
-    if x64 { saved_dir == want } else { blood.drive_core.path_parent_dir(saved_dir) == want }
+    if x64 { saved_dir == want } else { luce.drive_core.path_parent_dir(saved_dir) == want }
 }
 
 /// Capture the effective recipe, dev-x64 linker identity (when applicable), native-input proof,
 /// and live provider cache dir before `qv2_image` so `build_product_install_dev_image` requires
 /// the post-build proof to agree digest-for-digest.
-fn build_product_probe_dev(spec: blood.emit.NativeLinkSpec, target: str, dir: str, frozen: bool, mut disk: blood.drive_core.Disk, checkout_root: Option<str> = .None) -> Option<DevNativePreProof> needs { std.sys.LuceOs } {
+fn build_product_probe_dev(spec: luce.emit.NativeLinkSpec, target: str, dir: str, frozen: bool, mut disk: luce.drive_core.Disk, checkout_root: Option<str> = .None) -> Option<DevNativePreProof> needs { std.sys.LuceOs } {
     build_product_probe_dev_with_cache(spec, target, dir, frozen, qv2_host_obj_cache_dir(frozen, false, checkout_root), mut disk)
 }
 
-priv fn build_product_probe_dev_with_cache(spec: blood.emit.NativeLinkSpec, target: str, dir: str, frozen: bool, host_cache: Option<str>, mut disk: blood.drive_core.Disk) -> Option<DevNativePreProof> needs { std.sys.LuceOs } {
-    let parsed_t = (try blood.drive_core.Target.parse_or_host(target)).ok() ?? return .None
-    let cc_path = blood.drive_core.cc_program_for(parsed_t)
+priv fn build_product_probe_dev_with_cache(spec: luce.emit.NativeLinkSpec, target: str, dir: str, frozen: bool, host_cache: Option<str>, mut disk: luce.drive_core.Disk) -> Option<DevNativePreProof> needs { std.sys.LuceOs } {
+    let parsed_t = (try luce.drive_core.Target.parse_or_host(target)).ok() ?? return .None
+    let cc_path = luce.drive_core.cc_program_for(parsed_t)
     let x64 = compiler.target_from_triple(target) is .Some(.X86_64Linux)
-    let provider_tool = blood.emit.dev_capture_provider_tool(x64, cc_path, target) ?? return .None
-    let info = (try blood.emit.emit_cc_digest_for(cc_path, target, .Dev, .Executable)).ok() ?? return .None
-    let cc = blood.emit.cc_identity_from_digest(info)
+    let provider_tool = luce.emit.dev_capture_provider_tool(x64, cc_path, target) ?? return .None
+    let info = (try luce.emit.emit_cc_digest_for(cc_path, target, .Dev, .Executable)).ok() ?? return .None
+    let cc = luce.emit.cc_identity_from_digest(info)
     let base_probe = build_product_resolve(spec, .Dev, .Executable, target, dir, cc_path, cc, mut disk)
     let native = base_probe.proof ?? return .None
     let recipe = if x64 {
-        let dev_links = blood.emit.dev_x64_provider_link_args(spec)
-        let dev_linker = blood.emit.dev_x64_effective_linker_id(cc_path, dev_links) ?? return .None
-        let dev_compiler = blood.emit.dev_x64_effective_compiler_id(cc_path, cc) ?? return .None
+        let dev_links = luce.emit.dev_x64_provider_link_args(spec)
+        let dev_linker = luce.emit.dev_x64_effective_linker_id(cc_path, dev_links) ?? return .None
+        let dev_compiler = luce.emit.dev_x64_effective_compiler_id(cc_path, cc) ?? return .None
         build_product_dev_x64_recipe(base_probe.recipe, dev_linker, dev_compiler)
     } else {
         base_probe.recipe
     }
-    let provider_cc = if !x64 && cc.backend is blood.emit.CcBackend.LibLlvm {
-        (try blood.emit.dev_provider_cc(cc_path, target)).ok() ?? return .None
+    let provider_cc = if !x64 && cc.backend is luce.emit.CcBackend.LibLlvm {
+        (try luce.emit.dev_provider_cc(cc_path, target)).ok() ?? return .None
     } else {
         cc
     }
-    let after_tool = blood.emit.dev_capture_provider_tool(x64, cc_path, target) ?? return .None
+    let after_tool = luce.emit.dev_capture_provider_tool(x64, cc_path, target) ?? return .None
     if after_tool != provider_tool { return .None }
-    let provider_dir = blood.emit.dev_provider_cache_dir(x64, dir, host_cache, qv2_host_cache_access(frozen))
+    let provider_dir = luce.emit.dev_provider_cache_dir(x64, dir, host_cache, qv2_host_cache_access(frozen))
     .Some(DevNativePreProof { recipe, native: native.input_digest, cc_path, provider_dir, provider_tool, provider_cc })
 }
 
@@ -373,48 +373,48 @@ priv fn build_product_probe_dev_with_cache(spec: blood.emit.NativeLinkSpec, targ
 ///   group/world-write bits,
 /// - no stale `.state-abi.json` sidecar exists, and
 /// - for non-standalone builds, pre- and post-build native proofs agree digest-for-digest.
-fn build_product_install_dev_image(mut product: BuildProduct, root: V2Root, published: blood.emit.DevPublished, pre_proof: Option<DevNativePreProof>, dir: str, out: str, target: str, mut disk: blood.drive_core.Disk, checkout_root: Option<str> = .None) needs { std.sys.LuceOs } {
+fn build_product_install_dev_image(mut product: BuildProduct, root: V2Root, published: luce.emit.DevPublished, pre_proof: Option<DevNativePreProof>, dir: str, out: str, target: str, mut disk: luce.drive_core.Disk, checkout_root: Option<str> = .None) needs { std.sys.LuceOs } {
     if product.slot is .None || product.key is .None || root.path == "" { return }
     let .Some(want_primary) = published.primary_digest else { return }
-    let .Some(primary) = blood.emit.stamp_output_file(out, mut disk) else { return }
+    let .Some(primary) = luce.emit.stamp_output_file(out, mut disk) else { return }
     if !primary.digest.eq(want_primary) { return }
-    let out_domain = blood.emit.dev_output_file_domain()
-    let companions: Vec<blood.emit.OutputFileStamp> = []
+    let out_domain = luce.emit.dev_output_file_domain()
+    let companions: Vec<luce.emit.OutputFileStamp> = []
     let dev_private_dir: str = ""
     let dev_standalone: bool = false
     let dev_dynamic: bool = false
-    let dev_dynamic_companion: Option<blood.emit.OutputFileStamp> = .None
+    let dev_dynamic_companion: Option<luce.emit.OutputFileStamp> = .None
     let dev_units_manifest: str = ""
     let is_x64: bool = false
     match published.image {
         .X64(ximg) => {
             is_x64 = true
-            if ximg.provider == blood.dev_x64.standalone_provider() {
+            if ximg.provider == luce.dev_x64.standalone_provider() {
                 if published.dynamic_layer1 { return }
                 dev_standalone = true
             } else if published.dynamic_layer1 {
-                if ximg.provider == blood.zero_hash() { return }
+                if ximg.provider == luce.zero_hash() { return }
                 let n_comp = published.companions.len()
                 if n_comp != 2u64 && n_comp != 3u64 { return }
                 let sorted_paths = compiler.sorted_text(published.companions.keys_view())
                 let exp_path: str = ""
                 for comp_path in sorted_paths {
-                    if blood.drive_core.path_basename(comp_path) == blood.dev.LAYER1_EXPORTS_NAME {
+                    if luce.drive_core.path_basename(comp_path) == luce.dev.LAYER1_EXPORTS_NAME {
                         if exp_path != "" { return }
                         exp_path = comp_path.clone()
                     }
                 }
                 if exp_path == "" { return }
-                let l1_dir = blood.drive_core.path_parent_dir(exp_path)
+                let l1_dir = luce.drive_core.path_parent_dir(exp_path)
                 if l1_dir == "" { return }
                 let l1_so_path: str = ""
                 let l1_so_name: str = ""
                 let inst_so_path: str = ""
                 for comp_path in sorted_paths {
                     if comp_path == exp_path { continue }
-                    let base = blood.drive_core.path_basename(comp_path)
-                    if blood.dev_x64.layer1_so_name_digest(base) is .None { return }
-                    if comp_path == blood.drive_core.path_join_sep(l1_dir, base) {
+                    let base = luce.drive_core.path_basename(comp_path)
+                    if luce.dev_x64.layer1_so_name_digest(base) is .None { return }
+                    if comp_path == luce.drive_core.path_join_sep(l1_dir, base) {
                         if l1_so_path != "" { return }
                         l1_so_path = comp_path.clone()
                         l1_so_name = base.clone()
@@ -424,7 +424,7 @@ fn build_product_install_dev_image(mut product: BuildProduct, root: V2Root, publ
                     }
                 }
                 if l1_so_path == "" { return }
-                let want_inst_path = blood.dev_x64.dynamic_companion_path(out, l1_so_name)
+                let want_inst_path = luce.dev_x64.dynamic_companion_path(out, l1_so_name)
                 if inst_so_path == "" {
                     if n_comp != 2u64 || want_inst_path != l1_so_path { return }
                     inst_so_path = l1_so_path.clone()
@@ -448,25 +448,25 @@ fn build_product_install_dev_image(mut product: BuildProduct, root: V2Root, publ
                 companions.push(exp_stamp)
                 dev_dynamic_companion = .Some(inst_stamp)
                 if published.dynamic_layer1_private {
-                    if (try blood.dev_x64.check_private_dir(ximg.root)) is .Err { return }
+                    if (try luce.dev_x64.check_private_dir(ximg.root)) is .Err { return }
                     let want_raw = build_product_expected_dev_provider_dir(true, dir, false, checkout_root)
                     if !build_product_dev_provider_matches(ximg.root, want_raw, true) { return }
                     dev_private_dir = ximg.root.clone()
                 }
                 dev_dynamic = true
             } else {
-                if (try blood.dev_x64.check_private_dir(ximg.root)) is .Err { return }
+                if (try luce.dev_x64.check_private_dir(ximg.root)) is .Err { return }
                 dev_private_dir = ximg.root.clone()
                 let so_name = "${ximg.provider.hex()}.so"
-                let .Some(want_so) = blood.dev_x64.verified_file_output_digest(ximg.root, so_name, blood.dev_x64.FILE_DOMAIN, ximg.provider, out_domain) else { return }
+                let .Some(want_so) = luce.dev_x64.verified_file_output_digest(ximg.root, so_name, luce.dev_x64.FILE_DOMAIN, ximg.provider, out_domain) else { return }
                 let .Some(so_stamp) = build_stamp_private_companion("${ximg.root}/${ximg.provider.hex()}.so", want_so, mut disk) else { return }
                 companions.push(so_stamp)
                 if ximg.bodies.len() > 0u64 {
                     let xroot = ximg.root.clone()
                     let xbodies = ximg.bodies
-                    let (cut_sec, cut_nsec) = blood.drive_core.probe_cutoff()
-                    let .Some((manifest_name, want_manifest)) = blood.dev_x64.stage_units_manifest(xroot.clone(), xbodies, cut_sec, cut_nsec, out_domain) else { let _ = build_product_miss("install dev units"); return }
-                    let .Some(manifest_stamp) = blood.emit.stamp_output_file("${xroot}/${manifest_name}", mut disk) else { let _ = build_product_miss("install dev units stamp"); return }
+                    let (cut_sec, cut_nsec) = luce.drive_core.probe_cutoff()
+                    let .Some((manifest_name, want_manifest)) = luce.dev_x64.stage_units_manifest(xroot.clone(), xbodies, cut_sec, cut_nsec, out_domain) else { let _ = build_product_miss("install dev units"); return }
+                    let .Some(manifest_stamp) = luce.emit.stamp_output_file("${xroot}/${manifest_name}", mut disk) else { let _ = build_product_miss("install dev units stamp"); return }
                     if !manifest_stamp.digest.eq(want_manifest) || !build_companion_mode_private(manifest_stamp.mode) { let _ = build_product_miss("install dev units digest"); return }
                     companions.push(manifest_stamp)
                     dev_units_manifest = manifest_name
@@ -474,36 +474,36 @@ fn build_product_install_dev_image(mut product: BuildProduct, root: V2Root, publ
             }
         }
         .Arm64(aimg) => {
-            if (try blood.dev_x64.check_private_dir(aimg.imports.rpath)) is .Err { return }
+            if (try luce.dev_x64.check_private_dir(aimg.imports.rpath)) is .Err { return }
             let .Some(resolved_rpath) = provide { std.sys.SystemFs } { (try std.sys.Fs.resolve(aimg.imports.rpath)).ok() } else { return }
             dev_private_dir = resolved_rpath
-            let dy_path = "${aimg.imports.rpath}/${blood.dev_arm64.DEV_DYLIB}"
+            let dy_path = "${aimg.imports.rpath}/${luce.dev_arm64.DEV_DYLIB}"
             let .Some(want_dy) = published.companions.lookup(dy_path.clone()) else { return }
             let .Some(dy_stamp) = build_stamp_private_companion(dy_path, want_dy, mut disk) else { return }
             companions.push(dy_stamp)
         }
     }
     let absent: Vec<str> = ["${out}.state-abi.json"]
-    let output = blood.emit.OutputReceipt { primary, companions, absent }
+    let output = luce.emit.OutputReceipt { primary, companions, absent }
     let verify_output = match dev_dynamic_companion {
         .Some(dc) => if output.companions.any(|c| c.path == dc.path) {
             output.clone()
         } else {
             let all = output.companions.clone()
             all.push(dc.clone())
-            blood.emit.OutputReceipt { companions: all, ..output.clone() }
+            luce.emit.OutputReceipt { companions: all, ..output.clone() }
         }
         .None => output.clone()
     }
-    if !blood.emit.verify_output_artifact(out, verify_output, mut disk) { return }
+    if !luce.emit.verify_output_artifact(out, verify_output, mut disk) { return }
     if dev_standalone || dev_dynamic {
-        let empty_native = root.native.c_sources.len() == 0 && root.native.inputs.native_objs.len() == 0 && blood.drive_core.link_plan_args(root.native.inputs).len() == 0
+        let empty_native = root.native.c_sources.len() == 0 && root.native.inputs.native_objs.len() == 0 && luce.drive_core.link_plan_args(root.native.inputs).len() == 0
         if !empty_native { return }
         let tag = if dev_dynamic { "b2.drive.artifact-dynamic-x64.v1" } else { "b2.drive.artifact-standalone.v1" }
         product.installed = .Some(BuildInstalled {
             name: root.name.clone(), path: root.path.clone(),
-            recipe: blood_core.digest(tag, b""),
-            native: blood.zero_hash(), output, reached: [], fast: .None,
+            recipe: luce_core.digest(tag, b""),
+            native: luce.zero_hash(), output, reached: [], fast: .None,
             dev_private_dir: if dev_dynamic { dev_private_dir } else { "" },
             dev_standalone,
             dev_dynamic,
@@ -525,14 +525,14 @@ fn build_product_install_dev_image(mut product: BuildProduct, root: V2Root, publ
     })
 }
 
-fn build_product_write(dir: str, slot: blood_core.ContentDigest, receipt: BuildReceipt) needs { std.sys.Fs } {
-    let bytes = blood_core.packed(receipt)
-    if bytes.len() > blood.store_v2.MAX_FRAME { return }
+fn build_product_write(dir: str, slot: luce_core.ContentDigest, receipt: BuildReceipt) needs { std.sys.Fs } {
+    let bytes = luce_core.packed(receipt)
+    if bytes.len() > luce.store_v2.MAX_FRAME { return }
     std.sys.Fs.make_dir_all("$dir/finished") ?? return
-    let _ = build_product_file(dir, slot).save(blood.store_v2.envelope(BUILD_PRODUCT_TAG, bytes.view_of()))
+    let _ = build_product_file(dir, slot).save(luce.store_v2.envelope(BUILD_PRODUCT_TAG, bytes.view_of()))
 }
 
-fn build_product_save(dir: str, product: BuildProduct, cs: blood.query.QuerySession, move evidence: Option<QueryEvidence>) needs { std.sys.Fs } {
+fn build_product_save(dir: str, product: BuildProduct, cs: luce.query.QuerySession, move evidence: Option<QueryEvidence>) needs { std.sys.Fs } {
     let .Some(slot) = product.slot else { return }
     let .Some(key) = product.key else { return }
     let .Some(done) = product.installed else { return }

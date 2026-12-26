@@ -1,6 +1,6 @@
 /// Regression tests for rejecting control-flow, non-empty block, scoping, failure-handling, and
 /// `str`-slice expressions in `mut` call-argument and `mut` dot-receiver positions (#1982).
-namespace blood.check
+namespace luce.check
 
 priv const MUT_PLACE_HEADER: str = """
 namespace std
@@ -52,20 +52,20 @@ priv enum MutPlaceFixture { Program, Concurrency }
 priv fn mut_place_verdict(src: str, fixture: MutPlaceFixture = .Program) -> str {
     try {
         match fixture {
-            .Program => { let _ = ct_check_program_at("${MUT_PLACE_HEADER}\n${src}", "app.probe", "src/main.blood")? }
+            .Program => { let _ = ct_check_program_at("${MUT_PLACE_HEADER}\n${src}", "app.probe", "src/main.luce")? }
             .Concurrency => { let _ = ct_check_cfg(src)? }
         }
         "ok"
     } catch {
-        blood.Rejected { diags } => {
-            if diags.len() == 0 { "rejected_empty" } else { blood.code_name(diags[0].code) }
+        luce.Rejected { diags } => {
+            if diags.len() == 0 { "rejected_empty" } else { luce.code_name(diags[0].code) }
         }
-        blood.Unsupported { feature, .. } => "unsupported:${blood.feature_name(feature)}"
+        luce.Unsupported { feature, .. } => "unsupported:${luce.feature_name(feature)}"
     }
 }
 
-priv fn mut_place_probe_verdict(src: str) -> str fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
-    blood.own.compile_probe_closed("${MUT_PLACE_HEADER}\n${src}", "app.probe")?.verdict
+priv fn mut_place_probe_verdict(src: str) -> str fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported } {
+    luce.own.compile_probe_closed("${MUT_PLACE_HEADER}\n${src}", "app.probe")?.verdict
 }
 
 test "mut call arguments reject control-flow, non-empty block, scoping, and failure forms" {
@@ -214,13 +214,13 @@ test "mut dot receivers reject non-place expressions while preserving bare block
     let world = cs_world(
         "app",
         "namespace app\n@derive(Copy) pub struct Counter { pub n: u64 }\npub fn Counter.bump(mut c: Counter) { c.n += 1 }\npub fn bump_str(mut s: str) { let _ = s }\npub service Tag { fn ping() -> u64 }\npub layer Tag.Live: Tag { fn ping() -> u64 { 1 } }\n",
-        "src/app.blood",
+        "src/app.luce",
     )?
     cs_world_add(
         mut world,
         "vault",
         "namespace vault\npub struct Secret { priv data: str, priv c: app.Counter }\n",
-        "src/vault.blood",
+        "src/vault.luce",
     )?
     let row_pkgs = Vec.filled(world.env.sig_count(), pkg.id)
     let same_pkg: Vec<(str, str, str)> = [
@@ -231,7 +231,7 @@ test "mut dot receivers reject non-place expressions while preserving bare block
         ("same_pkg_provide_dot", "pub fn probe(mut s: vault.Secret) { (provide { Tag.Live } { s }).c.bump() }", "rej:sealed_field_write:c"),
     ]
     for (name, src, want) in same_pkg {
-        let got = cs_status_pkg(world, "namespace app\n${src}", "src/main.blood", "app.probe", pkg, row_pkgs)
+        let got = cs_status_pkg(world, "namespace app\n${src}", "src/main.luce", "app.probe", pkg, row_pkgs)
         if got != want { failures.push("$name: got $got want $want") }
     }
     assert std.text.join(failures, "; ") == ""

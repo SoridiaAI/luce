@@ -1,28 +1,28 @@
-namespace blood.runner;
+namespace luce.runner;
 
-priv fn pw_link(tier: blood.query.TestTier, move abi: blood.query.TestCasePlan) -> blood.query.LinkInputs {
-    let lin = blood.query.cd_lin(22)
+priv fn pw_link(tier: luce.query.TestTier, move abi: luce.query.TestCasePlan) -> luce.query.LinkInputs {
+    let lin = luce.query.cd_lin(22)
     let target = "x86_64-unknown-linux-gnu"
-    let cone = blood.query.TestConeSpec.of(tier, target, lin, blood.query.cd_hash(77))
-    let request = blood.query.LinkRequest { roots: .Tests { tests: [lin] }, target }
-    blood.query.LinkInputs { request, units: [], graph: [], cones: [cone], cases: [blood.query.TestCasePlanRow { test_def: lin, plan: abi }] }
+    let cone = luce.query.TestConeSpec.of(tier, target, lin, luce.query.cd_hash(77))
+    let request = luce.query.LinkRequest { roots: .Tests { tests: [lin] }, target }
+    luce.query.LinkInputs { request, units: [], graph: [], cones: [cone], cases: [luce.query.TestCasePlanRow { test_def: lin, plan: abi }] }
 }
 
-priv fn pw_resolve(link: blood.query.LinkInputs, p: TestPolicy) -> SelectedTest fails { TestUnavailable } {
-    resolve_selected_test("sim.case", blood.query.as_id(blood.query.cd_lin(22)), link.request.target, link, p, .Implicit)?
+priv fn pw_resolve(link: luce.query.LinkInputs, p: TestPolicy) -> SelectedTest fails { TestUnavailable } {
+    resolve_selected_test("sim.case", luce.query.as_id(luce.query.cd_lin(22)), link.request.target, link, p, .Implicit)?
 }
 
-priv fn pw_resolve_prop(link: blood.query.LinkInputs, p: TestPolicy) -> SelectedTest fails { TestUnavailable } {
-    resolve_selected_test("sim.case", blood.query.as_id(blood.query.cd_lin(22)), link.request.target, link, p, .Implicit, .Some(blood.PropMeta {}))?
+priv fn pw_resolve_prop(link: luce.query.LinkInputs, p: TestPolicy) -> SelectedTest fails { TestUnavailable } {
+    resolve_selected_test("sim.case", luce.query.as_id(luce.query.cd_lin(22)), link.request.target, link, p, .Implicit, .Some(luce.PropMeta {}))?
 }
 
-priv fn pw_observe(t: SelectedTest, p: TestPolicy, m: compiler.BirModule, budget: blood.eval.Budget = blood.eval.Budget { max_steps: 4096, max_allocs: 4096 }) -> TestObservation {
-    let ix = blood.eval.test_index(m)
+priv fn pw_observe(t: SelectedTest, p: TestPolicy, m: compiler.BirModule, budget: luce.eval.Budget = luce.eval.Budget { max_steps: 4096, max_allocs: 4096 }) -> TestObservation {
+    let ix = luce.eval.test_index(m)
     observe_vm_cases(t, p, m, mut ix, budget)
 }
 
-priv fn pw_run_module(m: compiler.BirModule, tape: bool, p: TestPolicy, budget: blood.eval.Budget = blood.eval.Budget { max_steps: 4096, max_allocs: 4096 }) -> TestObservation fails { TestUnavailable } {
-    let t = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], tape)), p)?
+priv fn pw_run_module(m: compiler.BirModule, tape: bool, p: TestPolicy, budget: luce.eval.Budget = luce.eval.Budget { max_steps: 4096, max_allocs: 4096 }) -> TestObservation fails { TestUnavailable } {
+    let t = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], tape)), p)?
     pw_observe(t, p, m, budget)
 }
 
@@ -36,16 +36,16 @@ priv fn pw_err_why<T>(r: std.Result<T, TestUnavailable>, want: str) -> bool {
 }
 
 test "K2 runner rejects ABI, tier, target and lineage substitutions" {
-    let link = pw_link(.Pure, blood.query.TestCasePlan.single())
+    let link = pw_link(.Pure, luce.query.TestCasePlan.single())
     let p = TestPolicy {}
     assert pw_resolve(link, p)?.engine is .Vm
-    let absent = blood.query.LinkInputs { cases: [], ..link.clone() }
+    let absent = luce.query.LinkInputs { cases: [], ..link.clone() }
     assert pw_err_why(try pw_resolve(absent, p), "missing or mismatched selected test link")
-    let twice = blood.query.LinkInputs { cones: [link.cones[0], link.cones[0]], ..link.clone() }
+    let twice = luce.query.LinkInputs { cones: [link.cones[0], link.cones[0]], ..link.clone() }
     assert pw_err_why(try pw_resolve(twice, p), "missing or mismatched selected test link")
-    let id = blood.query.as_id(link.cones[0].test_def)
+    let id = luce.query.as_id(link.cones[0].test_def)
     assert pw_err_why(try resolve_selected_test("sim.case", id, "wrong", link, p, .Implicit), "missing or mismatched selected test link")
-    link.cases[0].test_def = blood.query.cd_lin(12)
+    link.cases[0].test_def = luce.query.cd_lin(12)
     assert pw_err_why(try pw_resolve(link, p), "missing or mismatched selected test link")
     link.cases[0].test_def = link.cones[0].test_def
     link.cones[0].tier = .HostEffectful
@@ -56,12 +56,12 @@ test "K2 runner never silently drops host effects, guard, tape trust or fiber sc
     let native = TestPolicy { engine: .Native, trusted_tape: true }
     let vm = TestPolicy { engine: .Vm, trusted_tape: true }
     let auto = TestPolicy { trusted_tape: true }
-    let host = pw_link(.HostEffectful, blood.query.TestCasePlan.single())
+    let host = pw_link(.HostEffectful, luce.query.TestCasePlan.single())
     assert pw_resolve(host, TestPolicy {})?.engine is .Native
     assert pw_err_why(try pw_resolve(host, vm), "host effects require native execution")
     let guarded = TestPolicy { engine: .Guarded, trusted_tape: true }
     assert pw_resolve(host, guarded)?.engine is .Guarded
-    let portable = pw_link(.RunDependent, blood.query.TestCasePlan.single())
+    let portable = pw_link(.RunDependent, luce.query.TestCasePlan.single())
     assert pw_resolve(portable, TestPolicy {})?.engine is .Native
     assert pw_resolve(portable, vm)?.engine is .Vm
     assert !portable.cones[0].tier.cacheable()
@@ -69,13 +69,13 @@ test "K2 runner never silently drops host effects, guard, tape trust or fiber sc
     let sanitized = TestPolicy { sanitized: true, trusted_tape: true }
     let san_addr = TestPolicy { sanitizer: .Address, trusted_tape: true }
     let tape_refusal = "tape, search and trace require VM execution"
-    let tape = pw_link(.Pure, blood.query.TestCasePlan.seeded([], true))
+    let tape = pw_link(.Pure, luce.query.TestCasePlan.seeded([], true))
     assert pw_err_why(try pw_resolve(tape, TestPolicy {}), "std.Tape is not from the trusted standard library")
     assert pw_resolve(tape, vm)?.engine is .Vm
     assert pw_resolve(tape, auto)?.engine is .Vm
     assert pw_resolve(tape, TestPolicy { prefer_vm: false, trusted_tape: true })?.engine is .Vm
-    let wide_tape = pw_link(.Pure, blood.query.TestCasePlan.seeded([256u64], true))
-    let fiber = pw_link(.Sandboxed, blood.query.TestCasePlan { uses_fibers: true, kind: .Single })
+    let wide_tape = pw_link(.Pure, luce.query.TestCasePlan.seeded([256u64], true))
+    let fiber = pw_link(.Sandboxed, luce.query.TestCasePlan { uses_fibers: true, kind: .Single })
     assert pw_resolve(fiber, TestPolicy { prefer_vm: false })?.engine is .Vm
     // Non-prop taped tests stay VM-only and refuse every native child path.
     for p in [native.clone(), guarded.clone(), release.clone()] {
@@ -92,7 +92,7 @@ test "K2 runner never silently drops host effects, guard, tape trust or fiber sc
     assert pw_err_why(try pw_resolve(host, TestPolicy { trace: true }), "host effects require native execution")
 
     // Width-0 taped prop tests are native-capable; replay and wide widths stay refused.
-    let prop_tape = pw_link(.Pure, blood.query.TestCasePlan.seeded([], true))
+    let prop_tape = pw_link(.Pure, luce.query.TestCasePlan.seeded([], true))
     assert pw_err_why(try pw_resolve_prop(prop_tape, TestPolicy {}), "std.Tape is not from the trusted standard library")
     assert pw_resolve_prop(prop_tape, vm)?.engine is .Vm
     assert pw_resolve_prop(prop_tape, auto)?.engine is .Vm
@@ -107,26 +107,26 @@ test "K2 runner never silently drops host effects, guard, tape trust or fiber sc
     for p in [native, guarded, release] {
         assert pw_err_why(try pw_resolve_prop(prop_tape, TestPolicy { source: replay.clone(), ..p.clone() }), tape_refusal)
     }
-    let wide_prop = pw_link(.Pure, blood.query.TestCasePlan.seeded([256u64], true))
+    let wide_prop = pw_link(.Pure, luce.query.TestCasePlan.seeded([256u64], true))
     assert pw_err_why(try pw_resolve_prop(wide_prop, auto), "invalid prop test ABI")
 }
 
 test "K2 direct eligibility is exactly the ordinary targeted native test" {
     let native = TestPolicy { engine: .Native, trusted_tape: true }
-    let t = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.single()), native)?
+    let t = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.single()), native)?
     assert t.engine is .Native && direct_native_eligible(t, native)
     assert !direct_native_eligible(t, TestPolicy { release: true })
     assert !direct_native_eligible(t, TestPolicy { engine: .Release })
     assert !direct_native_eligible(t, TestPolicy { guard: .On })
     assert !direct_native_eligible(t, TestPolicy { engine: .Guarded })
     // Release and Guarded keep their own child paths.
-    let piece = pw_link(.Pure, blood.query.TestCasePlan.single())
+    let piece = pw_link(.Pure, luce.query.TestCasePlan.single())
     let released = pw_resolve(piece, TestPolicy { engine: .Release, trusted_tape: true })?
     assert released.engine is .Release && !direct_native_eligible(released, TestPolicy { engine: .Release, trusted_tape: true })
     let guarded = pw_resolve(piece, TestPolicy { engine: .Guarded, trusted_tape: true })?
     assert guarded.engine is .Guarded && !direct_native_eligible(guarded, TestPolicy { engine: .Guarded, trusted_tape: true })
     // Tape, fibers, trace, replay and guided search never become a direct native case.
-    let tape_link = pw_link(.Pure, blood.query.TestCasePlan.seeded([], true))
+    let tape_link = pw_link(.Pure, luce.query.TestCasePlan.seeded([], true))
     let tape = pw_resolve(tape_link, TestPolicy { engine: .Vm, trusted_tape: true })?
     assert !direct_native_eligible(tape, TestPolicy { engine: .Vm, trusted_tape: true })
     assert pw_err_why(try pw_resolve(tape_link, native), "tape, search and trace require VM execution")
@@ -135,7 +135,7 @@ test "K2 direct eligibility is exactly the ordinary targeted native test" {
     let prop_pref = TestPolicy { prefer_vm: false, trusted_tape: true }
     let prop_native_pref = pw_resolve_prop(tape_link, prop_pref)?
     assert prop_native_pref.engine is .Native && !direct_native_eligible(prop_native_pref, prop_pref)
-    let fiber_link = pw_link(.Sandboxed, blood.query.TestCasePlan { uses_fibers: true, kind: .Single })
+    let fiber_link = pw_link(.Sandboxed, luce.query.TestCasePlan { uses_fibers: true, kind: .Single })
     let fiber = pw_resolve(fiber_link, TestPolicy { prefer_vm: false })?
     assert fiber.engine is .Vm && !direct_native_eligible(fiber, TestPolicy { prefer_vm: false })
 }
@@ -168,15 +168,15 @@ test "K2 arm64 launch keeps the snapshot path and states the JIT requirement" {
 
 test "K2 strict selection never turns a VM-only case native" {
     let strict = TestPolicy { engine: .Native, strict: true, jit: true, trusted_tape: true }
-    let wide_tape = pw_link(.Pure, blood.query.TestCasePlan.seeded([256u64], true))
+    let wide_tape = pw_link(.Pure, luce.query.TestCasePlan.seeded([256u64], true))
     assert pw_err_why(try pw_resolve(wide_tape, strict), "tape, search and trace require VM execution")
-    let fiber_link = pw_link(.Sandboxed, blood.query.TestCasePlan { uses_fibers: true, kind: .Single })
+    let fiber_link = pw_link(.Sandboxed, luce.query.TestCasePlan { uses_fibers: true, kind: .Single })
     assert pw_err_why(try pw_resolve(fiber_link, strict), SIM_NATIVE_FIBER_GAP)
     // Auto keeps a width-bearing taped case on the VM even when the native lane is preferred.
     let auto = pw_resolve(wide_tape, TestPolicy { prefer_vm: false, trusted_tape: true })?
     assert auto.engine is .Vm
     // Non-prop width-0 taped plans stay VM-only; a strict request never promotes them.
-    let tape = pw_link(.Pure, blood.query.TestCasePlan.seeded([], true))
+    let tape = pw_link(.Pure, luce.query.TestCasePlan.seeded([], true))
     assert pw_err_why(try pw_resolve(tape, strict), "tape, search and trace require VM execution")
     let native_pref = TestPolicy { prefer_vm: false, trusted_tape: true }
     assert pw_resolve(tape, native_pref)?.engine is .Vm
@@ -281,12 +281,12 @@ priv fn sim_t_taped_flipped() -> compiler.BirModule {
 
 test "K2 a clamped guided draw becomes a strict zero, never a drifted rerun" {
     let p = TestPolicy { engine: .Vm, trusted_tape: true, source: .Search(FuzzGuidedPlan { seed: 0, runs: 3, secs: 0 }) }
-    let t = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], true)), p)?
+    let t = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], true)), p)?
     let m = sim_t_taped_flipped()
-    let ix = blood.eval.test_index(m)
-    let budget = blood.eval.Budget { max_steps: 4096, max_allocs: 4096 }
-    let cap = blood.eval.TraceCapture { tape: .Some(std.Tape.replaying([300u64])) }
-    let fail_run = blood.eval.eval_test_case_sim(m, mut ix, 0, [0u64], 0, budget, .None, mut cap)
+    let ix = luce.eval.test_index(m)
+    let budget = luce.eval.Budget { max_steps: 4096, max_allocs: 4096 }
+    let cap = luce.eval.TraceCapture { tape: .Some(std.Tape.replaying([300u64])) }
+    let fail_run = luce.eval.eval_test_case_sim(m, mut ix, 0, [0u64], 0, budget, .None, mut cap)
     assert fail_run is .Fail
     let proposed = fuzz_used_draws(cap.tape, [])
     assert proposed == [300u64]
@@ -299,13 +299,13 @@ test "K2 a clamped guided draw becomes a strict zero, never a drifted rerun" {
 
 test "K2 VM deadlines remain failures during search and strict replay" {
     let m = sim_t_taped()
-    m.functions[1].function.blocks[0] = blood.eval.interp_block(0, [], compiler.BirTerminator.Jump { target: 0 })
+    m.functions[1].function.blocks[0] = luce.eval.interp_block(0, [], compiler.BirTerminator.Jump { target: 0 })
     let sources: Vec<CaseSource> = [.Search(FuzzGuidedPlan { seed: 0, runs: 128, secs: 0 }), .Replay(std.tape.Replay { suite: "sim.case", seed: 11, draws: [43] })]
     for source in sources {
         let p = TestPolicy { engine: .Vm, trusted_tape: true, source: source.clone() }
-        let t = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], true)), p)?
+        let t = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], true)), p)?
         t.limit_ms = 1
-        let hit = pw_observe(t, p, m, blood.eval.Budget { max_steps: std.u64.MAX })
+        let hit = pw_observe(t, p, m, luce.eval.Budget { max_steps: std.u64.MAX })
         assert hit.stop is .Timeout && hit.ran == 1 && hit.rerun.contains("--timeout=${sim_shell_arg("${t.name}=1")}") && !hit.rerun.contains("LUCE_TEST_TIMEOUT_MS")
         if source is .Replay(w) {
             assert hit.original == std.tape.replay_token(w.suite, w.seed, w.draws)
@@ -315,17 +315,17 @@ test "K2 VM deadlines remain failures during search and strict replay" {
 }
 
 test "K2 a native failure keeps the whole child output beside its bounded summary" {
-    let t = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.single()), TestPolicy {})?
+    let t = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.single()), TestPolicy {})?
     let chunk = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
     let pad = "$chunk$chunk$chunk$chunk$chunk$chunk$chunk$chunk$chunk$chunk"
     // A long string assert: the summary bounds each operand (luce.ASSERT_MAX_STR_BYTES) while
     // the child's own streams are the bytes it actually wrote.
-    let message = "blood failure: assert failed in app.noisy\n\"$pad\" == \"other\"\n"
+    let message = "luce failure: assert failed in app.noisy\n\"$pad\" == \"other\"\n"
     let row = std.sys.Output { status: std.sys.Exit.Code { code: 1 }, stdout: pad.clone(), stderr: pad.clone(), timed_out: false, elapsed_ms: 3 }
     let result = c3_exit_outcome(row, message, row.elapsed_ms, t.limit_ms)
     let out = TestObservation { engine: .Native, stop: .Complete }
     observe_child(mut out, t, 0, result, row, true, t.effective_guard(), t.sanitizer)
-    assert out.stop is .Failed && out.detail.contains("blood failure") && out.detail.len() < pad.len()
+    assert out.stop is .Failed && out.detail.contains("luce failure") && out.detail.len() < pad.len()
     assert out.stdout == pad && out.stderr == pad
     // Without the flag the summary stays the only evidence: no silent dump of a huge child.
     let quiet = TestObservation { engine: .Native, stop: .Complete }
@@ -335,40 +335,40 @@ test "K2 a native failure keeps the whole child output beside its bounded summar
 
 test "K2 Auto VM wall-clock and step-budget expiry are cutovers, not verdicts" {
     let m = sim_t_module()
-    m.functions[1].function.blocks[0] = blood.eval.interp_block(0, [], compiler.BirTerminator.Jump { target: 0 })
+    m.functions[1].function.blocks[0] = luce.eval.interp_block(0, [], compiler.BirTerminator.Jump { target: 0 })
     let auto = TestPolicy { engine: .Auto }
-    let t = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], false)), auto)?
+    let t = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], false)), auto)?
     t.limit_ms = 1
-    let ix = blood.eval.test_index(m)
-    let wall = observe_vm_cases(t, auto, m, mut ix, blood.eval.Budget { max_steps: std.u64.MAX, max_allocs: 4096 })
+    let ix = luce.eval.test_index(m)
+    let wall = observe_vm_cases(t, auto, m, mut ix, luce.eval.Budget { max_steps: std.u64.MAX, max_allocs: 4096 })
     assert wall.stop is .Gap && wall.ran == 1 && wall.detail == "VM wall-clock cutover (1 ms)"
     assert wall.rerun.contains("--engine native") && wall.cutover is .None
     t.limit_ms = 10000
-    let steps = observe_vm_cases(t, auto, m, mut ix, blood.eval.Budget { max_steps: 1000, max_allocs: 4096 })
+    let steps = observe_vm_cases(t, auto, m, mut ix, luce.eval.Budget { max_steps: 1000, max_allocs: 4096 })
     assert steps.stop is .Gap && steps.detail == "VM step-budget cutover" && steps.ran == 1
     // A forced VM answers no cutover: the timeout stays final, and a spent budget names its trap.
     let forced = TestPolicy { engine: .Vm, trusted_tape: true }
     t.limit_ms = 1
-    let vm_wall = observe_vm_cases(t, forced, m, mut ix, blood.eval.Budget { max_steps: std.u64.MAX, max_allocs: 4096 })
+    let vm_wall = observe_vm_cases(t, forced, m, mut ix, luce.eval.Budget { max_steps: std.u64.MAX, max_allocs: 4096 })
     assert vm_wall.stop is .Timeout && vm_wall.detail.contains("timed out after 1 ms")
     t.limit_ms = 10000
-    let vm_steps = observe_vm_cases(t, forced, m, mut ix, blood.eval.Budget { max_steps: 1000, max_allocs: 4096 })
+    let vm_steps = observe_vm_cases(t, forced, m, mut ix, luce.eval.Budget { max_steps: 1000, max_allocs: 4096 })
     assert vm_steps.stop is .Gap && vm_steps.detail.contains("trap 7")
 }
 
 test "K2 a traced Auto case keeps the full VM step budget, not the cutover cap" {
-    let t = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.single()), TestPolicy {})?
+    let t = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.single()), TestPolicy {})?
     let traced = TestPolicy { engine: .Auto, trace: true }
     assert vm_step_budget(t, traced, 1) == VM_TEST_STEPS && vm_step_budget(t, TestPolicy {}, 1) == vm_test_steps(1, false)
-    let fiber = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan { uses_fibers: true, ..blood.query.TestCasePlan.single() }), TestPolicy {})?
+    let fiber = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan { uses_fibers: true, ..luce.query.TestCasePlan.single() }), TestPolicy {})?
     let proc_t = SelectedTest { process: true, ..t.clone() }
     assert !may_cutover_native(t, traced) && may_cutover_native(t, TestPolicy {}) && !may_cutover_native(fiber, TestPolicy {}) && !may_cutover_native(proc_t, TestPolicy {})
     // A width-0 taped prop plan stays on the VM without a native cutover cap, including a
     // VM-safe host-effectful plan.
-    let taped = pw_resolve_prop(pw_link(.Pure, blood.query.TestCasePlan.seeded([], true)), TestPolicy { trusted_tape: true })?
+    let taped = pw_resolve_prop(pw_link(.Pure, luce.query.TestCasePlan.seeded([], true)), TestPolicy { trusted_tape: true })?
     assert taped.engine is .Vm && !may_cutover_native(taped, TestPolicy {})
     assert vm_step_budget(taped, TestPolicy {}, 1) == VM_TEST_STEPS
-    let host_plan = blood.query.TestCasePlan { vm_safe: true, ..blood.query.TestCasePlan.seeded([], true) }
+    let host_plan = luce.query.TestCasePlan { vm_safe: true, ..luce.query.TestCasePlan.seeded([], true) }
     let safe = pw_resolve_prop(pw_link(.HostEffectful, host_plan), TestPolicy { trusted_tape: true })?
     assert safe.engine is .Vm && !may_cutover_native(safe, TestPolicy {})
     assert vm_step_budget(safe, TestPolicy {}, 1) == VM_TEST_STEPS
@@ -376,11 +376,11 @@ test "K2 a traced Auto case keeps the full VM step budget, not the cutover cap" 
 
 test "K2 a traced Auto case keeps the VM and its own deadline, never a cutover" {
     let m = sim_t_module()
-    m.functions[1].function.blocks[0] = blood.eval.interp_block(0, [], compiler.BirTerminator.Jump { target: 0 })
+    m.functions[1].function.blocks[0] = luce.eval.interp_block(0, [], compiler.BirTerminator.Jump { target: 0 })
     let traced = TestPolicy { engine: .Auto, trace: true }
-    let t = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.single()), traced)?
+    let t = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.single()), traced)?
     t.limit_ms = 1
-    let hit = pw_observe(t, traced, m, blood.eval.Budget { max_steps: std.u64.MAX, max_allocs: 4096 })
+    let hit = pw_observe(t, traced, m, luce.eval.Budget { max_steps: std.u64.MAX, max_allocs: 4096 })
     // Trace lives only on the VM, so a cutover would take the evidence away and hand back a gap
     // whose rerun advice ("--engine native") cannot produce a trace at all.
     assert hit.stop is .Timeout && hit.ran == 1 && hit.detail == "case timed out after 1 ms"
@@ -392,26 +392,26 @@ test "K2 a traced Auto case keeps the VM and its own deadline, never a cutover" 
 // clears once the ledger is empty, and refuses a corrupt ledger.
 test "K2 never answers across a held or unreadable contradiction" {
     provide { std.sys.LuceOs } {
-        let disk = blood.drive_core.mem_files()
+        let disk = luce.drive_core.mem_files()
         let db = "witness/contradiction"
         let path = "$db/$TEST_CONTRADICTION_LEDGER"
-        let cone = blood.query.cd_cone(975, .Pure, 9750)
+        let cone = luce.query.cd_cone(975, .Pure, 9750)
         assert selected_run_blocker(mut disk, db) is .None
         let row = TestContradiction {
             test_def: cone.test_def,
-            input: blood.query.cd_hash(9751),
-            route: blood.query.cd_hash(9752),
-            rerun: "blood test t",
+            input: luce.query.cd_hash(9751),
+            route: luce.query.cd_hash(9752),
+            rerun: "luce test t",
             seen: "seed 7",
         }
-        let packed = blood.codec.pack<Vec<TestContradiction>>([row])
-        blood.drive_core.disk_replace(mut disk, path, packed)?
+        let packed = luce.codec.pack<Vec<TestContradiction>>([row])
+        luce.drive_core.disk_replace(mut disk, path, packed)?
         assert selected_run_blocker(mut disk, db) is .Some(reason) && reason.contains("unresolved")
-        assert blood.drive_core.disk_read(mut disk, path)? == packed
+        assert luce.drive_core.disk_read(mut disk, path)? == packed
         let empty: Vec<TestContradiction> = []
-        blood.drive_core.disk_replace(mut disk, path, blood.codec.pack<Vec<TestContradiction>>(empty))?
+        luce.drive_core.disk_replace(mut disk, path, luce.codec.pack<Vec<TestContradiction>>(empty))?
         assert selected_run_blocker(mut disk, db) is .None
-        blood.drive_core.disk_replace(mut disk, path, [255u8])?
+        luce.drive_core.disk_replace(mut disk, path, [255u8])?
         assert selected_run_blocker(mut disk, db) is .Some(reason) && reason.contains("damaged")
     }
 }
@@ -422,9 +422,9 @@ test "K2 never answers across a held or unreadable contradiction" {
 /// answers a `TestObservation` for one selected test and refuses a plan that is not its engine's.
 test "K2 the seed's vm_routes and run_tests_batch stage roots are the K2 observers" {
     let p = TestPolicy {}
-    let t = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.single()), p)?
+    let t = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.single()), p)?
     assert t.engine is .Vm
-    let prog = blood.query.ClosedBundle { target: t.target.clone(), ..sim_t_prog([]) }
+    let prog = luce.query.ClosedBundle { target: t.target.clone(), ..sim_t_prog([]) }
     let vm: TestObservation = vm_routes(prog, t, p)
     assert vm.engine is .Vm && vm.stop is .Gap && vm.detail == "invalid VM test plan"
     provide { std.sys.LuceOs } {
@@ -433,41 +433,41 @@ test "K2 the seed's vm_routes and run_tests_batch stage roots are the K2 observe
     }
 }
 
-priv fn pw_dummy_unit(seed: u64) -> blood.query.FinalUnit {
-    let h = blood.query.cd_hash(seed)
-    let id = blood.link.unit_id_content(h)
-    let u = blood.Unit { hash: h, strings: [], types: [], refs: [], body: [], type_args: [] }
-    blood.query.FinalUnit { id, content: h, unit: blood.link.LinkUnit { id: h, unit: u, refs: [] } }
+priv fn pw_dummy_unit(seed: u64) -> luce.query.FinalUnit {
+    let h = luce.query.cd_hash(seed)
+    let id = luce.link.unit_id_content(h)
+    let u = luce.Unit { hash: h, strings: [], types: [], refs: [], body: [], type_args: [] }
+    luce.query.FinalUnit { id, content: h, unit: luce.link.LinkUnit { id: h, unit: u, refs: [] } }
 }
 
-priv fn pw_cohort_bundle(target: str, specs: Vec<(u64, blood.query.TestTier, blood.query.TestCasePlan)>) -> (blood.query.ClosedBundle, blood.query.LinkInputs, Vec<SelectedTest>) fails { TestUnavailable } {
-    let units: Vec<blood.query.FinalUnit> = [pw_dummy_unit(9000u64)]
-    let unit_by_id = Map.new<blood.link.UnitId, u64>()
+priv fn pw_cohort_bundle(target: str, specs: Vec<(u64, luce.query.TestTier, luce.query.TestCasePlan)>) -> (luce.query.ClosedBundle, luce.query.LinkInputs, Vec<SelectedTest>) fails { TestUnavailable } {
+    let units: Vec<luce.query.FinalUnit> = [pw_dummy_unit(9000u64)]
+    let unit_by_id = Map.new<luce.link.UnitId, u64>()
     unit_by_id.insert(units[0].id, 0u64)
-    let cases: Vec<blood.query.ClosedTest> = []
-    let cones: Vec<blood.query.TestConeSpec> = []
-    let plans: Vec<blood.query.TestCasePlanRow> = []
-    let lins: Vec<blood.ingest.Lineage> = []
+    let cases: Vec<luce.query.ClosedTest> = []
+    let cones: Vec<luce.query.TestConeSpec> = []
+    let plans: Vec<luce.query.TestCasePlanRow> = []
+    let lins: Vec<luce.ingest.Lineage> = []
     let resolved: Vec<SelectedTest> = []
     let policy = TestPolicy { engine: .Native }
     for (n, tier, abi) in specs {
-        let lin = blood.query.cd_lin(n)
-        let cone = blood.query.TestConeSpec.of(tier, target, lin, blood.query.cd_hash(n * 10u64 + 7u64))
+        let lin = luce.query.cd_lin(n)
+        let cone = luce.query.TestConeSpec.of(tier, target, lin, luce.query.cd_hash(n * 10u64 + 7u64))
         let fu = pw_dummy_unit(n * 100u64 + 1u64)
         let idx = units.len()
         unit_by_id.insert(fu.id, idx)
-        cases.push(blood.query.ClosedTest { lin, name: "app.t$n", run_id: fu.content, unit_id: fu.id })
+        cases.push(luce.query.ClosedTest { lin, name: "app.t$n", run_id: fu.content, unit_id: fu.id })
         units.push(fu)
         cones.push(cone)
-        plans.push(blood.query.TestCasePlanRow { test_def: lin, plan: abi.clone() })
+        plans.push(luce.query.TestCasePlanRow { test_def: lin, plan: abi.clone() })
         lins.push(lin)
-        let one = blood.query.LinkInputs {
-            request: blood.query.LinkRequest { roots: .Tests { tests: [lin] }, target: target.clone() },
-            units: [], graph: [], cones: [cone], cases: [blood.query.TestCasePlanRow { test_def: lin, plan: abi.clone() }],
+        let one = luce.query.LinkInputs {
+            request: luce.query.LinkRequest { roots: .Tests { tests: [lin] }, target: target.clone() },
+            units: [], graph: [], cones: [cone], cases: [luce.query.TestCasePlanRow { test_def: lin, plan: abi.clone() }],
         }
-        resolved.push(resolve_selected_test("app.t$n", blood.query.as_id(lin), target, one, policy, .Implicit)?)
+        resolved.push(resolve_selected_test("app.t$n", luce.query.as_id(lin), target, one, policy, .Implicit)?)
     }
-    let prog = blood.query.ClosedBundle {
+    let prog = luce.query.ClosedBundle {
         target: target.clone(),
         units,
         unit_by_id,
@@ -475,24 +475,24 @@ priv fn pw_cohort_bundle(target: str, specs: Vec<(u64, blood.query.TestTier, blo
         test_case_plans: plans.clone(),
         ..sim_t_prog(move cases)
     }
-    let link = blood.query.LinkInputs {
-        request: blood.query.LinkRequest { roots: .Tests { tests: lins }, target: target.clone() },
+    let link = luce.query.LinkInputs {
+        request: luce.query.LinkRequest { roots: .Tests { tests: lins }, target: target.clone() },
         units: [], graph: [], cones, cases: plans,
     }
     (prog, link, resolved)
 }
 
-priv fn pw_sorted_cohort_bundle(target: str, items: Vec<(u64, blood.query.TestTier, blood.query.TestCasePlan)>) -> (blood.query.ClosedBundle, blood.query.LinkInputs, Vec<SelectedTest>) needs { std.test.Asserts } fails { TestUnavailable } {
-    let by_lin = Map.new<blood.ingest.Lineage, (u64, blood.query.TestTier, blood.query.TestCasePlan)>()
-    let raw: Vec<blood.ingest.Lineage> = []
+priv fn pw_sorted_cohort_bundle(target: str, items: Vec<(u64, luce.query.TestTier, luce.query.TestCasePlan)>) -> (luce.query.ClosedBundle, luce.query.LinkInputs, Vec<SelectedTest>) needs { std.test.Asserts } fails { TestUnavailable } {
+    let by_lin = Map.new<luce.ingest.Lineage, (u64, luce.query.TestTier, luce.query.TestCasePlan)>()
+    let raw: Vec<luce.ingest.Lineage> = []
     for item in items {
-        let lin = blood.query.cd_lin(item.0)
+        let lin = luce.query.cd_lin(item.0)
         by_lin.insert(lin, item.clone())
         raw.push(lin)
     }
-    let sorted = blood.query.close_sort_lineages(raw)
+    let sorted = luce.query.close_sort_lineages(raw)
     assert sorted.len() == items.len()
-    let specs: Vec<(u64, blood.query.TestTier, blood.query.TestCasePlan)> = [
+    let specs: Vec<(u64, luce.query.TestTier, luce.query.TestCasePlan)> = [
         by_lin.get_cloned(lin) ?? fail TestUnavailable { why: "missing spec" } for lin in sorted
     ]
     pw_cohort_bundle(target, specs)?
@@ -501,9 +501,9 @@ priv fn pw_sorted_cohort_bundle(target: str, items: Vec<(u64, blood.query.TestTi
 test "K2 cohort validation resolves exact dispatch slots and rejects mismatched cone, order, or ABI" {
     let target = "x86_64-unknown-linux-gnu"
     let (prog, link, tests) = pw_sorted_cohort_bundle(target, [
-        (10u64, blood.query.TestTier.Pure, blood.query.TestCasePlan.single()),
-        (20u64, blood.query.TestTier.HostEffectful, blood.query.TestCasePlan.seeded([64u64], false)),
-        (30u64, blood.query.TestTier.TargetPure, blood.query.TestCasePlan.single()),
+        (10u64, luce.query.TestTier.Pure, luce.query.TestCasePlan.single()),
+        (20u64, luce.query.TestTier.HostEffectful, luce.query.TestCasePlan.seeded([64u64], false)),
+        (30u64, luce.query.TestTier.TargetPure, luce.query.TestCasePlan.single()),
     ])?
     let t0 = tests[0]
     let t1 = tests[1]
@@ -516,17 +516,17 @@ test "K2 cohort validation resolves exact dispatch slots and rejects mismatched 
     assert validate_selected_test_link(link, t2) == .Some(ValidatedNativeCase { test_def: t2.cone.test_def, dispatch: 2u32 })
     // Mismatched cone digest at slot 1 is rejected.
     let bad_cone = prog.clone()
-    bad_cone.test_cones[1].cone_obj_digest = blood.query.cd_hash(9999u64)
+    bad_cone.test_cones[1].cone_obj_digest = luce.query.cd_hash(9999u64)
     assert !matches_selected_test(bad_cone, t1)
     let bad_link_cone = link.clone()
-    bad_link_cone.cones[1].cone_obj_digest = blood.query.cd_hash(9999u64)
+    bad_link_cone.cones[1].cone_obj_digest = luce.query.cd_hash(9999u64)
     assert validate_selected_test_link(bad_link_cone, t1) is .None
     // Mismatched ABI at slot 1 is rejected (and slot 0 single vs seeded is rejected).
     let bad_abi = prog.clone()
-    bad_abi.test_case_plans[1].plan = blood.query.TestCasePlan.seeded([32u64], false)
+    bad_abi.test_case_plans[1].plan = luce.query.TestCasePlan.seeded([32u64], false)
     assert !matches_selected_test(bad_abi, t1)
     let bad_link_abi = link.clone()
-    bad_link_abi.cases[1].plan = blood.query.TestCasePlan.single()
+    bad_link_abi.cases[1].plan = luce.query.TestCasePlan.single()
     assert validate_selected_test_link(bad_link_abi, t1) is .None
     // Swapped test_cones or test_case_plans (wrong-slot lineage) are rejected.
     let swap_cones = prog.clone()
@@ -542,29 +542,29 @@ test "K2 cohort validation resolves exact dispatch slots and rejects mismatched 
     // Unsorted or duplicated BundleEntry.Tests.cases are rejected.
     let unsorted = prog.clone()
     if prog.entry is .Tests { cases, dispatch_unit } {
-        let swapped: Vec<blood.query.ClosedTest> = [cases[1].clone(), cases[0].clone(), cases[2].clone()]
+        let swapped: Vec<luce.query.ClosedTest> = [cases[1].clone(), cases[0].clone(), cases[2].clone()]
         unsorted.entry = .Tests { cases: swapped, dispatch_unit }
     }
     assert !matches_selected_test(unsorted, t0)
     let dup = prog.clone()
     if prog.entry is .Tests { cases, dispatch_unit } {
-        let dup_cases: Vec<blood.query.ClosedTest> = [cases[0].clone(), cases[0].clone()]
+        let dup_cases: Vec<luce.query.ClosedTest> = [cases[0].clone(), cases[0].clone()]
         dup.entry = .Tests { cases: dup_cases, dispatch_unit }
         dup.test_cones = [dup.test_cones[0], dup.test_cones[0]]
         dup.test_case_plans = [dup.test_case_plans[0].clone(), dup.test_case_plans[0].clone()]
     }
     assert !matches_selected_test(dup, t0)
     // Mismatched target, missing unit, or out-of-range dispatch_unit are rejected.
-    let bad_target = blood.query.ClosedBundle { target: "aarch64-apple-darwin", ..prog.clone() }
+    let bad_target = luce.query.ClosedBundle { target: "aarch64-apple-darwin", ..prog.clone() }
     assert !matches_selected_test(bad_target, t0)
     let bad_disp = prog.clone()
     if prog.entry is .Tests { cases, .. } {
-        let same_cases: Vec<blood.query.ClosedTest> = cases.clone()
+        let same_cases: Vec<luce.query.ClosedTest> = cases.clone()
         bad_disp.entry = .Tests { cases: same_cases, dispatch_unit: 99u64 }
     }
     assert !matches_selected_test(bad_disp, t0)
     // Singleton bundle passes both `matches_selected_test` and `matches_singleton_test`.
-    let (single_prog, _, single_tests) = pw_cohort_bundle(target, [(10u64, .Pure, blood.query.TestCasePlan.single())])?
+    let (single_prog, _, single_tests) = pw_cohort_bundle(target, [(10u64, .Pure, luce.query.TestCasePlan.single())])?
     assert matches_selected_test(single_prog, single_tests[0]) && matches_singleton_test(single_prog, single_tests[0])
     // `observe_selected_native` refuses a `ValidatedNativeCase` belonging to a different lineage.
     provide { std.sys.LuceOs } {
@@ -575,40 +575,40 @@ test "K2 cohort validation resolves exact dispatch slots and rejects mismatched 
 }
 
 test "K2 runner: resolve_selected_test_row matches resolve_selected_test and honors process flag" {
-    let link = pw_link(.Pure, blood.query.TestCasePlan.seeded([256u64], false))
-    let id = blood.query.as_id(link.cones[0].test_def)
+    let link = pw_link(.Pure, luce.query.TestCasePlan.seeded([256u64], false))
+    let id = luce.query.as_id(link.cones[0].test_def)
     let target = link.request.target
     let p = TestPolicy { prefer_vm: true }
     let from_link = resolve_selected_test("sim.case", id, target, link, p, .Implicit)?
-    let row = blood.query.TestManifestRow { test_def: link.cones[0].test_def, cone: link.cones[0], plan: link.cases[0].plan.clone(), process: false, counted_group: 0u32 }
+    let row = luce.query.TestManifestRow { test_def: link.cones[0].test_def, cone: link.cones[0], plan: link.cases[0].plan.clone(), process: false, counted_group: 0u32 }
     let from_row = resolve_selected_test_row("sim.case", id, target, target, row, p, .Implicit)?
     assert from_row.name == from_link.name && from_row.target == from_link.target && from_row.cone == from_link.cone
     assert from_row.abi == from_link.abi && from_row.engine == from_link.engine && from_row.process == from_link.process
     assert from_row.span.start == from_link.span.start && from_row.span.count == from_link.span.count
     // A process-reading row routes to native even when the cone tier is Pure.
-    let proc_row = blood.query.TestManifestRow { process: true, ..row.clone() }
+    let proc_row = luce.query.TestManifestRow { process: true, ..row.clone() }
     assert resolve_selected_test_row("sim.case", id, target, target, proc_row, p, .Implicit)?.engine is .Native
     // Target or lineage mismatch is refused.
     assert pw_err_why(try resolve_selected_test_row("sim.case", id, target, "wrong-target", row, p, .Implicit), "missing or mismatched selected test manifest row")
-    let bad_lin = blood.query.TestManifestRow { test_def: blood.query.cd_lin(99), ..row }
+    let bad_lin = luce.query.TestManifestRow { test_def: luce.query.cd_lin(99), ..row }
     assert pw_err_why(try resolve_selected_test_row("sim.case", id, target, target, bad_lin, p, .Implicit), "missing or mismatched selected test manifest row")
 }
 
 test "K2 runner a shift-out-of-bounds trap is a final VM failure, never a gap" {
     let ops: Vec<compiler.BirOp> = [
-        compiler.BirOp.LoadPlace { dst: 0, place: blood.eval.interp_root(0) },
-        blood.eval.interp_u(1, 3),
+        compiler.BirOp.LoadPlace { dst: 0, place: luce.eval.interp_root(0) },
+        luce.eval.interp_u(1, 3),
         compiler.BirOp.Binary { dst: 2, operand_ty: 0, op: compiler.BirBinOp.BitAnd, lhs: 0, rhs: 1 },
-        blood.eval.interp_u(3, 64),
+        luce.eval.interp_u(3, 64),
         compiler.BirOp.Binary { dst: 4, operand_ty: 0, op: compiler.BirBinOp.IntAddWrap, lhs: 3, rhs: 2 },
-        blood.eval.interp_u(5, 1),
+        luce.eval.interp_u(5, 1),
         compiler.BirOp.Binary { dst: 6, operand_ty: 0, op: compiler.BirBinOp.ShlChecked, lhs: 5, rhs: 4 },
         compiler.BirOp.Const { dst: 7, value: compiler.BirLiteral.Unit },
     ]
     let params: Vec<compiler.BirParam> = [compiler.BirParam { name: "seed", slot: 0, ty: 0, convention: compiler.ParamConvention.Read }]
-    let body = blood.eval.interp_function(1, [blood.eval.interp_block(0, ops, blood.eval.interp_ret(7))], Vec.filled(8, 0u32), [blood.eval.interp_slot(0, 0)], params)
-    let m = blood.eval.interp_module([sim_t_dispatch(), body])
-    m.refs = [blood.eval.interp_callee("sim.dispatch"), blood.eval.interp_callee("sim.seeded")]
+    let body = luce.eval.interp_function(1, [luce.eval.interp_block(0, ops, luce.eval.interp_ret(7))], Vec.filled(8, 0u32), [luce.eval.interp_slot(0, 0)], params)
+    let m = luce.eval.interp_module([sim_t_dispatch(), body])
+    m.refs = [luce.eval.interp_callee("sim.dispatch"), luce.eval.interp_callee("sim.seeded")]
     let span = CaseSource.Seeds(SimSpan { start: 207, count: 1 })
     let forced = TestPolicy { engine: .Vm, source: span }
     let obs_vm = pw_run_module(m, false, forced)?
@@ -623,11 +623,11 @@ test "K2 runner a shift-out-of-bounds trap is a final VM failure, never a gap" {
 
 test "K2 cohort index matches per-case slot and link validation on valid and malformed cohorts" {
     let target = "x86_64-unknown-linux-gnu"
-    let items: Vec<(u64, blood.query.TestTier, blood.query.TestCasePlan)> = []
+    let items: Vec<(u64, luce.query.TestTier, luce.query.TestCasePlan)> = []
     for k: u64 in 1u64..129u64 {
         let id = k * 7u64
-        let tier = if k % 3u64 == 0u64 { blood.query.TestTier.HostEffectful } else { blood.query.TestTier.Pure }
-        let plan = if k % 2u64 == 0u64 { blood.query.TestCasePlan.single() } else { blood.query.TestCasePlan.seeded([32u64], false) }
+        let tier = if k % 3u64 == 0u64 { luce.query.TestTier.HostEffectful } else { luce.query.TestTier.Pure }
+        let plan = if k % 2u64 == 0u64 { luce.query.TestCasePlan.single() } else { luce.query.TestCasePlan.seeded([32u64], false) }
         items.push((id, tier, plan))
     }
     let (prog, link, tests) = pw_sorted_cohort_bundle(target, items)?
@@ -648,10 +648,10 @@ test "K2 cohort index matches per-case slot and link validation on valid and mal
     let bad_target = SelectedTest { target: "aarch64-apple-darwin", ..tests[0].clone() }
     assert b_idx.lookup_bundle(prog, bad_target) is .None && l_idx.lookup_link(link, bad_target) is .None
     let bad_cone = tests[5].clone()
-    bad_cone.cone.cone_obj_digest = blood.query.cd_hash(777777u64)
+    bad_cone.cone.cone_obj_digest = luce.query.cd_hash(777777u64)
     assert b_idx.lookup_bundle(prog, bad_cone) is .None && l_idx.lookup_link(link, bad_cone) is .None
     let bad_abi = tests[5].clone()
-    bad_abi.abi = blood.query.TestCasePlan.seeded([128u64], false)
+    bad_abi.abi = luce.query.TestCasePlan.seeded([128u64], false)
     assert b_idx.lookup_bundle(prog, bad_abi) is .None && l_idx.lookup_link(link, bad_abi) is .None
     let unsorted_prog = prog.clone()
     if prog.entry is .Tests { cases, dispatch_unit } {
@@ -687,7 +687,7 @@ test "K2 cohort index matches per-case slot and link validation on valid and mal
 
 priv fn pw_run_native_range(dir: str, mut batch_dir: str, mut host_env: Option<Vec<str>>, bin: str, jobs: u64, span: SimSpan, batch: u64 = SIM_NATIVE_RANGE_BATCH, limit_ms: Option<u64> = Option<u64>.None) -> TestObservation needs { std.sys.LuceOs } fails { TestUnavailable } {
     let p = TestPolicy { engine: .Native, jobs, source: .Seeds(span) }
-    let t = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], false)), p)?
+    let t = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], false)), p)?
     if limit_ms is .Some(ms) { t.limit_ms = ms }
     run_native_seed_ranges(TestObservation { engine: .Native, stop: .Complete }, t, p, 0u32, bin, .Pure, batch, dir, mut batch_dir, mut host_env)
 }
@@ -696,10 +696,10 @@ test "K2 native range batching runs multi-seed chunks, bisects exact failing see
     if std.os.target() is .Windows { return () }
     provide { std.sys.LuceOs } {
         let tmp = provide { std.sys.SystemEnv } { std.sys.Env.var("TMPDIR") } ?? "/tmp"
-        let dir = std.os.temp_dir(tmp, "blood-sel-range")?
+        let dir = std.os.temp_dir(tmp, "luce-sel-range")?
         defer { let _ = (try std.os.remove_all(dir)).ok() }
-        let cc = blood.drive_core.cc_program()
-        let src = "#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <unistd.h>\nstatic void log_call(const char *path, int argc, char **argv) { FILE *fp = fopen(path, \"a\"); if (!fp) return; for (int i = 1; i < argc; i++) fprintf(fp, \"%s%s\", i > 1 ? \" \" : \"\", argv[i]); fprintf(fp, \"\\n\"); fclose(fp); }\nint main(int argc, char **argv) {\n  const char *base = strrchr(argv[0], '/'); base = base ? base + 1 : argv[0];\n  if (strncmp(base, \"fake_log\", 8) == 0) { char lp[1024]; snprintf(lp, sizeof(lp), \"$dir/%s.log\", base); log_call(lp, argc, argv); }\n  int is_range = (argc == 5 && strcmp(argv[1], \"-r\") == 0);\n  uint64_t s = is_range ? strtoull(argv[3], NULL, 10) : (argc >= 3 ? strtoull(argv[2], NULL, 10) : 0);\n  uint64_t c = is_range ? strtoull(argv[4], NULL, 10) : 1;\n  if (is_range && c > 1 && strcmp(base, \"fake_flake\") == 0) { fprintf(stderr, \"blood failure: batch-only flake\\n\"); _exit(1); }\n  if (is_range && c > 4 && strcmp(base, \"fake_slow\") == 0) { usleep(500000); }\n  if (is_range && c > 4 && strcmp(base, \"fake_slow_flake\") == 0) { if (s < 8) { usleep(500000); } else { fprintf(stderr, \"blood failure: batch-only late flake\\n\"); _exit(1); } }\n  if (is_range && strcmp(base, \"fake_to_flake\") == 0) { if (c > 8) { usleep(500000); } else if (s == 8 && c == 8) { fprintf(stderr, \"blood failure: late crash\\n\"); _exit(1); } }\n  for (uint64_t i = 0; i < c; i++) {\n    uint64_t cur = s + i;\n    if (strcmp(base, \"fake_fail\") == 0 && (cur == 1137 || cur == 1200)) { fprintf(stderr, \"blood failure: hit seed %llu\\n\", (unsigned long long)cur); _exit(1); }\n    if (strcmp(base, \"fake_early\") == 0 && cur == 1137) { _exit(0); }\n  }\n  const char *dp = getenv(\"LUCE_TEST_DONE\");\n  if (dp && *dp) { FILE *df = fopen(dp, \"wb\"); if (df) { fwrite(\"LUCE_TEST_DONE1\", 1, 16, df); fclose(df); } }\n  return 0;\n}\n"
+        let cc = luce.drive_core.cc_program()
+        let src = "#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <unistd.h>\nstatic void log_call(const char *path, int argc, char **argv) { FILE *fp = fopen(path, \"a\"); if (!fp) return; for (int i = 1; i < argc; i++) fprintf(fp, \"%s%s\", i > 1 ? \" \" : \"\", argv[i]); fprintf(fp, \"\\n\"); fclose(fp); }\nint main(int argc, char **argv) {\n  const char *base = strrchr(argv[0], '/'); base = base ? base + 1 : argv[0];\n  if (strncmp(base, \"fake_log\", 8) == 0) { char lp[1024]; snprintf(lp, sizeof(lp), \"$dir/%s.log\", base); log_call(lp, argc, argv); }\n  int is_range = (argc == 5 && strcmp(argv[1], \"-r\") == 0);\n  uint64_t s = is_range ? strtoull(argv[3], NULL, 10) : (argc >= 3 ? strtoull(argv[2], NULL, 10) : 0);\n  uint64_t c = is_range ? strtoull(argv[4], NULL, 10) : 1;\n  if (is_range && c > 1 && strcmp(base, \"fake_flake\") == 0) { fprintf(stderr, \"luce failure: batch-only flake\\n\"); _exit(1); }\n  if (is_range && c > 4 && strcmp(base, \"fake_slow\") == 0) { usleep(500000); }\n  if (is_range && c > 4 && strcmp(base, \"fake_slow_flake\") == 0) { if (s < 8) { usleep(500000); } else { fprintf(stderr, \"luce failure: batch-only late flake\\n\"); _exit(1); } }\n  if (is_range && strcmp(base, \"fake_to_flake\") == 0) { if (c > 8) { usleep(500000); } else if (s == 8 && c == 8) { fprintf(stderr, \"luce failure: late crash\\n\"); _exit(1); } }\n  for (uint64_t i = 0; i < c; i++) {\n    uint64_t cur = s + i;\n    if (strcmp(base, \"fake_fail\") == 0 && (cur == 1137 || cur == 1200)) { fprintf(stderr, \"luce failure: hit seed %llu\\n\", (unsigned long long)cur); _exit(1); }\n    if (strcmp(base, \"fake_early\") == 0 && cur == 1137) { _exit(0); }\n  }\n  const char *dp = getenv(\"LUCE_TEST_DONE\");\n  if (dp && *dp) { FILE *df = fopen(dp, \"wb\"); if (df) { fwrite(\"LUCE_TEST_DONE1\", 1, 16, df); fclose(df); } }\n  return 0;\n}\n"
         let cpath = "$dir/fake.c"
         let fd = std.os.open(cpath, std.os.O_WRONLY | std.os.O_CREAT | std.os.O_TRUNC, 384u32)?
         let sbytes = std.bytes.of_str(src)
@@ -776,19 +776,19 @@ test "K2 native range batching runs multi-seed chunks, bisects exact failing see
 
 test "K2 VM runner captures symbolicated bounded redacted frames on failure without trace and keeps passes and cutovers clean" {
     let entry_sym = compiler.entry_symbol("report", [])
-    let test_sym = compiler.private_symbol("src/t.blood", "my_test")
-    let help_sym = compiler.private_symbol("src/t.blood", "check_helper")
+    let test_sym = compiler.private_symbol("src/t.luce", "my_test")
+    let help_sym = compiler.private_symbol("src/t.luce", "check_helper")
 
     // dispatch(idx, seed) -> my_test(seed) -> check_helper(seed)
     let caller_ops: Vec<compiler.BirOp> = [
         compiler.BirOp.StrConst { dst: 0, value: "TOP_SECRET_SENTINEL" },
-        compiler.BirOp.StorePlace { place: blood.eval.interp_root(1), src: 0 },
-        compiler.BirOp.LoadPlace { dst: 1, place: blood.eval.interp_root(0) },
+        compiler.BirOp.StorePlace { place: luce.eval.interp_root(1), src: 0 },
+        compiler.BirOp.LoadPlace { dst: 1, place: luce.eval.interp_root(0) },
         compiler.BirOp.Call { dst: 2, callee: 2, args: [compiler.BirCallArg.ByValue { reg: 1, convention: compiler.ParamConvention.Read }] },
     ]
-    let caller = blood.eval.interp_function(
+    let caller = luce.eval.interp_function(
         1,
-        [blood.eval.interp_block(0, caller_ops, blood.eval.interp_ret(2))],
+        [luce.eval.interp_block(0, caller_ops, luce.eval.interp_ret(2))],
         [0, 0, 0],
         [
             compiler.BirSlot { id: 0, name: "seed", ty: 0, kind: compiler.BirSlotKind.Local },
@@ -797,22 +797,22 @@ test "K2 VM runner captures symbolicated bounded redacted frames on failure with
         [compiler.BirParam { name: "seed", slot: 0, ty: 0, convention: compiler.ParamConvention.Read }],
     )
     let help_ops: Vec<compiler.BirOp> = [
-        compiler.BirOp.LoadPlace { dst: 0, place: blood.eval.interp_root(0) },
-        blood.eval.interp_u(1, 17),
+        compiler.BirOp.LoadPlace { dst: 0, place: luce.eval.interp_root(0) },
+        luce.eval.interp_u(1, 17),
         compiler.BirOp.Binary { dst: 2, operand_ty: 0, op: compiler.BirBinOp.Ne, lhs: 0, rhs: 1 },
-        blood.eval.interp_u(3, 9),
+        luce.eval.interp_u(3, 9),
         compiler.BirOp.TestCheck { site: 3, ok: 2 },
         compiler.BirOp.Const { dst: 4, value: compiler.BirLiteral.Unit },
     ]
-    let helper = blood.eval.interp_function(
+    let helper = luce.eval.interp_function(
         2,
-        [blood.eval.interp_block(0, help_ops, blood.eval.interp_ret(4))],
+        [luce.eval.interp_block(0, help_ops, luce.eval.interp_ret(4))],
         [0, 0, 1, 0, 0],
         [compiler.BirSlot { id: 0, name: "n", ty: 0, kind: compiler.BirSlotKind.Local }],
         [compiler.BirParam { name: "n", slot: 0, ty: 0, convention: compiler.ParamConvention.Read }],
     )
-    let m = blood.eval.interp_module([sim_t_dispatch(), caller, helper])
-    m.refs = [blood.eval.interp_callee("sim.dispatch"), blood.eval.interp_callee("sim.my_test"), blood.eval.interp_callee("sim.check_helper")]
+    let m = luce.eval.interp_module([sim_t_dispatch(), caller, helper])
+    m.refs = [luce.eval.interp_callee("sim.dispatch"), luce.eval.interp_callee("sim.my_test"), luce.eval.interp_callee("sim.check_helper")]
     m.names = [
         compiler.BirName { def: 0, name: compiler.symbol_wire_name(entry_sym) },
         compiler.BirName { def: 1, name: compiler.symbol_wire_name(test_sym) },
@@ -825,7 +825,7 @@ test "K2 VM runner captures symbolicated bounded redacted frames on failure with
 
     // 2. Failing assert in helper without --trace captures symbolicated frames and redacted locals, empty history.
     let p_fail = TestPolicy { engine: .Vm, source: .Seeds(SimSpan { start: 17, count: 1 }) }
-    let t_fail = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], false)), p_fail)?
+    let t_fail = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], false)), p_fail)?
     let fail_obs = pw_observe(t_fail, p_fail, m)
     assert fail_obs.stop is .Failed && fail_obs.events == 0 && fail_obs.history.len() == 0 && fail_obs.frames.len() == 3
     assert fail_obs.frames[0].symbol == "check_helper" && fail_obs.frames[0].locals.len() == 1 && fail_obs.frames[0].locals[0].name == "n" && fail_obs.frames[0].locals[0].value == "17"
@@ -843,32 +843,32 @@ test "K2 VM runner captures symbolicated bounded redacted frames on failure with
 
     // 4. BoundsCheck trap in helper without --trace captures frames automatically.
     let bm = m.clone()
-    bm.functions[2].function.blocks[0] = blood.eval.interp_block(0, [], compiler.BirTerminator.Trap { kind: compiler.BirTrapKind.BoundsCheck, origin: Option.None })
+    bm.functions[2].function.blocks[0] = luce.eval.interp_block(0, [], compiler.BirTerminator.Trap { kind: compiler.BirTrapKind.BoundsCheck, origin: Option.None })
     let b_obs = pw_observe(t_fail, p_fail, bm)
     assert b_obs.stop is .Failed && b_obs.events == 0 && b_obs.history.len() == 0 && b_obs.frames.len() == 3 && b_obs.frames[0].symbol == "check_helper"
 
     // 5. Auto step-budget cutover gap does not capture frames.
     let sm = sim_t_module()
-    sm.functions[1].function.blocks[0] = blood.eval.interp_block(0, [], compiler.BirTerminator.Jump { target: 0 })
+    sm.functions[1].function.blocks[0] = luce.eval.interp_block(0, [], compiler.BirTerminator.Jump { target: 0 })
     let p_auto = TestPolicy { engine: .Auto }
-    let t_auto = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], false)), p_auto)?
-    let s_obs = pw_observe(t_auto, p_auto, sm, blood.eval.Budget { max_steps: 500, max_allocs: 4096 })
+    let t_auto = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], false)), p_auto)?
+    let s_obs = pw_observe(t_auto, p_auto, sm, luce.eval.Budget { max_steps: 500, max_allocs: 4096 })
     assert s_obs.stop is .Gap && s_obs.events == 0 && s_obs.history.len() == 0 && s_obs.frames.len() == 0
 
     // 6. Deep recursion (HostDepthLimit) caps frames to MAX_FAIL_FRAMES on forced VM and stays empty on Auto cutover.
     let rm = sim_t_module()
-    rm.functions[1].function.blocks[0] = blood.eval.interp_block(0, [blood.eval.interp_u(0, 0), compiler.BirOp.Call { dst: 1, callee: 1, args: [compiler.BirCallArg.ByValue { reg: 0, convention: compiler.ParamConvention.Read }] }], blood.eval.interp_ret(1))
+    rm.functions[1].function.blocks[0] = luce.eval.interp_block(0, [luce.eval.interp_u(0, 0), compiler.BirOp.Call { dst: 1, callee: 1, args: [compiler.BirCallArg.ByValue { reg: 0, convention: compiler.ParamConvention.Read }] }], luce.eval.interp_ret(1))
     rm.functions[1].function.reg_types = [0, 0]
     let p_vm1 = TestPolicy { engine: .Vm, source: .Seeds(SimSpan { start: 0, count: 1 }) }
-    let r_obs = pw_run_module(rm, false, p_vm1, blood.eval.Budget { max_steps: 100000, max_allocs: 4096 })?
-    assert r_obs.stop is .Gap && r_obs.frames.len() == blood.eval.MAX_FAIL_FRAMES
-    assert r_obs.frames[blood.eval.MAX_FAIL_FRAMES - 1].symbol.contains("more frames")
-    let ra_obs = pw_observe(t_auto, p_auto, rm, blood.eval.Budget { max_steps: 100000, max_allocs: 4096 })
+    let r_obs = pw_run_module(rm, false, p_vm1, luce.eval.Budget { max_steps: 100000, max_allocs: 4096 })?
+    assert r_obs.stop is .Gap && r_obs.frames.len() == luce.eval.MAX_FAIL_FRAMES
+    assert r_obs.frames[luce.eval.MAX_FAIL_FRAMES - 1].symbol.contains("more frames")
+    let ra_obs = pw_observe(t_auto, p_auto, rm, luce.eval.Budget { max_steps: 100000, max_allocs: 4096 })
     assert ra_obs.stop is .Gap && ra_obs.frames.len() == 0
 }
 
 test "K2 selection: orthogonal release and guard combine and reject VM" {
-    let piece = pw_link(.Pure, blood.query.TestCasePlan.single())
+    let piece = pw_link(.Pure, luce.query.TestCasePlan.single())
     let combo = pw_resolve(piece, TestPolicy { release: true, guard: .Underflow })?
     assert combo.engine is .Release && combo.release && combo.guard is .Underflow
     assert combo.limit_ms == TEST_TIMEOUT_SANITIZER_MS
@@ -908,11 +908,11 @@ test "K2 selection: orthogonal release and guard combine and reject VM" {
     assert selected_rerun_flags(.Native, .Off, compiler.Sanitizer.Address) == "--engine native --asan"
     assert selected_rerun_flags(.Release, .Off, compiler.Sanitizer.Thread) == "--engine native --release --tsan"
     assert selected_rerun_flags(.Release, .Off, compiler.Sanitizer.Undefined) == "--engine native --release --ubsan"
-    assert selected_rerun_cmd("sim.case", .Auto, .Off, compiler.Sanitizer.None) == "blood test sim.case"
+    assert selected_rerun_cmd("sim.case", .Auto, .Off, compiler.Sanitizer.None) == "luce test sim.case"
 }
 
 test "K2 selection: sanitizers force LLVM native/release, bump timeout, and reject VM/guard" {
-    let piece = pw_link(.Pure, blood.query.TestCasePlan.single())
+    let piece = pw_link(.Pure, luce.query.TestCasePlan.single())
     for san in [compiler.Sanitizer.Address, compiler.Sanitizer.Thread, compiler.Sanitizer.Undefined] {
         let p = TestPolicy { sanitizer: san }
         let t = pw_resolve(piece, p)?
@@ -939,28 +939,28 @@ priv fn ste_reject_module_base(move b0: compiler.BirBlock, move b1: compiler.Bir
     let tape_ty: u32 = 3
     let base = sim_t_taped()
     let disp = base.functions[0].clone()
-    let b2 = blood.eval.interp_block(2, [
+    let b2 = luce.eval.interp_block(2, [
         compiler.BirOp.Const { dst: 5, value: compiler.BirLiteral.Unit },
-    ], blood.eval.interp_ret(5))
+    ], luce.eval.interp_ret(5))
     let bp: Vec<compiler.BirParam> = [
         compiler.BirParam { name: "seed", slot: 0, ty: 0, convention: compiler.ParamConvention.Read },
         compiler.BirParam { name: "t", slot: 1, ty: tape_ty, convention: compiler.ParamConvention.Inout },
     ]
-    let body = blood.eval.interp_function(1, [move b0, move b1, b2], Vec.filled(reg_count, 0u32), [blood.eval.interp_slot(0, 0), blood.eval.interp_slot(1, tape_ty)], bp)
+    let body = luce.eval.interp_function(1, [move b0, move b1, b2], Vec.filled(reg_count, 0u32), [luce.eval.interp_slot(0, 0), luce.eval.interp_slot(1, tape_ty)], bp)
     let rp: Vec<compiler.BirParam> = [compiler.BirParam { name: "t", slot: 0, ty: tape_ty, convention: compiler.ParamConvention.Inout }]
     let rej_def: u32 = if with_pick { 3 } else { 2 }
-    let rej_fn = blood.eval.interp_function(rej_def, [blood.eval.interp_block(0, [compiler.BirOp.Const { dst: 0, value: compiler.BirLiteral.Unit }], blood.eval.interp_ret(0))], [0], [blood.eval.interp_slot(0, tape_ty)], rp)
+    let rej_fn = luce.eval.interp_function(rej_def, [luce.eval.interp_block(0, [compiler.BirOp.Const { dst: 0, value: compiler.BirLiteral.Unit }], luce.eval.interp_ret(0))], [0], [luce.eval.interp_slot(0, tape_ty)], rp)
     let fns: Vec<compiler.BirFunctionEntry> = if with_pick {
         [disp, body, sim_t_pick_stub(tape_ty, 0), rej_fn]
     } else {
         [disp, body, rej_fn]
     }
-    let m = blood.eval.interp_module(fns)
+    let m = luce.eval.interp_module(fns)
     m.types = [compiler.BirTypeNode.Scalar { scalar: compiler.BirScalar.U64 }, compiler.BirTypeNode.Bool, compiler.ty_buf(0), compiler.BirTypeNode.Struct { def: 7 }]
     m.refs = if with_pick {
-        [blood.eval.interp_callee("sim.dispatch"), blood.eval.interp_callee(body_name), blood.eval.interp_callee("std.Tape.pick"), blood.eval.interp_callee("std.Tape.reject")]
+        [luce.eval.interp_callee("sim.dispatch"), luce.eval.interp_callee(body_name), luce.eval.interp_callee("std.Tape.pick"), luce.eval.interp_callee("std.Tape.reject")]
     } else {
-        [blood.eval.interp_callee("sim.dispatch"), blood.eval.interp_callee(body_name), blood.eval.interp_callee("std.Tape.reject")]
+        [luce.eval.interp_callee("sim.dispatch"), luce.eval.interp_callee(body_name), luce.eval.interp_callee("std.Tape.reject")]
     }
     sim_t_attach_canonical_tape(mut m, 7, 0, 1, 2)
     m
@@ -970,7 +970,7 @@ priv fn ste_reject_call(dst: u32, callee: u32) -> compiler.BirOp {
     compiler.BirOp.Call {
         dst,
         callee,
-        args: [compiler.BirCallArg.ByPlace { place: blood.eval.interp_root(1), convention: compiler.ParamConvention.Inout }],
+        args: [compiler.BirCallArg.ByPlace { place: luce.eval.interp_root(1), convention: compiler.ParamConvention.Inout }],
     }
 }
 
@@ -982,21 +982,21 @@ priv fn ste_reject_module(trap_after: bool, only_first_half: bool) -> compiler.B
         compiler.BirTerminator.Jump { target: 2 }
     }
     let b0 = if only_first_half {
-        blood.eval.interp_block(0, [
-            compiler.BirOp.LoadPlace { dst: 0, place: blood.eval.interp_root(0) },
-            blood.eval.interp_u(1, 1),
+        luce.eval.interp_block(0, [
+            compiler.BirOp.LoadPlace { dst: 0, place: luce.eval.interp_root(0) },
+            luce.eval.interp_u(1, 1),
             compiler.BirOp.Binary { dst: 6, operand_ty: 0, op: compiler.BirBinOp.Le, lhs: 0, rhs: 1 },
         ], compiler.BirTerminator.Branch { cond: 6, then_bb: 1, else_bb: 2, weights: Option.None  })
     } else {
-        blood.eval.interp_block(0, [], compiler.BirTerminator.Jump { target: 1 })
+        luce.eval.interp_block(0, [], compiler.BirTerminator.Jump { target: 1 })
     }
-    let b1 = blood.eval.interp_block(1, [call_rej], rej_term)
+    let b1 = luce.eval.interp_block(1, [call_rej], rej_term)
     ste_reject_module_base(move b0, move b1, 7, "sim.taped_rej", false)
 }
 
 test "VM observe_vm_cases skips rejected harness tapes and reports Gap when all cases reject" {
     let p = TestPolicy { engine: .Vm, trusted_tape: true, source: .Seeds(SimSpan { start: 0, count: 4 }) }
-    let t = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], true)), p)?
+    let t = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], true)), p)?
 
     // All rejected (clean return): Gap, not Complete.
     let m_all = ste_reject_module(false, false)
@@ -1014,7 +1014,7 @@ test "VM observe_vm_cases skips rejected harness tapes and reports Gap when all 
     assert o_trap.stop is .Gap && o_trap.ran == 4 && o_trap.stop_note is TestStopNote.AllRejected
 
     // An empty span is a plain Gap with no stop note.
-    let t_empty = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], true)), p)?
+    let t_empty = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], true)), p)?
     t_empty.span.count = 0
     let o_empty = pw_observe(t_empty, p, ste_reject_module(false, false))
     assert o_empty.stop is .Gap && o_empty.detail == "no cases executed" && o_empty.stop_note is TestStopNote.None
@@ -1022,20 +1022,20 @@ test "VM observe_vm_cases skips rejected harness tapes and reports Gap when all 
 
 
 priv fn ste_reject_search_module(bad_draw: u64) -> compiler.BirModule {
-    let b0 = blood.eval.interp_block(0, [
-        blood.eval.interp_u(0, 1_000_000u64),
+    let b0 = luce.eval.interp_block(0, [
+        luce.eval.interp_u(0, 1_000_000u64),
         compiler.BirOp.Call {
             dst: 1,
             callee: 2,
             args: [
-                compiler.BirCallArg.ByPlace { place: blood.eval.interp_root(1), convention: compiler.ParamConvention.Inout },
+                compiler.BirCallArg.ByPlace { place: luce.eval.interp_root(1), convention: compiler.ParamConvention.Inout },
                 compiler.BirCallArg.ByValue { reg: 0, convention: compiler.ParamConvention.Read },
             ],
         },
-        blood.eval.interp_u(2, bad_draw),
+        luce.eval.interp_u(2, bad_draw),
         compiler.BirOp.Binary { dst: 3, operand_ty: 0, op: compiler.BirBinOp.Eq, lhs: 1, rhs: 2 },
     ], compiler.BirTerminator.Branch { cond: 3, then_bb: 1, else_bb: 2, weights: Option.None })
-    let b1 = blood.eval.interp_block(1, [ste_reject_call(4, 3)], compiler.BirTerminator.Trap { kind: compiler.BirTrapKind.AssertionFailed, origin: Option.None })
+    let b1 = luce.eval.interp_block(1, [ste_reject_call(4, 3)], compiler.BirTerminator.Trap { kind: compiler.BirTrapKind.AssertionFailed, origin: Option.None })
     ste_reject_module_base(move b0, move b1, 6, "sim.taped_search_rej", true)
 }
 
@@ -1056,7 +1056,7 @@ priv enum GuidedStrictReplay { Pass, Trap }
 
 priv fn ste_unconfirmed_guided_module(strict: GuidedStrictReplay) -> compiler.BirModule {
     let else_bb: u32 = match strict { .Trap => 1u32, .Pass => 2u32 }
-    let b0 = blood.eval.interp_block(0, [
+    let b0 = luce.eval.interp_block(0, [
         // field_idx: 6, field_ty: 7u32 and enum_hash: 8u32 match Tape.mode (Explore = 0, ShrinkCandidate = 1, StrictReplay = 2) from sim_t_attach_canonical_tape.
         compiler.BirOp.LoadPlace {
             dst: 0,
@@ -1066,10 +1066,10 @@ priv fn ste_unconfirmed_guided_module(strict: GuidedStrictReplay) -> compiler.Bi
             },
         },
         compiler.BirOp.ExtractEnumTag { dst: 1, enum_hash: 8u32, src: 0 },
-        blood.eval.interp_u(2, 0u64),
+        luce.eval.interp_u(2, 0u64),
         compiler.BirOp.Binary { dst: 3, operand_ty: 0, op: compiler.BirBinOp.Eq, lhs: 1, rhs: 2 },
     ], compiler.BirTerminator.Branch { cond: 3, then_bb: 1, else_bb, weights: Option.None })
-    let b1 = blood.eval.interp_block(1, [], compiler.BirTerminator.Trap { kind: compiler.BirTrapKind.AssertionFailed, origin: Option.None })
+    let b1 = luce.eval.interp_block(1, [], compiler.BirTerminator.Trap { kind: compiler.BirTrapKind.AssertionFailed, origin: Option.None })
     let m = ste_reject_module_base(move b0, move b1, 6, "sim.taped_unconfirmed", false)
     m.functions[1].function.reg_types[0] = 7u32
     m.functions[1].function.reg_types[3] = 1u32
@@ -1089,7 +1089,7 @@ test "VM observe_vm_cases marks an unconfirmed guided failure with TestStopNote.
     assert o.confirmations == 1u64
     assert o.seed == .Some(7u64)
     assert o.detail == "guided case failed; strict tape could not be confirmed"
-    assert o.rerun == "blood test sim.case --fuzz 1 --engine vm"
+    assert o.rerun == "luce test sim.case --fuzz 1 --engine vm"
     let confirmed = pw_run_module(ste_unconfirmed_guided_module(.Trap), true, p)?
     assert confirmed.stop is .Failed
     assert confirmed.stop_note is TestStopNote.None
@@ -1098,70 +1098,70 @@ test "VM observe_vm_cases marks an unconfirmed guided failure with TestStopNote.
 }
 
 test "timeout rerun hints double limit and use --timeout only when CLI accepts it" {
-    let single = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.single()), TestPolicy {})?
+    let single = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.single()), TestPolicy {})?
     single.limit_ms = 30000u64
     let nat_to = TestObservation { engine: .Native, stop: .Timeout, ran: 1u64 }
     observed_failure(mut nat_to, single, 0u64, single.effective_guard(), single.sanitizer)
-    assert nat_to.rerun == "blood test sim.case --engine native --timeout='sim.case=60'"
+    assert nat_to.rerun == "luce test sim.case --engine native --timeout='sim.case=60'"
 
     single.limit_ms = 1000u64
     let nat_fail = TestObservation { engine: .Native, stop: .Failed, ran: 1u64 }
     observed_failure(mut nat_fail, single, 0u64, single.effective_guard(), single.sanitizer)
-    assert nat_fail.rerun == "blood test sim.case --engine native"
+    assert nat_fail.rerun == "luce test sim.case --engine native"
 
     let vm_plain = TestObservation { engine: .Vm, stop: .Complete, ran: 1u64 }
     vm_timeout(mut vm_plain, single, TestPolicy { engine: .Vm }, 0u64)
-    assert vm_plain.rerun == "blood test sim.case --engine vm --timeout='sim.case=2'"
+    assert vm_plain.rerun == "luce test sim.case --engine vm --timeout='sim.case=2'"
 
     let vm_traced = TestObservation { engine: .Vm, stop: .Complete, ran: 1u64 }
     vm_timeout(mut vm_traced, single, TestPolicy { engine: .Vm, trace: true }, 0u64)
-    assert vm_traced.rerun == "blood test sim.case --engine vm --trace --timeout='sim.case=2'"
+    assert vm_traced.rerun == "luce test sim.case --engine vm --trace --timeout='sim.case=2'"
 
-    let seeded = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], false)), TestPolicy {})?
+    let seeded = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], false)), TestPolicy {})?
     seeded.limit_ms = 5000u64
     let seed_to = TestObservation { engine: .Native, stop: .Timeout, ran: 1u64 }
     observed_failure(mut seed_to, seeded, 7u64, seeded.effective_guard(), seeded.sanitizer)
     assert seed_to.seed == .Some(7u64)
-    assert seed_to.rerun == "blood test sim.case --seeds 7:1 --engine native --timeout='sim.case=10'"
+    assert seed_to.rerun == "luce test sim.case --seeds 7:1 --engine native --timeout='sim.case=10'"
 
     let rep_tok = std.tape.Replay { suite: "sim.case", seed: 11u64, draws: [] }
     let rep_to = TestObservation { engine: .Vm, stop: .Complete, ran: 1u64 }
     vm_timeout(mut rep_to, seeded, TestPolicy { engine: .Vm, source: .Replay(rep_tok) }, 11u64)
     assert rep_to.seed == .Some(11u64)
-    assert rep_to.rerun.starts_with("blood test --replay ")
+    assert rep_to.rerun.starts_with("luce test --replay ")
     assert rep_to.rerun.ends_with(" --engine vm --timeout='sim.case=10'") && !rep_to.rerun.contains("LUCE_TEST_TIMEOUT_MS")
 }
 
 test "rerun builders emit orthogonal --release and --guard flags instead of removed --engine values" {
-    let rel_uf = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.single()), TestPolicy { release: true, guard: .Underflow })?
+    let rel_uf = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.single()), TestPolicy { release: true, guard: .Underflow })?
     rel_uf.limit_ms = 5000u64
     let o_fail = TestObservation { engine: rel_uf.engine, stop: .Failed, ran: 1u64 }
     observed_failure(mut o_fail, rel_uf, 0u64, rel_uf.effective_guard(), rel_uf.sanitizer)
-    assert o_fail.rerun == "blood test sim.case --engine native --release --guard=underflow"
+    assert o_fail.rerun == "luce test sim.case --engine native --release --guard=underflow"
     let o_to = TestObservation { engine: rel_uf.engine, stop: .Timeout, ran: 1u64 }
     observed_failure(mut o_to, rel_uf, 0u64, rel_uf.effective_guard(), rel_uf.sanitizer)
-    assert o_to.rerun == "blood test sim.case --engine native --release --guard=underflow --timeout='sim.case=10'"
+    assert o_to.rerun == "luce test sim.case --engine native --release --guard=underflow --timeout='sim.case=10'"
 
-    let seeded_g = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], false)), TestPolicy { guard: .On })?
+    let seeded_g = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], false)), TestPolicy { guard: .On })?
     seeded_g.limit_ms = 5000u64
     let s_fail = TestObservation { engine: seeded_g.engine, stop: .Failed }
     finish_seeded_native_fail(mut s_fail, seeded_g, 7u64, seeded_g.effective_guard(), seeded_g.sanitizer)
-    assert s_fail.rerun.starts_with("blood test --replay ") && s_fail.rerun.ends_with(" --engine native --guard")
+    assert s_fail.rerun.starts_with("luce test --replay ") && s_fail.rerun.ends_with(" --engine native --guard")
     assert !s_fail.rerun.contains("--engine guarded")
     let s_to = TestObservation { engine: seeded_g.engine, stop: .Timeout }
     finish_seeded_native_fail(mut s_to, seeded_g, 7u64, seeded_g.effective_guard(), seeded_g.sanitizer)
-    assert s_to.rerun.starts_with("blood test --replay ") && s_to.rerun.ends_with(" --engine native --guard --timeout='sim.case=10'")
+    assert s_to.rerun.starts_with("luce test --replay ") && s_to.rerun.ends_with(" --engine native --guard --timeout='sim.case=10'")
 
-    let rel_asan = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.single()), TestPolicy { release: true, sanitizer: compiler.Sanitizer.Address })?
+    let rel_asan = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.single()), TestPolicy { release: true, sanitizer: compiler.Sanitizer.Address })?
     let a_fail = TestObservation { engine: rel_asan.engine, stop: .Failed, ran: 1u64 }
     observed_failure(mut a_fail, rel_asan, 0u64, rel_asan.effective_guard(), rel_asan.sanitizer)
-    assert a_fail.rerun == "blood test sim.case --engine native --release --asan"
+    assert a_fail.rerun == "luce test sim.case --engine native --release --asan"
     assert !a_fail.rerun.contains("--engine release")
 }
 
 test "b2834: resolved policy guard and sanitizer reach rerun commands when test overrides are absent" {
-    let single = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.single()), TestPolicy { engine: .Native })?
-    let seeded = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], false)), TestPolicy { engine: .Native })?
+    let single = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.single()), TestPolicy { engine: .Native })?
+    let seeded = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], false)), TestPolicy { engine: .Native })?
     single.limit_ms = 5000u64
     seeded.limit_ms = 5000u64
     assert single.guard is .Off && single.sanitizer == compiler.Sanitizer.None
@@ -1174,103 +1174,103 @@ test "b2834: resolved policy guard and sanitizer reach rerun commands when test 
 
     let g_fail = TestObservation { engine: .Native, stop: .Failed, ran: 1u64 }
     observed_failure(mut g_fail, single, 0u64, resolved_guard(single, pg), resolved_sanitizer(single, pg))
-    assert g_fail.rerun == "blood test sim.case --engine native --guard=underflow"
+    assert g_fail.rerun == "luce test sim.case --engine native --guard=underflow"
     let s_fail = TestObservation { engine: .Native, stop: .Failed, ran: 1u64 }
     observed_failure(mut s_fail, single, 0u64, resolved_guard(single, ps), resolved_sanitizer(single, ps))
-    assert s_fail.rerun == "blood test sim.case --engine native --asan"
+    assert s_fail.rerun == "luce test sim.case --engine native --asan"
 
     let seed_g = TestObservation { engine: .Native, stop: .Failed }
     observed_failure(mut seed_g, seeded, 7u64, resolved_guard(seeded, pg), resolved_sanitizer(seeded, pg))
     assert seed_g.seed == .Some(7u64)
-    assert seed_g.rerun == "blood test sim.case --seeds 7:1 --engine native --guard=underflow"
+    assert seed_g.rerun == "luce test sim.case --seeds 7:1 --engine native --guard=underflow"
     let seed_s = TestObservation { engine: .Native, stop: .Failed }
     observed_failure(mut seed_s, seeded, 7u64, resolved_guard(seeded, ps), resolved_sanitizer(seeded, ps))
-    assert seed_s.rerun == "blood test sim.case --seeds 7:1 --engine native --asan"
+    assert seed_s.rerun == "luce test sim.case --seeds 7:1 --engine native --asan"
 
     let row = std.sys.Output { status: std.sys.Exit.Code { code: 1 }, stdout: "", stderr: "", timed_out: false, elapsed_ms: 3 }
     let result = c3_exit_outcome(row, "", row.elapsed_ms, single.limit_ms)
     let ac_g = TestObservation { engine: .Native, stop: .Complete }
     observe_child(mut ac_g, single, 0, result, row, false, resolved_guard(single, pg), resolved_sanitizer(single, pg))
-    assert ac_g.stop is .Failed && ac_g.rerun == "blood test sim.case --engine native --guard=underflow"
+    assert ac_g.stop is .Failed && ac_g.rerun == "luce test sim.case --engine native --guard=underflow"
     let ac_s = TestObservation { engine: .Native, stop: .Complete }
     observe_child(mut ac_s, single, 0, result, row, false, resolved_guard(single, ps), resolved_sanitizer(single, ps))
-    assert ac_s.stop is .Failed && ac_s.rerun == "blood test sim.case --engine native --asan"
+    assert ac_s.stop is .Failed && ac_s.rerun == "luce test sim.case --engine native --asan"
 
     let fs_g = TestObservation { engine: .Native, stop: .Failed }
     finish_seeded_native_fail(mut fs_g, seeded, 7u64, resolved_guard(seeded, pg), resolved_sanitizer(seeded, pg))
-    assert fs_g.rerun.starts_with("blood test --replay ") && fs_g.rerun.ends_with(" --engine native --guard=underflow")
+    assert fs_g.rerun.starts_with("luce test --replay ") && fs_g.rerun.ends_with(" --engine native --guard=underflow")
     let fs_s = TestObservation { engine: .Native, stop: .Failed }
     finish_seeded_native_fail(mut fs_s, seeded, 7u64, resolved_guard(seeded, ps), resolved_sanitizer(seeded, ps))
-    assert fs_s.rerun.starts_with("blood test --replay ") && fs_s.rerun.ends_with(" --engine native --asan")
+    assert fs_s.rerun.starts_with("luce test --replay ") && fs_s.rerun.ends_with(" --engine native --asan")
     let fs_to = TestObservation { engine: .Native, stop: .Timeout }
     finish_seeded_native_fail(mut fs_to, seeded, 7u64, resolved_guard(seeded, pg), resolved_sanitizer(seeded, pg))
-    assert fs_to.rerun.starts_with("blood test --replay ") && fs_to.rerun.ends_with(" --engine native --guard=underflow --timeout='sim.case=10'")
+    assert fs_to.rerun.starts_with("luce test --replay ") && fs_to.rerun.ends_with(" --engine native --guard=underflow --timeout='sim.case=10'")
 
     // Vice versa: overrides already on `t` survive when `p` has none.
-    let tg = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], false)), TestPolicy { engine: .Guarded, guard: .Underflow })?
-    let ts = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.single()), TestPolicy { release: true, sanitizer: compiler.Sanitizer.Address })?
+    let tg = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], false)), TestPolicy { engine: .Guarded, guard: .Underflow })?
+    let ts = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.single()), TestPolicy { release: true, sanitizer: compiler.Sanitizer.Address })?
     let plain = TestPolicy {}
     assert tg.sanitizer == compiler.Sanitizer.None && ts.guard is .Off
     assert resolved_guard(tg, plain) is .Underflow
     assert resolved_sanitizer(ts, plain) == compiler.Sanitizer.Address
     let v_g = TestObservation { engine: tg.engine, stop: .Failed }
     finish_seeded_native_fail(mut v_g, tg, 7u64, resolved_guard(tg, plain), resolved_sanitizer(tg, plain))
-    assert v_g.rerun.starts_with("blood test --replay ") && v_g.rerun.ends_with(" --engine native --guard=underflow")
+    assert v_g.rerun.starts_with("luce test --replay ") && v_g.rerun.ends_with(" --engine native --guard=underflow")
     let v_s = TestObservation { engine: ts.engine, stop: .Failed, ran: 1u64 }
     observed_failure(mut v_s, ts, 0u64, resolved_guard(ts, plain), resolved_sanitizer(ts, plain))
-    assert v_s.rerun == "blood test sim.case --engine native --release --asan"
+    assert v_s.rerun == "luce test sim.case --engine native --release --asan"
 
     // VM rerun hints never carry guard/sanitizer overrides: the BIR VM does not apply them.
     let vm_p = TestPolicy { engine: .Vm, guard: .On, sanitizer: compiler.Sanitizer.Address }
-    let vm_single = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.single()), TestPolicy { engine: .Vm })?
+    let vm_single = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.single()), TestPolicy { engine: .Vm })?
     let vm_m = sim_t_module()
-    let vm_ix = blood.eval.test_index(vm_m)
+    let vm_ix = luce.eval.test_index(vm_m)
     let at: Option<(u32, Option<u32>)> = .None
     let vm_fail = TestObservation { engine: .Vm, stop: .Complete, ran: 1u64 }
-    observe_failure(mut vm_fail, vm_single, vm_p, vm_m, mut vm_ix, blood.eval.Budget { max_steps: 4096, max_allocs: 4096 }, SimEnd.Errored { seed: 0u64, draws: [] }, at)
-    assert vm_fail.stop is .Failed && vm_fail.rerun == "blood test sim.case --engine vm"
-    let vm_seed = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], false)), TestPolicy { engine: .Vm })?
+    observe_failure(mut vm_fail, vm_single, vm_p, vm_m, mut vm_ix, luce.eval.Budget { max_steps: 4096, max_allocs: 4096 }, SimEnd.Errored { seed: 0u64, draws: [] }, at)
+    assert vm_fail.stop is .Failed && vm_fail.rerun == "luce test sim.case --engine vm"
+    let vm_seed = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], false)), TestPolicy { engine: .Vm })?
     vm_seed.limit_ms = 5000u64
     let vm_to = TestObservation { engine: .Vm, stop: .Complete, ran: 1u64 }
     vm_timeout(mut vm_to, vm_seed, vm_p, 7u64)
-    assert vm_to.seed == .Some(7u64) && vm_to.rerun == "blood test sim.case --seeds 7:1 --engine vm --timeout='sim.case=10'"
+    assert vm_to.seed == .Some(7u64) && vm_to.rerun == "luce test sim.case --seeds 7:1 --engine vm --timeout='sim.case=10'"
     assert resolved_guard(single, TestPolicy { engine: .Guarded, guard: .Off }) is .On
     single.guard = .On
     assert resolved_guard(single, TestPolicy { guard: .Underflow }) is .Underflow
 }
 
-priv fn ste_prop_resolve(meta: Option<blood.PropMeta>, p: TestPolicy) -> SelectedTest fails { TestUnavailable } {
-    let link = pw_link(.Pure, blood.query.TestCasePlan.seeded([], true))
-    resolve_selected_test("sim.case", blood.query.as_id(blood.query.cd_lin(22)), link.request.target, link, p, .Implicit, meta)?
+priv fn ste_prop_resolve(meta: Option<luce.PropMeta>, p: TestPolicy) -> SelectedTest fails { TestUnavailable } {
+    let link = pw_link(.Pure, luce.query.TestCasePlan.seeded([], true))
+    resolve_selected_test("sim.case", luce.query.as_id(luce.query.cd_lin(22)), link.request.target, link, p, .Implicit, meta)?
 }
 
 priv fn ste_prop_seed0_module() -> compiler.BirModule {
     let call_rej = ste_reject_call(3, 2)
-    let b0 = blood.eval.interp_block(0, [
-        compiler.BirOp.LoadPlace { dst: 0, place: blood.eval.interp_root(0) },
-        blood.eval.interp_u(1, 0u64),
+    let b0 = luce.eval.interp_block(0, [
+        compiler.BirOp.LoadPlace { dst: 0, place: luce.eval.interp_root(0) },
+        luce.eval.interp_u(1, 0u64),
         compiler.BirOp.Binary { dst: 2, operand_ty: 0, op: compiler.BirBinOp.Eq, lhs: 0, rhs: 1 },
     ], compiler.BirTerminator.Branch { cond: 2, then_bb: 2, else_bb: 1, weights: Option.None })
-    let b1 = blood.eval.interp_block(1, [call_rej], compiler.BirTerminator.Jump { target: 2 })
+    let b1 = luce.eval.interp_block(1, [call_rej], compiler.BirTerminator.Jump { target: 2 })
     ste_reject_module_base(move b0, move b1, 7, "sim.taped_seed0", false)
 }
 
 priv fn ste_prop_pass_module() -> compiler.BirModule {
-    let b0 = blood.eval.interp_block(0, [], compiler.BirTerminator.Jump { target: 2 })
-    let b1 = blood.eval.interp_block(1, [], compiler.BirTerminator.Jump { target: 2 })
+    let b0 = luce.eval.interp_block(0, [], compiler.BirTerminator.Jump { target: 2 })
+    let b1 = luce.eval.interp_block(1, [], compiler.BirTerminator.Jump { target: 2 })
     ste_reject_module_base(move b0, move b1, 6, "sim.taped_pass", false)
 }
 
 priv fn ste_prop_zero_module() -> compiler.BirModule {
     let ops: Vec<compiler.BirOp> = [
-        blood.eval.interp_u(0, 256u64),
+        luce.eval.interp_u(0, 256u64),
         compiler.BirOp.Call { dst: 1, callee: 2, args: [
-            compiler.BirCallArg.ByPlace { place: blood.eval.interp_root(1), convention: compiler.ParamConvention.Inout },
+            compiler.BirCallArg.ByPlace { place: luce.eval.interp_root(1), convention: compiler.ParamConvention.Inout },
             compiler.BirCallArg.ByValue { reg: 0, convention: compiler.ParamConvention.Read },
         ] },
-        blood.eval.interp_u(2, 0u64),
+        luce.eval.interp_u(2, 0u64),
         compiler.BirOp.Binary { dst: 3, operand_ty: 0, op: compiler.BirBinOp.Eq, lhs: 1, rhs: 2 },
-        blood.eval.interp_u(4, 9u64),
+        luce.eval.interp_u(4, 9u64),
         compiler.BirOp.TestCheck { site: 4, ok: 3 },
         compiler.BirOp.Const { dst: 5, value: compiler.BirLiteral.Unit },
     ]
@@ -1278,19 +1278,19 @@ priv fn ste_prop_zero_module() -> compiler.BirModule {
 }
 
 priv fn ste_prop_reject_shrink_module() -> compiler.BirModule {
-    let b0 = blood.eval.interp_block(0, [
-        blood.eval.interp_u(0, 256u64),
+    let b0 = luce.eval.interp_block(0, [
+        luce.eval.interp_u(0, 256u64),
         compiler.BirOp.Call { dst: 1, callee: 2, args: [
-            compiler.BirCallArg.ByPlace { place: blood.eval.interp_root(1), convention: compiler.ParamConvention.Inout },
+            compiler.BirCallArg.ByPlace { place: luce.eval.interp_root(1), convention: compiler.ParamConvention.Inout },
             compiler.BirCallArg.ByValue { reg: 0, convention: compiler.ParamConvention.Read },
         ] },
-        blood.eval.interp_u(2, 10u64),
+        luce.eval.interp_u(2, 10u64),
         compiler.BirOp.Binary { dst: 3, operand_ty: 0, op: compiler.BirBinOp.Ge, lhs: 1, rhs: 2 },
     ], compiler.BirTerminator.Branch { cond: 3, then_bb: 1, else_bb: 2, weights: Option.None })
-    let b1 = blood.eval.interp_block(1, [
+    let b1 = luce.eval.interp_block(1, [
         ste_reject_call(4, 3),
         compiler.BirOp.Const { dst: 7, value: compiler.BirLiteral.Bool { value: false } },
-        blood.eval.interp_u(6, 9u64),
+        luce.eval.interp_u(6, 9u64),
         compiler.BirOp.TestCheck { site: 6, ok: 7 },
     ], compiler.BirTerminator.Jump { target: 2 })
     let m = ste_reject_module_base(move b0, move b1, 8, "sim.taped_reject_shrink", true)
@@ -1301,12 +1301,12 @@ priv fn ste_prop_reject_shrink_module() -> compiler.BirModule {
 
 priv fn ste_prop_reject_zero_module() -> compiler.BirModule {
     let call_rej = ste_reject_call(3, 2)
-    let b0 = blood.eval.interp_block(0, [
-        compiler.BirOp.LoadPlace { dst: 0, place: blood.eval.interp_root(0) },
-        blood.eval.interp_u(1, 0u64),
+    let b0 = luce.eval.interp_block(0, [
+        compiler.BirOp.LoadPlace { dst: 0, place: luce.eval.interp_root(0) },
+        luce.eval.interp_u(1, 0u64),
         compiler.BirOp.Binary { dst: 2, operand_ty: 0, op: compiler.BirBinOp.Eq, lhs: 0, rhs: 1 },
     ], compiler.BirTerminator.Branch { cond: 2, then_bb: 1, else_bb: 2, weights: Option.None })
-    let b1 = blood.eval.interp_block(1, [call_rej], compiler.BirTerminator.Jump { target: 2 })
+    let b1 = luce.eval.interp_block(1, [call_rej], compiler.BirTerminator.Jump { target: 2 })
     ste_reject_module_base(move b0, move b1, 7, "sim.taped_rej_zero", false)
 }
 
@@ -1314,49 +1314,49 @@ priv fn ste_prop_tag_module() -> compiler.BirModule {
     let tape_ty: u32 = 3
     let base = sim_t_taped()
     let disp = base.functions[0].clone()
-    let tag_a = "\x1eBLOOD_FAIL_TAG_V1\x1f000000000000000a\x1fa"
-    let tag_b = "\x1eBLOOD_FAIL_TAG_V1\x1f000000000000000b\x1fb"
-    let b0 = blood.eval.interp_block(0, [
-        blood.eval.interp_u(0, 256u64),
+    let tag_a = "\x1eLUCE_FAIL_TAG_V1\x1f000000000000000a\x1fa"
+    let tag_b = "\x1eLUCE_FAIL_TAG_V1\x1f000000000000000b\x1fb"
+    let b0 = luce.eval.interp_block(0, [
+        luce.eval.interp_u(0, 256u64),
         compiler.BirOp.Call { dst: 1, callee: 2, args: [
-            compiler.BirCallArg.ByPlace { place: blood.eval.interp_root(1), convention: compiler.ParamConvention.Inout },
+            compiler.BirCallArg.ByPlace { place: luce.eval.interp_root(1), convention: compiler.ParamConvention.Inout },
             compiler.BirCallArg.ByValue { reg: 0, convention: compiler.ParamConvention.Read },
         ] },
-        blood.eval.interp_u(2, 10u64),
+        luce.eval.interp_u(2, 10u64),
         compiler.BirOp.Binary { dst: 3, operand_ty: 0, op: compiler.BirBinOp.Eq, lhs: 1, rhs: 2 },
     ], compiler.BirTerminator.Branch { cond: 3, then_bb: 4, else_bb: 2, weights: Option.None })
-    let b1 = blood.eval.interp_block(1, [
+    let b1 = luce.eval.interp_block(1, [
         compiler.BirOp.StrConst { dst: 4, value: tag_a },
         compiler.BirOp.StrConst { dst: 5, value: "" },
         compiler.BirOp.StrEq { dst: 6, lhs: 4, rhs: 5 },
-        blood.eval.interp_u(7, 9u64),
+        luce.eval.interp_u(7, 9u64),
         compiler.BirOp.TestCheck { site: 7, ok: 6 },
         compiler.BirOp.Const { dst: 8, value: compiler.BirLiteral.Unit },
-    ], blood.eval.interp_ret(8))
-    let b2 = blood.eval.interp_block(2, [
-        blood.eval.interp_u(9, 50u64),
+    ], luce.eval.interp_ret(8))
+    let b2 = luce.eval.interp_block(2, [
+        luce.eval.interp_u(9, 50u64),
         compiler.BirOp.Binary { dst: 10, operand_ty: 0, op: compiler.BirBinOp.Ge, lhs: 1, rhs: 9 },
     ], compiler.BirTerminator.Branch { cond: 10, then_bb: 1, else_bb: 3, weights: Option.None })
-    let b3 = blood.eval.interp_block(3, [], compiler.BirTerminator.Jump { target: 5 })
-    let b4 = blood.eval.interp_block(4, [
+    let b3 = luce.eval.interp_block(3, [], compiler.BirTerminator.Jump { target: 5 })
+    let b4 = luce.eval.interp_block(4, [
         compiler.BirOp.StrConst { dst: 13, value: tag_b },
         compiler.BirOp.StrConst { dst: 14, value: "" },
         compiler.BirOp.StrEq { dst: 15, lhs: 13, rhs: 14 },
-        blood.eval.interp_u(16, 9u64),
+        luce.eval.interp_u(16, 9u64),
         compiler.BirOp.TestCheck { site: 16, ok: 15 },
         compiler.BirOp.Const { dst: 17, value: compiler.BirLiteral.Unit },
-    ], blood.eval.interp_ret(17))
-    let b5 = blood.eval.interp_block(5, [
+    ], luce.eval.interp_ret(17))
+    let b5 = luce.eval.interp_block(5, [
         compiler.BirOp.Const { dst: 18, value: compiler.BirLiteral.Unit },
-    ], blood.eval.interp_ret(18))
+    ], luce.eval.interp_ret(18))
     let bp: Vec<compiler.BirParam> = [
         compiler.BirParam { name: "seed", slot: 0, ty: 0, convention: compiler.ParamConvention.Read },
         compiler.BirParam { name: "t", slot: 1, ty: tape_ty, convention: compiler.ParamConvention.Inout },
     ]
-    let body = blood.eval.interp_function(1, [move b0, move b1, move b2, move b3, move b4, move b5], Vec.filled(19, 0u32), [blood.eval.interp_slot(0, 0), blood.eval.interp_slot(1, tape_ty)], bp)
-    let m = blood.eval.interp_module([disp, body, sim_t_pick_stub(tape_ty, 0)])
+    let body = luce.eval.interp_function(1, [move b0, move b1, move b2, move b3, move b4, move b5], Vec.filled(19, 0u32), [luce.eval.interp_slot(0, 0), luce.eval.interp_slot(1, tape_ty)], bp)
+    let m = luce.eval.interp_module([disp, body, sim_t_pick_stub(tape_ty, 0)])
     m.types = [compiler.BirTypeNode.Scalar { scalar: compiler.BirScalar.U64 }, compiler.BirTypeNode.Bool, compiler.ty_buf(0), compiler.BirTypeNode.Struct { def: 7 }]
-    m.refs = [blood.eval.interp_callee("sim.dispatch"), blood.eval.interp_callee("sim.taped_tags"), blood.eval.interp_callee("std.Tape.pick")]
+    m.refs = [luce.eval.interp_callee("sim.dispatch"), luce.eval.interp_callee("sim.taped_tags"), luce.eval.interp_callee("std.Tape.pick")]
     sim_t_attach_canonical_tape(mut m, 7, 0, 1, 2)
     let str_ty = m.types.len().to_u32()
     m.types.push(compiler.BirTypeNode.Str)
@@ -1384,43 +1384,43 @@ test "prop_default_seed and prop_attempt_limit enforce non-zero seed and saturat
 
 test "resolve_selected_test configures prop spans, wrapping default seeds, and rejects invalid ABIs" {
     let p = TestPolicy { trusted_tape: true }
-    let base = ste_prop_resolve(.Some(blood.PropMeta {}), p)?
+    let base = ste_prop_resolve(.Some(luce.PropMeta {}), p)?
     assert base.span.count == 100u64 && base.span.start == prop_default_seed("sim.case") && base.engine is .Vm
-    let seven = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(7u64), seed: .Some(0u64) }), p)?
+    let seven = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(7u64), seed: .Some(0u64) }), p)?
     assert seven.span.start == 0u64 && seven.span.count == 7u64
-    let wrap = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(10u64), seed: .Some(std.u64.MAX - 2u64) }), p)?
+    let wrap = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(10u64), seed: .Some(std.u64.MAX - 2u64) }), p)?
     assert wrap.span.start == std.u64.MAX - 2u64 && wrap.span.count == 10u64
-    let over = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(7u64) }), TestPolicy { trusted_tape: true, prop_trials: .Some(15u64) })?
+    let over = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(7u64) }), TestPolicy { trusted_tape: true, prop_trials: .Some(15u64) })?
     assert over.span.count == 15u64
-    let single_link = pw_link(.Pure, blood.query.TestCasePlan.single())
-    assert pw_err_why(try resolve_selected_test("sim.case", blood.query.as_id(blood.query.cd_lin(22)), single_link.request.target, single_link, p, .Implicit, .Some(blood.PropMeta {})), "invalid prop test ABI")
-    let wide_link = pw_link(.Pure, blood.query.TestCasePlan.seeded([256u64], true))
-    assert pw_err_why(try resolve_selected_test("sim.case", blood.query.as_id(blood.query.cd_lin(22)), wide_link.request.target, wide_link, p, .Implicit, .Some(blood.PropMeta {})), "invalid prop test ABI")
-    assert pw_err_why(try ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(0u64) }), p), "invalid prop trial count")
+    let single_link = pw_link(.Pure, luce.query.TestCasePlan.single())
+    assert pw_err_why(try resolve_selected_test("sim.case", luce.query.as_id(luce.query.cd_lin(22)), single_link.request.target, single_link, p, .Implicit, .Some(luce.PropMeta {})), "invalid prop test ABI")
+    let wide_link = pw_link(.Pure, luce.query.TestCasePlan.seeded([256u64], true))
+    assert pw_err_why(try resolve_selected_test("sim.case", luce.query.as_id(luce.query.cd_lin(22)), wide_link.request.target, wide_link, p, .Implicit, .Some(luce.PropMeta {})), "invalid prop test ABI")
+    assert pw_err_why(try ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(0u64) }), p), "invalid prop trial count")
 }
 
 test "prop observe_vm_cases runs zeros on trial 0, fails on rejected traps, and enforces attempt ceiling" {
     let p = TestPolicy { engine: .Vm, trusted_tape: true }
-    let t = ste_prop_resolve(.Some(blood.PropMeta {}), p)?
+    let t = ste_prop_resolve(.Some(luce.PropMeta {}), p)?
     assert pw_observe(t, p, ste_reject_module(true, false)).stop is .Failed
     assert pw_observe(t, p, ste_reject_module(true, true)).stop is .Failed
-    let t2 = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(2u64) }), p)?
+    let t2 = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(2u64) }), p)?
     let o_all = pw_observe(t2, p, ste_reject_module(false, false))
     assert o_all.stop is .Failed && o_all.stop_note is TestStopNote.AllRejected && o_all.ran == 100u64
     assert o_all.detail == "all 100 trial(s) were rejected"
     let rp = TestPolicy { engine: .Vm, trusted_tape: true, source: .Replay(std.tape.Replay { suite: "sim.case", seed: 0u64, draws: [] }) }
-    let tr = ste_prop_resolve(.Some(blood.PropMeta {}), rp)?
+    let tr = ste_prop_resolve(.Some(luce.PropMeta {}), rp)?
     let o_rep = pw_observe(tr, rp, ste_reject_module(false, false))
     assert o_rep.stop is .Gap && o_rep.stop_note is TestStopNote.AllRejected && o_rep.ran == 1u64
     assert o_rep.detail == "all 1 case(s) were rejected"
-    let ts = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(2u64), seed: .Some(5u64) }), p)?
+    let ts = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(2u64), seed: .Some(5u64) }), p)?
     let o_part = pw_observe(ts, p, ste_prop_seed0_module())
     assert o_part.stop is .Failed && o_part.stop_note is TestStopNote.AllRejected && o_part.ran == 100u64
     assert o_part.detail.contains("1/2")
-    let tw = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(std.u64.MAX) }), p)?
+    let tw = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(std.u64.MAX) }), p)?
     let o_wrap = pw_observe(tw, p, ste_prop_pass_module())
     assert o_wrap.stop is .Complete && o_wrap.ran == 3u64
-    let tz = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(2u64), seed: .Some(9u64) }), p)?
+    let tz = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(2u64), seed: .Some(9u64) }), p)?
     let o_zero = pw_observe(tz, p, ste_prop_zero_module())
     assert o_zero.stop is .Failed && o_zero.ran == 2u64 && o_zero.seed == .Some(9u64)
     let empty_w: [u64] = []
@@ -1437,25 +1437,25 @@ test "prop observe_vm_cases runs zeros on trial 0, fails on rejected traps, and 
 test "extract_fail_tag parses raw, hex, and JSON markers strictly and shrink_failure locks onto the tag" {
     let ffff = "ffffffffffffffff"
     assert ffff.len() == 16u64
-    assert extract_fail_tag("\x1eBLOOD_FAIL_TAG_V1\x1f0123456789abcdef\x1f") == .Some(0x0123456789abcdefu64)
-    assert extract_fail_tag("\x1eBLOOD_FAIL_TAG_V1\x1f0000000000000000\x1f") == .Some(0u64)
-    assert extract_fail_tag("\x1eBLOOD_FAIL_TAG_V1\x1f${ffff}\x1f") == .Some(std.u64.MAX)
-    assert extract_fail_tag("assert failed: \x1eBLOOD_FAIL_TAG_V1\x1f0123456789abcdef\x1f") == .Some(0x0123456789abcdefu64)
-    assert extract_fail_tag("\\x1eBLOOD_FAIL_TAG_V1\\x1f0123456789abcdef\\x1f") == .Some(0x0123456789abcdefu64)
-    assert extract_fail_tag("\\u001eBLOOD_FAIL_TAG_V1\\u001f0000000000000000\\u001f") == .Some(0u64)
-    assert extract_fail_tag("\\u001eBLOOD_FAIL_TAG_V1\\u001f${ffff}\\u001f") == .Some(std.u64.MAX)
-    assert extract_fail_tag("\x1eBLOOD_FAIL_TAG_V1\x1f0123456789abcdef\\x1f") is .None
-    assert extract_fail_tag("\\x1eBLOOD_FAIL_TAG_V1\\x1f0123456789abcdef\x1f") is .None
-    assert extract_fail_tag("\\u001eBLOOD_FAIL_TAG_V1\\u001f0123456789abcdef\x1f") is .None
-    assert extract_fail_tag("\x1eBLOOD_FAIL_TAG_V1\x1f0123456789abcdef\\u001f") is .None
-    assert extract_fail_tag("\\x1eBLOOD_FAIL_TAG_V1\\x1f0123456789ABCDEF\\x1f") is .None
-    assert extract_fail_tag("\\x1eBLOOD_FAIL_TAG_V1\\x1f0123456789abcde\\x1f") is .None
-    assert extract_fail_tag("\\x1eBLOOD_FAIL_TAG_V1\\x1f0123456789abcdef0\\x1f") is .None
-    assert extract_fail_tag("\\x1eBLOOD_FAIL_TAG_V1\\x1f0123456789abcdeg\\x1f") is .None
-    assert extract_fail_tag("\\x1eBLOOD_FAIL_TAG_V1\\x1f0123456789abcdef") is .None
-    assert extract_fail_tag("\\\\x1eBLOOD_FAIL_TAG_V1\\x1f0123456789abcdef\\x1f") is .None
-    assert extract_fail_tag("\\\\u001eBLOOD_FAIL_TAG_V1\\u001f0123456789abcdef\\u001f") is .None
-    assert extract_fail_tag("\\\\\\x1eBLOOD_FAIL_TAG_V1\\x1f0123456789abcdef\\x1f") == .Some(0x0123456789abcdefu64)
+    assert extract_fail_tag("\x1eLUCE_FAIL_TAG_V1\x1f0123456789abcdef\x1f") == .Some(0x0123456789abcdefu64)
+    assert extract_fail_tag("\x1eLUCE_FAIL_TAG_V1\x1f0000000000000000\x1f") == .Some(0u64)
+    assert extract_fail_tag("\x1eLUCE_FAIL_TAG_V1\x1f${ffff}\x1f") == .Some(std.u64.MAX)
+    assert extract_fail_tag("assert failed: \x1eLUCE_FAIL_TAG_V1\x1f0123456789abcdef\x1f") == .Some(0x0123456789abcdefu64)
+    assert extract_fail_tag("\\x1eLUCE_FAIL_TAG_V1\\x1f0123456789abcdef\\x1f") == .Some(0x0123456789abcdefu64)
+    assert extract_fail_tag("\\u001eLUCE_FAIL_TAG_V1\\u001f0000000000000000\\u001f") == .Some(0u64)
+    assert extract_fail_tag("\\u001eLUCE_FAIL_TAG_V1\\u001f${ffff}\\u001f") == .Some(std.u64.MAX)
+    assert extract_fail_tag("\x1eLUCE_FAIL_TAG_V1\x1f0123456789abcdef\\x1f") is .None
+    assert extract_fail_tag("\\x1eLUCE_FAIL_TAG_V1\\x1f0123456789abcdef\x1f") is .None
+    assert extract_fail_tag("\\u001eLUCE_FAIL_TAG_V1\\u001f0123456789abcdef\x1f") is .None
+    assert extract_fail_tag("\x1eLUCE_FAIL_TAG_V1\x1f0123456789abcdef\\u001f") is .None
+    assert extract_fail_tag("\\x1eLUCE_FAIL_TAG_V1\\x1f0123456789ABCDEF\\x1f") is .None
+    assert extract_fail_tag("\\x1eLUCE_FAIL_TAG_V1\\x1f0123456789abcde\\x1f") is .None
+    assert extract_fail_tag("\\x1eLUCE_FAIL_TAG_V1\\x1f0123456789abcdef0\\x1f") is .None
+    assert extract_fail_tag("\\x1eLUCE_FAIL_TAG_V1\\x1f0123456789abcdeg\\x1f") is .None
+    assert extract_fail_tag("\\x1eLUCE_FAIL_TAG_V1\\x1f0123456789abcdef") is .None
+    assert extract_fail_tag("\\\\x1eLUCE_FAIL_TAG_V1\\x1f0123456789abcdef\\x1f") is .None
+    assert extract_fail_tag("\\\\u001eLUCE_FAIL_TAG_V1\\u001f0123456789abcdef\\u001f") is .None
+    assert extract_fail_tag("\\\\\\x1eLUCE_FAIL_TAG_V1\\x1f0123456789abcdef\\x1f") == .Some(0x0123456789abcdefu64)
     assert extract_fail_tag("plain assertion failed") is .None
 
     assert has_fail_tag_marker("pre ${FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fpost")
@@ -1491,8 +1491,8 @@ test "extract_fail_tag parses raw, hex, and JSON markers strictly and shrink_fai
     assert fail_tag_match_at(raw_ok_bs, 1u64) is .None
     assert fail_tag_match_at(raw_ok_bs, raw_ok.len()) is .None
     assert fail_tag_match_at(b"", std.u64.MAX) is .None
-    assert fail_tag_match_at(b"\\x1eBLOOD_FAIL_TAG_V1\\x1f0123456789abcdef\\x1f", std.u64.MAX) is .None
-    let tag_mismatch = "\\x1eBLOOD_FAIL_TAG_V1\\x1f0123456789ABCDEF\\x1f"
+    assert fail_tag_match_at(b"\\x1eLUCE_FAIL_TAG_V1\\x1f0123456789abcdef\\x1f", std.u64.MAX) is .None
+    let tag_mismatch = "\\x1eLUCE_FAIL_TAG_V1\\x1f0123456789ABCDEF\\x1f"
     let tag_mismatch_bs: [u8] = tag_mismatch
     assert fail_tag_match_at(tag_mismatch_bs, 0u64) is .None
 
@@ -1506,7 +1506,7 @@ test "extract_fail_tag parses raw, hex, and JSON markers strictly and shrink_fai
 
     let m = ste_prop_tag_module()
     let p_tag = TestPolicy { engine: .Vm, trusted_tape: true, source: .Seeds(SimSpan { start: tag_seed, count: 1u64 }), prop_shrink_probes: .Some(192u64) }
-    let t_tag = ste_prop_resolve(.Some(blood.PropMeta {}), p_tag)?
+    let t_tag = ste_prop_resolve(.Some(luce.PropMeta {}), p_tag)?
     let o_tag = pw_observe(t_tag, p_tag, m)
     assert o_tag.stop is .Failed && o_tag.seed == .Some(tag_seed)
     assert o_tag.detail.contains("LUCE_FAIL_TAG_V1")
@@ -1515,33 +1515,33 @@ test "extract_fail_tag parses raw, hex, and JSON markers strictly and shrink_fai
     assert shrunk.suite == "sim.case" && shrunk.seed == tag_seed && shrunk.draws == [50u64]
 
     let p_no = TestPolicy { engine: .Vm, trusted_tape: true, source: .Seeds(SimSpan { start: tag_seed, count: 1u64 }), shrink_probes: 64u64, prop_shrink_probes: .Some(0u64) }
-    let t_no = ste_prop_resolve(.Some(blood.PropMeta {}), p_no)?
+    let t_no = ste_prop_resolve(.Some(luce.PropMeta {}), p_no)?
     let o_no = pw_observe(t_no, p_no, m)
     assert o_no.stop is .Failed && o_no.probes == 0u64 && o_no.reduced == "" && o_no.probe_limit == 0u64
 
     let p_lim = TestPolicy { engine: .Vm, trusted_tape: true, source: .Seeds(SimSpan { start: tag_seed, count: 1u64 }), shrink_probes: 64u64, prop_shrink_probes: .Some(16u64) }
-    let t_lim = ste_prop_resolve(.Some(blood.PropMeta {}), p_lim)?
+    let t_lim = ste_prop_resolve(.Some(luce.PropMeta {}), p_lim)?
     let o_lim = pw_observe(t_lim, p_lim, m)
     assert o_lim.stop is .Failed && o_lim.probe_limit == 16u64 && o_lim.probes > 0u64 && o_lim.probes <= 16u64
 }
 
 test "prop_default accepts a clean trial-0 reject and reports ran == accepted trials" {
     let p = TestPolicy { engine: .Vm, trusted_tape: true }
-    let t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(2u64), seed: .Some(5u64) }), p)?
+    let t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(2u64), seed: .Some(5u64) }), p)?
     let o = pw_observe(t, p, ste_prop_reject_zero_module())
     assert o.stop is .Complete && o.ran == 2u64 && o.detail == "" && o.stop_note is TestStopNote.None
 }
 
 test "prop --trace caps attempts at one so a rejected trial fails with ran 1" {
     let p = TestPolicy { engine: .Vm, trusted_tape: true, trace: true }
-    let t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(1u64), seed: .Some(5u64) }), p)?
+    let t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(1u64), seed: .Some(5u64) }), p)?
     let o = pw_observe(t, p, ste_reject_module(false, false))
     assert o.stop is .Failed && o.stop_note is TestStopNote.AllRejected && o.ran == 1u64
 }
 
 test "prop timeout reruns distinguish the zero probe from literal seed 0" {
     let p = TestPolicy { engine: .Vm, trusted_tape: true }
-    let t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(2u64), seed: .Some(0u64) }), p)?
+    let t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(2u64), seed: .Some(0u64) }), p)?
     t.limit_ms = 5000u64
     let zero = TestObservation { engine: .Vm, stop: .Complete, ran: 1u64, seed: .Some(99u64) }
     vm_timeout(mut zero, t, p, 0u64, true)
@@ -1606,7 +1606,7 @@ test "prop shrink accepts a rejected-then-trapped tape and clears its rejected f
     }
     assert shrink_seed < 256u64
     let p = TestPolicy { engine: .Vm, trusted_tape: true, source: .Seeds(SimSpan { start: shrink_seed, count: 1u64 }), prop_shrink_probes: .Some(192u64) }
-    let t = ste_prop_resolve(.Some(blood.PropMeta {}), p)?
+    let t = ste_prop_resolve(.Some(luce.PropMeta {}), p)?
     let o = pw_observe(t, p, ste_prop_reject_shrink_module())
     assert o.stop is .Failed && o.seed == .Some(shrink_seed)
     assert o.reduced != ""
@@ -1638,8 +1638,8 @@ test "observe_failure rerun uses reduced replay token, falls back to original, a
     assert min_seed < 4096u64
 
     let m = sim_t_taped()
-    let link = pw_link(.Pure, blood.query.TestCasePlan.seeded([], true))
-    let id = blood.query.as_id(blood.query.cd_lin(22))
+    let link = pw_link(.Pure, luce.query.TestCasePlan.seeded([], true))
+    let id = luce.query.as_id(luce.query.cd_lin(22))
 
     // 1. Shrunk failure emits the reduced token while preserving original.
     let p_shrink = TestPolicy { engine: .Vm, trusted_tape: true, source: .Seeds(SimSpan { start: shrink_seed, count: 1u64 }), shrink_probes: 192u64 }
@@ -1648,7 +1648,7 @@ test "observe_failure rerun uses reduced replay token, falls back to original, a
     let want_orig = std.tape.replay_token("sim.case", shrink_seed, [shrink_draw])
     let want_red = std.tape.replay_token("sim.case", shrink_seed, [201u64])
     assert shrunk.stop is .Failed && shrunk.original == want_orig && shrunk.reduced == want_red
-    assert shrunk.rerun == "blood test --replay $want_red --engine vm"
+    assert shrunk.rerun == "luce test --replay $want_red --engine vm"
 
     // 2. Shell quoting still applies when the reduced token carries spaces or quotes.
     let spaced_name = "sim.case 'with space'"
@@ -1656,21 +1656,21 @@ test "observe_failure rerun uses reduced replay token, falls back to original, a
     let spaced = pw_observe(t_spaced, p_shrink, m)
     let want_spaced_red = std.tape.replay_token(spaced_name, shrink_seed, [201u64])
     assert spaced.stop is .Failed && spaced.reduced == want_spaced_red && spaced.original != want_spaced_red
-    assert spaced.rerun == "blood test --replay ${sim_shell_arg(want_spaced_red)} --engine vm"
+    assert spaced.rerun == "luce test --replay ${sim_shell_arg(want_spaced_red)} --engine vm"
 
     // 3. Guided search failure uses the reduced token once shrunk.
     let p_search = TestPolicy { engine: .Vm, trusted_tape: true, source: .Search(FuzzGuidedPlan { seed: shrink_seed, runs: 1u64, secs: 0u64 }), shrink_probes: 192u64 }
     let t_search = resolve_selected_test("sim.case", id, link.request.target, link, p_search, .Implicit)?
     let searched = pw_observe(t_search, p_search, m)
     assert searched.stop is .Failed && searched.original == want_orig && searched.reduced == want_red
-    assert searched.rerun == "blood test --replay $want_red --engine vm"
+    assert searched.rerun == "luce test --replay $want_red --engine vm"
 
     // 4. Shrinking disabled (probe budget 0) keeps the original token.
     let p_off = TestPolicy { engine: .Vm, trusted_tape: true, source: .Seeds(SimSpan { start: shrink_seed, count: 1u64 }), shrink_probes: 0u64 }
     let t_off = resolve_selected_test("sim.case", id, link.request.target, link, p_off, .Implicit)?
     let no_budget = pw_observe(t_off, p_off, m)
     assert no_budget.stop is .Failed && no_budget.probes == 0u64 && no_budget.reduced == ""
-    assert no_budget.original == want_orig && no_budget.rerun == "blood test --replay $want_orig --engine vm"
+    assert no_budget.original == want_orig && no_budget.rerun == "luce test --replay $want_orig --engine vm"
 
     // 5. Already-minimal failure (probes spent, zero accepted shrinks) keeps the original token.
     let p_min = TestPolicy { engine: .Vm, trusted_tape: true, source: .Seeds(SimSpan { start: min_seed, count: 1u64 }), shrink_probes: 192u64 }
@@ -1678,7 +1678,7 @@ test "observe_failure rerun uses reduced replay token, falls back to original, a
     let already_min = pw_observe(t_min, p_min, m)
     let want_min = std.tape.replay_token("sim.case", min_seed, [201u64])
     assert already_min.stop is .Failed && already_min.probes > 0u64 && already_min.reduced == ""
-    assert already_min.original == want_min && already_min.rerun == "blood test --replay $want_min --engine vm"
+    assert already_min.original == want_min && already_min.rerun == "luce test --replay $want_min --engine vm"
 
     // 6. Explicit --replay skips shrinking and uses the replayed token (with and without --trace).
     let witness = std.tape.decode_token(want_red)?
@@ -1686,39 +1686,39 @@ test "observe_failure rerun uses reduced replay token, falls back to original, a
     let t_rep = resolve_selected_test("sim.case", id, link.request.target, link, p_rep, .Implicit)?
     let replayed = pw_observe(t_rep, p_rep, m)
     assert replayed.stop is .Failed && replayed.probes == 0u64 && replayed.reduced == ""
-    assert replayed.original == want_red && replayed.rerun == "blood test --replay $want_red --engine vm"
+    assert replayed.original == want_red && replayed.rerun == "luce test --replay $want_red --engine vm"
 
     let p_rep_trace = TestPolicy { engine: .Vm, trusted_tape: true, source: .Replay(witness), trace: true, shrink_probes: 192u64 }
     let t_rep_trace = resolve_selected_test("sim.case", id, link.request.target, link, p_rep_trace, .Implicit)?
     let replayed_trace = pw_observe(t_rep_trace, p_rep_trace, m)
     assert replayed_trace.stop is .Failed && replayed_trace.probes == 0u64 && replayed_trace.reduced == ""
-    assert replayed_trace.original == want_red && replayed_trace.rerun == "blood test --replay $want_red --engine vm --trace"
+    assert replayed_trace.original == want_red && replayed_trace.rerun == "luce test --replay $want_red --engine vm --trace"
 
     // 7. Traced single-seed, single-case, and returned-error failures keep original and preserve --trace.
     let p_trace = TestPolicy { engine: .Vm, trusted_tape: true, source: .Seeds(SimSpan { start: shrink_seed, count: 1u64 }), trace: true, shrink_probes: 192u64 }
     let t_trace = resolve_selected_test("sim.case", id, link.request.target, link, p_trace, .Implicit)?
     let traced = pw_observe(t_trace, p_trace, m)
     assert traced.stop is .Failed && traced.probes == 0u64 && traced.reduced == ""
-    assert traced.original == want_orig && traced.rerun == "blood test --replay $want_orig --engine vm --trace"
+    assert traced.original == want_orig && traced.rerun == "luce test --replay $want_orig --engine vm --trace"
 
-    let ix = blood.eval.test_index(m)
+    let ix = luce.eval.test_index(m)
     let none_at: Option<(u32, Option<u32>)> = .None
     let err_obs = TestObservation { engine: .Vm, stop: .Complete, ran: 1u64 }
-    observe_failure(mut err_obs, t_shrink, p_shrink, m, mut ix, blood.eval.Budget { max_steps: 4096, max_allocs: 4096 }, SimEnd.Errored { seed: shrink_seed, draws: [shrink_draw] }, none_at)
+    observe_failure(mut err_obs, t_shrink, p_shrink, m, mut ix, luce.eval.Budget { max_steps: 4096, max_allocs: 4096 }, SimEnd.Errored { seed: shrink_seed, draws: [shrink_draw] }, none_at)
     assert err_obs.stop is .Failed && err_obs.probes == 0u64 && err_obs.reduced == ""
-    assert err_obs.original == want_orig && err_obs.rerun == "blood test --replay $want_orig --engine vm"
+    assert err_obs.original == want_orig && err_obs.rerun == "luce test --replay $want_orig --engine vm"
 
     let err_trace_obs = TestObservation { engine: .Vm, stop: .Complete, ran: 1u64 }
-    observe_failure(mut err_trace_obs, t_trace, p_trace, m, mut ix, blood.eval.Budget { max_steps: 4096, max_allocs: 4096 }, SimEnd.Errored { seed: shrink_seed, draws: [shrink_draw] }, none_at)
+    observe_failure(mut err_trace_obs, t_trace, p_trace, m, mut ix, luce.eval.Budget { max_steps: 4096, max_allocs: 4096 }, SimEnd.Errored { seed: shrink_seed, draws: [shrink_draw] }, none_at)
     assert err_trace_obs.stop is .Failed && err_trace_obs.probes == 0u64 && err_trace_obs.reduced == ""
-    assert err_trace_obs.original == want_orig && err_trace_obs.rerun == "blood test --replay $want_orig --engine vm --trace"
+    assert err_trace_obs.original == want_orig && err_trace_obs.rerun == "luce test --replay $want_orig --engine vm --trace"
 
-    let single_link = pw_link(.Pure, blood.query.TestCasePlan.single())
+    let single_link = pw_link(.Pure, luce.query.TestCasePlan.single())
     let p_single_trace = TestPolicy { engine: .Vm, trace: true }
     let t_single = resolve_selected_test("sim.case", id, single_link.request.target, single_link, p_single_trace, .Implicit)?
     let single_obs = TestObservation { engine: .Vm, stop: .Complete, ran: 1u64 }
-    observe_failure(mut single_obs, t_single, p_single_trace, m, mut ix, blood.eval.Budget { max_steps: 4096, max_allocs: 4096 }, SimEnd.Errored { seed: 0u64, draws: [] }, none_at)
-    assert single_obs.stop is .Failed && single_obs.rerun == "blood test sim.case --engine vm --trace"
+    observe_failure(mut single_obs, t_single, p_single_trace, m, mut ix, luce.eval.Budget { max_steps: 4096, max_allocs: 4096 }, SimEnd.Errored { seed: 0u64, draws: [] }, none_at)
+    assert single_obs.stop is .Failed && single_obs.rerun == "luce test sim.case --engine vm --trace"
 
     // 8. Property test shrunk failure uses the reduced token.
     let prop_seed = 0u64
@@ -1729,31 +1729,31 @@ test "observe_failure rerun uses reduced replay token, falls back to original, a
     }
     assert prop_seed < 256u64
     let p_prop = TestPolicy { engine: .Vm, trusted_tape: true, source: .Seeds(SimSpan { start: prop_seed, count: 1u64 }), prop_shrink_probes: .Some(192u64) }
-    let t_prop = ste_prop_resolve(.Some(blood.PropMeta {}), p_prop)?
+    let t_prop = ste_prop_resolve(.Some(luce.PropMeta {}), p_prop)?
     let prop_obs = pw_observe(t_prop, p_prop, ste_prop_tag_module())
     let want_prop_red = std.tape.replay_token("sim.case", prop_seed, [50u64])
     assert prop_obs.stop is .Failed && prop_obs.reduced == want_prop_red
-    assert prop_obs.rerun == "blood test --replay $want_prop_red --engine vm"
+    assert prop_obs.rerun == "luce test --replay $want_prop_red --engine vm"
 }
 
-priv fn pw_singleton_bundle(t: SelectedTest) -> blood.query.ClosedBundle {
+priv fn pw_singleton_bundle(t: SelectedTest) -> luce.query.ClosedBundle {
     let fu = pw_dummy_unit(4242u64)
-    let unit_by_id = Map.new<blood.link.UnitId, u64>()
+    let unit_by_id = Map.new<luce.link.UnitId, u64>()
     unit_by_id.insert(fu.id, 0u64)
     let lin = t.cone.test_def
-    let cases: Vec<blood.query.ClosedTest> = [blood.query.ClosedTest { lin, name: "sim.case", run_id: fu.content, unit_id: fu.id }]
-    blood.query.ClosedBundle {
+    let cases: Vec<luce.query.ClosedTest> = [luce.query.ClosedTest { lin, name: "sim.case", run_id: fu.content, unit_id: fu.id }]
+    luce.query.ClosedBundle {
         target: t.target.clone(),
         units: [fu],
         unit_by_id,
         test_cones: [t.cone],
-        test_case_plans: [blood.query.TestCasePlanRow { test_def: lin, plan: t.abi.clone() }],
+        test_case_plans: [luce.query.TestCasePlanRow { test_def: lin, plan: t.abi.clone() }],
         ..sim_t_prog(move cases)
     }
 }
 
 test "K2 VM-safe taped host-effectful plans route to the VM only when safe and process-free" {
-    let safe_plan = blood.query.TestCasePlan { vm_safe: true, ..blood.query.TestCasePlan.seeded([], true) }
+    let safe_plan = luce.query.TestCasePlan { vm_safe: true, ..luce.query.TestCasePlan.seeded([], true) }
     let safe = pw_link(.HostEffectful, safe_plan)
     let trusted_vm = TestPolicy { engine: .Vm, trusted_tape: true }
     let trusted_auto = TestPolicy { trusted_tape: true }
@@ -1789,31 +1789,31 @@ test "K2 VM-safe taped host-effectful plans route to the VM only when safe and p
     assert pw_err_why(try pw_resolve_prop(safe, TestPolicy { engine: .Vm }), "std.Tape is not from the trusted standard library")
     assert pw_err_why(try pw_resolve_prop(safe, traced_one), tape_refusal)
 
-    let blocked_link = pw_link(.HostEffectful, blood.query.TestCasePlan.seeded([], true))
+    let blocked_link = pw_link(.HostEffectful, luce.query.TestCasePlan.seeded([], true))
     assert pw_err_why(try pw_resolve(blocked_link, trusted_auto), "host effects require native execution")
     assert pw_err_why(try pw_resolve(blocked_link, trusted_vm), "host effects require native execution")
     assert pw_resolve_prop(blocked_link, trusted_auto)?.engine is .Native
     assert pw_err_why(try pw_resolve_prop(blocked_link, trusted_vm), "host effects require native execution")
-    let wide_blocked = pw_link(.HostEffectful, blood.query.TestCasePlan.seeded([256u64], true))
+    let wide_blocked = pw_link(.HostEffectful, luce.query.TestCasePlan.seeded([256u64], true))
     assert pw_err_why(try pw_resolve(wide_blocked, trusted_auto), "host effects require native execution")
     assert pw_err_why(try pw_resolve(wide_blocked, trusted_vm), "host effects require native execution")
 
-    let id = blood.query.as_id(safe.cones[0].test_def)
+    let id = luce.query.as_id(safe.cones[0].test_def)
     let target = safe.request.target
-    let proc_row = blood.query.TestManifestRow { test_def: safe.cones[0].test_def, cone: safe.cones[0], plan: safe.cases[0].plan.clone(), process: true, counted_group: 0u32 }
-    assert resolve_selected_test_row("sim.case", id, target, target, proc_row, trusted_auto, .Implicit, .Some(blood.PropMeta {}))?.engine is .Native
-    assert pw_err_why(try resolve_selected_test_row("sim.case", id, target, target, proc_row, trusted_vm, .Implicit, .Some(blood.PropMeta {})), "host effects require native execution")
+    let proc_row = luce.query.TestManifestRow { test_def: safe.cones[0].test_def, cone: safe.cones[0], plan: safe.cases[0].plan.clone(), process: true, counted_group: 0u32 }
+    assert resolve_selected_test_row("sim.case", id, target, target, proc_row, trusted_auto, .Implicit, .Some(luce.PropMeta {}))?.engine is .Native
+    assert pw_err_why(try resolve_selected_test_row("sim.case", id, target, target, proc_row, trusted_vm, .Implicit, .Some(luce.PropMeta {})), "host effects require native execution")
     assert pw_err_why(try resolve_selected_test_row("sim.case", id, target, target, proc_row, trusted_auto, .Implicit), "host effects require native execution")
 
-    let untaped_safe = pw_link(.HostEffectful, blood.query.TestCasePlan { vm_safe: true, ..blood.query.TestCasePlan.single() })
+    let untaped_safe = pw_link(.HostEffectful, luce.query.TestCasePlan { vm_safe: true, ..luce.query.TestCasePlan.single() })
     assert pw_err_why(try pw_resolve(untaped_safe, trusted_vm), "host effects require native execution")
     assert pw_resolve(untaped_safe, trusted_auto)?.engine is .Native
 
-    let fiber_link = pw_link(.HostEffectful, blood.query.TestCasePlan { uses_fibers: true, kind: .Single })
-    let fiber_row = blood.query.TestManifestRow { test_def: fiber_link.cones[0].test_def, cone: fiber_link.cones[0], plan: fiber_link.cases[0].plan.clone(), process: true, counted_group: 0u32 }
+    let fiber_link = pw_link(.HostEffectful, luce.query.TestCasePlan { uses_fibers: true, kind: .Single })
+    let fiber_row = luce.query.TestManifestRow { test_def: fiber_link.cones[0].test_def, cone: fiber_link.cones[0], plan: fiber_link.cases[0].plan.clone(), process: true, counted_group: 0u32 }
     assert resolve_selected_test_row("sim.case", id, target, target, fiber_row, TestPolicy { prefer_vm: false }, .Implicit)?.engine is .Vm
 
-    let pure_tape = pw_link(.Pure, blood.query.TestCasePlan.seeded([], true))
+    let pure_tape = pw_link(.Pure, luce.query.TestCasePlan.seeded([], true))
     assert pw_resolve(pure_tape, trusted_auto)?.engine is .Vm
     assert pw_resolve_prop(pure_tape, trusted_auto)?.engine is .Vm
     assert pw_resolve_prop(pure_tape, prefer_native)?.engine is .Native
@@ -1836,7 +1836,7 @@ test "K2 VM-safe taped host-effectful plans route to the VM only when safe and p
     assert matches_singleton_test(prog, proc_t)
     assert vm_routes(prog, proc_t, vm_policy).detail == "invalid VM test plan"
 
-    let blocked_t = SelectedTest { abi: blood.query.TestCasePlan { vm_safe: false, ..accepted.abi.clone() }, ..accepted.clone() }
+    let blocked_t = SelectedTest { abi: luce.query.TestCasePlan { vm_safe: false, ..accepted.abi.clone() }, ..accepted.clone() }
     let blocked_prog = pw_singleton_bundle(blocked_t)
     assert matches_singleton_test(blocked_prog, blocked_t)
     assert vm_routes(blocked_prog, blocked_t, vm_policy).detail == "invalid VM test plan"
@@ -1847,11 +1847,11 @@ priv extern service K2PropStubMode {
 }
 
 test "K2 native prop routing honors must_run_native and selected_test_vm_only" {
-    assert !must_run_native(TestPolicy {}, .Pure, true, blood.query.TestCasePlan { uses_fibers: true, kind: .Single })
-    assert must_run_native(TestPolicy {}, .Pure, true, blood.query.TestCasePlan { uses_fibers: false, kind: .Single })
-    let taped_vm = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], true)), TestPolicy { trusted_tape: true })?
-    let taped_prop_vm = pw_resolve_prop(pw_link(.Pure, blood.query.TestCasePlan.seeded([], true)), TestPolicy { trusted_tape: true })?
-    let fiber_vm = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan { uses_fibers: true, ..blood.query.TestCasePlan.single() }), TestPolicy {})?
+    assert !must_run_native(TestPolicy {}, .Pure, true, luce.query.TestCasePlan { uses_fibers: true, kind: .Single })
+    assert must_run_native(TestPolicy {}, .Pure, true, luce.query.TestCasePlan { uses_fibers: false, kind: .Single })
+    let taped_vm = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], true)), TestPolicy { trusted_tape: true })?
+    let taped_prop_vm = pw_resolve_prop(pw_link(.Pure, luce.query.TestCasePlan.seeded([], true)), TestPolicy { trusted_tape: true })?
+    let fiber_vm = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan { uses_fibers: true, ..luce.query.TestCasePlan.single() }), TestPolicy {})?
     assert selected_test_vm_only(taped_vm)
     assert !selected_test_vm_only(taped_prop_vm)
     assert selected_test_vm_only(fiber_vm)
@@ -1864,7 +1864,7 @@ priv fn run_prop_stub(t: SelectedTest, p: TestPolicy, dispatch: u32, stub: str, 
     run_native_prop(TestObservation { engine: .Native, stop: .Complete }, t, p, dispatch, stub, .Pure, cwd, mut batch_dir, mut host_env, .Some(16u64))
 }
 
-priv fn build_prop_stub(mut disk: blood.drive_core.Disk, dir: str, cc: str) -> str needs { std.sys.LuceOs } fails { std.sys.IoError, blood.drive_core.IoFailed } {
+priv fn build_prop_stub(mut disk: luce.drive_core.Disk, dir: str, cc: str) -> str needs { std.sys.LuceOs } fails { std.sys.IoError, luce.drive_core.IoFailed } {
     let c_src = std.text.join([
         "#include <stdint.h>",
         "#include <stdio.h>",
@@ -1913,7 +1913,7 @@ priv fn build_prop_stub(mut disk: blood.drive_core.Disk, dir: str, cc: str) -> s
         "}",
     ], "\n")
     let cpath = "${dir}/prop_stub.c"
-    blood.drive_core.disk_replace(mut disk, cpath, std.bytes.of_str(c_src))?
+    luce.drive_core.disk_replace(mut disk, cpath, std.bytes.of_str(c_src))?
     let sh = std.sys.command("sh")
     std.sys.arg(mut sh, "-c")
     std.sys.arg(mut sh, "set -e; \"$1\" -O1 \"$2\" -o \"$3/prop_stub\"")
@@ -1929,9 +1929,9 @@ priv fn build_prop_stub(mut disk: blood.drive_core.Disk, dir: str, cc: str) -> s
 
 test "K2 native prop trial seeds and progress slot validation" {
     provide { std.sys.LuceOs } {
-        let dir = blood.drive_core.scratch_work_dir("k2-native-prop")?
+        let dir = luce.drive_core.scratch_work_dir("k2-native-prop")?
         defer { let _ = (try std.os.remove_all(dir)).ok() }
-        let disk = blood.drive_core.system_disk()
+        let disk = luce.drive_core.system_disk()
 
         assert prop_trial_seed(7u64, 0u64, 0u64) == 7u64
         assert prop_trial_seed(7u64, 0u64, 1u64) == 8u64
@@ -1961,7 +1961,7 @@ test "K2 native prop trial seeds and progress slot validation" {
             rejected: 2u64,
         }
         let done_raw = std.rt.PropSlot.encode(done_slot).to_vec()
-        blood.drive_core.disk_replace(mut disk, slot_path, done_raw)?
+        luce.drive_core.disk_replace(mut disk, slot_path, done_raw)?
         let got_done = read_prop_slot(slot_path, nonce, start, target, max, 0u64)
         let .Some(done) = got_done else { assert false; return }
         assert done.kind is .Done && done.trial == target + 2u64 && done.seed == start
@@ -1977,7 +1977,7 @@ test "K2 native prop trial seeds and progress slot validation" {
             rejected: 0u64,
         }
         let active_raw = std.rt.PropSlot.encode(active_slot).to_vec()
-        blood.drive_core.disk_replace(mut disk, slot_path, active_raw)?
+        luce.drive_core.disk_replace(mut disk, slot_path, active_raw)?
         let got_active = read_prop_slot(slot_path, nonce, start, target, max, 0u64)
         let .Some(active) = got_active else { assert false; return }
         assert active.kind is .Active && active.trial == 2u64 && active.seed == start + 2u64
@@ -1993,22 +1993,22 @@ test "K2 native prop trial seeds and progress slot validation" {
             rejected: 0u64,
         }
         let zp_raw = std.rt.PropSlot.encode(zp_slot).to_vec()
-        blood.drive_core.disk_replace(mut disk, slot_path, zp_raw)?
+        luce.drive_core.disk_replace(mut disk, slot_path, zp_raw)?
         let got_zp = read_prop_slot(slot_path, nonce, start, target, max, 1u64)
         let .Some(zp) = got_zp else { assert false; return }
         assert zp.kind is .Active && zp.zero_probe && zp.trial == 0u64 && zp.seed == 0u64
 
         let truncated = active_raw[0..63].to_vec()
-        blood.drive_core.disk_replace(mut disk, slot_path, truncated)?
+        luce.drive_core.disk_replace(mut disk, slot_path, truncated)?
         assert read_prop_slot(slot_path, nonce, start, target, max, 0u64) is .None
         let oversized = active_raw.clone()
         oversized.push(0u8)
-        blood.drive_core.disk_replace(mut disk, slot_path, oversized)?
+        luce.drive_core.disk_replace(mut disk, slot_path, oversized)?
         assert read_prop_slot(slot_path, nonce, start, target, max, 0u64) is .None
 
         let bad_sum = std.rt.PropSlot.encode(active_slot)
         bad_sum[56u64] = bad_sum[56u64] ^ 1u8
-        blood.drive_core.disk_replace(mut disk, slot_path, bad_sum.to_vec())?
+        luce.drive_core.disk_replace(mut disk, slot_path, bad_sum.to_vec())?
         assert read_prop_slot(slot_path, nonce, start, target, max, 0u64) is .None
 
         let bad_counts = std.rt.PropSlot {
@@ -2020,7 +2020,7 @@ test "K2 native prop trial seeds and progress slot validation" {
             accepted: 2u64,
             rejected: 0u64,
         }
-        blood.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(bad_counts).to_vec())?
+        luce.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(bad_counts).to_vec())?
         assert read_prop_slot(slot_path, nonce, start, target, max, 0u64) is .None
 
         let early_done = std.rt.PropSlot {
@@ -2032,7 +2032,7 @@ test "K2 native prop trial seeds and progress slot validation" {
             accepted: 1u64,
             rejected: 0u64,
         }
-        blood.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(early_done).to_vec())?
+        luce.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(early_done).to_vec())?
         assert read_prop_slot(slot_path, nonce, start, target, max, 0u64) is .None
 
         let drift_slot = std.rt.PropSlot {
@@ -2044,7 +2044,7 @@ test "K2 native prop trial seeds and progress slot validation" {
             accepted: 2u64,
             rejected: 0u64,
         }
-        blood.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(drift_slot).to_vec())?
+        luce.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(drift_slot).to_vec())?
         let got_drift = read_prop_slot(slot_path, nonce, start, target, max, 0u64)
         let .Some(drift) = got_drift else { assert false; return }
         assert drift.kind is .Drift && drift.trial == 2u64 && drift.seed == start + 2u64
@@ -2057,7 +2057,7 @@ test "K2 native prop trial seeds and progress slot validation" {
             accepted: 2u64,
             rejected: 0u64,
         }
-        blood.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(err_active).to_vec())?
+        luce.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(err_active).to_vec())?
         let got_err_active = read_prop_slot(slot_path, nonce, start, target, max, 0u64)
         let .Some(err_a) = got_err_active else { assert false; return }
         assert err_a.kind is .Error && err_a.trial == 2u64 && err_a.seed == start + 2u64
@@ -2070,7 +2070,7 @@ test "K2 native prop trial seeds and progress slot validation" {
             accepted: target,
             rejected: 2u64,
         }
-        blood.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(err_finish).to_vec())?
+        luce.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(err_finish).to_vec())?
         let got_err_finish = read_prop_slot(slot_path, nonce, start, target, max, 0u64)
         let .Some(err_f) = got_err_finish else { assert false; return }
         assert err_f.kind is .Error && err_f.accepted == target && err_f.seed == start
@@ -2083,7 +2083,7 @@ test "K2 native prop trial seeds and progress slot validation" {
             accepted: 1u64,
             rejected: max - 1u64,
         }
-        blood.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(err_max).to_vec())?
+        luce.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(err_max).to_vec())?
         let got_err_max = read_prop_slot(slot_path, nonce, start, target, max, 0u64)
         let .Some(err_m) = got_err_max else { assert false; return }
         assert err_m.kind is .Error && err_m.trial == max
@@ -2097,7 +2097,7 @@ test "K2 native prop trial seeds and progress slot validation" {
             accepted: 2u64,
             rejected: 0u64,
         }
-        blood.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(bad_drift).to_vec())?
+        luce.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(bad_drift).to_vec())?
         assert read_prop_slot(slot_path, nonce, start, target, max, 0u64) is .None
         let drift_bad_seed = std.rt.PropSlot {
             kind: .Drift,
@@ -2108,7 +2108,7 @@ test "K2 native prop trial seeds and progress slot validation" {
             accepted: 1u64,
             rejected: 1u64,
         }
-        blood.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(drift_bad_seed).to_vec())?
+        luce.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(drift_bad_seed).to_vec())?
         assert read_prop_slot(slot_path, nonce, start, target, max, 0u64) is .None
         let bad_error = std.rt.PropSlot {
             kind: .Error,
@@ -2119,7 +2119,7 @@ test "K2 native prop trial seeds and progress slot validation" {
             accepted: target,
             rejected: 1u64,
         }
-        blood.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(bad_error).to_vec())?
+        luce.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(bad_error).to_vec())?
         assert read_prop_slot(slot_path, nonce, start, target, max, 0u64) is .None
         let err_bad_seed = std.rt.PropSlot {
             kind: .Error,
@@ -2130,20 +2130,20 @@ test "K2 native prop trial seeds and progress slot validation" {
             accepted: 1u64,
             rejected: max - 1u64,
         }
-        blood.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(err_bad_seed).to_vec())?
+        luce.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(err_bad_seed).to_vec())?
         assert read_prop_slot(slot_path, nonce, start, target, max, 0u64) is .None
 
         let live_exact = std.rt.PropSlot { exact: true, ..active_slot }
-        blood.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(live_exact).to_vec())?
+        luce.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(live_exact).to_vec())?
         assert read_prop_slot(slot_path, nonce, start, target, max, 0) is .None
 
         let live_err_tag = std.rt.PropSlot { error_tag: 1, ..active_slot }
-        blood.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(live_err_tag).to_vec())?
+        luce.drive_core.disk_replace(mut disk, slot_path, std.rt.PropSlot.encode(live_err_tag).to_vec())?
         assert read_prop_slot(slot_path, nonce, start, target, max, 0) is .None
 
         assert read_prop_slot("${dir}/missing.slot", nonce, start, target, max, 0u64) is .None
         if !(std.os.target() is .Windows) {
-            blood.drive_core.disk_replace(mut disk, "${dir}/real.slot", done_raw)?
+            luce.drive_core.disk_replace(mut disk, "${dir}/real.slot", done_raw)?
             let made = try { std.os.symlink("${dir}/real.slot", "${dir}/link.slot")?; true } catch { std.os.Errno { .. } => false }
             if made {
                 assert read_prop_slot("${dir}/link.slot", nonce, start, target, max, 0u64) is .None
@@ -2155,22 +2155,22 @@ test "K2 native prop trial seeds and progress slot validation" {
 test "K2 native prop campaign batching, host isolation, backoff, and dispatch guards" {
     if std.os.target() is .Windows { return }
     provide { std.sys.LuceOs } {
-        let dir = blood.drive_core.scratch_work_dir("k2-native-prop")?
+        let dir = luce.drive_core.scratch_work_dir("k2-native-prop")?
         defer { let _ = (try std.os.remove_all(dir)).ok() }
-        let disk = blood.drive_core.system_disk()
+        let disk = luce.drive_core.system_disk()
         let prop_policy = TestPolicy { engine: .Native, trusted_tape: true, output: true }
 
         let no_slot_bin = "${dir}/no_slot.sh"
-        blood.drive_core.disk_replace(mut disk, no_slot_bin, std.bytes.of_str("#!/bin/sh\nprintf 'LUCE_TEST_DONE1' >\"$$LUCE_TEST_DONE\"\nexit 0\n"))?
+        luce.drive_core.disk_replace(mut disk, no_slot_bin, std.bytes.of_str("#!/bin/sh\nprintf 'LUCE_TEST_DONE1' >\"$$LUCE_TEST_DONE\"\nexit 0\n"))?
         let _ = provide { K2PropStubMode } { K2PropStubMode.chmod(no_slot_bin, 493u32)? }
-        let t_no_slot = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
+        let t_no_slot = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
         let obs_no_slot = run_tests_batch(t_no_slot, prop_policy, ValidatedNativeCase { test_def: t_no_slot.cone.test_def, dispatch: 0u32 }, .Binary(no_slot_bin))
         assert obs_no_slot.stop is .Failed && obs_no_slot.detail.contains("Done") && obs_no_slot.rerun.contains("--engine native")
 
         let gap_bin = "${dir}/gap_slot.sh"
-        blood.drive_core.disk_replace(mut disk, gap_bin, std.bytes.of_str("#!/bin/sh\nexit 2\n"))?
+        luce.drive_core.disk_replace(mut disk, gap_bin, std.bytes.of_str("#!/bin/sh\nexit 2\n"))?
         let _ = provide { K2PropStubMode } { K2PropStubMode.chmod(gap_bin, 493u32)? }
-        let t_gap = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
+        let t_gap = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
         let obs_gap = run_tests_batch(t_gap, prop_policy, ValidatedNativeCase { test_def: t_gap.cone.test_def, dispatch: 0u32 }, .Binary(gap_bin))
         assert obs_gap.stop is .Gap
 
@@ -2183,7 +2183,7 @@ test "K2 native prop campaign batching, host isolation, backoff, and dispatch gu
             accepted: 3u64,
             rejected: 2u64,
         }).to_vec()
-        blood.drive_core.disk_replace(mut disk, "${dir}/wrong_slot.bin", wrong_raw)?
+        luce.drive_core.disk_replace(mut disk, "${dir}/wrong_slot.bin", wrong_raw)?
         let wrong_bin = "${dir}/wrong_slot.sh"
         let wrong_src = sim_shell_arg("${dir}/wrong_slot.bin")
         let wrong_script = std.text.join([
@@ -2193,29 +2193,29 @@ test "K2 native prop campaign batching, host isolation, backoff, and dispatch gu
             "exit 0",
             "",
         ], "\n")
-        blood.drive_core.disk_replace(mut disk, wrong_bin, std.bytes.of_str(wrong_script))?
+        luce.drive_core.disk_replace(mut disk, wrong_bin, std.bytes.of_str(wrong_script))?
         let _ = provide { K2PropStubMode } { K2PropStubMode.chmod(wrong_bin, 493u32)? }
-        let t_wrong = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
+        let t_wrong = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
         let obs_wrong = run_tests_batch(t_wrong, prop_policy, ValidatedNativeCase { test_def: t_wrong.cone.test_def, dispatch: 0u32 }, .Binary(wrong_bin))
         assert obs_wrong.stop is .Failed && obs_wrong.detail.contains("Done") && obs_wrong.rerun.contains("--engine native")
 
-        let cc = blood.drive_core.cc_program()
+        let cc = luce.drive_core.cc_program()
         let cwd = provide { std.sys.FsSys } { std.sys.cwd() ?? "" }
         let stub_abs = build_prop_stub(mut disk, dir, cc)?
 
-        let ok_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(10u64) }), prop_policy)?
+        let ok_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(10u64) }), prop_policy)?
         let ok_obs = run_prop_stub(ok_t, prop_policy, 0u32, stub_abs, cwd)
         assert ok_obs.stop is .Complete && ok_obs.ran == 3u64
 
-        let rej_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(2u64), seed: .Some(5u64) }), prop_policy)?
+        let rej_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(2u64), seed: .Some(5u64) }), prop_policy)?
         let rej_obs = run_prop_stub(rej_t, prop_policy, 1u32, stub_abs, cwd)
         assert rej_obs.stop is .Failed && rej_obs.stop_note is .AllRejected
 
-        let zp_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(50u64) }), prop_policy)?
+        let zp_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(50u64) }), prop_policy)?
         let zp_obs = run_prop_stub(zp_t, prop_policy, 2u32, stub_abs, cwd)
         assert zp_obs.stop is .Failed && zp_obs.seed is .None && zp_obs.rerun.contains("--trials 1")
 
-        let host_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
+        let host_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
         let bd_h = ""
         defer { if bd_h != "" { std.os.remove_all(bd_h) ?? () } }
         let he_h: Option<Vec<str>> = .None
@@ -2225,7 +2225,7 @@ test "K2 native prop campaign batching, host isolation, backoff, and dispatch gu
         let host_done_left = provide { std.sys.FsSys, std.sys.SystemFs } { std.sys.Fs.list("${bd_h}/done")? }
         assert host_done_left.len() == 0
 
-        let bo_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(5u64), seed: .Some(20u64) }), prop_policy)?
+        let bo_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(5u64), seed: .Some(20u64) }), prop_policy)?
         bo_t.limit_ms = 120u64
         let bd_b = ""
         defer { if bd_b != "" { std.os.remove_all(bd_b) ?? () } }
@@ -2236,12 +2236,12 @@ test "K2 native prop campaign batching, host isolation, backoff, and dispatch gu
         let bo_done_left = provide { std.sys.FsSys, std.sys.SystemFs } { std.sys.Fs.list("${bd_b}/done")? }
         assert bo_done_left.len() == 0
 
-        let nonprop_base = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
+        let nonprop_base = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
         let nonprop_t = SelectedTest { prop: .None, ..nonprop_base }
         let obs_nonprop = run_tests_batch(nonprop_t, prop_policy, ValidatedNativeCase { test_def: nonprop_t.cone.test_def, dispatch: 0u32 }, .Binary("/nonexistent-prop"))
         assert obs_nonprop.stop is .Gap && obs_nonprop.detail == "non-prop taped tests require VM execution"
 
-        let replay_base = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
+        let replay_base = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
         let replay_t = SelectedTest { engine: .Native, span: SimSpan { start: 20u64, count: 1u64 }, ..replay_base }
         let replay_policy = TestPolicy { engine: .Native, trusted_tape: true, output: true, source: .Replay(std.tape.Replay { suite: "sim.case", seed: 20u64, draws: [] }) }
         let replay_batch_obs = run_tests_batch(replay_t, replay_policy, ValidatedNativeCase { test_def: replay_t.cone.test_def, dispatch: 0u32 }, .Binary("/nonexistent-prop"))
@@ -2249,19 +2249,19 @@ test "K2 native prop campaign batching, host isolation, backoff, and dispatch gu
         let replay_prop_obs = run_prop_stub(replay_t, replay_policy, 0u32, stub_abs, cwd)
         assert replay_prop_obs.stop is .Gap && replay_prop_obs.detail == "taped replay tests require VM execution"
 
-        let drift_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
+        let drift_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
         let drift_obs = run_prop_stub(drift_t, prop_policy, 6u32, stub_abs, cwd)
         assert drift_obs.stop is .Gap && drift_obs.detail.contains("drift outside replay")
 
-        let err_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
+        let err_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
         let err_obs = run_prop_stub(err_t, prop_policy, 7u32, stub_abs, cwd)
         assert err_obs.stop is .Gap && err_obs.detail.contains("harness error")
 
-        let slot_err_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
+        let slot_err_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
         let slot_err_obs = run_prop_stub(slot_err_t, prop_policy, 19u32, stub_abs, cwd)
         assert slot_err_obs.stop is .Gap && slot_err_obs.seed is .None && slot_err_obs.ran == 0u64 && slot_err_obs.detail.contains("publish its progress slot")
         let bad_flag_policy = TestPolicy { engine: .Native, trusted_tape: true, output: true, source: .Seeds(SimSpan { start: 20u64, count: 3u64 }) }
-        let bad_flag_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), bad_flag_policy)?
+        let bad_flag_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), bad_flag_policy)?
         let bad_flag_obs = run_prop_stub(bad_flag_t, bad_flag_policy, 21, stub_abs, cwd)
         assert bad_flag_obs.stop is .Failed && bad_flag_obs.seed is .None && bad_flag_obs.detail.contains("no progress slot written")
         let exact_flag_obs = run_prop_stub(bad_flag_t, bad_flag_policy, 22, stub_abs, cwd)
@@ -2272,88 +2272,88 @@ test "K2 native prop campaign batching, host isolation, backoff, and dispatch gu
 test "K2 native prop isolation, non-reproducing reruns, and malformed exits" {
     if std.os.target() is .Windows { return }
     provide { std.sys.LuceOs } {
-        let dir = blood.drive_core.scratch_work_dir("k2-native-prop")?
+        let dir = luce.drive_core.scratch_work_dir("k2-native-prop")?
         defer { let _ = (try std.os.remove_all(dir)).ok() }
-        let disk = blood.drive_core.system_disk()
-        let cc = blood.drive_core.cc_program()
+        let disk = luce.drive_core.system_disk()
+        let cc = luce.drive_core.cc_program()
         let cwd = provide { std.sys.FsSys } { std.sys.cwd() ?? "" }
         let stub_abs = build_prop_stub(mut disk, dir, cc)?
         let prop_policy = TestPolicy { engine: .Native, trusted_tape: true, output: true }
 
-        let iso_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(10u64), seed: .Some(100u64) }), prop_policy)?
+        let iso_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(10u64), seed: .Some(100u64) }), prop_policy)?
         let iso_obs = run_prop_stub(iso_t, prop_policy, 3u32, stub_abs, cwd)
         assert iso_obs.stop is .Failed && iso_obs.stop_note is .None && iso_obs.ran == 4u64
         assert iso_obs.seed == .Some(102u64) && iso_obs.stderr.contains("clean")
 
-        let nr_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(10u64), seed: .Some(100u64) }), prop_policy)?
+        let nr_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(10u64), seed: .Some(100u64) }), prop_policy)?
         let nr_obs = run_prop_stub(nr_t, prop_policy, 4u32, stub_abs, cwd)
         assert nr_obs.stop is .Failed && nr_obs.stop_note is .NonReproducing
         assert nr_obs.ran == 4u64 && nr_obs.seed == .Some(102u64)
         assert !nr_obs.rerun.contains("--seeds 102:1") && nr_obs.rerun.contains("--engine native")
 
         let nr_trials_policy = TestPolicy { engine: .Native, trusted_tape: true, output: true, prop_trials: .Some(10u64) }
-        let nr_trials_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(10u64), seed: .Some(100u64) }), nr_trials_policy)?
+        let nr_trials_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(10u64), seed: .Some(100u64) }), nr_trials_policy)?
         let nr_trials_obs = run_prop_stub(nr_trials_t, nr_trials_policy, 4u32, stub_abs, cwd)
         assert nr_trials_obs.stop is .Failed && nr_trials_obs.stop_note is .NonReproducing
         assert nr_trials_obs.rerun.contains("--trials 10") && !nr_trials_obs.rerun.contains("--seeds 102:1")
 
         let nr_seeds_policy = TestPolicy { engine: .Native, trusted_tape: true, output: true, source: .Seeds(SimSpan { start: 100u64, count: 10u64 }) }
-        let nr_seeds_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(10u64), seed: .Some(100u64) }), nr_seeds_policy)?
+        let nr_seeds_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(10u64), seed: .Some(100u64) }), nr_seeds_policy)?
         let nr_seeds_obs = run_prop_stub(nr_seeds_t, nr_seeds_policy, 4u32, stub_abs, cwd)
         assert nr_seeds_obs.stop is .Failed && nr_seeds_obs.stop_note is .NonReproducing
         assert nr_seeds_obs.seed == .Some(103u64) && nr_seeds_obs.rerun.contains("--seeds 100:10") && !nr_seeds_obs.rerun.contains("--seeds 103:1")
 
-        let early_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(5u64), seed: .Some(30u64) }), prop_policy)?
+        let early_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(5u64), seed: .Some(30u64) }), prop_policy)?
         let early_obs = run_prop_stub(early_t, prop_policy, 5u32, stub_abs, cwd)
         assert early_obs.stop is .Failed && early_obs.ran == 3 && early_obs.seed == .Some(31)
         assert early_obs.detail.contains("without completing its progress slot")
 
-        let silent_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
+        let silent_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
         let silent_obs = run_prop_stub(silent_t, prop_policy, 13u32, stub_abs, cwd)
         assert silent_obs.stop is .Failed && silent_obs.detail == "exit 2" && silent_obs.seed is .None
 
-        let real_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(5u64), seed: .Some(20u64) }), prop_policy)?
+        let real_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(5u64), seed: .Some(20u64) }), prop_policy)?
         let real_obs = run_prop_stub(real_t, prop_policy, 10u32, stub_abs, cwd)
         assert real_obs.stop is .Failed && real_obs.detail.contains("real batch boom")
 
-        let rej_iso_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(5u64), seed: .Some(20u64) }), prop_policy)?
+        let rej_iso_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(5u64), seed: .Some(20u64) }), prop_policy)?
         let rej_iso_obs = run_prop_stub(rej_iso_t, prop_policy, 11u32, stub_abs, cwd)
         assert rej_iso_obs.stop is .Failed && rej_iso_obs.stop_note is .NonReproducing
         assert rej_iso_obs.detail.contains("rejected") && !rej_iso_obs.detail.contains("passed")
 
-        let post_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(5u64), seed: .Some(20u64) }), prop_policy)?
+        let post_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(5u64), seed: .Some(20u64) }), prop_policy)?
         let post_obs = run_prop_stub(post_t, prop_policy, 12u32, stub_abs, cwd)
         assert post_obs.stop is .Failed && post_obs.seed is .None && post_obs.detail.contains("after completing progress slot")
 
-        let iso0_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(5u64), seed: .Some(20u64) }), prop_policy)?
+        let iso0_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(5u64), seed: .Some(20u64) }), prop_policy)?
         let iso0_obs = run_prop_stub(iso0_t, prop_policy, 14u32, stub_abs, cwd)
         assert iso0_obs.stop is .Failed && iso0_obs.detail.contains("quiet iso boom")
         assert !iso0_obs.detail.contains("without completing its progress slot")
 
-        let late_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
+        let late_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
         let late_obs = run_prop_stub(late_t, prop_policy, 15u32, stub_abs, cwd)
         assert late_obs.stop is .Failed && late_obs.ran == 16u64 && late_obs.detail.contains("Done")
 
-        let iso_act_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
+        let iso_act_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(3u64), seed: .Some(20u64) }), prop_policy)?
         let iso_act_obs = run_prop_stub(iso_act_t, prop_policy, 16u32, stub_abs, cwd)
         assert iso_act_obs.stop is .Failed && iso_act_obs.ran == 3u64 && iso_act_obs.detail.contains("active iso boom")
 
-        let iso_slot_err_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(10u64), seed: .Some(100u64) }), prop_policy)?
+        let iso_slot_err_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(10u64), seed: .Some(100u64) }), prop_policy)?
         let iso_slot_err_obs = run_prop_stub(iso_slot_err_t, prop_policy, 20u32, stub_abs, cwd)
         assert iso_slot_err_obs.stop is .Failed && iso_slot_err_obs.detail.contains("slot err iso boom")
 
         // Early _exit(0) without LUCE_TEST_DONE fails closed on Active, Done, and isolated reruns.
-        let exit0_act_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(5), seed: .Some(30) }), prop_policy)?
+        let exit0_act_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(5), seed: .Some(30) }), prop_policy)?
         let exit0_act_obs = run_prop_stub(exit0_act_t, prop_policy, 23, stub_abs, cwd)
         assert exit0_act_obs.stop is .Failed && exit0_act_obs.stop_note is .None
         assert exit0_act_obs.ran == 3 && exit0_act_obs.seed == .Some(31) && exit0_act_obs.detail == TEST_EARLY_EXIT_MSG
 
-        let exit0_done_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(5), seed: .Some(20) }), prop_policy)?
+        let exit0_done_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(5), seed: .Some(20) }), prop_policy)?
         let exit0_done_obs = run_prop_stub(exit0_done_t, prop_policy, 24, stub_abs, cwd)
         assert exit0_done_obs.stop is .Failed && exit0_done_obs.seed is .None
         assert exit0_done_obs.detail == "${TEST_EARLY_EXIT_MSG} (after completing progress slot)"
 
-        let exit0_iso_t = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(5), seed: .Some(20) }), prop_policy)?
+        let exit0_iso_t = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(5), seed: .Some(20) }), prop_policy)?
         let exit0_iso_obs = run_prop_stub(exit0_iso_t, prop_policy, 25, stub_abs, cwd)
         assert exit0_iso_obs.stop is .Failed && exit0_iso_obs.stop_note is .None
         assert exit0_iso_obs.ran == 3 && exit0_iso_obs.detail.contains("iso early boom")

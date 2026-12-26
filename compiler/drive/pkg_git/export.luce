@@ -1,6 +1,6 @@
 /// Workspace member glob compilation and matching, member manifest entry collection,
 /// staged tree and workspace manifest export, and monorepo member resolution.
-namespace blood.drive;
+namespace luce.drive;
 
 priv fn pkg_ws_has_dot_segment(rel: str) -> bool {
     for seg in rel.split("/") {
@@ -26,7 +26,7 @@ priv fn pkg_ws_compile_patterns(members: Vec<str>) -> Vec<PkgWsMemberPattern> fa
             }
             let norm = std.path.normalize_in(std.path.PathFlavor.Posix, raw_parent)
             let parent = if norm == "" { "." } else { norm.clone() }
-            if parent == ".blood" || parent.starts_with(".blood/") {
+            if parent == ".luce" || parent.starts_with(".luce/") {
                 fail PkgFault { why: "workspace member names the package cache: $member" }
             }
             if parent != "." && !pkg_git_subpath_ok(parent) {
@@ -36,7 +36,7 @@ priv fn pkg_ws_compile_patterns(members: Vec<str>) -> Vec<PkgWsMemberPattern> fa
         } else {
             let norm = std.path.normalize_in(std.path.PathFlavor.Posix, member)
             let dir = if norm == "" { "." } else { norm.clone() }
-            if dir == ".blood" || dir.starts_with(".blood/") {
+            if dir == ".luce" || dir.starts_with(".luce/") {
                 fail PkgFault { why: "workspace member names the package cache: $member" }
             }
             if dir != "." && !pkg_git_subpath_ok(dir) {
@@ -119,8 +119,8 @@ priv fn pkg_git_collect_member_manifest_entries(raw: str, patterns: Vec<PkgWsMem
             }
             if touched { pkg_git_check_manifest_entry_mode(mode, rel)? }
         }
-        if !rel.ends_with("/package.blood") { continue }
-        let dir = rel[0u64..rel.len() - 14u64]
+        if !rel.ends_with("/package.luce") { continue }
+        let dir = rel[0u64..rel.len() - 13u64]
         if !pkg_ws_patterns_match_member_dir(patterns, dir) { continue }
         pkg_git_check_manifest_entry_mode(mode, rel)?
         if kind != "blob" || !pkg_git_is_commit_sha(oid) {
@@ -148,8 +148,8 @@ priv fn pkg_git_export_workspace_manifests_staged(
     let root_paths: Vec<str> = [e.rel.clone() for e in root_entries]
     pkg_git_prefetch_missing_blobs(mirror_abs, tree_spec, .Some(root_paths), proto)?
     pkg_git_extract_manifest_blobs(mirror_abs, wt, root_entries)?
-    let disk = blood.drive_core.system_disk()
-    let ws = try { blood.drive_core.pkg_read_workspace(mut disk, "$wt/workspace.blood")? } catch {
+    let disk = luce.drive_core.system_disk()
+    let ws = try { luce.drive_core.pkg_read_workspace(mut disk, "$wt/workspace.luce")? } catch {
         err => fail pkg_workspace_fault(err)
     }
     let patterns = pkg_ws_compile_patterns(ws.members)?
@@ -176,7 +176,7 @@ priv fn pkg_git_validate_export_args(mirror: str, commit: str, dest: str) fails 
 }
 
 priv fn pkg_git_resolve_export_mirror(mirror: str) -> (str, str) needs { std.sys.Fs } fails { PkgFault } {
-    let mirror_clean = blood.drive_core.trim_trailing_seps(mirror)
+    let mirror_clean = luce.drive_core.trim_trailing_seps(mirror)
     if !pkg_git_mirror_ready(mirror_clean)? { fail PkgFault { why: "Git mirror is missing: $mirror_clean" } }
     let mirror_abs = try { std.sys.Fs.resolve(mirror_clean)? } catch {
         std.sys.IoError { kind, path } => fail PkgFault { why: "cannot resolve Git mirror $path: $kind" }
@@ -192,8 +192,8 @@ priv fn pkg_git_verify_export_mirror(mirror_clean: str, mirror_abs: str, commit:
 }
 
 priv fn pkg_git_prepare_export_parent(dest: str) -> (str, str) needs { std.sys.Fs } fails { PkgFault } {
-    let dest_clean = blood.drive_core.trim_trailing_seps(dest)
-    let raw_parent = blood.drive_core.path_parent_dir(dest_clean)
+    let dest_clean = luce.drive_core.trim_trailing_seps(dest)
+    let raw_parent = luce.drive_core.path_parent_dir(dest_clean)
     let parent_dir = if raw_parent == "" { "." } else { raw_parent }
     try { std.sys.Fs.make_dir_all(parent_dir)? } catch {
         std.sys.IoError { kind, path } => fail PkgFault { why: "cannot create destination parent $path: $kind" }
@@ -317,7 +317,7 @@ priv fn pkg_git_export_workspace_manifests(mirror: str, commit: str, dest: str, 
         defer pkg_git_lock_release_opt(move lock_fd)
         pkg_git_verify_export_mirror(mirror_clean, mirror_abs, commit)?
         let tree_spec = "${commit}^{tree}"
-        let probe = pkg_cache_git_raw(["--git-dir", mirror_abs.clone(), "ls-tree", "-z", "--end-of-options", tree_spec.clone(), "--", "workspace.blood", "package.blood"], PkgGitProto.None, .None)?
+        let probe = pkg_cache_git_raw(["--git-dir", mirror_abs.clone(), "ls-tree", "-z", "--end-of-options", tree_spec.clone(), "--", "workspace.luce", "package.luce"], PkgGitProto.None, .None)?
         if probe == "" { return false }
         let seen_files = Set.new<str>()
         let seen_dirs = Set.new<str>()
@@ -335,7 +335,7 @@ priv fn pkg_git_export_workspace_manifests(mirror: str, commit: str, dest: str, 
 priv fn pkg_workspace_member_raw_ok(member: str) -> bool {
     if member == "" || member.starts_with("/") || member.contains("\\") { return false }
     if std.text.find_byte_in(member, 0, member.len(), 0u8) < member.len() { return false }
-    if member.len() >= 2 && blood.drive_core.ascii_is_alpha(member.byte(0)) && member.byte(1) == ':' { return false }
+    if member.len() >= 2 && luce.drive_core.ascii_is_alpha(member.byte(0)) && member.byte(1) == ':' { return false }
     for seg in member.split("/") {
         if seg == ".." { return false }
     }
@@ -351,14 +351,14 @@ priv fn pkg_workspace_member_raw_ok(member: str) -> bool {
 /// drive letters, `/*`), or any member directory resolving outside `repo_root` via a symlink.
 priv fn pkg_resolve_monorepo_member(repo_root: str, dep_name: str) -> Option<str> needs { std.sys.LuceOs } fails { PkgFault } {
     if repo_root == "" { fail PkgFault { why: "monorepo root path is empty" } }
-    if dep_name.contains("/") || !blood.drive_core.pkg_git_path_confined(dep_name) {
+    if dep_name.contains("/") || !luce.drive_core.pkg_git_path_confined(dep_name) {
         fail PkgFault { why: "unsafe workspace dependency name: $dep_name" }
     }
-    let root = blood.drive_core.trim_trailing_seps(repo_root)
-    let ws_path = "$root/workspace.blood"
-    let disk = blood.drive_core.system_disk()
-    let ws = try { blood.drive_core.pkg_read_workspace(mut disk, ws_path)? } catch {
-        blood.drive_core.WorkspaceFault.Missing { .. } => return .None
+    let root = luce.drive_core.trim_trailing_seps(repo_root)
+    let ws_path = "$root/workspace.luce"
+    let disk = luce.drive_core.system_disk()
+    let ws = try { luce.drive_core.pkg_read_workspace(mut disk, ws_path)? } catch {
+        luce.drive_core.WorkspaceFault.Missing { .. } => return .None
         err => fail pkg_workspace_fault(err)
     }
     let flavor = std.path.host_flavor()
@@ -372,7 +372,7 @@ priv fn pkg_resolve_monorepo_member(repo_root: str, dep_name: str) -> Option<str
             if !pkg_workspace_member_raw_ok(member) {
                 fail PkgFault { why: "workspace member escapes repository root: $member" }
             }
-            let expanded = try { blood.drive_core.pkg_expand_in(mut disk, root, member)? } catch {
+            let expanded = try { luce.drive_core.pkg_expand_in(mut disk, root, member)? } catch {
                 err => fail pkg_workspace_fault(err)
             }
             for raw_dir in move expanded {
@@ -384,7 +384,7 @@ priv fn pkg_resolve_monorepo_member(repo_root: str, dep_name: str) -> Option<str
                     fail PkgFault { why: "workspace exceeds maximum member count ($PKG_GIT_MAX_WORKSPACE_MEMBERS)" }
                 }
                 let manifest_path = if rel == "." {
-                    "$root/package.blood"
+                    "$root/package.luce"
                 } else {
                     if !pkg_git_subpath_ok(rel) {
                         fail PkgFault { why: "workspace member escapes repository root: $rel" }
@@ -408,10 +408,10 @@ priv fn pkg_resolve_monorepo_member(repo_root: str, dep_name: str) -> Option<str
                     if !pkg_subtree_at(flavor, resolved_root, rel, resolved_member) {
                         fail PkgFault { why: "workspace member escapes repository root: $rel" }
                     }
-                    "$full/package.blood"
+                    "$full/package.luce"
                 }
-                let manifest = try { blood.drive_core.pkg_read_package(mut disk, manifest_path)? } catch {
-                    blood.drive_core.WorkspaceFault.Missing { .. } => continue
+                let manifest = try { luce.drive_core.pkg_read_package(mut disk, manifest_path)? } catch {
+                    luce.drive_core.WorkspaceFault.Missing { .. } => continue
                     err => fail pkg_workspace_fault(err)
                 }
                 if manifest.name == dep_name { return .Some(rel) }

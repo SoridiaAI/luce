@@ -1015,7 +1015,7 @@ test "PoolEnvScan honors first-wins and ignores prefix and suffix near-matches" 
     assert env_scan_buffer_limit(buf, bad_total, 1u64, EnvCase.Exact) == 0u64
     assert env_scan_buffer_limit(buf, bad_total, 3u64, EnvCase.Exact) == 0u64
 
-    let p1: u64 = env_test_put(buf, 0u64, "MY_BLOOD_THREADS=1");
+    let p1: u64 = env_test_put(buf, 0u64, "MY_LUCE_THREADS=1");
     rt_store_u8(buf, p1, 0u8);
     let p2: u64 = env_test_put(buf, p1 + 1u64, "LUCE_THREADS=6");
     rt_store_u8(buf, p2, 0u8);
@@ -1030,11 +1030,11 @@ test "PoolEnvScan honors first-wins and ignores prefix and suffix near-matches" 
     assert env_scan_buffer_limit(buf, s2 + 1u64, 1u64, EnvCase.Exact) == 6u64
     assert env_scan_buffer_limit(buf, s1 + 1u64, 3u64, EnvCase.Exact) == 0u64
 
-    let lower: u64 = env_test_put(buf, 0u64, "blood_threads=5");
+    let lower: u64 = env_test_put(buf, 0u64, "luce_threads=5");
     rt_store_u8(buf, lower, 0u8);
     assert env_scan_buffer_limit(buf, lower + 1u64, 1u64, EnvCase.Exact) == 0u64
     assert env_scan_buffer_limit(buf, lower + 1u64, 3u64, EnvCase.WinKey) == 5u64
-    let mixed: u64 = env_test_put(buf, 0u64, "Blood_Threads=5");
+    let mixed: u64 = env_test_put(buf, 0u64, "Luce_Threads=5");
     rt_store_u8(buf, mixed, 0u8);
     assert env_scan_buffer_limit(buf, mixed + 1u64, 1u64, EnvCase.WinKey) == 5u64
     assert env_scan_buffer_limit(buf, mixed + 1u64, 3u64, EnvCase.Exact) == 0u64
@@ -1146,7 +1146,7 @@ test "procargs2_env_offset and pool_env_limit_procargs2 parse Darwin KERN_PROCAR
 test "pool_env_limit_fd scans Linux environ files across chunk boundaries and NUL rules" {
     if std.os.target_os() != 0u8 || std.perf.steps() != 0u64 { return }
     provide { std.sys.LuceOs } {
-        let dir: str = std.os.temp_dir("/tmp", "blood-pool-env")?
+        let dir: str = std.os.temp_dir("/tmp", "luce-pool-env")?
         defer { let _ = (try std.os.remove_all(dir)).ok() }
         let straddle: Vec<u8> = Vec.new()
         straddle.push_str("PAD=")
@@ -1430,9 +1430,9 @@ test "the sanitizer flags come from exact LUCE_RT_SCRUB=1 and LUCE_RT_NOCACHE=1 
 }
 
 test "Windows sanitizer env matching handles mixed-case LUCE_RT_* keys while Exact stays case-sensitive" {
-    let lower_p = c_string("blood_rt_scrub=1")
-    let mixed_n = c_string("Blood_Rt_Nocache=1")
-    let bad_val = c_string("blood_rt_scrub=10")
+    let lower_p = c_string("luce_rt_scrub=1")
+    let mixed_n = c_string("Luce_Rt_Nocache=1")
+    let bad_val = c_string("luce_rt_scrub=10")
     assert !env_is_case(lower_p, "LUCE_RT_SCRUB=1", EnvCase.Exact)
     assert env_is_case(lower_p, "LUCE_RT_SCRUB=1", EnvCase.WinKey)
     assert env_is_case(mixed_n, "LUCE_RT_NOCACHE=1", EnvCase.WinKey)
@@ -1444,7 +1444,7 @@ test "Windows sanitizer env matching handles mixed-case LUCE_RT_* keys while Exa
     rt_store_u64(env, 24u64, 0u64)
     assert sanitize_word_in(0u64, env, EnvCase.Exact) == CACHE_SAN_INIT
     assert sanitize_word_in(0u64, env, EnvCase.WinKey) == CACHE_SAN_INIT | CACHE_SCRUB_ON | CACHE_NOCACHE_ON
-    let lower_g = c_string("blood_rt_guard=1")
+    let lower_g = c_string("luce_rt_guard=1")
     rt_store_u64(env, 16u64, lower_g)
     assert sanitize_word_in(0u64, env, EnvCase.Exact) == CACHE_SAN_INIT
     assert sanitize_word_in(0u64, env, EnvCase.WinKey) == CACHE_SAN_INIT | CACHE_SCRUB_ON | CACHE_NOCACHE_ON | CACHE_GUARD_ON
@@ -2921,7 +2921,7 @@ test "prof_env_fd rejects unset, stdio, negative, overflow, and non-digit values
         "LUCE_PROFILE_STATS_FD=0x3",
         "LUCE_PROFILE_STATS_FD=1048577",
         "LUCE_PROFILE_STATS_FD=999999999999999999999",
-        "blood_profile_stats_fd=3",
+        "luce_profile_stats_fd=3",
     ]
     let env: u64 = rt_alloc(16u64)
     rt_store_u64(env, 8u64, 0u64)
@@ -3178,7 +3178,7 @@ test "rt_prof_init_env rejects closed fd, mismatched PPID, and skips fcntl when 
 test "prof_emit_exit_to_fd emits incomplete marker without hanging when lock is held" {
     if std.os.target_os() >= 2u8 { return }
     provide { std.sys.LuceOs } {
-        let path: str = "/tmp/blood-prof-lock-test-${std.os.current_pid()}.tsv"
+        let path: str = "/tmp/luce-prof-lock-test-${std.os.current_pid()}.tsv"
         defer { std.os.unlink_quiet(path.clone()) }
         let wfd = std.os.open(path.clone(), std.os.O_WRONLY | std.os.O_CREAT | std.os.O_TRUNC, 384u32)?
         let wraw: i32 = wfd.borrow().raw_fd()
@@ -3198,7 +3198,7 @@ test "prof_emit_exit_to_fd emits incomplete marker without hanging when lock is 
         let out = std.bytes.Bytes.with_capacity(n.to_u64())
         for i in 0..n.to_u64() { out.push_byte(buf[i]) }
         let text: str = out.to_str()?
-        assert text.starts_with("blood.profile.stats.v1\t")
+        assert text.starts_with("luce.profile.stats.v1\t")
         assert text.contains("\nincomplete\t1\n")
         assert !text.contains("site\t")
     }
@@ -3206,7 +3206,7 @@ test "prof_emit_exit_to_fd emits incomplete marker without hanging when lock is 
 
 priv fn prof_test_emit_once() -> str needs { std.sys.LuceOs } fails { std.os.Errno, std.Malformed } {
     if std.os.target_os() >= 2u8 { return "" }
-    let path: str = "/tmp/blood-prof-inf-${std.os.current_pid()}-${std.sync.next_unique_id()}.tsv"
+    let path: str = "/tmp/luce-prof-inf-${std.os.current_pid()}-${std.sync.next_unique_id()}.tsv"
     let wfd = std.os.open(path.clone(), std.os.O_RDWR | std.os.O_CREAT | std.os.O_EXCL, 384u32)?
     defer { std.os.unlink_quiet(path.clone()) }
     let raw: i32 = wfd.borrow().raw_fd()
@@ -3265,7 +3265,7 @@ test "prof_emit_exit_to_fd flags in-flight peer jobs and non-owner exit even whe
         std.rt.atomic_store_at<u64>(inf_slot, 0u64, std.sync.Ordering.SeqCst)
         tls_set(TLS_PROF_STATE, PROF_TLS_OWNER)
         let t_ok: str = prof_test_emit_once()?
-        assert t_ok.starts_with("blood.profile.stats.v1\t") && !t_ok.contains("incomplete")
+        assert t_ok.starts_with("luce.profile.stats.v1\t") && !t_ok.contains("incomplete")
         // 2. Owner inside its own nested helper job (inflight == my_depth == 1) -> complete.
         assert rt_prof_job_enter()
         assert std.rt.atomic_load_at<u64>(inf_slot, std.sync.Ordering.SeqCst) == 1u64
@@ -4603,7 +4603,7 @@ test "prof_live 64-shard table tracks exact cross-shard peak under MT contention
 
     // 5. Reentrant prof_emit_exit_to_fd emits scalar-only header + incomplete inside child_report.
     provide { std.sys.LuceOs, std.sys.SystemEnv, std.sys.SystemFs, std.test.TrapChild } {
-        let td = std.test.TempDir.with_prefix("blood-prof-reent-exit")?
+        let td = std.test.TempDir.with_prefix("luce-prof-reent-exit")?
         let path = "${td.path()}/exit.tsv"
         defer { std.test.TempDir.close_quiet(move td) }
         let (status, _) = std.test.child_report({ =>
@@ -4621,7 +4621,7 @@ test "prof_live 64-shard table tracks exact cross-shard peak under MT contention
         assert status == 0
         let raw_bytes = std.sys.Fs.read(path)?
         let rtxt = raw_bytes.to_str()?
-        assert rtxt.starts_with("blood.profile.stats.v1\t")
+        assert rtxt.starts_with("luce.profile.stats.v1\t")
         assert rtxt.contains("\nincomplete\t1\n")
         assert !rtxt.contains("live_total\t")
         assert !rtxt.contains("site\t")

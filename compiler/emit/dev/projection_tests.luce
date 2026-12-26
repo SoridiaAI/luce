@@ -1,4 +1,4 @@
-namespace blood.emit
+namespace luce.emit
 
 /// Traps when `ok` is false, reporting the forbidden outer `Tasks` access.
 priv fn forbid_outer_projection_tasks<T: ?Discard>(ok: bool) -> T requires ok {
@@ -52,7 +52,7 @@ priv fn make_declined_projection_work(count: u64) -> Vec<DevWork> fails { std.Ma
     let work: Vec<DevWork> = Vec.with_capacity(count)
     for i in 0..count {
         let unit = ed_sample_fn_unit(100 + i)?
-        let node = blood.query.CloseNode.Inst(unit.content)
+        let node = luce.query.CloseNode.Inst(unit.content)
         work.push(DevWork {
             node,
             unit,
@@ -69,7 +69,7 @@ priv fn make_declined_projection_work(count: u64) -> Vec<DevWork> fails { std.Ma
 priv fn emit_dev_repo_root() -> str needs { std.sys.Fs, std.sys.Env } {
     let env_root = std.sys.Env.var("LUCE_REPO_ROOT") ?? ""
     if env_root != "" { return env_root }
-    let anchor = "compiler/emit/dev/projection.blood"
+    let anchor = "compiler/emit/dev/projection.luce"
     for base in [".", "..", "../..", "../../.."] {
         if std.sys.Fs.exists("$base/$anchor") ?? false { return base.clone() }
     }
@@ -77,7 +77,7 @@ priv fn emit_dev_repo_root() -> str needs { std.sys.Fs, std.sys.Env } {
 }
 
 /// Returns whether `tokens[at..]` begins with the exact non-quoted token texts in `expected`.
-priv fn tokens_match_texts(tokens: [blood.LexToken], at: u64, expected: [str]) -> bool {
+priv fn tokens_match_texts(tokens: [luce.LexToken], at: u64, expected: [str]) -> bool {
     if at + expected.len() > tokens.len() { return false }
     for j in 0..expected.len() {
         let tok = tokens[at + j]
@@ -126,7 +126,7 @@ test "dev_direct_parts stays live inside an outer PoolTasks worker and preserves
     missing_own.rt_mode = .Resident
     missing_own.function.counted = .None
     let bad_unit = ed_sample_fn_unit(200)?
-    let bad_node = blood.query.CloseNode.Inst(bad_unit.content)
+    let bad_node = luce.query.CloseNode.Inst(bad_unit.content)
     work.push(DevWork {
         node: bad_node,
         unit: bad_unit,
@@ -173,14 +173,14 @@ test "compiler/emit/dev non-test sources bind OffPoolTasks in dev_direct_parts a
         let entries = std.sys.Fs.list(dir)?
         let names: Vec<str> = [
             e.name.clone() for e in entries
-            if e.kind is .File && e.name.ends_with(".blood")
-                && !blood.drive_core.is_test_file_path("compiler/emit/dev/${e.name}")
+            if e.kind is .File && e.name.ends_with(".luce")
+                && !luce.drive_core.is_test_file_path("compiler/emit/dev/${e.name}")
         ]
         assert names.len() >= 1
         let saw_binding = false
         for name in names {
             let text = std.sys.Fs.read_text("$dir/$name")?
-            let tokens = blood.parse_lex(text)?
+            let tokens = luce.parse_lex(text)?
             let view = tokens.view_of()
             let in_dev_direct_parts = false
             for i in 0..view.len() {
@@ -188,7 +188,7 @@ test "compiler/emit/dev non-test sources bind OffPoolTasks in dev_direct_parts a
                 if tok.kind is .Word {
                     assert tok.text != "PoolTasks"
                 }
-                if name == "projection.blood" {
+                if name == "projection.luce" {
                     if !(tok.kind is .Quoted) && tok.text == "fn" && i + 1 < view.len() {
                         in_dev_direct_parts = view[i + 1].kind is .Word && view[i + 1].text == "dev_direct_parts"
                     }

@@ -1,7 +1,7 @@
 /// Tests for the `Advice` idiom rules: `SilentTryDiscard`, `RemoveFrontInLoop`,
 /// `SwappableStrParams`, `RedundantIsBeforeMatch`, `CloneThenClear`,
 /// `ManualForElse`, and `IndexedForMut`.
-namespace blood.lint;
+namespace luce.lint;
 
 priv const ID_BASE: str = "namespace std;\n@derive(Copy)\nenum Result<T, E> { Ok { value: T }, Err { error: E } }\nnamespace demo;\n@derive(Copy)\nstruct Boom {}\nfn fallible() -> u64 fails { Boom } { fail Boom {} }\nfn fallible_unit() fails { Boom } { fail Boom {} }\n"
 
@@ -22,7 +22,7 @@ test "lint SilentTryDiscard: skips defer, errdefer, propagate, coalesce, used tr
     assert LintReport.count_rule(lint(snippet_subject("${ID_BASE}fn f() -> bool { (try fallible()) is .Ok(_) }", 4)?, LintConfig.empty()), RuleId.SilentTryDiscard) == 0
     assert LintReport.count_rule(lint(snippet_subject("${ID_BASE}fn f() -> std.Result<u64, Boom> { loop (i: u64 = 0u64) { if i == 0u64 { continue(1u64) } else { try fallible() } } }", 4)?, LintConfig.empty()), RuleId.SilentTryDiscard) == 0
     assert LintReport.count_rule(lint(snippet_parsed_subject("${ID_BASE}test \"t\" { let _ = try fallible(); }", 4)?, LintConfig.empty()), RuleId.SilentTryDiscard) == 0
-    let in_test = LintSubject { path: "demo_tests.blood", ..snippet_subject("${ID_BASE}fn f() { let _ = try fallible_unit() }", 4)? }
+    let in_test = LintSubject { path: "demo_tests.luce", ..snippet_subject("${ID_BASE}fn f() { let _ = try fallible_unit() }", 4)? }
     assert LintReport.count_rule(lint(in_test, LintConfig.empty()), RuleId.SilentTryDiscard) == 0
 }
 
@@ -71,10 +71,10 @@ priv fn id_find_rule(rep: LintReport, rule: RuleId) -> Option<LintFinding> {
     } else { Option<LintFinding>.None }
 }
 
-priv fn id_cfg_has_intr(g: blood.cfg.Cfg, want: blood.intrinsics.IntrinsicId, depth: u64) -> bool {
+priv fn id_cfg_has_intr(g: luce.cfg.Cfg, want: luce.intrinsics.IntrinsicId, depth: u64) -> bool {
     if depth >= 8u64 { return false }
     for oi in 0..g.ops.rows.len() {
-        let blood.cfg.Op.Intrinsic { row, .. } = g.ops.rows[oi] else { continue }
+        let luce.cfg.Op.Intrinsic { row, .. } = g.ops.rows[oi] else { continue }
         if row == want { return true }
     }
     for ci in 0..g.closures.rows.len() {
@@ -83,7 +83,7 @@ priv fn id_cfg_has_intr(g: blood.cfg.Cfg, want: blood.intrinsics.IntrinsicId, de
     false
 }
 
-priv fn id_checked_has_intr(c: blood.Checked, want: blood.intrinsics.IntrinsicId) -> bool {
+priv fn id_checked_has_intr(c: luce.Checked, want: luce.intrinsics.IntrinsicId) -> bool {
     if id_cfg_has_intr(c.cfg, want, 0u64) { return true }
     for op in c.ops { if id_cfg_has_intr(op, want, 0u64) { return true } }
     if c.step_cfg is Option.Some(sc) && id_cfg_has_intr(sc, want, 0u64) { return true }
@@ -92,22 +92,22 @@ priv fn id_checked_has_intr(c: blood.Checked, want: blood.intrinsics.IntrinsicId
 
 /// Item `target` of a std-realm snippet as an open stored draft with its checked graph, so
 /// `@intrinsic` declarations resolve under the `std/` path.
-priv fn id_std_open_draft_subject(src: str, target: u32) -> LintSubject fails { blood.Rejected, blood.Unsupported } {
-    let path = "std/lint_idiom_probe.blood"
-    let surf = blood.parse(src)?
+priv fn id_std_open_draft_subject(src: str, target: u32) -> LintSubject fails { luce.Rejected, luce.Unsupported } {
+    let path = "std/lint_idiom_probe.luce"
+    let surf = luce.parse(src)?
     let names = test_empty_names()
-    let defs: Vec<blood.Hash> = []
-    let sigs: Vec<blood.Sig> = []
+    let defs: Vec<luce.Hash> = []
+    let sigs: Vec<luce.Sig> = []
     let edges: Vec<Vec<Option<u32>>> = []
     let names_by_row: Vec<str> = []
     for i: u64 in 0..target.to_u64() {
         let it = surf.items[i]
-        let pres = blood.resolve.resolve_presented_at(surf, i.to_u32(), names, path)?
+        let pres = luce.resolve.resolve_presented_at(surf, i.to_u32(), names, path)?
         let env = test_sigs_for(pres.draft.def, defs, sigs, edges)
         env.names = names_by_row.clone()
-        let sig = blood.check.sig_of(pres.draft.def, env)?
+        let sig = luce.check.sig_of(pres.draft.def, env)?
         let h = test_hash(i)
-        let full = blood.surface_binding(surf, it)
+        let full = luce.surface_binding(surf, it)
         names_by_row.push(full.clone())
         names.bindings.insert(full.clone(), h)
         names.by_hash.insert(h, [full])
@@ -116,21 +116,21 @@ priv fn id_std_open_draft_subject(src: str, target: u32) -> LintSubject fails { 
         sigs.push(sig)
     }
     let item = surf.items[target.to_u64()]
-    let pres = blood.resolve.resolve_presented_at(surf, target, names, path)?
+    let pres = luce.resolve.resolve_presented_at(surf, target, names, path)?
     let env = test_sigs_for(pres.draft.def, defs, sigs, edges)
     env.names = names_by_row.clone()
-    let sig = blood.check.sig_of(pres.draft.def, env)?
+    let sig = luce.check.sig_of(pres.draft.def, env)?
     let (checked, closed) = snippet_checked_draft(pres.draft, env)?
-    let full = blood.surface_binding(surf, item)
+    let full = luce.surface_binding(surf, item)
     LintSubject {
         def_name: full.clone(),
         visibility: Visibility.Public,
         def: pres.draft.def.clone(),
         open: pres.draft.open.clone(),
-        checked: Option<blood.Checked>.Some(blood.Checked { def: pres.draft.def, ..checked }),
-        sig: Option<blood.Sig>.Some(sig),
+        checked: Option<luce.Checked>.Some(luce.Checked { def: pres.draft.def, ..checked }),
+        sig: Option<luce.Sig>.Some(sig),
         env: closed,
-        presentation: Option<blood.Presentation>.Some(pres.presentation),
+        presentation: Option<luce.Presentation>.Some(pres.presentation),
     }
 }
 
@@ -180,7 +180,7 @@ test "lint CloneThenClear: flags clone followed by empty list or clear as advice
     assert perf_draft_count(ok_cond, 8, RuleId.CloneThenClear)? == 0
     let ok_shadow = "${base}fn probe(v: std.Vec<u64>) { let v = v.clone(); v = []; sink(v) }\n"
     assert perf_draft_count(ok_shadow, 8, RuleId.CloneThenClear)? == 0
-    let in_test = LintSubject { path: "demo_tests.blood", ..snippet_draft_subject(bad_empty, 8)? }
+    let in_test = LintSubject { path: "demo_tests.luce", ..snippet_draft_subject(bad_empty, 8)? }
     assert LintReport.count_rule(lint(in_test, LintConfig.empty()), RuleId.CloneThenClear) == 0
 
     let ok_custom = "namespace demo;\nstruct FrameReader { limit: u64 }\nfn FrameReader.clear(mut r: FrameReader) { () }\nfn keep(r: FrameReader) { () }\nfn probe(mut r: FrameReader) { let snap = r.clone(); r.clear(); keep(snap) }\n"
@@ -194,14 +194,14 @@ test "lint CloneThenClear: flags clone followed by empty list or clear as advice
     let ctc_sub = snippet_draft_subject(bad_empty, 8)?
     let Option.Some(ctc_c) = ctc_sub.checked else { assert false; return }
     let ctc_step = ctc_c.cfg.clone()
-    ctc_step.blocks = blood.Column.new<blood.cfg.BlockId, blood.cfg.Block>()
+    ctc_step.blocks = luce.Column.new<luce.cfg.BlockId, luce.cfg.Block>()
     let ctc_step_sub = LintSubject {
-        checked: Option.Some(blood.Checked { cfg: blood.cfg.Cfg { entry: blood.Ordinal.of(0u64) }, ops: [], step_cfg: Option.Some(ctc_step), ..ctc_c.clone() }),
+        checked: Option.Some(luce.Checked { cfg: luce.cfg.Cfg { entry: luce.Ordinal.of(0u64) }, ops: [], step_cfg: Option.Some(ctc_step), ..ctc_c.clone() }),
         ..ctc_sub.clone()
     }
     assert LintReport.count_rule(lint(ctc_step_sub, LintConfig.empty()), RuleId.CloneThenClear) == 1
     let ctc_none_sub = LintSubject {
-        checked: Option.Some(blood.Checked { cfg: blood.cfg.Cfg { entry: blood.Ordinal.of(0u64) }, ops: [], step_cfg: Option.None, ..ctc_c }),
+        checked: Option.Some(luce.Checked { cfg: luce.cfg.Cfg { entry: luce.Ordinal.of(0u64) }, ops: [], step_cfg: Option.None, ..ctc_c }),
         ..ctc_sub
     }
     assert LintReport.count_rule(lint(ctc_none_sub, LintConfig.empty()), RuleId.CloneThenClear) == 0
@@ -433,7 +433,7 @@ fn use_u64(x: u64) { let _ = x }
     let ok_outer_loop_wraps_single_pop = "${base}fn probe(mut v: std.Vec<u64>) { for _i in 0..4u64 { v.reverse(); loop { let _ = v.try_pop(); break } } }\n"
     assert perf_draft_count(ok_outer_loop_wraps_single_pop, 12, RuleId.ReversePopDrain)? == 0
 
-    let in_test = LintSubject { path: "demo_tests.blood", ..snippet_draft_subject(bad_loop, 12)? }
+    let in_test = LintSubject { path: "demo_tests.luce", ..snippet_draft_subject(bad_loop, 12)? }
     assert LintReport.count_rule(lint(in_test, LintConfig.empty()), RuleId.ReversePopDrain) == 0
 }
 
@@ -516,19 +516,19 @@ fn next_val() -> u64 { 1u64 }
     let raw_sub = snippet_draft_subject(bad_sibling, 11)?
     let Option.Some(raw_c) = raw_sub.checked else { assert false; return }
     let draft_sub = LintSubject {
-        checked: Option.Some(blood.Checked { def: raw_sub.def.clone(), ..raw_c.clone() }),
+        checked: Option.Some(luce.Checked { def: raw_sub.def.clone(), ..raw_c.clone() }),
         ..raw_sub.clone()
     }
     assert LintReport.count_rule(lint(draft_sub.clone(), LintConfig.empty()), RuleId.WhilePushGrow) == 1
     let wstep = raw_c.cfg.clone()
-    wstep.blocks = blood.Column.new<blood.cfg.BlockId, blood.cfg.Block>()
+    wstep.blocks = luce.Column.new<luce.cfg.BlockId, luce.cfg.Block>()
     let step_sub = LintSubject {
-        checked: Option.Some(blood.Checked { def: draft_sub.def.clone(), cfg: blood.cfg.Cfg { entry: blood.Ordinal.of(0u64) }, ops: [], step_cfg: Option.Some(wstep), ..raw_c.clone() }),
+        checked: Option.Some(luce.Checked { def: draft_sub.def.clone(), cfg: luce.cfg.Cfg { entry: luce.Ordinal.of(0u64) }, ops: [], step_cfg: Option.Some(wstep), ..raw_c.clone() }),
         ..draft_sub.clone()
     }
     assert LintReport.count_rule(lint(step_sub, LintConfig.empty()), RuleId.WhilePushGrow) == 1
     let none_sub = LintSubject {
-        checked: Option.Some(blood.Checked { def: draft_sub.def.clone(), cfg: blood.cfg.Cfg { entry: blood.Ordinal.of(0u64) }, ops: [], step_cfg: Option.None, ..raw_c }),
+        checked: Option.Some(luce.Checked { def: draft_sub.def.clone(), cfg: luce.cfg.Cfg { entry: luce.Ordinal.of(0u64) }, ops: [], step_cfg: Option.None, ..raw_c }),
         ..draft_sub
     }
     assert LintReport.count_rule(lint(none_sub, LintConfig.empty()), RuleId.WhilePushGrow) == 0
@@ -554,7 +554,7 @@ pub fn fill_field(mut h: Holder) {
 }
 """
     // Vec(0), len(1), push(2), Holder(3), fill(4), fill_field(5)
-    let ext_paths: Vec<str> = ["main.blood", "src/lib.blood", "compiler/user_pass.blood"]
+    let ext_paths: Vec<str> = ["main.luce", "src/lib.luce", "compiler/user_pass.luce"]
     for p in move ext_paths {
         let sub = LintSubject { path: p, ..snippet_draft_subject(ext_src, 4)? }
         let rep = lint(sub, LintConfig.empty())
@@ -569,7 +569,7 @@ pub fn fill_field(mut h: Holder) {
             && s.contains("Vec.filled(need, val)")
             && s.contains("v.resize_u8(need, val)")
     }
-    let field_sub = LintSubject { path: "main.blood", ..snippet_draft_subject(ext_src, 5)? }
+    let field_sub = LintSubject { path: "main.luce", ..snippet_draft_subject(ext_src, 5)? }
     let field_rep = lint(field_sub, LintConfig.empty())
     assert LintReport.count_rule(field_rep, RuleId.WhilePushGrow) == 1
     assert id_find_rule(field_rep, RuleId.WhilePushGrow) is Option.Some(ff)
@@ -1017,11 +1017,11 @@ fn read_box(b: Box) -> u64 { b.other }
     let bad_array_sub = snippet_draft_subject(bad_array, 11)?
     let Option.Some(bad_array_chk) = bad_array_sub.checked else { assert false; return }
     let bad_array_refused = try {
-        let _ = blood.check.contract_checked_local_cfg(blood.check.LawEdge { def: blood.zero_hash(), op: Option<u32>.None }, bad_array_sub.def, bad_array_chk.cfg, bad_array_sub.env)?
+        let _ = luce.check.contract_checked_local_cfg(luce.check.LawEdge { def: luce.zero_hash(), op: Option<u32>.None }, bad_array_sub.def, bad_array_chk.cfg, bad_array_sub.env)?
         false
     } catch {
-        blood.Unsupported { feature: blood.Feature.Construct { what: blood.Construct.For }, .. } => true
-        blood.Unsupported { .. } => false
+        luce.Unsupported { feature: luce.Feature.Construct { what: luce.Construct.For }, .. } => true
+        luce.Unsupported { .. } => false
     }
     assert bad_array_refused
 
@@ -1034,7 +1034,7 @@ fn read_box(b: Box) -> u64 { b.other }
     // and `law_edges_cfg` rejects it; production `qt_law_local` and `luce lint` both read the draft.
     assert LintReport.count_rule(lint(snippet_subject(pure_dot_array, 2)?, LintConfig.empty()), RuleId.IndexedForMut) == 1
     let remap_sub = pure_dot_sub.clone()
-    remap_sub.def.slots[0].target = blood.zero_hash()
+    remap_sub.def.slots[0].target = luce.zero_hash()
     assert LintReport.count_rule(lint(remap_sub, LintConfig.empty()), RuleId.IndexedForMut) == 0
     let sentinel_sub = pure_dot_sub.clone()
     sentinel_sub.env.slot[0] = std.u32.MAX
@@ -1116,14 +1116,14 @@ fn read_box(b: Box) -> u64 { b.other }
     assert perf_draft_count(ok_closure_captures_xs_i, 12, RuleId.IndexedForMut)? == 0
 
     let view_sub = snippet_draft_subject(bad_slice, 11)?
-    let blood.DefKind.Fn { func } = view_sub.def.kind.clone() else { assert false; return }
+    let luce.DefKind.Fn { func } = view_sub.def.kind.clone() else { assert false; return }
     let binder_ty = match func.params[0].binder {
         std.meta.Binder.View { ty } => ty
         std.meta.Binder.Mut { ty } => ty
         std.meta.Binder.Move { ty } => ty
     }
     func.params[0].binder = std.meta.Binder.View { ty: binder_ty }
-    view_sub.def.kind = blood.DefKind.Fn { func }
+    view_sub.def.kind = luce.DefKind.Fn { func }
     assert LintReport.count_rule(lint(view_sub, LintConfig.empty()), RuleId.IndexedForMut) == 0
 
     let vec_buf_base = """
@@ -1136,32 +1136,32 @@ namespace demo;
     let ok_vec_items_buf_len = "${vec_buf_base}fn probe(mut v: std.Vec<u64>) { for i in 0u64..v.items.len() { v.items[i] = 1u64 } }\n"
     let raw_ok_buf = id_std_open_draft_subject(ok_vec_items_buf_len, 3)?
     if raw_ok_buf.checked is Option.Some(c) {
-        assert id_checked_has_intr(c, blood.intrinsics.IntrinsicId.BufLen)
+        assert id_checked_has_intr(c, luce.intrinsics.IntrinsicId.BufLen)
         assert LintReport.count_rule(lint(raw_ok_buf, LintConfig.empty()), RuleId.IndexedForMut) == 0
     } else { assert false }
     let bad_vec_buf_len = "${vec_buf_base}fn probe(mut v: std.Vec<u64>) { for i in 0u64..v.len() { v[i] = 1u64 } }\n"
     let raw_bad_buf = id_std_open_draft_subject(bad_vec_buf_len, 3)?
     if raw_bad_buf.checked is Option.Some(c) {
-        assert id_checked_has_intr(c, blood.intrinsics.IntrinsicId.BufLen)
+        assert id_checked_has_intr(c, luce.intrinsics.IntrinsicId.BufLen)
         assert LintReport.count_rule(lint(raw_bad_buf, LintConfig.empty()), RuleId.IndexedForMut) == 1
     } else { assert false }
     let struct_vec_base = "${vec_buf_base}struct S { v: std.Vec<u64> }\n"
     let ok_struct_vec_items_buf_len = "${struct_vec_base}fn probe(mut s: S) { for i in 0u64..s.v.items.len() { s.v.items[i] = 1u64 } }\n"
     let raw_ok_struct_buf = id_std_open_draft_subject(ok_struct_vec_items_buf_len, 4)?
     if raw_ok_struct_buf.checked is Option.Some(c) {
-        assert id_checked_has_intr(c, blood.intrinsics.IntrinsicId.BufLen)
+        assert id_checked_has_intr(c, luce.intrinsics.IntrinsicId.BufLen)
         assert LintReport.count_rule(lint(raw_ok_struct_buf, LintConfig.empty()), RuleId.IndexedForMut) == 0
     } else { assert false }
     let bad_struct_vec_buf_len = "${struct_vec_base}fn probe(mut s: S) { for i in 0u64..s.v.len() { s.v[i] = 1u64 } }\n"
     let raw_bad_struct_buf = id_std_open_draft_subject(bad_struct_vec_buf_len, 4)?
     if raw_bad_struct_buf.checked is Option.Some(c) {
-        assert id_checked_has_intr(c, blood.intrinsics.IntrinsicId.BufLen)
+        assert id_checked_has_intr(c, luce.intrinsics.IntrinsicId.BufLen)
         assert LintReport.count_rule(lint(raw_bad_struct_buf, LintConfig.empty()), RuleId.IndexedForMut) == 1
     } else { assert false }
     let ok_vec_items_in_mut_loop = "${vec_buf_base}fn probe(mut vs: [std.Vec<u64>]) { for v in mut vs { for i in 0u64..v.items.len() { v.items[i] = 1u64 } } }\n"
     let raw_mut_loop_buf = id_std_open_draft_subject(ok_vec_items_in_mut_loop, 3)?
     if raw_mut_loop_buf.checked is Option.Some(c) {
-        assert id_checked_has_intr(c, blood.intrinsics.IntrinsicId.BufLen)
+        assert id_checked_has_intr(c, luce.intrinsics.IntrinsicId.BufLen)
         assert LintReport.count_rule(lint(raw_mut_loop_buf, LintConfig.empty()), RuleId.IndexedForMut) == 0
     } else { assert false }
 
@@ -1227,7 +1227,7 @@ namespace demo;
     assert perf_draft_count(bad_manual_list_0_dot, 6, RuleId.IndexedForMut)? == 1
 }
 
-priv fn id_ops_make_view(mut ops: Vec<blood.DefOpSig>) {
+priv fn id_ops_make_view(mut ops: Vec<luce.DefOpSig>) {
     for i in 0..ops.len() {
         for j in 0..ops[i].params.len() {
             let b = ops[i].params[j].binder
@@ -1240,20 +1240,20 @@ priv fn id_ops_make_view(mut ops: Vec<blood.DefOpSig>) {
 }
 
 priv fn id_service_make_view(mut subject: LintSubject) {
-    let blood.DefKind.Service { origin, ops, shareable, default_layer, defaults, attrs } = subject.def.kind.clone() else { return }
+    let luce.DefKind.Service { origin, ops, shareable, default_layer, defaults, attrs } = subject.def.kind.clone() else { return }
     id_ops_make_view(mut ops)
-    subject.def.kind = blood.DefKind.Service { origin, ops, shareable, default_layer, defaults, attrs }
+    subject.def.kind = luce.DefKind.Service { origin, ops, shareable, default_layer, defaults, attrs }
 }
 
 priv fn id_trait_make_view(mut subject: LintSubject) {
-    let blood.DefKind.Trait { origin, type_params, ops, deriver_fn, attrs, uses, outputs, forward_derives, attr_owner, expand_derives, defaults } = subject.def.kind.clone() else { return }
+    let luce.DefKind.Trait { origin, type_params, ops, deriver_fn, attrs, uses, outputs, forward_derives, attr_owner, expand_derives, defaults } = subject.def.kind.clone() else { return }
     id_ops_make_view(mut ops)
-    subject.def.kind = blood.DefKind.Trait { origin, type_params, ops, deriver_fn, attrs, uses, outputs, forward_derives, attr_owner, expand_derives, defaults }
+    subject.def.kind = luce.DefKind.Trait { origin, type_params, ops, deriver_fn, attrs, uses, outputs, forward_derives, attr_owner, expand_derives, defaults }
 }
 
 priv fn id_has_open_dot_word(subject: LintSubject, word: str) -> bool {
     for o in subject.open {
-        if o is blood.Open.DotCall { member, .. } && member == word { return true }
+        if o is luce.Open.DotCall { member, .. } && member == word { return true }
     }
     false
 }
@@ -1376,13 +1376,13 @@ namespace demo;
     let guarded_slice = "${slice_len_base}fn probe(mut v: std.Vec<u64>) { for i in 0u64..std.slice.len<u64>(v) { if v[i] == 0u64 { v[i] = 1u64 } } }\n"
     let guarded_sub = id_std_open_draft_subject(guarded_slice, 4)?
     if guarded_sub.checked is Option.Some(c) {
-        assert id_checked_has_intr(c, blood.intrinsics.IntrinsicId.SliceLen)
+        assert id_checked_has_intr(c, luce.intrinsics.IntrinsicId.SliceLen)
         assert LintReport.count_rule(lint(guarded_sub, LintConfig.empty()), RuleId.IndexedForMut) == 0
     } else { assert false }
     let uncond_slice = "${slice_len_base}fn probe(mut v: std.Vec<u64>) { for i in 0u64..std.slice.len<u64>(v) { v[i] = 1u64 } }\n"
     let uncond_sub = id_std_open_draft_subject(uncond_slice, 4)?
     if uncond_sub.checked is Option.Some(c) {
-        assert id_checked_has_intr(c, blood.intrinsics.IntrinsicId.SliceLen)
+        assert id_checked_has_intr(c, luce.intrinsics.IntrinsicId.SliceLen)
         assert LintReport.count_rule(lint(uncond_sub, LintConfig.empty()), RuleId.IndexedForMut) == 1
     } else { assert false }
 }
@@ -1477,7 +1477,7 @@ namespace demo;
     let buf_push = "${push_base}fn probe(mut rows: [buf<u64>]) { for i in 0u64..rows.len { rows[i].push(1u64) } }\n"
     let push_sub = id_std_open_draft_subject(buf_push, 1)?
     if push_sub.checked is Option.Some(c) {
-        assert id_checked_has_intr(c, blood.intrinsics.IntrinsicId.BufPush)
+        assert id_checked_has_intr(c, luce.intrinsics.IntrinsicId.BufPush)
         assert LintReport.count_rule(lint(push_sub, LintConfig.empty()), RuleId.IndexedForMut) == 1
     } else { assert false }
 
@@ -1492,13 +1492,13 @@ namespace demo;
     let guarded_len = "${len_base}fn probe(mut v: std.Vec<u64>) { for i in 0u64..v.len() { if v[i] == 0u64 { v[i] = 1u64 } } }\n"
     let guarded_sub = id_std_open_draft_subject(guarded_len, 3)?
     if guarded_sub.checked is Option.Some(c) {
-        assert id_checked_has_intr(c, blood.intrinsics.IntrinsicId.BufLen)
+        assert id_checked_has_intr(c, luce.intrinsics.IntrinsicId.BufLen)
         assert LintReport.count_rule(lint(guarded_sub, LintConfig.empty()), RuleId.IndexedForMut) == 0
     } else { assert false }
     let uncond_len = "${len_base}fn probe(mut v: std.Vec<u64>) { for i in 0u64..v.len() { v[i] = 1u64 } }\n"
     let uncond_sub = id_std_open_draft_subject(uncond_len, 3)?
     if uncond_sub.checked is Option.Some(c) {
-        assert id_checked_has_intr(c, blood.intrinsics.IntrinsicId.BufLen)
+        assert id_checked_has_intr(c, luce.intrinsics.IntrinsicId.BufLen)
         assert LintReport.count_rule(lint(uncond_sub, LintConfig.empty()), RuleId.IndexedForMut) == 1
     } else { assert false }
 }
@@ -1596,7 +1596,7 @@ fn S.peek(x: S) -> u64 { x.v }
     let take_vec = "${base}fn probe(mut v: std.Vec<S>) { for i in 0u64..v.len() { v[i] = S { v: 1u64 }; let _ = v[i].take() } }\n"
     let take_sub = snippet_draft_subject(take_vec, 5)?
     if take_sub.checked is Option.Some(c) {
-        assert id_checked_has_intr(c, blood.intrinsics.IntrinsicId.BufGet)
+        assert id_checked_has_intr(c, luce.intrinsics.IntrinsicId.BufGet)
         assert LintReport.count_rule(lint(take_sub.clone(), LintConfig.empty()), RuleId.IndexedForMut) == 0
     } else { assert false }
     assert LintReport.count_rule(lint(snippet_subject(take_vec, 5)?, LintConfig.empty()), RuleId.IndexedForMut) == 0
@@ -1614,33 +1614,33 @@ fn S.peek(x: S) -> u64 { x.v }
 
 test "lint IndexedForMut: depth-15 std.Vec receiver and for-in-mut element field alias" {
     let name_sub = id_test_vec_sub()?
-    let g = blood.cfg.Cfg { entry: blood.Ordinal.of(0u64) }
-    g.types.nodes.push(blood.TyNode.Named { slot: blood.SlotPath { slots: [0u16] }, args: [] })
-    g.types.nodes.push(blood.TyNode.Buf { elem: blood.Ordinal.of(0u64) })
-    let root = blood.cfg.Root.Local { local: blood.Ordinal.of(0u64) }
-    let all_steps: Vec<blood.cfg.Step> = []
-    for k in 0..15u64 { all_steps.push(blood.cfg.Step.Field { index: k.to_u32() }) }
-    all_steps.push(blood.cfg.Step.Field { index: 0u32 })
-    all_steps.push(blood.cfg.Step.Element { at: blood.Ordinal.of(0u64) })
-    let places: Vec<blood.cfg.PlaceId> = []
+    let g = luce.cfg.Cfg { entry: luce.Ordinal.of(0u64) }
+    g.types.nodes.push(luce.TyNode.Named { slot: luce.SlotPath { slots: [0u16] }, args: [] })
+    g.types.nodes.push(luce.TyNode.Buf { elem: luce.Ordinal.of(0u64) })
+    let root = luce.cfg.Root.Local { local: luce.Ordinal.of(0u64) }
+    let all_steps: Vec<luce.cfg.Step> = []
+    for k in 0..15u64 { all_steps.push(luce.cfg.Step.Field { index: k.to_u32() }) }
+    all_steps.push(luce.cfg.Step.Field { index: 0u32 })
+    all_steps.push(luce.cfg.Step.Element { at: luce.Ordinal.of(0u64) })
+    let places: Vec<luce.cfg.PlaceId> = []
     for depth in 0..18u64 {
-        let steps: Vec<blood.cfg.Step> = []
+        let steps: Vec<luce.cfg.Step> = []
         for i in 0..depth { steps.push(all_steps[i]) }
-        let ty: blood.TyId = if depth == 15u64 { blood.Ordinal.of(0u64) } else if depth == 16u64 { blood.Ordinal.of(1u64) } else { blood.TY_ZERO }
-        let up = if depth == 0u64 { Option<blood.cfg.PlaceId>.None } else { Option<blood.cfg.PlaceId>.Some(places[depth - 1u64]) }
-        let pl = blood.push_id(mut g.places, blood.cfg.Place { root, steps, ty, path: blood.Ordinal.of(0u64), up })
+        let ty: luce.TyId = if depth == 15u64 { luce.Ordinal.of(0u64) } else if depth == 16u64 { luce.Ordinal.of(1u64) } else { luce.TY_ZERO }
+        let up = if depth == 0u64 { Option<luce.cfg.PlaceId>.None } else { Option<luce.cfg.PlaceId>.Some(places[depth - 1u64]) }
+        let pl = luce.push_id(mut g.places, luce.cfg.Place { root, steps, ty, path: luce.Ordinal.of(0u64), up })
         places.push(pl)
     }
     let out = Set.new<u64>()
     id_cfg_record_indexed_recv(name_sub.clone(), g, 17u64, 77u32, mut out)
     assert out.contains((77u64 << 8u64) | 15u64)
 
-    let g_union = blood.cfg.Cfg { entry: blood.Ordinal.of(0u64) }
-    g_union.types.nodes.push(blood.TyNode.Slice { elem: blood.Ordinal.of(0u64) })
-    let u_steps: Vec<blood.cfg.Step> = [blood.cfg.Step.UnionField { index: 0u32 }]
-    let p_parent = blood.push_id(mut g_union.places, blood.cfg.Place { root, steps: u_steps.clone(), ty: blood.Ordinal.of(0u64), path: blood.Ordinal.of(0u64), up: Option<blood.cfg.PlaceId>.None })
-    u_steps.push(blood.cfg.Step.Element { at: blood.Ordinal.of(0u64) })
-    let _ = blood.push_id(mut g_union.places, blood.cfg.Place { root, steps: u_steps, ty: blood.TY_ZERO, path: blood.Ordinal.of(0u64), up: Option<blood.cfg.PlaceId>.Some(p_parent) })
+    let g_union = luce.cfg.Cfg { entry: luce.Ordinal.of(0u64) }
+    g_union.types.nodes.push(luce.TyNode.Slice { elem: luce.Ordinal.of(0u64) })
+    let u_steps: Vec<luce.cfg.Step> = [luce.cfg.Step.UnionField { index: 0u32 }]
+    let p_parent = luce.push_id(mut g_union.places, luce.cfg.Place { root, steps: u_steps.clone(), ty: luce.Ordinal.of(0u64), path: luce.Ordinal.of(0u64), up: Option<luce.cfg.PlaceId>.None })
+    u_steps.push(luce.cfg.Step.Element { at: luce.Ordinal.of(0u64) })
+    let _ = luce.push_id(mut g_union.places, luce.cfg.Place { root, steps: u_steps, ty: luce.TY_ZERO, path: luce.Ordinal.of(0u64), up: Option<luce.cfg.PlaceId>.Some(p_parent) })
     let out_u = Set.new<u64>()
     id_cfg_record_indexed_recv(name_sub, g_union, 1u64, 77u32, mut out_u)
     assert out_u.len() == 0
@@ -1663,9 +1663,9 @@ priv fn id_perf_test_ctx() -> PerfIdiomCtx {
     }
 }
 
-priv fn id_test_vec_sub() -> LintSubject fails { blood.Rejected, blood.Unsupported } {
+priv fn id_test_vec_sub() -> LintSubject fails { luce.Rejected, luce.Unsupported } {
     let sub = snippet_draft_subject("namespace demo;\nfn probe() { () }\n", 0)?
-    sub.env = cf_vec_env(blood.STD_VEC_ORIGIN, blood.DeclOwnership.Affine)
+    sub.env = cf_vec_env(luce.STD_VEC_ORIGIN, luce.DeclOwnership.Affine)
     sub
 }
 
@@ -1684,13 +1684,13 @@ test "lint IndexedForMut: destructured for-in-mut alias, compacted env dot owner
     let owner_src = "namespace demo;\nstruct Tag {}\nstruct Item { v: u64 }\nconst K: Tag = Tag {}\nfn Tag.peek(t: Tag, mut x: Item) {}\nfn probe(mut xs: [Item]) { for i in 0u64..xs.len { K.peek(mut xs[i]) } }\n"
     let owner_draft = snippet_draft_subject(owner_src, 4u32)?
     let Option.Some(call_eid) = cf_find_call_eid(owner_draft, 2u64, "peek") else { assert false; return }
-    let Option.Some(target) = blood.check.dot_owner_call_ref(owner_draft.def.exprs[call_eid.to_u64()], owner_draft.def.exprs) else { assert false; return }
-    let blood.DefRef.External { slot } = owner_draft.def.refs[target.id] else { assert false; return }
+    let Option.Some(target) = luce.check.dot_owner_call_ref(owner_draft.def.exprs[call_eid.to_u64()], owner_draft.def.exprs) else { assert false; return }
+    let luce.DefRef.External { slot } = owner_draft.def.refs[target.id] else { assert false; return }
     let Option.Some(k_row) = def_slot_env_row_in(owner_draft.def, owner_draft.env, slot) else { assert false; return }
     let tag_row: u32 = 0u32
     let found_tag = false
     for r in 0..owner_draft.env.sig_count() {
-        if owner_draft.env.sig_view(r).node is blood.SigNode.Struct { fields, .. } && fields.len() == 0u64 {
+        if owner_draft.env.sig_view(r).node is luce.SigNode.Struct { fields, .. } && fields.len() == 0u64 {
             tag_row = r.to_u32()
             found_tag = true
             break
@@ -1699,7 +1699,7 @@ test "lint IndexedForMut: destructured for-in-mut alias, compacted env dot owner
     assert found_tag
     assert tag_row.to_u64() != k_row
     owner_draft.env.slot[slot.to_u64()] = tag_row
-    assert blood.row_at(owner_draft.env, blood.SlotPath { slots: [slot] }) is Option.Some(r_old) && r_old == tag_row
+    assert luce.row_at(owner_draft.env, luce.SlotPath { slots: [slot] }) is Option.Some(r_old) && r_old == tag_row
     let id_ctx = id_perf_test_ctx()
     assert id_dot_owner_drop(owner_draft, mut id_ctx, call_eid) is Option.Some(false)
     assert LintReport.count_rule(lint(owner_draft, LintConfig.empty()), RuleId.IndexedForMut) == 1
@@ -1710,7 +1710,7 @@ test "lint IndexedForMut: destructured for-in-mut alias, compacted env dot owner
     assert id_dot_owner_drop(missing_open, mut c1, call_eid) is Option.None
 
     let oob_callee = owner_draft.clone()
-    oob_callee.open = [blood.Open.DotCall { expr: call_eid, member: "foo" }]
+    oob_callee.open = [luce.Open.DotCall { expr: call_eid, member: "foo" }]
     let call_ci = call_eid.to_u64()
     if oob_callee.def.exprs[call_ci] is std.meta.ExprNode.Call { callee, type_args, has_member, member, args } {
         oob_callee.def.exprs[call_ci] = std.meta.ExprNode.Call {
@@ -1725,18 +1725,18 @@ test "lint IndexedForMut: destructured for-in-mut alias, compacted env dot owner
     assert id_dot_owner_drop(oob_callee, mut c2, call_eid) is Option.None
 
     let non_open = owner_draft.clone()
-    non_open.open = [blood.Open.DotCall { expr: call_eid, member: "not_a_variant" }]
-    let blood.DefRef.External { slot: drop_slot } = non_open.def.refs[target.id] else { assert false; return }
+    non_open.open = [luce.Open.DotCall { expr: call_eid, member: "not_a_variant" }]
+    let luce.DefRef.External { slot: drop_slot } = non_open.def.refs[target.id] else { assert false; return }
     let Option.Some(drop_row) = def_slot_env_row_in(non_open.def, non_open.env, drop_slot) else { assert false; return }
-    non_open.env.sigs[drop_row].node = blood.SigNode.Struct {
-        origin: blood.NominalOrigin { a: 0u64, b: 0u64 },
+    non_open.env.sigs[drop_row].node = luce.SigNode.Struct {
+        origin: luce.NominalOrigin { a: 0u64, b: 0u64 },
         fields: [],
-        ownership: blood.DeclOwnership.Affine,
+        ownership: luce.DeclOwnership.Affine,
     }
     let c3 = id_perf_test_ctx()
     assert id_dot_owner_drop(non_open, mut c3, call_eid) is Option.Some(true)
     if non_open.def.exprs[call_ci] is std.meta.ExprNode.Call { callee, .. } {
-        non_open.def.refs[callee.id] = blood.DefRef.External { slot: 0u16 }
+        non_open.def.refs[callee.id] = luce.DefRef.External { slot: 0u16 }
     } else { assert false; return }
     let c4 = id_perf_test_ctx()
     assert id_dot_owner_drop(non_open, mut c4, call_eid) is Option.Some(false)
@@ -1745,7 +1745,7 @@ test "lint IndexedForMut: destructured for-in-mut alias, compacted env dot owner
     let bf_take = "${bf_base}fn probe(mut h: VHolder, j: u64) { for i in 0u64..std.Vec.len(h.v) { h.v[i][j + 1u64] = Outer { f: S { v: 1u64 } }; let _ = h.v[i][j + 1u64].f.take() } }\n"
     let bf_sub = snippet_draft_subject(bf_take, 9)?
     if bf_sub.checked is Option.Some(c) {
-        assert id_checked_has_intr(c, blood.intrinsics.IntrinsicId.BufGet)
+        assert id_checked_has_intr(c, luce.intrinsics.IntrinsicId.BufGet)
         assert LintReport.count_rule(lint(bf_sub.clone(), LintConfig.empty()), RuleId.IndexedForMut) == 0
     } else { assert false }
     assert LintReport.count_rule(lint(snippet_subject(bf_take, 9)?, LintConfig.empty()), RuleId.IndexedForMut) == 0
@@ -1754,135 +1754,135 @@ test "lint IndexedForMut: destructured for-in-mut alias, compacted env dot owner
     assert LintReport.count_rule(lint(snippet_subject(bf_peek, 9)?, LintConfig.empty()), RuleId.IndexedForMut) == 1
 
     let cfg_sub = id_test_vec_sub()?
-    let g_chain = blood.cfg.Cfg { entry: blood.Ordinal.of(0u64) }
+    let g_chain = luce.cfg.Cfg { entry: luce.Ordinal.of(0u64) }
     g_chain.types.nodes = [
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [0u16] }, args: [] },
-        blood.TyNode.Buf { elem: blood.Ordinal.of(0u64) },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [0u16] }, args: [] },
+        luce.TyNode.Buf { elem: luce.Ordinal.of(0u64) },
     ]
-    let t0 = blood.push_id(mut g_chain.temps, blood.TY_ZERO)
-    let t1 = blood.push_id(mut g_chain.temps, blood.TY_ZERO)
-    let t2 = blood.push_id(mut g_chain.temps, blood.TY_ZERO)
-    let t3 = blood.push_id(mut g_chain.temps, blood.TY_ZERO)
-    let p_vec = blood.push_id(mut g_chain.places, blood.cfg.Place {
-        root: blood.cfg.Root.Local { local: blood.Ordinal.of(0u64) },
-        steps: [blood.cfg.Step.Field { index: 0u32 }],
-        ty: blood.Ordinal.of(0u64),
-        path: blood.Ordinal.of(0u64),
-        up: Option<blood.cfg.PlaceId>.None,
+    let t0 = luce.push_id(mut g_chain.temps, luce.TY_ZERO)
+    let t1 = luce.push_id(mut g_chain.temps, luce.TY_ZERO)
+    let t2 = luce.push_id(mut g_chain.temps, luce.TY_ZERO)
+    let t3 = luce.push_id(mut g_chain.temps, luce.TY_ZERO)
+    let p_vec = luce.push_id(mut g_chain.places, luce.cfg.Place {
+        root: luce.cfg.Root.Local { local: luce.Ordinal.of(0u64) },
+        steps: [luce.cfg.Step.Field { index: 0u32 }],
+        ty: luce.Ordinal.of(0u64),
+        path: luce.Ordinal.of(0u64),
+        up: Option<luce.cfg.PlaceId>.None,
     })
-    let p_buf = blood.push_id(mut g_chain.places, blood.cfg.Place {
-        root: blood.cfg.Root.Local { local: blood.Ordinal.of(0u64) },
-        steps: [blood.cfg.Step.Field { index: 0u32 }, blood.cfg.Step.Field { index: 0u32 }],
-        ty: blood.Ordinal.of(1u64),
-        path: blood.Ordinal.of(0u64),
-        up: Option<blood.cfg.PlaceId>.Some(p_vec),
+    let p_buf = luce.push_id(mut g_chain.places, luce.cfg.Place {
+        root: luce.cfg.Root.Local { local: luce.Ordinal.of(0u64) },
+        steps: [luce.cfg.Step.Field { index: 0u32 }, luce.cfg.Step.Field { index: 0u32 }],
+        ty: luce.Ordinal.of(1u64),
+        path: luce.Ordinal.of(0u64),
+        up: Option<luce.cfg.PlaceId>.Some(p_vec),
     })
-    let u_buf = blood.push_id(mut g_chain.uses, blood.cfg.UseSite {
+    let u_buf = luce.push_id(mut g_chain.uses, luce.cfg.UseSite {
         place: p_buf,
-        how: blood.cfg.Use.Value,
-        op: blood.Ordinal.of(3u64),
+        how: luce.cfg.Use.Value,
+        op: luce.Ordinal.of(3u64),
     })
-    let _ = blood.push_id(mut g_chain.ops, blood.cfg.Op.Intrinsic { dst: t3, row: blood.intrinsics.IntrinsicId.BufGet, args: [blood.cfg.Arg.Temp { temp: t2 }] })
-    let _ = blood.push_id(mut g_chain.ops, blood.cfg.Op.Intrinsic { dst: t2, row: blood.intrinsics.IntrinsicId.BufGet, args: [blood.cfg.Arg.Temp { temp: t1 }] })
-    let _ = blood.push_id(mut g_chain.ops, blood.cfg.Op.Intrinsic { dst: t1, row: blood.intrinsics.IntrinsicId.BufGet, args: [blood.cfg.Arg.Temp { temp: t0 }] })
-    let _ = blood.push_id(mut g_chain.ops, blood.cfg.Op.Read { dst: t0, site: u_buf })
+    let _ = luce.push_id(mut g_chain.ops, luce.cfg.Op.Intrinsic { dst: t3, row: luce.intrinsics.IntrinsicId.BufGet, args: [luce.cfg.Arg.Temp { temp: t2 }] })
+    let _ = luce.push_id(mut g_chain.ops, luce.cfg.Op.Intrinsic { dst: t2, row: luce.intrinsics.IntrinsicId.BufGet, args: [luce.cfg.Arg.Temp { temp: t1 }] })
+    let _ = luce.push_id(mut g_chain.ops, luce.cfg.Op.Intrinsic { dst: t1, row: luce.intrinsics.IntrinsicId.BufGet, args: [luce.cfg.Arg.Temp { temp: t0 }] })
+    let _ = luce.push_id(mut g_chain.ops, luce.cfg.Op.Read { dst: t0, site: u_buf })
     let chain_ctx = id_perf_test_ctx()
     let chain_origins: Vec<IdTempOrigin> = []
-    id_cfg_record_indexed_arg(cfg_sub.clone(), g_chain.clone(), blood.cfg.Arg.Temp { temp: t3 }, 77u32, false, true, mut chain_origins, mut chain_ctx)
+    id_cfg_record_indexed_arg(cfg_sub.clone(), g_chain.clone(), luce.cfg.Arg.Temp { temp: t3 }, 77u32, false, true, mut chain_origins, mut chain_ctx)
     assert chain_ctx.call_arg_move.contains((77u64 << 8u64) | 1u64)
     let chain_ctl_origins: Vec<IdTempOrigin> = []
-    id_cfg_record_indexed_arg(cfg_sub.clone(), g_chain, blood.cfg.Arg.Temp { temp: t0 }, 88u32, false, true, mut chain_ctl_origins, mut chain_ctx)
+    id_cfg_record_indexed_arg(cfg_sub.clone(), g_chain, luce.cfg.Arg.Temp { temp: t0 }, 88u32, false, true, mut chain_ctl_origins, mut chain_ctx)
     assert !chain_ctx.call_arg_move.contains((88u64 << 8u64) | 1u64)
 
-    let g_site = blood.cfg.Cfg { entry: blood.Ordinal.of(0u64) }
+    let g_site = luce.cfg.Cfg { entry: luce.Ordinal.of(0u64) }
     g_site.types.nodes = [
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [0u16] }, args: [] },
-        blood.TyNode.Buf { elem: blood.Ordinal.of(0u64) },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [0u16] }, args: [] },
+        luce.TyNode.Buf { elem: luce.Ordinal.of(0u64) },
     ]
-    let t_site = blood.push_id(mut g_site.temps, blood.TY_ZERO)
-    let p_site_vec = blood.push_id(mut g_site.places, blood.cfg.Place {
-        root: blood.cfg.Root.Local { local: blood.Ordinal.of(0u64) },
-        steps: [blood.cfg.Step.Field { index: 0u32 }],
-        ty: blood.Ordinal.of(0u64),
-        path: blood.Ordinal.of(0u64),
-        up: Option<blood.cfg.PlaceId>.None,
+    let t_site = luce.push_id(mut g_site.temps, luce.TY_ZERO)
+    let p_site_vec = luce.push_id(mut g_site.places, luce.cfg.Place {
+        root: luce.cfg.Root.Local { local: luce.Ordinal.of(0u64) },
+        steps: [luce.cfg.Step.Field { index: 0u32 }],
+        ty: luce.Ordinal.of(0u64),
+        path: luce.Ordinal.of(0u64),
+        up: Option<luce.cfg.PlaceId>.None,
     })
-    let p_site_buf = blood.push_id(mut g_site.places, blood.cfg.Place {
-        root: blood.cfg.Root.Local { local: blood.Ordinal.of(0u64) },
-        steps: [blood.cfg.Step.Field { index: 0u32 }, blood.cfg.Step.Field { index: 0u32 }],
-        ty: blood.Ordinal.of(1u64),
-        path: blood.Ordinal.of(0u64),
-        up: Option<blood.cfg.PlaceId>.Some(p_site_vec),
+    let p_site_buf = luce.push_id(mut g_site.places, luce.cfg.Place {
+        root: luce.cfg.Root.Local { local: luce.Ordinal.of(0u64) },
+        steps: [luce.cfg.Step.Field { index: 0u32 }, luce.cfg.Step.Field { index: 0u32 }],
+        ty: luce.Ordinal.of(1u64),
+        path: luce.Ordinal.of(0u64),
+        up: Option<luce.cfg.PlaceId>.Some(p_site_vec),
     })
-    let site_u_buf = blood.push_id(mut g_site.uses, blood.cfg.UseSite {
+    let site_u_buf = luce.push_id(mut g_site.uses, luce.cfg.UseSite {
         place: p_site_buf,
-        how: blood.cfg.Use.Value,
-        op: blood.Ordinal.of(0u64),
+        how: luce.cfg.Use.Value,
+        op: luce.Ordinal.of(0u64),
     })
-    let _ = blood.push_id(mut g_site.ops, blood.cfg.Op.Intrinsic { dst: t_site, row: blood.intrinsics.IntrinsicId.BufGet, args: [blood.cfg.Arg.Site { site: site_u_buf }] })
-    let p_proj = blood.push_id(mut g_site.places, blood.cfg.Place {
-        root: blood.cfg.Root.Temp { temp: t_site },
-        steps: [blood.cfg.Step.Field { index: 0u32 }],
-        ty: blood.TY_ZERO,
-        path: blood.Ordinal.of(0u64),
-        up: Option<blood.cfg.PlaceId>.None,
+    let _ = luce.push_id(mut g_site.ops, luce.cfg.Op.Intrinsic { dst: t_site, row: luce.intrinsics.IntrinsicId.BufGet, args: [luce.cfg.Arg.Site { site: site_u_buf }] })
+    let p_proj = luce.push_id(mut g_site.places, luce.cfg.Place {
+        root: luce.cfg.Root.Temp { temp: t_site },
+        steps: [luce.cfg.Step.Field { index: 0u32 }],
+        ty: luce.TY_ZERO,
+        path: luce.Ordinal.of(0u64),
+        up: Option<luce.cfg.PlaceId>.None,
     })
-    let site_arg = blood.push_id(mut g_site.uses, blood.cfg.UseSite {
+    let site_arg = luce.push_id(mut g_site.uses, luce.cfg.UseSite {
         place: p_proj,
-        how: blood.cfg.Use.Value,
-        op: blood.Ordinal.of(0u64),
+        how: luce.cfg.Use.Value,
+        op: luce.Ordinal.of(0u64),
     })
     let site_ctx = id_perf_test_ctx()
     let site_origins: Vec<IdTempOrigin> = []
-    id_cfg_record_indexed_arg(cfg_sub.clone(), g_site, blood.cfg.Arg.Site { site: site_arg }, 77u32, false, true, mut site_origins, mut site_ctx)
+    id_cfg_record_indexed_arg(cfg_sub.clone(), g_site, luce.cfg.Arg.Site { site: site_arg }, 77u32, false, true, mut site_origins, mut site_ctx)
     assert site_ctx.call_arg_move.contains((77u64 << 8u64) | 1u64)
 
-    let g_union2 = blood.cfg.Cfg { entry: blood.Ordinal.of(0u64) }
+    let g_union2 = luce.cfg.Cfg { entry: luce.Ordinal.of(0u64) }
     g_union2.types.nodes = [
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [0u16] }, args: [] },
-        blood.TyNode.Buf { elem: blood.Ordinal.of(0u64) },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [0u16] }, args: [] },
+        luce.TyNode.Buf { elem: luce.Ordinal.of(0u64) },
     ]
-    let t_union = blood.push_id(mut g_union2.temps, blood.TY_ZERO)
-    let p_union_vec = blood.push_id(mut g_union2.places, blood.cfg.Place {
-        root: blood.cfg.Root.Local { local: blood.Ordinal.of(0u64) },
-        steps: [blood.cfg.Step.Field { index: 0u32 }],
-        ty: blood.Ordinal.of(0u64),
-        path: blood.Ordinal.of(0u64),
-        up: Option<blood.cfg.PlaceId>.None,
+    let t_union = luce.push_id(mut g_union2.temps, luce.TY_ZERO)
+    let p_union_vec = luce.push_id(mut g_union2.places, luce.cfg.Place {
+        root: luce.cfg.Root.Local { local: luce.Ordinal.of(0u64) },
+        steps: [luce.cfg.Step.Field { index: 0u32 }],
+        ty: luce.Ordinal.of(0u64),
+        path: luce.Ordinal.of(0u64),
+        up: Option<luce.cfg.PlaceId>.None,
     })
-    let p_union_buf = blood.push_id(mut g_union2.places, blood.cfg.Place {
-        root: blood.cfg.Root.Local { local: blood.Ordinal.of(0u64) },
-        steps: [blood.cfg.Step.Field { index: 0u32 }, blood.cfg.Step.Field { index: 0u32 }],
-        ty: blood.Ordinal.of(1u64),
-        path: blood.Ordinal.of(0u64),
-        up: Option<blood.cfg.PlaceId>.Some(p_union_vec),
+    let p_union_buf = luce.push_id(mut g_union2.places, luce.cfg.Place {
+        root: luce.cfg.Root.Local { local: luce.Ordinal.of(0u64) },
+        steps: [luce.cfg.Step.Field { index: 0u32 }, luce.cfg.Step.Field { index: 0u32 }],
+        ty: luce.Ordinal.of(1u64),
+        path: luce.Ordinal.of(0u64),
+        up: Option<luce.cfg.PlaceId>.Some(p_union_vec),
     })
-    let union_u_buf = blood.push_id(mut g_union2.uses, blood.cfg.UseSite {
+    let union_u_buf = luce.push_id(mut g_union2.uses, luce.cfg.UseSite {
         place: p_union_buf,
-        how: blood.cfg.Use.Value,
-        op: blood.Ordinal.of(0u64),
+        how: luce.cfg.Use.Value,
+        op: luce.Ordinal.of(0u64),
     })
-    let _ = blood.push_id(mut g_union2.ops, blood.cfg.Op.Intrinsic { dst: t_union, row: blood.intrinsics.IntrinsicId.BufGet, args: [blood.cfg.Arg.Site { site: union_u_buf }] })
-    let p_union_proj = blood.push_id(mut g_union2.places, blood.cfg.Place {
-        root: blood.cfg.Root.Temp { temp: t_union },
-        steps: [blood.cfg.Step.UnionField { index: 0u32 }],
-        ty: blood.TY_ZERO,
-        path: blood.Ordinal.of(0u64),
-        up: Option<blood.cfg.PlaceId>.None,
+    let _ = luce.push_id(mut g_union2.ops, luce.cfg.Op.Intrinsic { dst: t_union, row: luce.intrinsics.IntrinsicId.BufGet, args: [luce.cfg.Arg.Site { site: union_u_buf }] })
+    let p_union_proj = luce.push_id(mut g_union2.places, luce.cfg.Place {
+        root: luce.cfg.Root.Temp { temp: t_union },
+        steps: [luce.cfg.Step.UnionField { index: 0u32 }],
+        ty: luce.TY_ZERO,
+        path: luce.Ordinal.of(0u64),
+        up: Option<luce.cfg.PlaceId>.None,
     })
-    let union_arg = blood.push_id(mut g_union2.uses, blood.cfg.UseSite {
+    let union_arg = luce.push_id(mut g_union2.uses, luce.cfg.UseSite {
         place: p_union_proj,
-        how: blood.cfg.Use.Value,
-        op: blood.Ordinal.of(0u64),
+        how: luce.cfg.Use.Value,
+        op: luce.Ordinal.of(0u64),
     })
     let union_ctx = id_perf_test_ctx()
     let union_origins: Vec<IdTempOrigin> = []
-    id_cfg_record_indexed_arg(cfg_sub, g_union2, blood.cfg.Arg.Site { site: union_arg }, 77u32, false, true, mut union_origins, mut union_ctx)
+    id_cfg_record_indexed_arg(cfg_sub, g_union2, luce.cfg.Arg.Site { site: union_arg }, 77u32, false, true, mut union_origins, mut union_ctx)
     assert !union_ctx.call_arg_move.contains((77u64 << 8u64) | 1u64)
 }
 
 /// The draft def with its slots remapped through `subject.env`, as production `qt_law_local` does.
-priv fn id_draft_law_def(subject: LintSubject) -> blood.Def {
+priv fn id_draft_law_def(subject: LintSubject) -> luce.Def {
     let d = subject.def.clone()
     let nslots = d.slots.len()
     for i in 0..nslots {
@@ -1893,13 +1893,13 @@ priv fn id_draft_law_def(subject: LintSubject) -> blood.Def {
     d
 }
 
-priv fn id_contract_ok(subject: LintSubject, op: Option<u32>, g: blood.cfg.Cfg) -> bool {
+priv fn id_contract_ok(subject: LintSubject, op: Option<u32>, g: luce.cfg.Cfg) -> bool {
     let d_law = id_draft_law_def(subject)
     try {
-        let _ = blood.check.contract_checked_local_cfg(blood.check.LawEdge { def: blood.zero_hash(), op: op }, d_law, g, subject.env)?
+        let _ = luce.check.contract_checked_local_cfg(luce.check.LawEdge { def: luce.zero_hash(), op: op }, d_law, g, subject.env)?
         true
     } catch {
-        blood.Unsupported { .. } => false
+        luce.Unsupported { .. } => false
     }
 }
 
@@ -1956,18 +1956,18 @@ struct Cell { n: u64 }
     assert id_contract_ok(two_sub, Option<u32>.Some(0u32), two_chk.ops[0])
     assert !id_contract_ok(two_sub, Option<u32>.Some(1u32), two_chk.ops[1])
     let Option.Some(two_finding) = id_find_rule(two_rep, RuleId.IndexedForMut) else { assert false; return }
-    let blood.Site.Expr { id: two_fid } = two_finding.site else { assert false; return }
+    let luce.Site.Expr { id: two_fid } = two_finding.site else { assert false; return }
     let two_def = two_sub.def.clone()
-    let blood.DefKind.Impl { type_params: two_tp, target: two_impl_target, args: two_impl_args, self_type: two_impl_self, ops: two_ops, derive_site: two_ds } = two_def.kind else { assert false; return }
+    let luce.DefKind.Impl { type_params: two_tp, target: two_impl_target, args: two_impl_args, self_type: two_impl_self, ops: two_ops, derive_site: two_ds } = two_def.kind else { assert false; return }
     assert two_ops.len() == 2u64 && two_ops[0].name == "first" && two_ops[1].name == "second"
     assert id_expr_contains_id(two_sub, two_ops[1].func.body, two_fid)
     assert !id_expr_contains_id(two_sub, two_ops[0].func.body, two_fid)
 
     let Option.Some(two_sig) = two_sub.sig.clone() else { assert false; return }
-    let blood.SigNode.Impl { target: sig_target, args: sig_args, self_ty: sig_self, op_needs: sig_needs, op_inline: sig_inline, .. } = two_sig.node.clone() else { assert false; return }
+    let luce.SigNode.Impl { target: sig_target, args: sig_args, self_ty: sig_self, op_needs: sig_needs, op_inline: sig_inline, .. } = two_sig.node.clone() else { assert false; return }
 
     let rev_sub = two_sub.clone()
-    rev_sub.def.kind = blood.DefKind.Impl {
+    rev_sub.def.kind = luce.DefKind.Impl {
         type_params: two_tp,
         target: two_impl_target,
         args: two_impl_args,
@@ -1975,8 +1975,8 @@ struct Cell { n: u64 }
         ops: [two_ops[1].clone(), two_ops[0].clone()],
         derive_site: two_ds,
     }
-    rev_sub.sig = Option.Some(blood.Sig {
-        node: blood.SigNode.Impl {
+    rev_sub.sig = Option.Some(luce.Sig {
+        node: luce.SigNode.Impl {
             target: sig_target.clone(),
             args: sig_args.clone(),
             self_ty: sig_self,
@@ -1989,13 +1989,13 @@ struct Cell { n: u64 }
     let rev_rep = lint(rev_sub, LintConfig.empty())
     assert LintReport.count_rule(rev_rep, RuleId.IndexedForMut) == 1
     let Option.Some(rev_finding) = id_find_rule(rev_rep, RuleId.IndexedForMut) else { assert false; return }
-    let blood.Site.Expr { id: rev_fid } = rev_finding.site else { assert false; return }
+    let luce.Site.Expr { id: rev_fid } = rev_finding.site else { assert false; return }
     assert id_expr_contains_id(rev_sub, two_ops[1].func.body, rev_fid)
     assert !id_expr_contains_id(rev_sub, two_ops[0].func.body, rev_fid)
 
     let dup_sub = two_sub.clone()
-    dup_sub.sig = Option.Some(blood.Sig {
-        node: blood.SigNode.Impl {
+    dup_sub.sig = Option.Some(luce.Sig {
+        node: luce.SigNode.Impl {
             target: sig_target,
             args: sig_args,
             self_ty: sig_self,

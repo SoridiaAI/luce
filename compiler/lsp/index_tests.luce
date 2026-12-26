@@ -1,6 +1,6 @@
 /// Unit tests for `luce.lsp` byte-span indexing, last-good snapshots, offset mapping,
 /// and LSP 3.17 payload builders (`DocumentSymbol`, `Location`, `Diagnostic`, `Hover`).
-namespace blood.lsp;
+namespace luce.lsp;
 
 fn lsp_idx_test_def(def_index: u64, lo: u64, hi: u64, sel_lo: u64, sel_hi: u64, move exprs: Vec<IndexedExpr>) -> IndexedDef {
     IndexedDef {
@@ -129,8 +129,8 @@ test "lsp index: map_offset_to_old and SnapshotStore keep lookups aligned across
     assert map_offset_to_old("café", "cafê", 4u64) == 3u64
 
     let docs: OpenDocs = OpenDocs.new()
-    docs.open("file:///workspace/a.blood", "blood", 1i64, old_src)
-    let doc: OpenDoc = match docs.get_cloned("file:///workspace/a.blood") {
+    docs.open("file:///workspace/a.luce", "luce", 1i64, old_src)
+    let doc: OpenDoc = match docs.get_cloned("file:///workspace/a.luce") {
         Option.Some(value) => value,
         Option.None => {
             assert false
@@ -143,8 +143,8 @@ test "lsp index: map_offset_to_old and SnapshotStore keep lookups aligned across
     ])
     let snaps: SnapshotStore = SnapshotStore.new()
     snaps.record_doc(doc, idx)
-    assert snaps.len() == 1u64 && snaps.contains("file:///workspace/a.blood")
-    let snap: DocSnapshot = match snaps.get_cloned("file:///workspace/a.blood") {
+    assert snaps.len() == 1u64 && snaps.contains("file:///workspace/a.luce")
+    let snap: DocSnapshot = match snaps.get_cloned("file:///workspace/a.luce") {
         Option.Some(value) => value,
         Option.None => {
             assert false
@@ -152,7 +152,7 @@ test "lsp index: map_offset_to_old and SnapshotStore keep lookups aligned across
         },
     }
     assert snap.lookup_mapped(new_src, 29u64) == Option.Some(LookupHit { def_index: 2u64, expr_id: Option.None, span: ByteSpan { lo: 13u64, hi: 25u64 } })
-    assert snaps.remove("file:///workspace/a.blood")
+    assert snaps.remove("file:///workspace/a.luce")
     assert snaps.len() == 0u64
 }
 
@@ -197,8 +197,8 @@ test "lsp index: map_offset_to_old prefers nonempty suffix at deletion boundary"
     assert map_offset_to_old("abc", "abc", 3u64) == 3u64
 
     let docs: OpenDocs = OpenDocs.new()
-    docs.open("file:///workspace/b.blood", "blood", 1i64, old_src)
-    let doc: OpenDoc = match docs.get_cloned("file:///workspace/b.blood") {
+    docs.open("file:///workspace/b.luce", "luce", 1i64, old_src)
+    let doc: OpenDoc = match docs.get_cloned("file:///workspace/b.luce") {
         Option.Some(value) => value,
         Option.None => {
             assert false
@@ -214,7 +214,7 @@ test "lsp index: map_offset_to_old prefers nonempty suffix at deletion boundary"
     ])
     let snaps: SnapshotStore = SnapshotStore.new()
     snaps.record_doc(doc, idx)
-    let snap: DocSnapshot = match snaps.get_cloned("file:///workspace/b.blood") {
+    let snap: DocSnapshot = match snaps.get_cloned("file:///workspace/b.luce") {
         Option.Some(value) => value,
         Option.None => {
             assert false
@@ -423,7 +423,7 @@ test "lsp index: build_document_symbols preserves all symbols past MAX_SYMBOL_DE
 test "lsp index: Diagnostic, Location, and Hover builders format UTF-16 ranges and fences" {
     let src: str = "let 😀: u64 = 1\nlet b: str = \"hi\""
     let li: LineIndex = LineIndex.build(src)
-    let uri: str = "file:///workspace/a.blood"
+    let uri: str = "file:///workspace/a.luce"
 
     let rel: DiagnosticRelatedInformation = build_related_info(uri, ByteSpan.new(4u64, 8u64), li, src, PositionEncoding.Utf16, "defined here")
     assert rel.location == build_location(uri, ByteSpan.new(4u64, 8u64), li, src, PositionEncoding.Utf16)
@@ -440,14 +440,14 @@ test "lsp index: Diagnostic, Location, and Hover builders format UTF-16 ranges a
         src,
         PositionEncoding.Utf16,
     )
-    assert d_warn.source == Option.Some(DIAG_SOURCE_BLOOD)
+    assert d_warn.source == Option.Some(DIAG_SOURCE_LUCE)
     assert d_warn.range == Range { start: Position { line: 0u32, character: 8u32 }, end: Position { line: 0u32, character: 11u32 } }
 
     let d_err: Diagnostic = build_diagnostic(
         ByteSpan.new(10u64, 13u64),
         Option.Some(DIAG_ERROR),
         Option.Some("type_mismatch"),
-        Option.Some("blood-check"),
+        Option.Some("luce-check"),
         "mismatch",
         [],
         li,
@@ -478,7 +478,7 @@ test "lsp index: Diagnostic, Location, and Hover builders format UTF-16 ranges a
         },
     }
     assert h.contents.kind == MARKUP_MARKDOWN
-    assert h.contents.value.starts_with("````blood\nconst S: str = \"```\"\n````\n\n---\n\nDoc line.\n\nborrows nothing")
+    assert h.contents.value.starts_with("````luce\nconst S: str = \"```\"\n````\n\n---\n\nDoc line.\n\nborrows nothing")
     assert h.range == Option.Some(Range { start: Position { line: 0u32, character: 4u32 }, end: Position { line: 0u32, character: 6u32 } })
 }
 
@@ -489,10 +489,10 @@ test "lsp index: ByteSpan.from_item_rel matches post-prefix SourceMap.expr_spans
     let doc_src: str = "/// Line one.\n/// Café line two.\n@inline\nfn documented(v: u64) -> u64 {\n    let head = 11\n    let tail = 222222\n    head + tail + v\n}\n"
     let src: str = "${header}${short_src}${doc_src}"
     let li: LineIndex = LineIndex.build(src)
-    let path: str = "src/lsp_prefix.blood"
+    let path: str = "src/lsp_prefix.luce"
 
     // Item 1: no docs, expression `7` lies well before `prefix_bytes`.
-    let (_, short_ctx) = blood.diag.ds_stage_span_ctx(path, src, "${ns}.short_item")?
+    let (_, short_ctx) = luce.diag.ds_stage_span_ctx(path, src, "${ns}.short_item")?
     let .Some(short_anchor) = short_ctx.anchor else { assert false; return }
     let short_lo: u64 = short_anchor.file_byte_lo.to_u64()
     let short_pfx: u64 = short_ctx.smap.prefix_bytes.to_u64()
@@ -523,7 +523,7 @@ test "lsp index: ByteSpan.from_item_rel matches post-prefix SourceMap.expr_spans
     let .Some(sp_7) = found_7 else { assert false; return }
 
     // Item 2: multi-line UTF-8 doc comments + attribute + expressions before, straddling, and after `prefix_bytes`.
-    let (_, doc_ctx) = blood.diag.ds_stage_span_ctx(path, src, "${ns}.documented")?
+    let (_, doc_ctx) = luce.diag.ds_stage_span_ctx(path, src, "${ns}.documented")?
     let .Some(doc_anchor) = doc_ctx.anchor else { assert false; return }
     let doc_lo: u64 = doc_anchor.file_byte_lo.to_u64()
     let doc_pfx: u64 = doc_ctx.smap.prefix_bytes.to_u64()
@@ -550,7 +550,7 @@ test "lsp index: ByteSpan.from_item_rel matches post-prefix SourceMap.expr_spans
         let rhi: u64 = rlo + es.len.to_u64()
         assert sp.lo <= sp.hi && sp.hi <= src.len()
         assert src[sp.lo..sp.hi] == doc_body[rlo..rhi]
-        let .Some(resolved) = blood.diag.resolve_store_site(doc_ctx, blood.Site.Expr { id: i.to_u32() }) else { assert false; continue }
+        let .Some(resolved) = luce.diag.resolve_store_site(doc_ctx, luce.Site.Expr { id: i.to_u32() }) else { assert false; continue }
         assert doc_lo + resolved.span.start == sp.lo && doc_lo + resolved.span.end == sp.hi
         let slice: view str = src[sp.lo..sp.hi]
         if slice == "11" {
@@ -599,15 +599,15 @@ test "lsp index: lookup_mapped returns None inside edited spans (#3314)" {
     let old_src = "pub fn main() { 1 }\npub fn extra(w: u64) { w }"
     let old_len = old_src.len()
     let docs = OpenDocs.new()
-    docs.open("file:///workspace/h.blood", "blood", 1, old_src)
-    let .Some(doc) = docs.get_cloned("file:///workspace/h.blood") else { assert false; return }
+    docs.open("file:///workspace/h.luce", "luce", 1, old_src)
+    let .Some(doc) = docs.get_cloned("file:///workspace/h.luce") else { assert false; return }
     let idx = FileIndex.build([
         lsp_idx_test_def(1, 0, 19, 7, 11, []),
         lsp_idx_test_def(2, 20, old_len, 27, 32, []),
     ])
     let snaps = SnapshotStore.new()
     snaps.record_doc(doc, idx)
-    let .Some(snap) = snaps.get_cloned("file:///workspace/h.blood") else { assert false; return }
+    let .Some(snap) = snaps.get_cloned("file:///workspace/h.luce") else { assert false; return }
     let main_hit = LookupHit { def_index: 1, expr_id: .None, span: ByteSpan { lo: 0, hi: 19 } }
     let extra_hit = LookupHit { def_index: 2, expr_id: .None, span: ByteSpan { lo: 20, hi: old_len } }
 
@@ -645,8 +645,8 @@ test "lsp index: lookup_mapped returns None inside edited spans (#3314)" {
     let u_old = "café"
     let u_len = u_old.len()
     let u_docs = OpenDocs.new()
-    u_docs.open("file:///workspace/u.blood", "blood", 1, u_old)
-    let .Some(u_doc) = u_docs.get_cloned("file:///workspace/u.blood") else { assert false; return }
+    u_docs.open("file:///workspace/u.luce", "luce", 1, u_old)
+    let .Some(u_doc) = u_docs.get_cloned("file:///workspace/u.luce") else { assert false; return }
     let u_snaps = SnapshotStore.new()
     u_snaps.record_doc(u_doc, FileIndex.build([
         lsp_idx_test_def(1, 0, u_len, 0, u_len, [
@@ -654,7 +654,7 @@ test "lsp index: lookup_mapped returns None inside edited spans (#3314)" {
             IndexedExpr { expr_id: 11, span: ByteSpan { lo: 3, hi: u_len } },
         ]),
     ]))
-    let .Some(u_snap) = u_snaps.get_cloned("file:///workspace/u.blood") else { assert false; return }
+    let .Some(u_snap) = u_snaps.get_cloned("file:///workspace/u.luce") else { assert false; return }
     let caf_hit = LookupHit { def_index: 1, expr_id: .Some(10), span: ByteSpan { lo: 0, hi: 3 } }
     let e_hit = LookupHit { def_index: 1, expr_id: .Some(11), span: ByteSpan { lo: 3, hi: u_len } }
     assert u_snap.lookup_mapped("cafê", 2) == .Some(caf_hit)
@@ -676,8 +676,8 @@ test "lsp index: lookup_mapped returns None inside edited spans (#3314)" {
     let d_old = "cafêé"
     let d_len = d_old.len()
     let d_docs = OpenDocs.new()
-    d_docs.open("file:///workspace/d.blood", "blood", 1, d_old)
-    let .Some(d_doc) = d_docs.get_cloned("file:///workspace/d.blood") else { assert false; return }
+    d_docs.open("file:///workspace/d.luce", "luce", 1, d_old)
+    let .Some(d_doc) = d_docs.get_cloned("file:///workspace/d.luce") else { assert false; return }
     let d_snaps = SnapshotStore.new()
     d_snaps.record_doc(d_doc, FileIndex.build([
         lsp_idx_test_def(1, 0, d_len, 0, d_len, [
@@ -685,7 +685,7 @@ test "lsp index: lookup_mapped returns None inside edited spans (#3314)" {
             IndexedExpr { expr_id: 21, span: ByteSpan { lo: 5, hi: d_len } },
         ]),
     ]))
-    let .Some(d_snap) = d_snaps.get_cloned("file:///workspace/d.blood") else { assert false; return }
+    let .Some(d_snap) = d_snaps.get_cloned("file:///workspace/d.luce") else { assert false; return }
     let tail_e_hit = LookupHit { def_index: 1, expr_id: .Some(21), span: ByteSpan { lo: 5, hi: d_len } }
     assert d_snap.lookup_mapped("café", 3) == .Some(tail_e_hit)
     assert d_snap.lookup_mapped("café", 5) == .Some(tail_e_hit)

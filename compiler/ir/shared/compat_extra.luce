@@ -428,19 +428,19 @@ pub const OWN_NOMINAL_SET_THRESHOLD: u64 = 16u64
 pub struct OwnedStackCap { cell: str, live: str, head: Option<str> = Option.None, unwind_node: Option<str> = Option.None, ty: u32 }
 
 // from llvm_rt_prelude.luce
-pub const RT_HOOK_CONT_SCRATCH_RESERVE: str = "blood_rt_cont_scratch_reserve"
+pub const RT_HOOK_CONT_SCRATCH_RESERVE: str = "luce_rt_cont_scratch_reserve"
 
 // from llvm_rt_prelude.luce
-pub const RT_HOOK_PREEMPT_POLL: str = "blood_rt_preempt_poll"
+pub const RT_HOOK_PREEMPT_POLL: str = "luce_rt_preempt_poll"
 
 // from llvm_rt_prelude.luce
-pub const RT_HOOK_RESTORE_ABNORMAL_EXIT: str = "blood_restore_abnormal_exit"
+pub const RT_HOOK_RESTORE_ABNORMAL_EXIT: str = "luce_restore_abnormal_exit"
 
 // from llvm_rt_prelude.luce
-pub const RT_HOOK_RESTORE_ABNORMAL_EXIT_ASYNC: str = "blood_restore_abnormal_exit_async"
+pub const RT_HOOK_RESTORE_ABNORMAL_EXIT_ASYNC: str = "luce_restore_abnormal_exit_async"
 
 // from llvm_rt_prelude.luce
-pub const RT_HOOK_SCOPE_UNWIND: str = "blood_rt_scope_unwind"
+pub const RT_HOOK_SCOPE_UNWIND: str = "luce_rt_scope_unwind"
 
 // from body/division.luce
 @derive(Copy)
@@ -764,7 +764,7 @@ pub fn check_sym_usable(raw: str, kind: str) fails { BodyGap } {
     if raw.len() > 14u64 && raw.byte(1) == '_' && raw.byte(2) == '_' && is_reserved_glue_sym(raw) {
         fail BodyGap { reason: "$kind symbol collides with reserved glue namespace: $raw" }
     }
-    if is_reserved_global_sym(raw) && !(kind == "export" && blood.is_internal_export_hook(raw[1..raw.len()])) {
+    if is_reserved_global_sym(raw) && !(kind == "export" && luce.is_internal_export_hook(raw[1..raw.len()])) {
         fail BodyGap { reason: "$kind symbol collides with a global the unit route's own writers own: $raw" }
     }
 }
@@ -935,8 +935,8 @@ pub fn claim_fail_exit_sym_set(mut seen_syms: Set<str>, mut fail_by_def: Map<u32
 // from llvm_unit_input/verify.luce
 pub fn claim_fn_derived_syms(mut seen: Set<str>, fn_raw: str) fails { BodyGap } {
     let id = sym_ident(fn_raw)
-    claim_derived_sym(mut seen, "@__blood_cb_$id", "callback")?
-    claim_derived_sym(mut seen, "@__blood_cbctx_$id", "callback_ctx")?
+    claim_derived_sym(mut seen, "@__luce_cb_$id", "callback")?
+    claim_derived_sym(mut seen, "@__luce_cbctx_$id", "callback_ctx")?
 }
 
 // from llvm_unit_input/verify.luce
@@ -1066,7 +1066,7 @@ pub fn emit_fn_unit(raw_input: UnitInput) -> str fails { Malformed, BodyGap } {
 pub fn emit_fn_unit_at(raw_input: UnitInput, metadata_base: u64) -> UnitEmission fails { Malformed, BodyGap } {
     let shard_glue: Set<str> = Set.new()
     let em = emit_fn_unit_in_shard(raw_input.clone(), metadata_base, mut shard_glue)?
-    let out: str = "source_filename = \"blood\"\n"
+    let out: str = "source_filename = \"luce\"\n"
     push_rows_text(mut out, em.rows)
     em.ir = out
     em
@@ -1119,9 +1119,9 @@ pub fn emit_ir4(mut out: str, fe: FnEmitter, tpl: str, n: u64, a: str, b1: str, 
 // from llvm_rt_views.luce
 @inline
 priv fn emit_ir_bug(mut out: str, b: u8) {
-    out.push("\n; blood: bad IR template escape, byte ")
+    out.push("\n; luce: bad IR template escape, byte ")
     out.push_u64(b.to_u64())
-    out.push("\nblood_ir_template_escape_error\n")
+    out.push("\nluce_ir_template_escape_error\n")
 }
 
 // from llvm_rt_views.luce
@@ -1411,7 +1411,7 @@ pub fn ir_judge_cc() -> str needs { std.sys.LuceOs } {
 
 // from llvm_ir_verifier_tests.luce
 pub fn ir_judge_env(name: str) -> str needs { std.sys.LuceOs } {
-    if name.starts_with("BLOOD_") { return provide { std.sys.SystemEnv } { std.sys.env_knob(name[6u64..name.len]) } ?? "" }
+    if name.starts_with("LUCE_") { return provide { std.sys.SystemEnv } { std.sys.env_knob(name[5u64..name.len]) } ?? "" }
     provide { std.sys.SystemEnv } { std.sys.Env.var(name) } ?? ""
 }
 
@@ -1445,7 +1445,7 @@ pub fn ir_judge_null_out() -> str {
 
 // from llvm_ir_verifier_tests.luce
 pub fn ir_judge_run(cc: str, what: str, ir: str) -> Option<std.sys.Output> needs { std.sys.LuceOs } fails { std.os.Errno, std.sys.IoError } {
-    let dir = std.os.temp_dir("/tmp", "blood-ir-judge")?
+    let dir = std.os.temp_dir("/tmp", "luce-ir-judge")?
     shard_test_write("$dir/$what.ll", ir)?
     let cmd = std.sys.command(cc)
     let triple = ir_judge_triple(ir)
@@ -1466,7 +1466,7 @@ pub fn ir_judge_triple(ir: str) -> str {
         while end < ir.len && std.text.byte(ir, end) != 34 { end = end + 1 }
         if end > start { return ir[start..end].clone() }
     }
-    if ir.contains("comdat") || ir.contains(".blood_blame") { return "x86_64-unknown-linux-gnu" }
+    if ir.contains("comdat") || ir.contains(".luce_blame") { return "x86_64-unknown-linux-gnu" }
     ""
 }
 
@@ -1845,8 +1845,8 @@ pub fn struct_typedef_entry(m: BirModule, mut memo: EmitMemo, def: u32, at: u32)
 // from llvm_unit_input/verify.luce
 pub fn sym_has_derived_prefix(raw: str) -> bool {
     raw.len() > 12u64 && raw.byte(1) == '_' && raw.byte(2) == '_' && (
-        raw.starts_with("@__blood_cb_")
-        || raw.starts_with("@__blood_cbctx_")
+        raw.starts_with("@__luce_cb_")
+        || raw.starts_with("@__luce_cbctx_")
     )
 }
 

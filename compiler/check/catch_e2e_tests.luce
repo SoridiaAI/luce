@@ -2,7 +2,7 @@
 /// postfix spelling lowers to the same `Try` a leading `try` builds, a direct call wraps its
 /// own row in `?`, a compound operand keeps its own shape and its calls keep their written `?`,
 /// and a tuple variant payload resolves through the enclosing `fails` row.
-namespace blood.check;
+namespace luce.check;
 
 priv const CE_STD: str = """
 namespace std;
@@ -65,17 +65,17 @@ fn str_free_val(data: u64, cap: u64) {}
 """
 
 /// Load, check, close and run `entry` of a one-file package in the eval VM.
-priv fn ce_run(source: str, entry_name: str, seed: u64) -> u64 needs { std.sys.LuceOs } fails { blood.drive.CloseFault, blood.drive.ManifestRefusal, blood.drive_core.StageUnknown, NotFound, blood.drive_core.IoFailed, blood.drive_core.Corrupt, blood.Unsupported, blood.Rejected, std.Malformed, blood.eval.Gap, blood.eval.Trap } {
+priv fn ce_run(source: str, entry_name: str, seed: u64) -> u64 needs { std.sys.LuceOs } fails { luce.drive.CloseFault, luce.drive.ManifestRefusal, luce.drive_core.StageUnknown, NotFound, luce.drive_core.IoFailed, luce.drive_core.Corrupt, luce.Unsupported, luce.Rejected, std.Malformed, luce.eval.Gap, luce.eval.Trap } {
     ce_run_in(source, entry_name, seed, "", false)?
 }
 
-priv fn ce_run_in(source: str, entry_name: str, _seed: u64, std_core: str, with_owned: bool) -> u64 needs { std.sys.LuceOs } fails { blood.drive.CloseFault, blood.drive.ManifestRefusal, blood.drive_core.StageUnknown, NotFound, blood.drive_core.IoFailed, blood.drive_core.Corrupt, blood.Unsupported, blood.Rejected, std.Malformed, blood.eval.Gap, blood.eval.Trap } {
+priv fn ce_run_in(source: str, entry_name: str, _seed: u64, std_core: str, with_owned: bool) -> u64 needs { std.sys.LuceOs } fails { luce.drive.CloseFault, luce.drive.ManifestRefusal, luce.drive_core.StageUnknown, NotFound, luce.drive_core.IoFailed, luce.drive_core.Corrupt, luce.Unsupported, luce.Rejected, std.Malformed, luce.eval.Gap, luce.eval.Trap } {
     let std_files: Vec<(str, str)> = []
     if std_core != "" {
-        std_files.push(("core.blood", std_core.clone()))
+        std_files.push(("core.luce", std_core.clone()))
         if with_owned {
-            std_files.push(("vec.blood", CE_VEC_STD))
-            std_files.push(("rt.blood", CE_RT))
+            std_files.push(("vec.luce", CE_VEC_STD))
+            std_files.push(("rt.luce", CE_RT))
         }
     }
     check_k2_run(std_files, source, entry_name, 200000)?
@@ -93,37 +93,37 @@ priv fn ce_sentinel_status(source: str, seed: u64) -> str { ce_status_in(source,
 priv fn ce_status_in(source: str, seed: u64, std_core: str, with_owned: bool) -> str {
     provide { std.sys.LuceOs } {
         try { "ok ${ce_run_in(source, "ce.entry", seed, std_core, with_owned)?}" } catch {
-            blood.drive.CloseFault.Check { fault } => match fault.why {
-                blood.drive.Why.Unsupported { gap } => "unsupported ${blood.feature_name(gap.feature)} rule ${gap.rule} in ${fault.item}"
-                blood.drive.Why.Rejected { diags } => "rejected ${if diags.len() != 0 { blood.code_name(diags[0].code) } else { "" }} in ${fault.item}"
+            luce.drive.CloseFault.Check { fault } => match fault.why {
+                luce.drive.Why.Unsupported { gap } => "unsupported ${luce.feature_name(gap.feature)} rule ${gap.rule} in ${fault.item}"
+                luce.drive.Why.Rejected { diags } => "rejected ${if diags.len() != 0 { luce.code_name(diags[0].code) } else { "" }} in ${fault.item}"
                 _ => "check fault in ${fault.item}"
             }
-            blood.drive.CloseFault.Unsupported { item, gap } => "unsupported ${blood.feature_name(gap.feature)} rule ${gap.rule} in $item"
-            blood.Unsupported { feature, rule, .. } => "unsupported ${blood.feature_name(feature)} rule $rule"
-            blood.Rejected { diags } => "rejected ${if diags.len() != 0 { blood.code_name(diags[0].code) } else { "" }}"
-            blood.eval.Trap { .. } => "trap"
-            blood.eval.Gap { what } => "eval gap $what"
-            blood.drive.CloseFault.InvalidBir { item, reason } => "invalid bir $reason in $item"
-            blood.drive.CloseFault.BodyGap { item, reason } => "body gap $reason in $item"
-            blood.drive.CloseFault.MissingRuntime { missing } => "missing runtime ${missing.len()}"
-            blood.drive.CloseFault.Malformed { item, at } => "close malformed $at in $item"
+            luce.drive.CloseFault.Unsupported { item, gap } => "unsupported ${luce.feature_name(gap.feature)} rule ${gap.rule} in $item"
+            luce.Unsupported { feature, rule, .. } => "unsupported ${luce.feature_name(feature)} rule $rule"
+            luce.Rejected { diags } => "rejected ${if diags.len() != 0 { luce.code_name(diags[0].code) } else { "" }}"
+            luce.eval.Trap { .. } => "trap"
+            luce.eval.Gap { what } => "eval gap $what"
+            luce.drive.CloseFault.InvalidBir { item, reason } => "invalid bir $reason in $item"
+            luce.drive.CloseFault.BodyGap { item, reason } => "body gap $reason in $item"
+            luce.drive.CloseFault.MissingRuntime { missing } => "missing runtime ${missing.len()}"
+            luce.drive.CloseFault.Malformed { item, at } => "close malformed $at in $item"
             NotFound { .. } => "not found"
             std.Malformed { at } => "malformed $at"
-            blood.drive.CloseFault.ConstEval { item, what } => "const eval $what in $item"
-            blood.drive.CloseFault.SymbolCollision { symbol } => "symbol collision $symbol"
-            blood.drive.CloseFault.InvalidTarget { target } => "invalid target $target"
-            blood.drive.CloseFault.EmptyTests => "empty tests"
-            blood.drive.ManifestRefusal.NamesNothing { .. }
-            | blood.drive.ManifestRefusal.ClaimedTwice { .. }
-            | blood.drive.ManifestRefusal.ManifestMissing { .. }
-            | blood.drive.ManifestRefusal.ManifestIo { .. }
-            | blood.drive.ManifestRefusal.NamesOutsidePackage { .. }
-            | blood.drive.ManifestRefusal.DuplicatePackage { .. }
-            | blood.drive.ManifestRefusal.CapEscalation { .. }
-            | blood.drive.ManifestRefusal.StoreAhead { .. } => "manifest refusal"
-            blood.drive_core.StageUnknown { .. } => "stage unknown"
-            blood.drive_core.IoFailed { .. } => "io failed"
-            blood.drive_core.Corrupt { .. } => "corrupt"
+            luce.drive.CloseFault.ConstEval { item, what } => "const eval $what in $item"
+            luce.drive.CloseFault.SymbolCollision { symbol } => "symbol collision $symbol"
+            luce.drive.CloseFault.InvalidTarget { target } => "invalid target $target"
+            luce.drive.CloseFault.EmptyTests => "empty tests"
+            luce.drive.ManifestRefusal.NamesNothing { .. }
+            | luce.drive.ManifestRefusal.ClaimedTwice { .. }
+            | luce.drive.ManifestRefusal.ManifestMissing { .. }
+            | luce.drive.ManifestRefusal.ManifestIo { .. }
+            | luce.drive.ManifestRefusal.NamesOutsidePackage { .. }
+            | luce.drive.ManifestRefusal.DuplicatePackage { .. }
+            | luce.drive.ManifestRefusal.CapEscalation { .. }
+            | luce.drive.ManifestRefusal.StoreAhead { .. } => "manifest refusal"
+            luce.drive_core.StageUnknown { .. } => "stage unknown"
+            luce.drive_core.IoFailed { .. } => "io failed"
+            luce.drive_core.Corrupt { .. } => "corrupt"
         }
     }
 }
@@ -440,10 +440,10 @@ fn entry() -> u64 { let o = (try two_ticket(5u64)).ok(); 0u64 }
 }
 
 test "ensure_option_slot requires matching open result type on try ok receiver" {
-    let opt_sig = fx_sig([], blood.SigNode.Enum { origin: blood.STD_OPTION_ORIGIN, variants: [], ownership: blood.DeclOwnership.Affine })
-    opt_sig.generics = [blood.SigGeneric { bounds: [] }]
-    let ok_fn = fx_sig([], blood.SigNode.Test { params: [] })
-    let base_sigs = blood.Sigs {
+    let opt_sig = fx_sig([], luce.SigNode.Enum { origin: luce.STD_OPTION_ORIGIN, variants: [], ownership: luce.DeclOwnership.Affine })
+    opt_sig.generics = [luce.SigGeneric { bounds: [] }]
+    let ok_fn = fx_sig([], luce.SigNode.Test { params: [] })
+    let base_sigs = luce.Sigs {
         slot: [0u32],
         defs: [fx_hash(20), fx_hash(21)],
         sigs: [ok_fn, opt_sig],
@@ -454,28 +454,28 @@ test "ensure_option_slot requires matching open result type on try ok receiver" 
         std.meta.ExprNode.FailValue { value: fx_e(2), on_fail: std.meta.OnFail.Result { result: std.meta.Ty { id: 0 } } },
         std.meta.ExprNode.Unit,
     ]
-    let d = fx_def(exprs, [fx_slot(20)], [blood.DefRef.Open])
+    let d = fx_def(exprs, [fx_slot(20)], [luce.DefRef.Open])
 
     let s_closed = base_sigs.clone()
-    ensure_option_slot(d, [blood.Open.DotCall { expr: 0u32, member: "ok" }], mut s_closed)
+    ensure_option_slot(d, [luce.Open.DotCall { expr: 0u32, member: "ok" }], mut s_closed)
     assert s_closed.slot == [0u32]
 
     let s_other_open = base_sigs.clone()
-    ensure_option_slot(d, [blood.Open.DotCall { expr: 0u32, member: "ok" }, blood.Open.LetType { expr: 2u32 }], mut s_other_open)
+    ensure_option_slot(d, [luce.Open.DotCall { expr: 0u32, member: "ok" }, luce.Open.LetType { expr: 2u32 }], mut s_other_open)
     assert s_other_open.slot == [0u32]
 
     let s_wrong_result = base_sigs.clone()
-    ensure_option_slot(d, [blood.Open.DotCall { expr: 0u32, member: "ok" }, blood.Open.ResultType { expr: 2u32 }], mut s_wrong_result)
+    ensure_option_slot(d, [luce.Open.DotCall { expr: 0u32, member: "ok" }, luce.Open.ResultType { expr: 2u32 }], mut s_wrong_result)
     assert s_wrong_result.slot == [0u32]
 
     let s_open = base_sigs.clone()
-    ensure_option_slot(d, [blood.Open.DotCall { expr: 0u32, member: "ok" }, blood.Open.ResultType { expr: 1u32 }], mut s_open)
+    ensure_option_slot(d, [luce.Open.DotCall { expr: 0u32, member: "ok" }, luce.Open.ResultType { expr: 1u32 }], mut s_open)
     assert s_open.slot == [0u32, 1u32]
-    ensure_option_slot(d, [blood.Open.DotCall { expr: 0u32, member: "ok" }, blood.Open.ResultType { expr: 1u32 }], mut s_open)
+    ensure_option_slot(d, [luce.Open.DotCall { expr: 0u32, member: "ok" }, luce.Open.ResultType { expr: 1u32 }], mut s_open)
     assert s_open.slot == [0u32, 1u32]
 
     let s_rev = base_sigs.clone()
-    ensure_option_slot(d, [blood.Open.ResultType { expr: 1u32 }, blood.Open.DotCall { expr: 0u32, member: "ok" }], mut s_rev)
+    ensure_option_slot(d, [luce.Open.ResultType { expr: 1u32 }, luce.Open.DotCall { expr: 0u32, member: "ok" }], mut s_rev)
     assert s_rev.slot == [0u32, 1u32]
 }
 

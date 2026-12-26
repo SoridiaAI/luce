@@ -1,13 +1,13 @@
 /// Solve the provider with the ordinary conductor. No LLVM names, layouts or
 /// serialized helper declarations are scraped out of a compiler binary.
-namespace blood.emit;
+namespace luce.emit;
 
 /// Solve provider helper bridges from an already-built [[DirectWorkerCtx]] so callers do not retain
 /// the `ClosedBundle` or rebuild the whole-program label map. Reads `worker.rt_by_name` (copied 1:1
 /// from `prog.rt_by_name`), not `worker.env.rt_by_name` (from `rt_bindings`).
-priv fn dev_solve_bridges(worker: DirectWorkerCtx) -> Vec<blood.dev.HelperBridge> fails { EmitFault } {
-    let out: Vec<blood.dev.HelperBridge> = []
-    for r in blood.link.RT_HELPERS {
+priv fn dev_solve_bridges(worker: DirectWorkerCtx) -> Vec<luce.dev.HelperBridge> fails { EmitFault } {
+    let out: Vec<luce.dev.HelperBridge> = []
+    for r in luce.link.RT_HELPERS {
         let id = worker.rt_by_name.lookup(r.name) ?? continue
         let abi = worker.env.callee_by_id.get_cloned(id) ?? fail .BodyGap { item: r.name.clone(), reason: "unresolved provider root" }
         let failure = worker.env.failure_by_id.get_cloned(id)
@@ -18,14 +18,14 @@ priv fn dev_solve_bridges(worker: DirectWorkerCtx) -> Vec<blood.dev.HelperBridge
         let m = entry_shim_module(st)?
         let memo = compiler.abi_memo_at(m, .B64)
         let sym = emit_unit_syms(id, worker.env.label_by_id)?.fn_sym
-        let bridge = try { blood.dev.solved_helper(m, mut memo, row.function, r.name, sym, callee.abi.caller_site)? }
-            catch { e => fail .BodyGap { item: "dev-runtime", reason: blood.dev.fault_text(e) } }
+        let bridge = try { luce.dev.solved_helper(m, mut memo, row.function, r.name, sym, callee.abi.caller_site)? }
+            catch { e => fail .BodyGap { item: "dev-runtime", reason: luce.dev.fault_text(e) } }
         out.push(bridge)
     }
     out
 }
 
-priv fn dev_provision_root() -> str needs { std.sys.LuceOs } { blood.drive_core.env_text("LUCE_DEV_PROVISION") }
+priv fn dev_provision_root() -> str needs { std.sys.LuceOs } { luce.drive_core.env_text("LUCE_DEV_PROVISION") }
 
 /// Resolve the verified Linux x64 Layer 1 runtime for a dev build:
 /// 1. Check `std_ref` (bundled `std-store` uses `require_private = false`; private cache refs
@@ -34,9 +34,9 @@ priv fn dev_provision_root() -> str needs { std.sys.LuceOs } { blood.drive_core.
 ///    `cache_root` and lazily build via `ensure_dev_layer1_x64` when `std_key` and `lazy_prog` are provided.
 /// 3. Otherwise return `.None` without creating `cache_root` or `LUCE_DEV_PROVISION`.
 pub fn dev_resolve_layer1_x64(
-    std_ref: Option<blood.dev.Layer1Ref>,
-    std_key: Option<blood_core.ContentDigest>,
-    move lazy_prog: Option<blood.query.ClosedBundle>,
+    std_ref: Option<luce.dev.Layer1Ref>,
+    std_key: Option<luce_core.ContentDigest>,
+    move lazy_prog: Option<luce.query.ClosedBundle>,
     cache_root: str,
     cc_path: str,
     target: str,
@@ -44,7 +44,7 @@ pub fn dev_resolve_layer1_x64(
     workers: u64,
     access: HostCacheAccess,
 ) -> Option<ResolvedLayer1> needs { std.sys.LuceOs, std.sys.Fs } {
-    if !blood.dev_x64.supported() || !(compiler.target_from_triple(target) is .Some(.X86_64Linux)) {
+    if !luce.dev_x64.supported() || !(compiler.target_from_triple(target) is .Some(.X86_64Linux)) {
         return .None
     }
     if std_ref is .Some(r) && (r.from_std_store || access is .ReadWrite) {
@@ -53,7 +53,7 @@ pub fn dev_resolve_layer1_x64(
             return .Some(hit)
         }
     }
-    if !(access is .ReadWrite) || verify_knob_on() || blood.drive_core.env_is_one("LUCE_QUERY_V2_COLD") {
+    if !(access is .ReadWrite) || verify_knob_on() || luce.drive_core.env_is_one("LUCE_QUERY_V2_COLD") {
         return .None
     }
     if cache_root == "" { return .None }
@@ -79,7 +79,7 @@ pub fn dev_resolve_layer1_x64(
 pub fn dev_provider_cache_dir(x64: bool, objs_dir: str, host_cache: Option<str>, access: HostCacheAccess) -> str needs { std.sys.LuceOs } {
     let sub = if x64 { "dev-x64/provider" } else { "dev-provider" }
     let fallback = if objs_dir == "/" { "/$sub" } else { "$objs_dir/$sub" }
-    if access is .ReadOnly || verify_knob_on() || blood.drive_core.env_is_one("LUCE_QUERY_V2_COLD") { return fallback }
+    if access is .ReadOnly || verify_knob_on() || luce.drive_core.env_is_one("LUCE_QUERY_V2_COLD") { return fallback }
     let base: str = if host_cache is .Some(hc) { hc.trim() } else { "" }
     if x64 && base == "" { return fallback }
     let explicit = dev_provision_root().trim()
@@ -100,7 +100,7 @@ pub fn dev_provider_cc(path: str, target: str) -> CcIdentity needs { std.sys.Luc
 }
 
 /// Keep optimized std modules independent of the user companion.
-priv fn dev_provider_buckets(move units: Map<blood.query.CloseNode, DirectFnUnit>, optimized: Set<blood.link.UnitId>, move sources: Map<blood.link.UnitId, compiler.UnitSource>) -> Map<u8, DirectBucketJob> {
+priv fn dev_provider_buckets(move units: Map<luce.query.CloseNode, DirectFnUnit>, optimized: Set<luce.link.UnitId>, move sources: Map<luce.link.UnitId, compiler.UnitSource>) -> Map<u8, DirectBucketJob> {
     let std_count: u64 = 0u64
     for u in units.values_view() {
         if optimized.contains(u.id) { std_count += 1u64 }
@@ -115,7 +115,7 @@ priv fn dev_provider_buckets(move units: Map<blood.query.CloseNode, DirectFnUnit
         u.source = sources.remove(u.id)
         let bucket = if optimized.contains(u.id) { compiler.shard_index(u.fname, std_width).to_u8() }
             else { (128 + compiler.shard_index(u.fname, user_width)).to_u8() }
-        let job = jobs.remove(bucket) ?? DirectBucketJob { bucket: ShardBucket.body(bucket), spec_digest: blood.zero_hash(), units: [] }
+        let job = jobs.remove(bucket) ?? DirectBucketJob { bucket: ShardBucket.body(bucket), spec_digest: luce.zero_hash(), units: [] }
         job.units.push(u)
         jobs.insert(bucket, job)
     }
@@ -132,7 +132,7 @@ priv fn emit_direct_worker_ctx_take(mut table: EmitFrozenTable) -> DirectWorkerC
 
 /// Reuse the direct writer's proof verification, function glue extraction,
 /// constants and metadata. Only provisioning ever gives these bytes to clang.
-priv fn dev_provider_request(ctx: DirectWorkerCtx, move inp: DirectEmitInput, optimized: Set<blood.link.UnitId>, move sources: Map<blood.link.UnitId, compiler.UnitSource>, move bridges: Vec<blood.dev.HelperBridge>, root: str, move pool: GluePool) -> (DevCold, Vec<ParGlueRef>) fails { EmitFault } {
+priv fn dev_provider_request(ctx: DirectWorkerCtx, move inp: DirectEmitInput, optimized: Set<luce.link.UnitId>, move sources: Map<luce.link.UnitId, compiler.UnitSource>, move bridges: Vec<luce.dev.HelperBridge>, root: str, move pool: GluePool) -> (DevCold, Vec<ParGlueRef>) fails { EmitFault } {
     let pending = inp.pending ?? fail EmitFault.BodyGap { item: "rt", reason: "missing runtime input" }
     let modules: Vec<str> = [inp.entry_unit.ir]
     let glue = dev_render_provider_modules(
@@ -140,8 +140,8 @@ priv fn dev_provider_request(ctx: DirectWorkerCtx, move inp: DirectEmitInput, op
         DevProviderRenderCtx { consts: pending.consts, optimized, workers: inp.workers, label: "rt", missing_msg: "missing provider module" },
         move inp.fn_units, move sources, move pool, mut modules,
     )?
-    let source = blood.dev.RuntimeSource {
-        rt: pending.rt, helpers: modules, dependencies: blood.codec.pack(ctx.emitter), bridges
+    let source = luce.dev.RuntimeSource {
+        rt: pending.rt, helpers: modules, dependencies: luce.codec.pack(ctx.emitter), bridges
     }
     let cache = if root == "" { "${inp.objs_dir}/dev-provider" } else { root.clone() }
     (DevCold { source, emitter: ctx.emitter.clone(), cache, clang: inp.cc_path, toolchain: inp.cc.version, workers: inp.workers }, glue)
@@ -150,7 +150,7 @@ priv fn dev_provider_request(ctx: DirectWorkerCtx, move inp: DirectEmitInput, op
 /// Shard inputs, worker cap, and fault labels for `dev_render_provider_modules`.
 priv struct DevProviderRenderCtx {
     priv consts: view Map<u8, Vec<ConstShardRow>>
-    priv optimized: view Set<blood.link.UnitId>
+    priv optimized: view Set<luce.link.UnitId>
     priv workers: u64
     priv label: str
     priv missing_msg: str
@@ -161,8 +161,8 @@ priv struct DevProviderRenderCtx {
 priv fn dev_render_provider_modules(
     ctx: DirectWorkerCtx,
     render: DevProviderRenderCtx,
-    move fn_units: Map<blood.query.CloseNode, DirectFnUnit>,
-    move sources: Map<blood.link.UnitId, compiler.UnitSource>,
+    move fn_units: Map<luce.query.CloseNode, DirectFnUnit>,
+    move sources: Map<luce.link.UnitId, compiler.UnitSource>,
     move pool: GluePool,
     mut modules: Vec<str>,
 ) -> Vec<ParGlueRef> fails { EmitFault } {

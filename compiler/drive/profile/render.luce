@@ -1,5 +1,5 @@
 /// Profile JSONL receipts, baseline pinning, and report rendering for `luce profile`.
-namespace blood.drive;
+namespace luce.drive;
 
 /// Builds a serializable JSONL receipt from a completed run's target & summary.
 pub fn profile_make_receipt(
@@ -150,16 +150,16 @@ pub fn profile_decode_receipt_jsonl(text: str, key: ProfileBaselineKey) -> Resul
 }
 
 /// Pin before running any child. Even a workload writing its own receipt path cannot move the baseline.
-fn prof_pin_baseline(req: ProfileRequest, triple: str, cpu: str, mode: str) -> Option<ProfileReceipt> needs { std.sys.LuceOs } fails { blood.drive_core.Fault } {
+fn prof_pin_baseline(req: ProfileRequest, triple: str, cpu: str, mode: str) -> Option<ProfileReceipt> needs { std.sys.LuceOs } fails { luce.drive_core.Fault } {
     let .Some(tag) = req.compare else { return .None }
     let path = profile_resolve_receipt_path(tag)
     let text = match ws_read_regular(path) {
         WsRead.Bytes { bytes } => try { bytes.to_str()? } catch {
-            std.Malformed { .. } => fail blood.drive_core.build_fault_word(blood.drive_core.Stage.Lower, path, "INVALID_BASELINE: receipt is not UTF-8", blood.Code.Emit)
+            std.Malformed { .. } => fail luce.drive_core.build_fault_word(luce.drive_core.Stage.Lower, path, "INVALID_BASELINE: receipt is not UTF-8", luce.Code.Emit)
         }
-        WsRead.Missing => fail blood.drive_core.build_fault_word(blood.drive_core.Stage.Lower, path, "baseline receipt not found", blood.Code.Emit)
-        WsRead.Symlink => fail blood.drive_core.build_fault_word(blood.drive_core.Stage.Lower, path, "baseline receipt is a symbolic link", blood.Code.Emit)
-        _ => fail blood.drive_core.build_fault_word(blood.drive_core.Stage.Lower, path, "baseline receipt is not a regular file", blood.Code.Emit)
+        WsRead.Missing => fail luce.drive_core.build_fault_word(luce.drive_core.Stage.Lower, path, "baseline receipt not found", luce.Code.Emit)
+        WsRead.Symlink => fail luce.drive_core.build_fault_word(luce.drive_core.Stage.Lower, path, "baseline receipt is a symbolic link", luce.Code.Emit)
+        _ => fail luce.drive_core.build_fault_word(luce.drive_core.Stage.Lower, path, "baseline receipt is not a regular file", luce.Code.Emit)
     }
     let key = ProfileBaselineKey {
         entry: req.entry.clone(), cpu: cpu.clone(), triple: triple.clone(), build_mode: mode.clone(),
@@ -167,7 +167,7 @@ fn prof_pin_baseline(req: ProfileRequest, triple: str, cpu: str, mode: str) -> O
     }
     match profile_decode_receipt_jsonl(text, key) {
         .Ok(rec) => .Some(rec)
-        .Err(why) => fail blood.drive_core.build_fault_word(blood.drive_core.Stage.Lower, path, why, blood.Code.Emit)
+        .Err(why) => fail luce.drive_core.build_fault_word(luce.drive_core.Stage.Lower, path, why, luce.Code.Emit)
     }
 }
 
@@ -224,7 +224,7 @@ priv fn profile_judge_compare(base_tag: str, base: ProfileReceipt, cur: ProfileR
     profile_judge_compare_with(base_tag, base, cur, false)
 }
 
-priv fn prof_mark_evicted(ch: str, prefix: str, cb: blood.emit.ShardBucket, bucket_of: Map<str, blood.emit.ShardBucket>, memo_of: Map<str, blood.Hash>, mirrored: Map<blood.emit.ShardBucket, Set<blood.Hash>>, facts: Map<str, ProfBirFacts>, mut ev: Map<str, str>) {
+priv fn prof_mark_evicted(ch: str, prefix: str, cb: luce.emit.ShardBucket, bucket_of: Map<str, luce.emit.ShardBucket>, memo_of: Map<str, luce.Hash>, mirrored: Map<luce.emit.ShardBucket, Set<luce.Hash>>, facts: Map<str, ProfBirFacts>, mut ev: Map<str, str>) {
     if bucket_of.lookup(ch) is Option.Some(tb) && tb != cb && facts.lookup(ch) is Option.Some(cf) {
         if profile_leaf_tier(cf.leaf) is Option.Some(tier) {
             let ok = if memo_of.lookup(ch) is Option.Some(cm) && mirrored.lookup(cb) is Option.Some(ms) { ms.contains(cm) } else { false }
@@ -233,12 +233,12 @@ priv fn prof_mark_evicted(ch: str, prefix: str, cb: blood.emit.ShardBucket, buck
     }
 }
 
-priv fn prof_sig_is_program_ret(types: blood.Types, ret: blood.TyId) -> bool {
-    let ri = blood.Ordinal.index(ret)
+priv fn prof_sig_is_program_ret(types: luce.Types, ret: luce.TyId) -> bool {
+    let ri = luce.Ordinal.index(ret)
     if ri >= types.nodes.len() { return false }
     match types.nodes[ri] {
-        blood.TyNode.Unit => true
-        blood.TyNode.Int { signed: false, bits: 8u8 } => true
+        luce.TyNode.Unit => true
+        luce.TyNode.Int { signed: false, bits: 8u8 } => true
         _ => false
     }
 }
@@ -304,13 +304,13 @@ priv enum ProfileSectionKind { Lines, Verbatim }
 priv struct ProfileSectionMark {
     priv start: u64
     priv kind: ProfileSectionKind = .Lines
-    priv tone: blood.diag.ReportTone = .Neutral
+    priv tone: luce.diag.ReportTone = .Neutral
 }
 
 /// Renders a `ProfileReport` as strict `luce.profile.v1` JSON or concise text (normally `<= 35`
 /// lines, `<= 40` with a `ProfileStaticCensus` under `--static`, expanded when `--alloc` or `--heap-live` is set).
-pub fn render_profile(rep: ProfileReport, fmt: blood.diag.RenderFormat) -> blood.diag.Rendered {
-    if fmt is blood.diag.RenderFormat.Json { return blood.diag.Rendered.json(rep, rep.exit_code) }
+pub fn render_profile(rep: ProfileReport, fmt: luce.diag.RenderFormat) -> luce.diag.Rendered {
+    if fmt is luce.diag.RenderFormat.Json { return luce.diag.Rendered.json(rep, rep.exit_code) }
     if rep.profdata is Option.Some(pd) { return render_profile_profdata(rep, pd) }
     let max_lines = if rep.static_census is Option.Some { PROFILE_STATIC_MAX_TEXT_LINES } else { PROFILE_MAX_TEXT_LINES }
     let lines: Vec<str> = []; let marks: Vec<ProfileSectionMark> = []; let t = rep.target
@@ -357,7 +357,7 @@ pub fn render_profile(rep: ProfileReport, fmt: blood.diag.RenderFormat) -> blood
     }
     if t.build_mode == "samply" {
         let text = ""; for ln in lines { text.push(ln); text.push("\n") }
-        return blood.diag.Rendered { text, code: rep.exit_code }
+        return luce.diag.Rendered { text, code: rep.exit_code }
     }
     if rep.asm is Option.Some(a) {
         if a.ambiguous {
@@ -388,7 +388,7 @@ pub fn render_profile(rep: ProfileReport, fmt: blood.diag.RenderFormat) -> blood
             lines.push("note: llvm-mca models straight-line throughput (branches/calls approximate)")
         }
         let text = ""; for ln in lines { text.push(ln); text.push("\n") }
-        return blood.diag.Rendered { text, code: rep.exit_code }
+        return luce.diag.Rendered { text, code: rep.exit_code }
     }
     let alloc_lines: u64 = match rep.alloc {
         Option.Some(al) => {
@@ -455,7 +455,7 @@ pub fn render_profile(rep: ProfileReport, fmt: blood.diag.RenderFormat) -> blood
             if fc > 0u64 && t.entry != "" && !psamp_is_unresolved(sp.hot_fns[0u64].fn_name) && sp.backend != Option.Some("libprof.so") && sp.event != "sigprof" && lines.len() + 1u64 + tail_reserve <= max_lines {
                 let target_arg = if t.build_mode == "bin" { "--bin ${prof_shell_arg(t.entry)}" } else { prof_shell_arg(t.entry) }
                 marks.push(ProfileSectionMark { start: lines.len(), kind: .Verbatim })
-                lines.push("next: blood profile $target_arg --callers ${prof_shell_arg(sp.hot_fns[0u64].fn_name)}")
+                lines.push("next: luce profile $target_arg --callers ${prof_shell_arg(sp.hot_fns[0u64].fn_name)}")
             }
         } else { lines.push("samples: 0 ${sp.event} samples (${sp.total_samples} raw, workload too short)") }
     }
@@ -495,12 +495,12 @@ pub fn render_profile(rep: ProfileReport, fmt: blood.diag.RenderFormat) -> blood
         let tie_s = if d.ties > 0 { "-${d.ties}t" } else { "" }
         let ci_s = if d.checksum_ok || d.checksum_status == "skipped" { " [${prof_fmt_f64(d.ci_lo, 2u8)}..${prof_fmt_f64(d.ci_hi, 2u8)}]" } else { "" }
         let ld_s = match (d.loadavg_1m, d.cpu_count) { (Option.Some(l1), Option.Some(c)) => "  load ${prof_fmt_f64(l1, 2u8)}/$c", _ => "" }
-        lines.push("DUEL (--against ${d.rival_cmd}, ${d.runs}x ${d.schedule}, wins ${d.blood_wins}-${d.rival_wins}$tie_s, ck=${d.checksum_status}): ${prof_render_verdict(d.verdict, d.reason)} ${prof_fmt_f64(d.wall_ratio, 2u8)}x$ci_s (rival/blood, 95% CI)")
-        let bipc = match d.blood.ipc { Option.Some(v) => prof_fmt_f64(v, 2u8), Option.None => "n/a" }
+        lines.push("DUEL (--against ${d.rival_cmd}, ${d.runs}x ${d.schedule}, wins ${d.luce_wins}-${d.rival_wins}$tie_s, ck=${d.checksum_status}): ${prof_render_verdict(d.verdict, d.reason)} ${prof_fmt_f64(d.wall_ratio, 2u8)}x$ci_s (rival/luce, 95% CI)")
+        let bipc = match d.luce.ipc { Option.Some(v) => prof_fmt_f64(v, 2u8), Option.None => "n/a" }
         let ripc = match d.rival.ipc { Option.Some(v) => prof_fmt_f64(v, 2u8), Option.None => "n/a" }
-        lines.push("  blood: ${prof_fmt_f64(d.blood.wall_ms, 2u8)}ms  insns ${prof_fmt_opt_count(d.blood.insns)}  cyc ${prof_fmt_opt_count(d.blood.cycles)}  ipc $bipc  br ${prof_fmt_opt_count(d.blood.branch_misses)}  l1d ${prof_fmt_opt_count(d.blood.l1d_misses)}  $rss_lbl ${prof_fmt_opt_kib(d.blood.rss_bytes)}  bin ${prof_fmt_opt_kib(d.blood.stripped_bytes)}")
+        lines.push("  luce: ${prof_fmt_f64(d.luce.wall_ms, 2u8)}ms  insns ${prof_fmt_opt_count(d.luce.insns)}  cyc ${prof_fmt_opt_count(d.luce.cycles)}  ipc $bipc  br ${prof_fmt_opt_count(d.luce.branch_misses)}  l1d ${prof_fmt_opt_count(d.luce.l1d_misses)}  $rss_lbl ${prof_fmt_opt_kib(d.luce.rss_bytes)}  bin ${prof_fmt_opt_kib(d.luce.stripped_bytes)}")
         lines.push("  rival: ${prof_fmt_f64(d.rival.wall_ms, 2u8)}ms  insns ${prof_fmt_opt_count(d.rival.insns)}  cyc ${prof_fmt_opt_count(d.rival.cycles)}  ipc $ripc  br ${prof_fmt_opt_count(d.rival.branch_misses)}  l1d ${prof_fmt_opt_count(d.rival.l1d_misses)}  rss ${prof_fmt_opt_kib(d.rival.rss_bytes)}  bin ${prof_fmt_opt_kib(d.rival.stripped_bytes)}")
-        lines.push("  ratio (rival/blood): wall ${prof_fmt_f64(d.wall_ratio, 2u8)}x  insns ${prof_fmt_ratio(d.insns_ratio)}  cyc ${prof_fmt_ratio(d.cycles_ratio)}  rss ${prof_fmt_ratio(d.rss_ratio)}  bin ${prof_fmt_ratio(d.size_ratio)}$ld_s")
+        lines.push("  ratio (rival/luce): wall ${prof_fmt_f64(d.wall_ratio, 2u8)}x  insns ${prof_fmt_ratio(d.insns_ratio)}  cyc ${prof_fmt_ratio(d.cycles_ratio)}  rss ${prof_fmt_ratio(d.rss_ratio)}  bin ${prof_fmt_ratio(d.size_ratio)}$ld_s")
     }
     if rep.mca is Option.Some(m) {
         marks.push(ProfileSectionMark { start: lines.len() })
@@ -597,6 +597,6 @@ pub fn render_profile(rep: ProfileReport, fmt: blood.diag.RenderFormat) -> blood
     }
     let cap = if lines.len() <= max_lines { lines.len() } else { max_lines }
     let text = ""; for i in 0..cap { text.push(lines[i]); text.push("\n") }
-    let doc: Option<blood.diag.HumanDoc> = if fmt is .Tty || rep.exit_code != 0 { .Some(build_profile_doc(t.entry, header_meta, lines, marks, cap, rep.exit_code)) } else { .None }
-    blood.diag.Rendered { text, code: rep.exit_code, doc }
+    let doc: Option<luce.diag.HumanDoc> = if fmt is .Tty || rep.exit_code != 0 { .Some(build_profile_doc(t.entry, header_meta, lines, marks, cap, rep.exit_code)) } else { .None }
+    luce.diag.Rendered { text, code: rep.exit_code, doc }
 }

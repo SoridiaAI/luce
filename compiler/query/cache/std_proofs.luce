@@ -1,4 +1,4 @@
-namespace blood.query;
+namespace luce.query;
 
 /// The library certificate has no owner, fence or project verdict. A branch
 /// can adopt the contents, never the identity, of its private certifier.
@@ -7,12 +7,12 @@ pub struct StdSource {
     // Optional directory holding `genesis.k2` when proofs live in a user cache
     // separate from the sysroot bundle; authenticated by `backing_genesis_delta`.
     pub genesis_dir: str = ""
-    priv key: blood_core.ContentDigest
+    priv key: luce_core.ContentDigest
     // An untrusted prefetch hint, never a list of roots or changed inputs.
     used: Set<u64> = Set.new()
 }
 
-pub fn referenced_std(edits: Vec<blood_core.EditOp>) -> Set<u64> {
+pub fn referenced_std(edits: Vec<luce_core.EditOp>) -> Set<u64> {
     let used = Set.new<u64>()
     for edit in edits {
         let .CreateDef { body, .. } = edit else { continue }
@@ -24,13 +24,13 @@ pub fn referenced_std(edits: Vec<blood_core.EditOp>) -> Set<u64> {
 }
 
 @derive(bind.Pack, Copy)
-struct StdProgram { lo: u64, digest: blood_core.ContentDigest, size: u64 }
+struct StdProgram { lo: u64, digest: luce_core.ContentDigest, size: u64 }
 
 @derive(Eq, bind.Pack, Copy)
 pub struct StdPrefix {
     members: u32
     intern_len: u32
-    intern_digest: blood_core.ContentDigest
+    intern_digest: luce_core.ContentDigest
     intern_size: u64
     memo_size: u64
     memo_root: Span
@@ -38,13 +38,13 @@ pub struct StdPrefix {
 
 @derive(bind.Pack)
 struct StdProof {
-    key: blood_core.ContentDigest
-    tree: blood_core.SnapshotId
+    key: luce_core.ContentDigest
+    tree: luce_core.SnapshotId
     prefix: StdPrefix
     library: u32
     root: Span
     programs: Vec<StdProgram>
-    summaries: blood_core.ContentDigest
+    summaries: luce_core.ContentDigest
     summary_size: u64
     hints: Vec<u8>
 }
@@ -70,7 +70,7 @@ priv fn std_question(request: QueryRequest) -> Option<QueryRequest> {
     }
     let key = close_target_key()
     let target_raw = request.parameters.get_cloned(key) ?? return .None
-    let target = blood_core.unpacked<CloseTarget>(target_raw) ?? return .None
+    let target = luce_core.unpacked<CloseTarget>(target_raw) ?? return .None
     // Bundled proofs are certified at `dev_image: false, exports: [], ffi_packages: [], native_callbacks: [], state: .None`.
     // Normalize only those fields so `triple`, `runtime`, and `options` remain bound.
     // Restrict normalized hits to `.Roots(_)` because `QuerySession.output` skips
@@ -82,7 +82,7 @@ priv fn std_question(request: QueryRequest) -> Option<QueryRequest> {
         target.ffi_packages = []
         target.native_callbacks = []
         target.state = .None
-        target_raw = blood_core.packed(target)
+        target_raw = luce_core.packed(target)
     }
     q.parameters.insert(key, target_raw)
     for pkg in request.durable {
@@ -94,18 +94,18 @@ priv fn std_question(request: QueryRequest) -> Option<QueryRequest> {
 
 /// Both cache formats are inputs. Neither a phase wire change nor a new
 /// query seal interpretation can inherit a certificate from an older tool.
-priv fn std_key(request: QueryRequest) -> Option<blood_core.ContentDigest> {
+priv fn std_key(request: QueryRequest) -> Option<luce_core.ContentDigest> {
     let q = std_question(request) ?? return .None
     let raw: Vec<u8> = []
-    bind.Pack.pack((request.domains.check.space.toolchain, request.upstream, blood_core.CACHE_FORMAT), mut raw.items)
+    bind.Pack.pack((request.domains.check.space.toolchain, request.upstream, luce_core.CACHE_FORMAT), mut raw.items)
     bind.Pack.pack(SEAL_DOMAIN, mut raw.items)
     bind.Pack.pack((request.domains, request.ban, seal_coverage(q)), mut raw.items)
-    .Some(blood_core.digest("b2.query.std-key.v1", raw.view_of()))
+    .Some(luce_core.digest("b2.query.std-key.v1", raw.view_of()))
 }
 
 pub fn StdSource.for_request(request: QueryRequest, root: str) -> Option<StdSource> {
     let key = std_key(request) ?? return .None
-    let id = std.text.to_hex(blood_core.packed(key))
+    let id = std.text.to_hex(luce_core.packed(key))
     .Some(StdSource { dir: "$root/proofs/$id", key })
 }
 
@@ -161,7 +161,7 @@ priv fn std_require_dir(path: str) needs { std.sys.Fs } fails { CacheFault } {
     if !(st.kind is .Dir) { fail CacheFault.Damaged }
 }
 
-priv fn map_store_pack_fault(fault: blood.store_v2.DiskFault) -> CacheFault {
+priv fn map_store_pack_fault(fault: luce.store_v2.DiskFault) -> CacheFault {
     match fault {
         .Superseded => .Stale
         .Corrupt | .Interrupted | .Limit | .Unavailable => .Storage
@@ -172,7 +172,7 @@ priv fn map_store_pack_fault(fault: blood.store_v2.DiskFault) -> CacheFault {
 /// following symlinks, creating, or truncating it.
 priv fn std_sync_regular_stable(path: str, expected: std.sys.Stat) needs { std.sys.Fs } fails { CacheFault } {
     try {
-        blood.store_v2.sync_regular_pack(path, expected, .Stable)?
+        luce.store_v2.sync_regular_pack(path, expected, .Stable)?
     } catch {
         std.sys.IoError { .. } => fail CacheFault.Storage
         fault => fail map_store_pack_fault(fault)
@@ -190,8 +190,8 @@ fn StdPrefix.check(p: StdPrefix, dir: str) needs { std.sys.Fs } fails { CacheFau
 }
 
 priv fn StdSource.read_proof(s: StdSource) -> StdProof needs { std.sys.Fs } fails { CacheFault } {
-    let (_, raw) = blood.store_v2.read_bounded("${s.dir}/std.proof", 4 * 1024 * 1024) ?? fail CacheFault.Missing
-    let proof = blood.store_v2.open_envelope<StdProof>(STD_PROOF_DOMAIN, raw) ?? fail CacheFault.Damaged
+    let (_, raw) = luce.store_v2.read_bounded("${s.dir}/std.proof", 4 * 1024 * 1024) ?? fail CacheFault.Missing
+    let proof = luce.store_v2.open_envelope<StdProof>(STD_PROOF_DOMAIN, raw) ?? fail CacheFault.Damaged
     let p = proof.prefix
     if s.key != proof.key || !p.valid() || proof.library.to_u64() != 2 * p.members.to_u64() + 1 || proof.library > p.intern_len { fail CacheFault.Stale }
     if proof.root != p.memo_root { fail CacheFault.Damaged }
@@ -228,7 +228,7 @@ priv fn certifiable(mut cache: Cache, wave: Wave) -> bool needs { std.sys.Fs } {
             .Environment => if !wave.parameters.contains(key) { return false }
             .Parameter => {
                 let .Some(raw) = wave.parameters.get_view(key) else { return false }
-                if key.argument != .Some(blood_core.digest(INSTANCE_DOMAIN, raw.view_of())) { return false }
+                if key.argument != .Some(luce_core.digest(INSTANCE_DOMAIN, raw.view_of())) { return false }
             }
             _ => return false
         }
@@ -268,8 +268,8 @@ priv fn std_alias_paths_equal_for(target_os: u8, a: str, b: str) -> bool {
         }
     let (raw_a, raw_b) = if flavor is .Windows {
         (
-            blood.drive_core.strip_win_verbatim(a) ?? a.clone(),
-            blood.drive_core.strip_win_verbatim(b) ?? b.clone(),
+            luce.drive_core.strip_win_verbatim(a) ?? a.clone(),
+            luce.drive_core.strip_win_verbatim(b) ?? b.clone(),
         )
     } else {
         (a.clone(), b.clone())
@@ -337,7 +337,7 @@ priv fn std_pin_aliases_dir(source: str, dst: str) -> bool needs { std.sys.Fs } 
 /// before allocating a certifier cache or decoding library forms.
 priv fn std_runtime_matches_rows(
     runtime: [RuntimeRoot],
-    rows: [blood_core.DefEntry],
+    rows: [luce_core.DefEntry],
 ) -> bool {
     let members = rows.len()
     for rt in runtime {
@@ -345,7 +345,7 @@ priv fn std_runtime_matches_rows(
             return false
         }
         let row = rows[rt.id.lo - 1]
-        if row.id != rt.id || blood.declared_join(row.name.ns, row.name.label) != rt.name {
+        if row.id != rt.id || luce.declared_join(row.name.ns, row.name.label) != rt.name {
             return false
         }
     }
@@ -355,13 +355,13 @@ priv fn std_runtime_matches_rows(
 /// Certify against exactly the same genesis tree, but with no project
 /// bindings or parameters. Only a clean, completely published wave can
 /// supply pages. Its HEAD stays in the disposable working directory.
-pub fn StdSource.certify(s: StdSource, move owner: blood.store_v2.Session, request: QueryRequest, work: str, workers: u64) needs { std.sys.Fs, std.sys.Process } fails { QueryFault } {
+pub fn StdSource.certify(s: StdSource, move owner: luce.store_v2.Session, request: QueryRequest, work: str, workers: u64) needs { std.sys.Fs, std.sys.Process } fails { QueryFault } {
     if std_key(request) != .Some(s.key) || std_work_aliases_dir(work, s.dir) { fail QueryFault.Invalid }
     let q = std_question(request) ?? fail QueryFault.Invalid
     let (base, delta) = owner.genesis_delta(q.upstream ?? fail QueryFault.Invalid) ?? fail QueryFault.Invalid
     if base != owner.current() || delta.touched.len() != 0 { fail QueryFault.Invalid }
     let target_raw = q.parameters.get_view(close_target_key()) ?? fail QueryFault.Invalid
-    let target = blood_core.unpacked<CloseTarget>(target_raw.view_of()) ?? fail QueryFault.Invalid
+    let target = luce_core.unpacked<CloseTarget>(target_raw.view_of()) ?? fail QueryFault.Invalid
     let rows = owner.admit_catalog() ?? fail QueryFault.Unavailable
     let members = rows.len()
     if !std_runtime_matches_rows(target.runtime.view_of(), rows.view_of()) {
@@ -373,9 +373,9 @@ pub fn StdSource.certify(s: StdSource, move owner: blood.store_v2.Session, reque
     let cache = engine_fresh(pin, q)
     defer cache.close()
     cache.certifying = true
-    let roots: Vec<blood_core.Product> = []
-    let extra: Vec<blood_core.Product> = []
-    let traits: Vec<blood_core.DefId> = []
+    let roots: Vec<luce_core.Product> = []
+    let extra: Vec<luce_core.Product> = []
+    let traits: Vec<luce_core.DefId> = []
     for i in 0..members {
         let id = rows[i].id
         if id.hi != LIBRARY_WRITER || id.lo != i + 1 || !q.durable.contains(rows[i].name.pkg) { fail QueryFault.Invalid }
@@ -384,8 +384,8 @@ pub fn StdSource.certify(s: StdSource, move owner: blood.store_v2.Session, reque
         roots.push(member_product(id, .Access))
         // Trait derivers and constant initializers run programs. Ordinary
         // check roots alone need not demand every executable in the library.
-        let value = fetch_input(mut owner, pin.fence, blood.store_v2.member(id, .Form))?
-        let form = decode_answer<blood_core.DefContent>(value.bytes ?? fail QueryFault.Invalid) ?? fail QueryFault.Invalid
+        let value = fetch_input(mut owner, pin.fence, luce.store_v2.member(id, .Form))?
+        let form = decode_answer<luce_core.DefContent>(value.bytes ?? fail QueryFault.Invalid) ?? fail QueryFault.Invalid
         let member = decode_form(rows[i].name.clone(), form) ?? fail QueryFault.Invalid
         let def = expand_hydrate(member) ?? fail QueryFault.Invalid
         match def.kind {
@@ -411,18 +411,18 @@ pub fn StdSource.certify(s: StdSource, move owner: blood.store_v2.Session, reque
             for iss in wave.issues {
                 if iss.blocked && shown != 0 { continue }
                 let who = if iss.member.lo >= 1 && iss.member.lo <= members { display_name(rows[iss.member.lo - 1].name) } else { "${iss.member.hi}:${iss.member.lo}" }
-                let detail = match (try decode_answer<blood.drive_core.Fault>(iss.fault)).ok() {
+                let detail = match (try decode_answer<luce.drive_core.Fault>(iss.fault)).ok() {
                     .Some(f) => {
-                        let st = blood.drive_core.stage_name(f.stage)
+                        let st = luce.drive_core.stage_name(f.stage)
                         let why = match f.why {
                             .Rejected { diags } => if diags.len() != 0 {
-                                let code = blood.code_name(diags[0].code)
+                                let code = luce.code_name(diags[0].code)
                                 let a0 = if diags[0].args.len() != 0 {
                                     match diags[0].args[0] { .Word { text } => ": $text", _ => "" }
                                 } else { "" }
                                 "rejected[$code]$a0"
                             } else { "rejected(0)" },
-                            .Unsupported { gap } => "unsupported[${blood.feature_name(gap.feature)}]",
+                            .Unsupported { gap } => "unsupported[${luce.feature_name(gap.feature)}]",
                             .UnknownIntrinsic { op } => "intrinsic[$op]",
                             .MissingDef { .. } => "missing_def",
                             .NeedsCallee { .. } => "needs_callee",
@@ -470,7 +470,7 @@ pub fn StdSource.certify(s: StdSource, move owner: blood.store_v2.Session, reque
             if !staged.contains(name) { staged.push(move name) }
             std.sys.Fs.write_durable(path, raw, std.os.SyncMode.Stable) ?? fail QueryFault.Cache(.Storage)
             let st = std.sys.Fs.lstat(path) ?? fail QueryFault.Cache(.Storage)
-            programs.push(StdProgram { lo: id.lo, digest: blood_core.projection(out).digest, size: st.len })
+            programs.push(StdProgram { lo: id.lo, digest: luce_core.projection(out).digest, size: st.len })
         }
     }
     let front = "$work/std.front"
@@ -497,9 +497,9 @@ pub fn StdSource.certify(s: StdSource, move owner: blood.store_v2.Session, reque
     }
     let proof = StdProof {
         key: s.key, tree: base.id(), prefix, library: seal.library, root: seal.image.root, hints, programs,
-        summaries: blood_core.digest(SUMMARY_DOMAIN, summaries), summary_size: stat.len
+        summaries: luce_core.digest(SUMMARY_DOMAIN, summaries), summary_size: stat.len
     }
-    let body = blood.store_v2.envelope(STD_PROOF_DOMAIN, blood_core.packed(proof))
+    let body = luce.store_v2.envelope(STD_PROOF_DOMAIN, luce_core.packed(proof))
     try { std_require_dir(s.dir)? } catch { fault => fail QueryFault.Cache(fault) }
     // Rename atomically so concurrent readers of prior packs are never mutated in place.
     for name in staged.view_of() {
@@ -512,18 +512,18 @@ pub fn StdSource.certify(s: StdSource, move owner: blood.store_v2.Session, reque
 }
 
 priv fn seed_std_prepare(
-    mut ordinals: OrdinalInterner, mut owner: blood.store_v2.Session, fence: blood_core.PublishFence,
-    request: QueryRequest, source: StdSource, summary_digest: blood_core.ContentDigest,
-    programs: Vec<StdProgram>, delta: blood.store_v2.Changes
-) -> Option<Vec<blood_core.Product>> needs { std.sys.Fs } {
-    let roots: Vec<blood_core.Product> = []
-    let seen = Set.new<blood_core.Product>()
+    mut ordinals: OrdinalInterner, mut owner: luce.store_v2.Session, fence: luce_core.PublishFence,
+    request: QueryRequest, source: StdSource, summary_digest: luce_core.ContentDigest,
+    programs: Vec<StdProgram>, delta: luce.store_v2.Changes
+) -> Option<Vec<luce_core.Product>> needs { std.sys.Fs } {
+    let roots: Vec<luce_core.Product> = []
+    let seen = Set.new<luce_core.Product>()
     for key in delta.touched {
         if key.subject is .Member(id) {
             if id.hi == LIBRARY_WRITER { return .None }
             if key.kind is .Binding {
                 let value = fetch_input(mut owner, fence, key) ?? return .None
-                let name = decode_answer<blood_core.DefName>(value.bytes ?? return .None) ?? return .None
+                let name = decode_answer<luce_core.DefName>(value.bytes ?? return .None) ?? return .None
                 if request.durable.contains(name.pkg) { return .None }
             }
             if request.scope is .Default(_) { seed_key(mut roots, mut seen, key) }
@@ -533,13 +533,13 @@ priv fn seed_std_prepare(
     if request.scope is .Roots(wanted) { roots = wanted.clone() }
     for root in roots { let _ = ordinals.task(root) ?? return .None }
     if roots.len() != 0 {
-        let (_, summaries) = blood.store_v2.read_bounded("${source.dir}/std.front", blood.codec.DERIVED_FRAME_MAX) ?? return .None
-        if blood_core.digest(SUMMARY_DOMAIN, summaries) != summary_digest { return .None }
+        let (_, summaries) = luce.store_v2.read_bounded("${source.dir}/std.front", luce.codec.DERIVED_FRAME_MAX) ?? return .None
+        if luce_core.digest(SUMMARY_DOMAIN, summaries) != summary_digest { return .None }
         for d in programs {
             if !source.used.contains(d.lo) { continue }
-            let (_, raw) = blood.store_v2.read_bounded("${source.dir}/behavior-${d.lo}", blood.codec.DERIVED_FRAME_MAX) ?? return .None
-            let out = blood_core.Output { facet: .Behavior, answer: .Ready(move raw) }
-            if blood_core.projection(out).digest != d.digest { return .None }
+            let (_, raw) = luce.store_v2.read_bounded("${source.dir}/behavior-${d.lo}", luce.codec.DERIVED_FRAME_MAX) ?? return .None
+            let out = luce_core.Output { facet: .Behavior, answer: .Ready(move raw) }
+            if luce_core.projection(out).digest != d.digest { return .None }
             let .Ready(bytes) = out.answer else { return .None }
             let slot = 8 + ((d.lo - 1) * FRONT_COLUMNS + 7) * 8
             if slot + 8 > summaries.len() { return .None }
@@ -560,9 +560,9 @@ priv fn std_genesis_fallback(source: StdSource, primary: Option<str>) -> Option<
 }
 
 priv fn std_try_backing_genesis(
-    mut owner: blood.store_v2.Session, upstream: blood_core.ContentDigest,
-    source: StdSource, want_tree: blood_core.SnapshotId,
-) -> Option<(blood_core.Snapshot, blood.store_v2.Changes)> needs { std.sys.Fs } {
+    mut owner: luce.store_v2.Session, upstream: luce_core.ContentDigest,
+    source: StdSource, want_tree: luce_core.SnapshotId,
+) -> Option<(luce_core.Snapshot, luce.store_v2.Changes)> needs { std.sys.Fs } {
     let primary = std_source_root(source.dir)
     if primary is .Some(sr) {
         if owner.backing_genesis_delta(upstream, LIBRARY_WRITER, sr, want_tree) is .Some(gd) {
@@ -576,8 +576,8 @@ priv fn std_try_backing_genesis(
 }
 
 priv fn std_verify_backing_table(
-    mut owner: blood.store_v2.Session, upstream: blood_core.ContentDigest,
-    source: StdSource, want_tree: blood_core.SnapshotId,
+    mut owner: luce.store_v2.Session, upstream: luce_core.ContentDigest,
+    source: StdSource, want_tree: luce_core.SnapshotId,
 ) needs { std.sys.Fs } {
     let primary = std_source_root(source.dir)
     if primary is .Some(sr) && owner.verify_backing_genesis_table(upstream, LIBRARY_WRITER, sr, want_tree) {
@@ -592,7 +592,7 @@ priv fn std_verify_backing_table(
 
 /// K2 derives the difference from the mounted roots. It is not a history
 /// edge, and the conductor still runs a Reconcile at the project's own pin.
-fn seed_std(mut cache: Cache, mut owner: blood.store_v2.Session, request: QueryRequest) -> Option<QueryRequest> needs { std.sys.Fs } {
+fn seed_std(mut cache: Cache, mut owner: luce.store_v2.Session, request: QueryRequest) -> Option<QueryRequest> needs { std.sys.Fs } {
     if cache.parent is .Some(_) { return .None }
     owner.clear_backing_genesis_table()
     if request.staged_from is .Some(from) && cache.opened is .Some(seal) &&
@@ -603,7 +603,7 @@ fn seed_std(mut cache: Cache, mut owner: blood.store_v2.Session, request: QueryR
     let .Some(source) = request.proofs else { return .None }
     if cache.mode is .Cold || std_key(request) != .Some(source.key) { return .None }
     let target_raw = request.parameters.get_view(close_target_key()) ?? return .None
-    let target = blood_core.unpacked<CloseTarget>(target_raw.view_of()) ?? return .None
+    let target = luce_core.unpacked<CloseTarget>(target_raw.view_of()) ?? return .None
     let options_changed = std_target_differs(target)
     let instance_changed = target.dev_image
     let start = std.rt.monotonic_ns()
@@ -679,7 +679,7 @@ fn seed_std(mut cache: Cache, mut owner: blood.store_v2.Session, request: QueryR
     })
 }
 
-priv fn memo_reads_input(mut cache: Cache, reads: [u32], key: blood_core.InputKey) -> bool needs { std.sys.Fs } fails { CacheFault } {
+priv fn memo_reads_input(mut cache: Cache, reads: [u32], key: luce_core.InputKey) -> bool needs { std.sys.Fs } fails { CacheFault } {
     let foreign = cache.ordinals.find(.Observation { node: .Input(key), foreign: true })?
     let local = cache.ordinals.find(.Observation { node: .Input(key), foreign: false })?
     if foreign == 0 && local == 0 { return false }
@@ -697,12 +697,12 @@ priv fn memo_reads_changed_target(mut cache: Cache, memo: Memo) -> bool needs { 
     false
 }
 
-priv fn seed_phase_stale(cache: Cache, phase: blood_core.Phase) -> bool {
+priv fn seed_phase_stale(cache: Cache, phase: luce_core.Phase) -> bool {
     (cache.instance_changed && phase is .Instance) ||
         (cache.options_changed && phase is .Unit | .CountedUnit | .Link | .Test)
 }
 
-priv fn replay_std(mut cache: Cache, mut wave: Wave, product: blood_core.Product) -> bool needs { std.sys.Fs } fails { QueryFault } {
+priv fn replay_std(mut cache: Cache, mut wave: Wave, product: luce_core.Product) -> bool needs { std.sys.Fs } fails { QueryFault } {
     let .Some(p) = cache.seed else { return false }
     if cache.parent is .Some(_) || wave.computed.contains(product) { return false }
     // `std.proof` is certified at `dev_image: false, exports: [], ffi_packages: [], native_callbacks: [], state: .None`.
@@ -712,9 +712,9 @@ priv fn replay_std(mut cache: Cache, mut wave: Wave, product: blood_core.Product
     if id.hi != LIBRARY_WRITER || id.lo == 0 || id.lo > p.members.to_u64() { return false }
     if product.specialization is .Some(spec) {
         let .Some(raw) = wave.parameters.get_view(inst_key(product.subject, spec)) else { return false }
-        if blood_core.digest(INSTANCE_DOMAIN, raw.view_of()) != spec { return false }
+        if luce_core.digest(INSTANCE_DOMAIN, raw.view_of()) != spec { return false }
     }
-    let probe = blood_core.Probe { product, domain: wave.domains.at(product.phase) }
+    let probe = luce_core.Probe { product, domain: wave.domains.at(product.phase) }
     try {
         let .Some(memo) = read_memo(mut cache, probe)? else { return false }
         if memo.outputs.len() == 0 || memo_reads_changed_target(mut cache, memo)? { return false }
@@ -738,7 +738,7 @@ priv fn pin_pack(from: str, to: str, size: u64, mut installed: bool) needs { std
     let before = std_stat(from, size)?
     match (try std.sys.Fs.lstat(to)) {
         .Ok(existing) => {
-            if blood.store_v2.verify_and_sync_private_copy(from, to, before, existing, size) {
+            if luce.store_v2.verify_and_sync_private_copy(from, to, before, existing, size) {
                 return
             }
         }
@@ -746,13 +746,13 @@ priv fn pin_pack(from: str, to: str, size: u64, mut installed: bool) needs { std
         .Err(std.sys.IoError { .. }) => fail CacheFault.Storage
     }
     let (tmp, copy_st) = try {
-        blood.store_v2.stage_private_pack_copy(from, to, before, .Stable, .AllowMissingDestination)?
+        luce.store_v2.stage_private_pack_copy(from, to, before, .Stable, .AllowMissingDestination)?
     } catch {
         std.sys.IoError { .. } => fail CacheFault.Storage
         fault => fail map_store_pack_fault(fault)
     }
     try {
-        blood.store_v2.commit_staged_pack(tmp, to, copy_st, mut installed)?
+        luce.store_v2.commit_staged_pack(tmp, to, copy_st, mut installed)?
     } catch {
         std.sys.IoError { .. } => fail CacheFault.Storage
         fault => fail map_store_pack_fault(fault)
@@ -812,7 +812,7 @@ priv fn collect_shared_std_packs(cache_dir: str) -> Vec<(str, std.sys.Stat)> nee
         if !is_real_dir_if_present(std_dir)? { continue }
         for leaf in ["intern.pack", "memo.pack"] {
             let path = "$std_dir/$leaf"
-            let found = blood.store_v2.shared_linked_pack_stat(path) ?? fail CacheFault.Storage
+            let found = luce.store_v2.shared_linked_pack_stat(path) ?? fail CacheFault.Storage
             if found is .Some(st) { shared.push((path, st)) }
         }
     }
@@ -835,7 +835,7 @@ priv fn detach_shared_std_pack_entries(entries: Vec<(str, std.sys.Stat)>) needs 
 priv fn detach_shared_pack(path: str, expected: std.sys.Stat)
 needs { std.sys.Fs } fails { CacheFault } {
     try {
-        blood.store_v2.detach_shared_pack_at(path, expected, .Stable)?
+        luce.store_v2.detach_shared_pack_at(path, expected, .Stable)?
     } catch {
         std.sys.IoError { .. } => fail .Storage
         fault => fail map_store_pack_fault(fault)
@@ -845,7 +845,7 @@ needs { std.sys.Fs } fails { CacheFault } {
 /// Detach `path` onto a private `SyncMode.Stable` inode when `nlink > 1`.
 /// Callers holding active mappings of `path` must close them first.
 priv fn detach_shared_pack_if_linked(path: str) needs { std.sys.Fs } fails { CacheFault } {
-    let shared = blood.store_v2.shared_linked_pack_stat(path) ?? fail .Storage
+    let shared = luce.store_v2.shared_linked_pack_stat(path) ?? fail .Storage
     if shared is .Some(expected) {
         detach_shared_pack(path, expected)?
     }
@@ -857,7 +857,7 @@ priv fn verify_single_link_pack_fd(fd: std.os.Fd, path: str)
 needs { std.sys.Fs } fails { CacheFault } {
     let fd_stat = std.sys.Fs.stat_fd(fd) ?? fail .Storage
     try {
-        blood.store_v2.verify_single_link_pack(path, fd_stat)?
+        luce.store_v2.verify_single_link_pack(path, fd_stat)?
     } catch {
         std.sys.IoError { .. } => fail .Storage
         fault => fail map_store_pack_fault(fault)
@@ -910,7 +910,7 @@ priv fn std_hints(ix: OrdinalInterner) -> Vec<u8> {
 }
 
 fn OrdinalInterner.std_find(mut ix: OrdinalInterner, subject: InternSubject) -> u32 needs { std.sys.Fs } fails { CacheFault } {
-    let dense: Option<blood_core.DefId> = match subject { .Member(id) => .Some(id), .Durable(id) => .Some(id), _ => .None }
+    let dense: Option<luce_core.DefId> = match subject { .Member(id) => .Some(id), .Durable(id) => .Some(id), _ => .None }
     if dense is .Some(id) {
         if id.hi != LIBRARY_WRITER || id.lo == 0 || id.lo > ix.members.to_u64() { return 0 }
         if subject is .Member(_) { return id.lo.to_u32() }
@@ -935,7 +935,7 @@ fn OrdinalInterner.std_find(mut ix: OrdinalInterner, subject: InternSubject) -> 
 priv const SUMMARY_DOMAIN: str = "b2.query.std-front.v2"
 priv const FRONT_COLUMNS: u64 = 9
 
-priv fn front_column(phase: blood_core.Phase, facet: blood_core.Facet) -> Option<u64> {
+priv fn front_column(phase: luce_core.Phase, facet: luce_core.Facet) -> Option<u64> {
     match (phase, facet) {
         (.Contract, .Signature) => .Some(0)
         (.Contract, .Effects) => .Some(1)
@@ -988,7 +988,7 @@ priv fn clear_front_slot(mut table: Vec<u8>, base: u64, col: u64) {
 /// `front_column`). Called after `mark_target_readers` on a seeded wave whose `CloseTarget` differs
 /// from the certified proof, so every `std_summary` caller misses and recomputes instead of serving
 /// a memo whose transitive `.Instance` dependency is stale or about to be retired.
-priv fn mask_std_front(mut table: Vec<u8>, affected: Set<blood_core.Product>) {
+priv fn mask_std_front(mut table: Vec<u8>, affected: Set<luce_core.Product>) {
     if table.len() < 8 { return }
     let count = std.bytes.load_u64_le(table, 0)
     if count > (table.len() - 8) / (FRONT_COLUMNS * 8) { return }
@@ -1015,12 +1015,12 @@ priv fn mask_std_front(mut table: Vec<u8>, affected: Set<blood_core.Product>) {
     }
 }
 
-priv fn std_summary(table: [u8], key: blood_core.OutputKey) -> Option<SettledRead> {
+priv fn std_summary(table: [u8], key: luce_core.OutputKey) -> Option<SettledRead> {
     let .Some((pos, end)) = std_summary_span(table, key)? else {
         return .Some(SettledRead { seen: .Absent, answer: .None })
     }
-    let out = blood_core.Output { facet: key.facet, answer: .Ready(table[pos..end].to_vec()) }
-    let seen = blood_core.Presence.Present(blood_core.projection(out).digest)
+    let out = luce_core.Output { facet: key.facet, answer: .Ready(table[pos..end].to_vec()) }
+    let seen = luce_core.Presence.Present(luce_core.projection(out).digest)
     .Some(SettledRead { seen, answer: .Some(move out.answer) })
 }
 

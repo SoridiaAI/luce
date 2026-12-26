@@ -1,5 +1,5 @@
 /// Filesystem checks, creation, and fallback resolution for per-user cache directories.
-namespace blood.drive_core
+namespace luce.drive_core
 
 /// `std.os` exports `X_OK` only; `W_OK` is `2` on Linux and Darwin.
 priv const POSIX_W_OK: i32 = 2
@@ -15,7 +15,7 @@ pub fn is_safe_cache_ancestor(stat: std.sys.CStat, owner_uid: u32) -> bool {
     let uid = std.sys.stat_uid(stat)
     if uid != owner_uid && uid != 0 { return false }
     let mode = std.sys.stat_mode(stat)
-    (mode & blood.dev.GROUP_OTHER_WRITE_MASK) == 0 || (mode & STICKY_BIT) != 0
+    (mode & luce.dev.GROUP_OTHER_WRITE_MASK) == 0 || (mode & STICKY_BIT) != 0
 }
 
 priv struct CacheDirRejection {
@@ -31,7 +31,7 @@ priv fn cache_dir_errno_reason(code: i32) -> str {
     "cannot be opened (errno $code)"
 }
 
-priv fn check_cache_ancestor_access(dir: str, access: blood.host.CacheAccess) -> Option<CacheDirRejection> needs { std.sys.LuceOs } {
+priv fn check_cache_ancestor_access(dir: str, access: luce.host.CacheAccess) -> Option<CacheDirRejection> needs { std.sys.LuceOs } {
     let cwd = std.os.DirFd.from_raw(std.os.AT_FDCWD)
     defer { let _: i32 = std.os.DirFd.into_raw(move cwd) }
     let raw = std.bytes.of_str(dir)
@@ -44,7 +44,7 @@ priv fn check_cache_ancestor_access(dir: str, access: blood.host.CacheAccess) ->
     }
 }
 
-priv fn check_missing_cache_parent(root: str, access: blood.host.CacheAccess) -> Option<CacheDirRejection> needs { std.sys.LuceOs } {
+priv fn check_missing_cache_parent(root: str, access: luce.host.CacheAccess) -> Option<CacheDirRejection> needs { std.sys.LuceOs } {
     let cur = host_path_parent_dir(root, .Posix)
     while cur != "" {
         let st = std.sys.zero_stat()
@@ -80,7 +80,7 @@ priv fn check_cache_dir_cstat(st: std.sys.CStat, path: str, uid: u32) -> Option<
     if std.sys.stat_uid(st) != uid {
         return .Some(CacheDirRejection { path: path.clone(), reason: "owned by another user", code: std.os.EACCES })
     }
-    if (std.sys.stat_mode(st) & blood.dev.GROUP_OTHER_WRITE_MASK) != 0 {
+    if (std.sys.stat_mode(st) & luce.dev.GROUP_OTHER_WRITE_MASK) != 0 {
         return .Some(CacheDirRejection { path: path.clone(), reason: "writable by group or others; remove write permission with chmod go-w", code: std.os.EACCES })
     }
     .None
@@ -96,16 +96,16 @@ priv fn check_cache_dir_stat(dir: std.os.DirFd, path: str, uid: u32) -> Option<C
     check_cache_dir_cstat(st, path, uid)
 }
 
-priv fn check_cache_dir(root: str, subdirs: [str], access: blood.host.CacheAccess) -> Option<CacheDirRejection> needs { std.sys.LuceOs } {
+priv fn check_cache_dir(root: str, subdirs: [str], access: luce.host.CacheAccess) -> Option<CacheDirRejection> needs { std.sys.LuceOs } {
     if root == "" || root.contains("\0") {
-        return .Some(CacheDirRejection { path: root.clone(), reason: blood.host.INVALID_CACHE_PATH_REASON, code: std.os.EINVAL })
+        return .Some(CacheDirRejection { path: root.clone(), reason: luce.host.INVALID_CACHE_PATH_REASON, code: std.os.EINVAL })
     }
     let flavor = std.path.host_flavor()
     let clean_root = std.path.trim_dir_in(flavor, root)
     let count = subdirs.len()
     for i in 0..count {
         let name = subdirs[i]
-        if !blood.host.is_single_cache_component(flavor, name) {
+        if !luce.host.is_single_cache_component(flavor, name) {
             return .Some(CacheDirRejection { path: name.clone(), reason: "invalid cache subdirectory name", code: std.os.EINVAL })
         }
     }
@@ -173,7 +173,7 @@ priv fn check_cache_dir(root: str, subdirs: [str], access: blood.host.CacheAcces
 /// directories). On POSIX, a missing `root` checks its nearest existing ancestor, existing entries
 /// must be owner-owned directories without group or other write bits, and `.ReadWrite` also
 /// requires write and search access on the deepest existing directory.
-pub fn is_cache_dir_usable(root: str, subdirs: [str], access: blood.host.CacheAccess) -> bool needs { std.sys.LuceOs } {
+pub fn is_cache_dir_usable(root: str, subdirs: [str], access: luce.host.CacheAccess) -> bool needs { std.sys.LuceOs } {
     check_cache_dir(root, subdirs, access) is .None
 }
 
@@ -202,7 +202,7 @@ pub fn ensure_cache_dir(path: str) needs { std.sys.LuceOs } fails { std.os.Errno
     while index > 0 {
         index -= 1
         try {
-            std.os.mkdir(missing[index], blood.dev.PRIVATE_DIR_CREATE_MODE)?
+            std.os.mkdir(missing[index], luce.dev.PRIVATE_DIR_CREATE_MODE)?
         } catch {
             std.os.Errno { code } => {
                 if code != std.os.EEXIST { fail std.os.Errno { code } }
@@ -228,15 +228,15 @@ priv fn fallback_cache_candidates() -> Vec<str> needs { std.sys.LuceOs } {
     if std.os.target() is .Wasm { return [] }
     let flavor = std.path.host_flavor()
     let candidates: Vec<str> = []
-    if (try blood.dev.private_worker_dir_path("blood-cache")).ok() is .Some(dir)
-        && blood.host.cache_override_dir(flavor, dir) is .Some(clean) {
+    if (try luce.dev.private_worker_dir_path("luce-cache")).ok() is .Some(dir)
+        && luce.host.cache_override_dir(flavor, dir) is .Some(clean) {
         candidates.push(clean)
     }
     if std.os.target() is .Windows {
         let temp_base = provide { std.sys.SystemEnv } { std.sys.temp_dir_for(.Windows) }
-        if blood.host.cache_override_dir(.Windows, temp_base) is .Some(clean_base)
-            && (try blood.dev.resolve_windows_private_dir(clean_base, "blood-cache")).ok() is .Some(dir)
-            && blood.host.cache_override_dir(.Windows, dir) is .Some(clean) {
+        if luce.host.cache_override_dir(.Windows, temp_base) is .Some(clean_base)
+            && (try luce.dev.resolve_windows_private_dir(clean_base, "luce-cache")).ok() is .Some(dir)
+            && luce.host.cache_override_dir(.Windows, dir) is .Some(clean) {
             if candidates.is_empty() || candidates[0] != clean {
                 candidates.push(clean)
             }
@@ -248,7 +248,7 @@ priv fn fallback_cache_candidates() -> Vec<str> needs { std.sys.LuceOs } {
 priv fn fallback_cache_dir() -> str needs { std.sys.LuceOs } {
     let candidates = fallback_cache_candidates()
     for i in 0..candidates.len() {
-        if (try blood.dev.ensure_private_dir(candidates[i])).ok() is .Some(dir) {
+        if (try luce.dev.ensure_private_dir(candidates[i])).ok() is .Some(dir) {
             return dir
         }
     }
@@ -284,8 +284,8 @@ priv fn validate_cache_path(
     base: str,
     subdirs: [str],
 ) -> Result<str, CacheDirRejection> needs { std.sys.LuceOs } {
-    let .Some(clean_base) = blood.host.cache_override_dir(flavor, base) else {
-        return .Err(CacheDirRejection { path: base.clone(), reason: blood.host.INVALID_CACHE_PATH_REASON, code: std.os.EINVAL })
+    let .Some(clean_base) = luce.host.cache_override_dir(flavor, base) else {
+        return .Err(CacheDirRejection { path: base.clone(), reason: luce.host.INVALID_CACHE_PATH_REASON, code: std.os.EINVAL })
     }
     let target = join_subdirs(flavor, clean_base, subdirs)
     if check_cache_dir(clean_base, subdirs, .ReadWrite) is .Some(rejection) {
@@ -307,7 +307,7 @@ priv fn fallback_cache_path(
 }
 
 priv fn resolve_cache_path(subdirs: [str], _mode: CacheResolveMode) -> str needs { std.sys.LuceOs } {
-    let env = provide { std.sys.SystemEnv } { blood.host.CacheEnv.from_env() }
+    let env = provide { std.sys.SystemEnv } { luce.host.CacheEnv.from_env() }
     match env.select() {
         .Selected { path: root, .. } => match validate_cache_path(env.flavor, root, subdirs) {
             .Ok(candidate) => candidate
@@ -319,7 +319,7 @@ priv fn resolve_cache_path(subdirs: [str], _mode: CacheResolveMode) -> str needs
         }
         .Invalid { variable } => {
             let target = fallback_cache_path(env.flavor, subdirs)
-            warn_cache_var_fallback(variable, blood.host.INVALID_CACHE_PATH_REASON, target)
+            warn_cache_var_fallback(variable, luce.host.INVALID_CACHE_PATH_REASON, target)
             target
         }
         .Absent => fallback_cache_path(env.flavor, subdirs)
@@ -374,9 +374,9 @@ pub fn WorkspaceStore.Error.message(err: WorkspaceStore.Error) -> str {
         .CacheInsideCheckout { cache, root } =>
             "cache directory ${std.text.fmt_quoted(cache)} is inside checkout ${std.text.fmt_quoted(root)}; choose a directory outside the checkout"
         .InvalidSlot { name } =>
-            "invalid slot name ${std.text.fmt_quoted(name)} (${blood.host.INVALID_SLOT_NAME_REASON})"
+            "invalid slot name ${std.text.fmt_quoted(name)} (${luce.host.INVALID_SLOT_NAME_REASON})"
         .InvalidLockName { name } =>
-            "invalid lock name ${std.text.fmt_quoted(name)} (${blood.host.INVALID_SLOT_NAME_REASON})"
+            "invalid lock name ${std.text.fmt_quoted(name)} (${luce.host.INVALID_SLOT_NAME_REASON})"
         .Unusable { path, reason } =>
             "cache path ${std.text.fmt_quoted(path)} is not usable: $reason"
         .Io { path, code } =>
@@ -423,7 +423,7 @@ priv fn workspace_unusable(rejection: CacheDirRejection) -> WorkspaceStore.Error
 priv fn workspace_require_cache_dir(
     root: str,
     subdirs: [str],
-    access: blood.host.CacheAccess,
+    access: luce.host.CacheAccess,
 ) needs { std.sys.LuceOs } fails { WorkspaceStore.Error } {
     if check_cache_dir(root, subdirs, access) is .Some(rejection) {
         fail workspace_unusable(rejection)
@@ -552,7 +552,7 @@ priv fn check_cache_paths_outside_checkout(
     for i in 0..cache_paths.len() {
         let cache_root = cache_paths[i]
         if cache_root == "" || cache_root.contains("\0") {
-            fail .Unusable { path: cache_root.clone(), reason: blood.host.INVALID_CACHE_PATH_REASON }
+            fail .Unusable { path: cache_root.clone(), reason: luce.host.INVALID_CACHE_PATH_REASON }
         }
     }
     if checkout_roots.is_empty() { return }
@@ -586,7 +586,7 @@ priv fn check_cache_paths_outside_checkout(
             cache_root.clone()
         } else {
             if flavor is .Windows && std.path.is_abs_in(.Windows, cache_root) {
-                fail .Unusable { path: cache_root.clone(), reason: blood.host.INVALID_CACHE_PATH_REASON }
+                fail .Unusable { path: cache_root.clone(), reason: luce.host.INVALID_CACHE_PATH_REASON }
             }
             let .Some(cwd) = call_cwd() else {
                 fail .Unusable { path: cache_root.clone(), reason: "cannot determine current working directory" }
@@ -682,7 +682,7 @@ pub fn check_cache_outside_checkout(
 }
 
 priv fn workspace_key(phys_root: str, slot: Option<str>) -> str {
-    let hasher = std.hash.Blake3.derive_key("blood.workspace.v1")
+    let hasher = std.hash.Blake3.derive_key("luce.workspace.v1")
     let buf: Vec<u8> = []
     bind.Pack.pack(WORKSPACE_KIND_PROJECT, mut buf.items)
     bind.Pack.pack(phys_root, mut buf.items)
@@ -693,7 +693,7 @@ priv fn workspace_key(phys_root: str, slot: Option<str>) -> str {
 }
 
 priv fn workspace_mutation_lock_key(phys_root: str, file_id: Option<std.sys.FileId>) -> str {
-    let hasher = std.hash.Blake3.derive_key("blood.workspace-lock.v1")
+    let hasher = std.hash.Blake3.derive_key("luce.workspace-lock.v1")
     let buf: Vec<u8> = []
     match file_id {
         .Some(fid) => {
@@ -722,7 +722,7 @@ priv fn windows_workspace_lock_base() -> str needs { std.sys.Env } {
 
 priv fn workspace_fallback_cache_root_from(
     checkout_roots: [str],
-    access: blood.host.CacheAccess,
+    access: luce.host.CacheAccess,
     candidates: [str],
 ) -> Option<str> needs { std.sys.LuceOs } fails { WorkspaceStore.Error } {
     if std.os.target() is .Wasm {
@@ -737,17 +737,17 @@ priv fn workspace_fallback_cache_root_from(
         if access is .ReadOnly {
             if !workspace_entry_exists(cand)? { continue }
             try {
-                blood.dev.verify_private_dir(cand)?
+                luce.dev.verify_private_dir(cand)?
             } catch {
-                blood.dev.Fallback { reason } => fail .Unusable { path: cand, reason }
+                luce.dev.Fallback { reason } => fail .Unusable { path: cand, reason }
             }
             workspace_require_cache_dir(cand, [], .ReadOnly)?
             return .Some(cand)
         }
         let ensured: Result<str, str> = try {
-            .Ok(blood.dev.ensure_private_dir(cand)?)
+            .Ok(luce.dev.ensure_private_dir(cand)?)
         } catch {
-            blood.dev.Fallback { reason } => .Err(reason)
+            luce.dev.Fallback { reason } => .Err(reason)
         }
         match ensured {
             .Ok(_) => {
@@ -779,10 +779,10 @@ priv struct SelectedCacheRoot {
 priv fn workspace_override_dir(
     raw: str,
     checkout_roots: [str],
-    access: blood.host.CacheAccess,
+    access: luce.host.CacheAccess,
 ) -> str needs { std.sys.LuceOs } fails { WorkspaceStore.Error } {
-    let .Some(clean) = blood.host.cache_override_dir(std.path.host_flavor(), raw) else {
-        fail .Unusable { path: raw.clone(), reason: blood.host.INVALID_CACHE_PATH_REASON }
+    let .Some(clean) = luce.host.cache_override_dir(std.path.host_flavor(), raw) else {
+        fail .Unusable { path: raw.clone(), reason: luce.host.INVALID_CACHE_PATH_REASON }
     }
     check_cache_paths_outside_checkout([clean.clone()], checkout_roots, .GitWorktree)?
     workspace_require_cache_dir(clean, [], access)?
@@ -791,9 +791,9 @@ priv fn workspace_override_dir(
 
 priv fn select_workspace_cache_root_in(
     checkout_roots: [str],
-    access: blood.host.CacheAccess,
+    access: luce.host.CacheAccess,
     cache_root: Option<str>,
-    env: blood.host.CacheEnv,
+    env: luce.host.CacheEnv,
     fallback_candidates: () -> Vec<str>,
 ) -> Option<SelectedCacheRoot> needs { std.sys.LuceOs } fails { WorkspaceStore.Error } {
     if cache_root is .Some(raw) {
@@ -827,14 +827,14 @@ priv fn select_workspace_cache_root_in(
         }
         .Invalid { variable } => {
             if variable == "LUCE_CACHE_DIR" {
-                fail .Unusable { path: env.cache_dir.clone(), reason: blood.host.INVALID_CACHE_PATH_REASON }
+                fail .Unusable { path: env.cache_dir.clone(), reason: luce.host.INVALID_CACHE_PATH_REASON }
             }
             let cands = fallback_candidates()
             let .Some(dir) = workspace_fallback_cache_root_from(checkout_roots, access, cands.view_of())? else {
                 return .None
             }
             if access is .ReadWrite {
-                warn_cache_var_fallback(variable, blood.host.INVALID_CACHE_PATH_REASON, dir)
+                warn_cache_var_fallback(variable, luce.host.INVALID_CACHE_PATH_REASON, dir)
             }
             .Some(SelectedCacheRoot { path: dir, scope: .Project })
         }
@@ -937,7 +937,7 @@ priv fn read_workspace_origin_fd(
     let is_posix = !(std.os.target() is .Windows) && !(std.os.target() is .Wasm)
     if is_posix {
         if std.sys.stat_uid(st) != dir_cache_euid() { return .None }
-        if (std.sys.stat_mode(st) & blood.dev.GROUP_OTHER_WRITE_MASK) != 0 { return .None }
+        if (std.sys.stat_mode(st) & luce.dev.GROUP_OTHER_WRITE_MASK) != 0 { return .None }
     }
     let out = std.bytes.Bytes.new()
     let chunk = std.bytes.Bytes.with_capacity(WORKSPACE_ORIGIN_READ_CHUNK)
@@ -1044,7 +1044,7 @@ priv fn acquire_lock_file(lock_path: str) -> Result<std.os.Fd, str> needs { std.
             std.os.close_quiet(move fd)
             return .Err("lock '$lock_path' is owned by another user")
         }
-        if (std.sys.stat_mode(st) & blood.dev.GROUP_OTHER_WRITE_MASK) != 0 {
+        if (std.sys.stat_mode(st) & luce.dev.GROUP_OTHER_WRITE_MASK) != 0 {
             std.os.close_quiet(move fd)
             return .Err("lock '$lock_path' is writable by group or others")
         }
@@ -1219,7 +1219,7 @@ priv struct WorkspaceSlotPaths {
 }
 
 priv fn WorkspaceSlotPaths.for_root(flavor: std.path.PathFlavor, cache_root: str, key: str) -> WorkspaceSlotPaths {
-    let format_seg = "f${blood_core.CACHE_FORMAT}"
+    let format_seg = "f${luce_core.CACHE_FORMAT}"
     let ws_dir = join_subdirs(flavor, cache_root, ["v1", "ws"])
     let slot_dir = std.path.join_in(flavor, ws_dir, key)
     let store_dir = std.path.join_in(flavor, slot_dir, format_seg)
@@ -1351,13 +1351,13 @@ priv fn reset_stale_workspace_slot(
 priv fn resolve_workspace_store_in(
     root: str,
     slot: Option<str>,
-    access: blood.host.CacheAccess,
+    access: luce.host.CacheAccess,
     cache_root: Option<str>,
-    env: blood.host.CacheEnv,
+    env: luce.host.CacheEnv,
     fallback_candidates: () -> Vec<str>,
     boundary_root: Option<str> = .None,
 ) -> WorkspaceStore needs { std.sys.LuceOs } fails { WorkspaceStore.Error } {
-    if slot is .Some(name) && !blood.host.is_valid_slot_name(name) {
+    if slot is .Some(name) && !luce.host.is_valid_slot_name(name) {
         fail .InvalidSlot { name: name.clone() }
     }
     let phys_root = try {
@@ -1492,11 +1492,11 @@ priv fn resolve_workspace_store_in(
 pub fn WorkspaceStore.resolve(
     root: str,
     slot: Option<str>,
-    access: blood.host.CacheAccess,
+    access: luce.host.CacheAccess,
     cache_root: Option<str> = .None,
     boundary_root: Option<str> = .None,
 ) -> WorkspaceStore needs { std.sys.LuceOs } fails { WorkspaceStore.Error } {
-    let env = provide { std.sys.SystemEnv } { blood.host.CacheEnv.from_env() }
+    let env = provide { std.sys.SystemEnv } { luce.host.CacheEnv.from_env() }
     resolve_workspace_store_in(root, slot, access, cache_root, env, { => fallback_cache_candidates() }, boundary_root)?
 }
 
@@ -1505,7 +1505,7 @@ priv fn resolve_workspace_lock_path_in(
     name: str,
     resolve_dir: () -> Result<str, WorkspaceStore.Error>,
 ) -> str needs { std.sys.LuceOs } fails { WorkspaceStore.Error } {
-    if !blood.host.is_valid_slot_name(name) {
+    if !luce.host.is_valid_slot_name(name) {
         fail .InvalidLockName { name: name.clone() }
     }
     let phys_root = try {
@@ -1525,9 +1525,9 @@ priv fn resolve_workspace_lock_path_in(
     }
     check_cache_outside_checkout(locks_dir, phys_root, .Project)?
     try {
-        let _ = blood.dev.ensure_private_dir(locks_dir)?
+        let _ = luce.dev.ensure_private_dir(locks_dir)?
     } catch {
-        blood.dev.Fallback { reason } => fail .Unusable { path: locks_dir.clone(), reason }
+        luce.dev.Fallback { reason } => fail .Unusable { path: locks_dir.clone(), reason }
     }
     workspace_require_cache_dir(locks_dir, [], .ReadWrite)?
     let key = workspace_mutation_lock_key(phys_root, file_id)
@@ -1550,16 +1550,16 @@ pub fn resolve_workspace_lock_path(root: str, name: str) -> str needs { std.sys.
         let is_windows = std.os.target() is .Windows
         let resolved = if is_windows {
             let base = provide { std.sys.Env.Snapshot } { windows_workspace_lock_base() }
-            try blood.dev.resolve_windows_private_dir(base, "blood-locks")
+            try luce.dev.resolve_windows_private_dir(base, "luce-locks")
         } else {
-            try blood.dev.private_worker_dir_path("blood-locks")
+            try luce.dev.private_worker_dir_path("luce-locks")
         }
         match resolved {
-            .Ok(raw_dir) => match blood.host.cache_override_dir(flavor, raw_dir) {
+            .Ok(raw_dir) => match luce.host.cache_override_dir(flavor, raw_dir) {
                 .Some(clean) => .Ok(clean)
-                .None => .Err(.Unusable { path: raw_dir, reason: blood.host.INVALID_CACHE_PATH_REASON })
+                .None => .Err(.Unusable { path: raw_dir, reason: luce.host.INVALID_CACHE_PATH_REASON })
             }
-            .Err(blood.dev.Fallback { reason }) => {
+            .Err(luce.dev.Fallback { reason }) => {
                 let detail = if is_windows { "LOCALAPPDATA/USERPROFILE: $reason" } else { reason }
                 .Err(.Unusable { path: "", reason: detail })
             }
@@ -1569,9 +1569,9 @@ pub fn resolve_workspace_lock_path(root: str, name: str) -> str needs { std.sys.
 
 priv fn resolve_package_cache_for_checkout_in(
     root: str,
-    access: blood.host.CacheAccess,
+    access: luce.host.CacheAccess,
     pkg_override: str,
-    env: blood.host.CacheEnv,
+    env: luce.host.CacheEnv,
     fallback_candidates: () -> Vec<str>,
 ) -> str needs { std.sys.LuceOs } fails { WorkspaceStore.Error } {
     let checkout = if root == "" { "." } else { root }
@@ -1595,7 +1595,7 @@ priv fn resolve_package_cache_for_checkout_in(
         fail .Unusable { path: "", reason }
     }
     let flavor = std.path.host_flavor()
-    let subdirs = blood.host.PACKAGE_CACHE_SUBDIRS
+    let subdirs = luce.host.PACKAGE_CACHE_SUBDIRS
     let pkgs_dir = join_subdirs(flavor, selected.path, subdirs)
     if access is .ReadOnly {
         if selected.fallback_probe is .PreferExisting {
@@ -1631,16 +1631,16 @@ priv fn resolve_package_cache_for_checkout_in(
 /// and verified.
 pub fn resolve_package_cache_for_checkout(
     root: str,
-    access: blood.host.CacheAccess,
+    access: luce.host.CacheAccess,
 ) -> str needs { std.sys.LuceOs } fails { WorkspaceStore.Error } {
     let raw = env_text("LUCE_PKG_CACHE")
-    let env = provide { std.sys.SystemEnv } { blood.host.CacheEnv.from_env() }
+    let env = provide { std.sys.SystemEnv } { luce.host.CacheEnv.from_env() }
     resolve_package_cache_for_checkout_in(root, access, raw, env, { => fallback_cache_candidates() })?
 }
 
 /// Returns whether `<root>/.luce` exists according to `lstat`, without opening, following, or
 /// modifying it.
-pub fn has_dot_blood_entry(root: str) -> bool needs { std.sys.LuceOs } {
+pub fn has_dot_luce_entry(root: str) -> bool needs { std.sys.LuceOs } {
     let st = std.sys.zero_stat()
-    std.os.lstat_code(std.path.join_in(std.path.host_flavor(), root, ".blood"), mut st) == 0
+    std.os.lstat_code(std.path.join_in(std.path.host_flavor(), root, ".luce"), mut st) == 0
 }

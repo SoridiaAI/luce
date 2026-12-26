@@ -1,5 +1,5 @@
 /// Built-in rewrite passes and validated span-edit splicing.
-namespace blood.rewrite
+namespace luce.rewrite
 
 /// Category of failure returned by `Pass.run` or `apply_span_edits`.
 @derive(Copy, Eq)
@@ -110,23 +110,23 @@ priv fn syntax_error() -> Error {
     Error { kind: .Syntax, message: "file has syntax errors" }
 }
 
-priv fn parse_surface(text: str) -> blood.Surface fails { Error } {
-    try { blood.parse(text)? } catch { blood.Rejected { .. } => fail syntax_error() }
+priv fn parse_surface(text: str) -> luce.Surface fails { Error } {
+    try { luce.parse(text)? } catch { luce.Rejected { .. } => fail syntax_error() }
 }
 
-priv fn lex_slice(text: str, lo: u64, hi: u64) -> Vec<blood.LexToken> fails { Error } {
-    try { blood.parse_lex_hole(text[lo..hi])? } catch {
-        blood.Rejected { .. } => fail syntax_error()
+priv fn lex_slice(text: str, lo: u64, hi: u64) -> Vec<luce.LexToken> fails { Error } {
+    try { luce.parse_lex_hole(text[lo..hi])? } catch {
+        luce.Rejected { .. } => fail syntax_error()
     }
 }
 
-priv fn non_end_len(toks: [blood.LexToken]) -> u64 {
+priv fn non_end_len(toks: [luce.LexToken]) -> u64 {
     let n = toks.len()
     if n > 0 && toks[n - 1].kind is .End { n - 1 } else { n }
 }
 
-priv fn collect_quote_spans(tree: blood.Surface) -> Vec<blood.TextSpan> {
-    let raw: Vec<blood.TextSpan> = []
+priv fn collect_quote_spans(tree: luce.Surface) -> Vec<luce.TextSpan> {
+    let raw: Vec<luce.TextSpan> = []
     for e in tree.exprs {
         if e.kind is .Quote { raw.push(e.span) }
     }
@@ -135,7 +135,7 @@ priv fn collect_quote_spans(tree: blood.Surface) -> Vec<blood.TextSpan> {
         let cl = a.lo.cmp(b.lo)
         if !(cl is .Equal) { cl } else { b.hi.cmp(a.hi) }
     }
-    let out: Vec<blood.TextSpan> = [raw[0]]
+    let out: Vec<luce.TextSpan> = [raw[0]]
     for i in 1..raw.len() {
         let cur = raw[i]
         let last = out.len() - 1
@@ -149,7 +149,7 @@ priv fn collect_quote_spans(tree: blood.Surface) -> Vec<blood.TextSpan> {
 }
 
 /// Requires `ranges` sorted by `lo` and non-overlapping (as from `collect_quote_spans`).
-priv fn span_in_ranges(sp: blood.TextSpan, ranges: [blood.TextSpan]) -> bool {
+priv fn span_in_ranges(sp: luce.TextSpan, ranges: [luce.TextSpan]) -> bool {
     if ranges.len() == 0 { return false }
     let lo: u64 = 0
     let hi = ranges.len()
@@ -186,10 +186,10 @@ priv fn rskip_horiz_ws(text: str, at: u64) -> u64 {
 }
 
 priv fn space_if_word(text: str, at: u64) -> str {
-    if at < text.len() && blood.lex_word_byte(text.byte(at)) { " " } else { "" }
+    if at < text.len() && luce.lex_word_byte(text.byte(at)) { " " } else { "" }
 }
 
-priv fn parens_match_outer(toks: [blood.LexToken], lo: u64, hi: u64) -> bool {
+priv fn parens_match_outer(toks: [luce.LexToken], lo: u64, hi: u64) -> bool {
     let depth: u64 = 0
     for i in lo..hi {
         match toks[i].kind {
@@ -207,7 +207,7 @@ priv fn parens_match_outer(toks: [blood.LexToken], lo: u64, hi: u64) -> bool {
 
 /// Strip matched enclosing `(`..`)` tokens (excluding trailing `Tok.End`), returning
 /// `(inner_lo, inner_hi, peeled_count)`.
-priv fn peel_outer_parens(toks: [blood.LexToken]) -> (u64, u64, u64) {
+priv fn peel_outer_parens(toks: [luce.LexToken]) -> (u64, u64, u64) {
     let lo: u64 = 0
     let hi = non_end_len(toks)
     let peeled: u64 = 0
@@ -226,18 +226,18 @@ priv fn peel_outer_parens(toks: [blood.LexToken]) -> (u64, u64, u64) {
 priv fn push_namespace_semi_edit(
     text: str,
     bytes: [u8],
-    span: blood.TextSpan,
+    span: luce.TextSpan,
     mut edits: Vec<SpanEdit>,
 ) {
     let hi = span.hi.to_u64()
     if hi > 0 && hi <= text.len() && text.byte(hi - 1) == ';'
-        && blood.lex_trivia_ends_line(bytes, hi)
+        && luce.lex_trivia_ends_line(bytes, hi)
     {
         edits.push(SpanEdit { lo: hi - 1, hi, after: "" })
     }
 }
 
-priv fn strip_namespace_semicolons(text: str, tree: blood.Surface) -> Vec<SpanEdit> {
+priv fn strip_namespace_semicolons(text: str, tree: luce.Surface) -> Vec<SpanEdit> {
     let bytes: [u8] = text
     let edits: Vec<SpanEdit> = []
     if tree.ns_span is .Some(span) {

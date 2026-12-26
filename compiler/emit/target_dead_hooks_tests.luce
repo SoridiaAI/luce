@@ -1,24 +1,24 @@
-namespace blood.emit;
+namespace luce.emit;
 
-priv fn tdh_hash(v: u64) -> blood.Hash {
-    blood.Hash { a: v, b: 0u64, c: 0u64, d: 0u64 }
+priv fn tdh_hash(v: u64) -> luce.Hash {
+    luce.Hash { a: v, b: 0u64, c: 0u64, d: 0u64 }
 }
 
-priv fn tdh_edge(uid: blood.link.UnitId, cs: Vec<blood.link.UnitId>) -> blood.link.UnitEdges {
-    blood.link.UnitEdges { id: uid, step_budget: .None, callees: cs.clone(), indirect_calls: .None, make_fn_targets: [] }
+priv fn tdh_edge(uid: luce.link.UnitId, cs: Vec<luce.link.UnitId>) -> luce.link.UnitEdges {
+    luce.link.UnitEdges { id: uid, step_budget: .None, callees: cs.clone(), indirect_calls: .None, make_fn_targets: [] }
 }
 
-priv fn tdh_dummy_unit(seed: u64) -> blood.query.FinalUnit {
+priv fn tdh_dummy_unit(seed: u64) -> luce.query.FinalUnit {
     let h = tdh_hash(seed)
-    let lu = blood.link.LinkUnit {
+    let lu = luce.link.LinkUnit {
         id: h,
-        unit: blood.Unit { hash: h, strings: [], types: [], refs: [], body: [1u8, 2u8], type_args: [] },
+        unit: luce.Unit { hash: h, strings: [], types: [], refs: [], body: [1u8, 2u8], type_args: [] },
         refs: [],
     }
-    blood.query.FinalUnit { id: .Content { hash: h }, content: h, unit: lu }
+    luce.query.FinalUnit { id: .Content { hash: h }, content: h, unit: lu }
 }
 
-priv fn tdh_masked_unit(seed: u64, target_mask: u8) -> blood.query.FinalUnit fails { std.Malformed } {
+priv fn tdh_masked_unit(seed: u64, target_mask: u8) -> luce.query.FinalUnit fails { std.Malformed } {
     let h = tdh_hash(seed)
     let rc = compiler.RcFlags { needs_zero: false, borrowed: false }
     let counted = compiler.FnOwnership { regs: [rc], slots: [], blocks: [compiler.BlockOwnership { dead_on_entry: [], entry: [], insts: [] }] }
@@ -30,23 +30,23 @@ priv fn tdh_masked_unit(seed: u64, target_mask: u8) -> blood.query.FinalUnit fai
     }
     let strings: Vec<str> = []
     let index = Map.new<str, u64>()
-    let body = blood.link.write_function_indexed(f, mut strings, mut index, compiler.WIRE_VERSION)?
-    let u = blood.Unit {
+    let body = luce.link.write_function_indexed(f, mut strings, mut index, compiler.WIRE_VERSION)?
+    let u = luce.Unit {
         hash: h,
         strings,
         types: [compiler.BirTypeNode.Unit],
-        refs: [blood.UnitRef.Here],
+        refs: [luce.UnitRef.Here],
         body,
         type_args: [],
     }
-    let lu = blood.link.LinkUnit { id: h, unit: u, refs: [.Some(h)] }
-    blood.query.FinalUnit { id: .Content { hash: h }, content: h, unit: lu }
+    let lu = luce.link.LinkUnit { id: h, unit: u, refs: [.Some(h)] }
+    luce.query.FinalUnit { id: .Content { hash: h }, content: h, unit: lu }
 }
 
-priv fn tdh_bundle(target: str, move units: Vec<blood.query.FinalUnit>) -> blood.query.ClosedBundle {
-    blood.query.ClosedBundle {
+priv fn tdh_bundle(target: str, move units: Vec<luce.query.FinalUnit>) -> luce.query.ClosedBundle {
+    luce.query.ClosedBundle {
         target: target.clone(),
-        entry: .Main { lineage: blood.ingest.Lineage { hi: 0u64, lo: 1u64 }, name: "root", entry_unit: 0u64 },
+        entry: .Main { lineage: luce.ingest.Lineage { hi: 0u64, lo: 1u64 }, name: "root", entry_unit: 0u64 },
         units,
         unit_by_id: Map.new(),
         unit_by_hash: Map.new(),
@@ -56,7 +56,7 @@ priv fn tdh_bundle(target: str, move units: Vec<blood.query.FinalUnit>) -> blood
         nominal_order: [],
         runtime: [],
         rt_by_name: Map.new(),
-        sigs: blood.Sigs.empty(),
+        sigs: luce.Sigs.empty(),
         def_rows: Map.new(),
     }
 }
@@ -64,10 +64,10 @@ priv fn tdh_bundle(target: str, move units: Vec<blood.query.FinalUnit>) -> blood
 test "emit_target_dead_units honors @target mask, synthetic-target fallback, decode fallback, and duplicate UnitId rows for IR-called hooks" {
     let linux_triple = "x86_64-unknown-linux-gnu"
     let win_triple = "x86_64-pc-windows-msvc"
-    let lin_bit = blood.TARGET_OS_WORDS[0].bit
-    let win_bit = blood.TARGET_OS_WORDS[2].bit
-    assert blood.TARGET_OS_WORDS[0].os == .Linux
-    assert blood.TARGET_OS_WORDS[2].os == .Windows
+    let lin_bit = luce.TARGET_OS_WORDS[0].bit
+    let win_bit = luce.TARGET_OS_WORDS[2].bit
+    assert luce.TARGET_OS_WORDS[0].os == .Linux
+    assert luce.TARGET_OS_WORDS[2].os == .Windows
 
     let win_cu = tdh_masked_unit(10u64, win_bit)?
     let lin_cu = tdh_masked_unit(11u64, lin_bit)?
@@ -77,19 +77,19 @@ test "emit_target_dead_units honors @target mask, synthetic-target fallback, dec
     assert dec_lin.target_mask == lin_bit
 
     let win_id = win_cu.id
-    let u_root = blood.link.UnitId.Content { hash: tdh_hash(100u64) }
-    let u_dead = blood.link.UnitId.Content { hash: tdh_hash(101u64) }
-    let u_bad = blood.link.UnitId.Content { hash: tdh_hash(102u64) }
-    let u_other = blood.link.UnitId.Content { hash: tdh_hash(103u64) }
-    let u_dup = blood.link.UnitId.Content { hash: tdh_hash(104u64) }
-    let u_dup_both_bad = blood.link.UnitId.Content { hash: tdh_hash(105u64) }
+    let u_root = luce.link.UnitId.Content { hash: tdh_hash(100u64) }
+    let u_dead = luce.link.UnitId.Content { hash: tdh_hash(101u64) }
+    let u_bad = luce.link.UnitId.Content { hash: tdh_hash(102u64) }
+    let u_other = luce.link.UnitId.Content { hash: tdh_hash(103u64) }
+    let u_dup = luce.link.UnitId.Content { hash: tdh_hash(104u64) }
+    let u_dup_both_bad = luce.link.UnitId.Content { hash: tdh_hash(105u64) }
 
-    let dup_win = blood.query.FinalUnit { id: u_dup, ..win_cu.clone() }
-    let dup_lin = blood.query.FinalUnit { id: u_dup, ..lin_cu }
-    let dup_bad_a = blood.query.FinalUnit { id: u_dup_both_bad, ..win_cu.clone() }
-    let dup_bad_b = blood.query.FinalUnit { id: u_dup_both_bad, ..win_cu.clone() }
+    let dup_win = luce.query.FinalUnit { id: u_dup, ..win_cu.clone() }
+    let dup_lin = luce.query.FinalUnit { id: u_dup, ..lin_cu }
+    let dup_bad_a = luce.query.FinalUnit { id: u_dup_both_bad, ..win_cu.clone() }
+    let dup_bad_b = luce.query.FinalUnit { id: u_dup_both_bad, ..win_cu.clone() }
 
-    let units: Vec<blood.query.FinalUnit> = [
+    let units: Vec<luce.query.FinalUnit> = [
         tdh_dummy_unit(100u64),
         tdh_dummy_unit(101u64),
         win_cu,
@@ -100,7 +100,7 @@ test "emit_target_dead_units honors @target mask, synthetic-target fallback, dec
         dup_bad_a,
         dup_bad_b,
     ]
-    let edges: Vec<blood.link.UnitEdges> = [
+    let edges: Vec<luce.link.UnitEdges> = [
         tdh_edge(u_root, [u_dead]),
         tdh_edge(u_dead, []),
         tdh_edge(win_id, []),
@@ -157,7 +157,7 @@ priv enum TdhIndexMode {
     Populated
 }
 
-priv fn tdh_cached_row(seed: u64, move edges: blood.link.UnitEdges, move target_reach: TargetReachScan) -> CachedUnitScan {
+priv fn tdh_cached_row(seed: u64, move edges: luce.link.UnitEdges, move target_reach: TargetReachScan) -> CachedUnitScan {
     CachedUnitScan {
         key: tdh_hash(seed),
         uses_arena: false,
@@ -171,7 +171,7 @@ priv fn tdh_cached_row(seed: u64, move edges: blood.link.UnitEdges, move target_
     }
 }
 
-priv fn tdh_populate_index(mut prog: blood.query.ClosedBundle) {
+priv fn tdh_populate_index(mut prog: luce.query.ClosedBundle) {
     let idx = Map.with_capacity(prog.units.len())
     for i in 0..prog.units.len() { idx.insert(prog.units[i].id, i) }
     prog.unit_by_id = idx
@@ -179,16 +179,16 @@ priv fn tdh_populate_index(mut prog: blood.query.ClosedBundle) {
 
 test "emit_target_dead_units_rows matches emit_target_dead_units across empty, exact, stale, and duplicate indexes" {
     let triple = "x86_64-unknown-linux-gnu"
-    let u_root = blood.link.UnitId.Content { hash: tdh_hash(200) }
-    let u_live = blood.link.UnitId.Content { hash: tdh_hash(201) }
-    let u_fn = blood.link.UnitId.Content { hash: tdh_hash(202) }
-    let u_cb = blood.link.UnitId.Content { hash: tdh_hash(203) }
-    let u_after_cb = blood.link.UnitId.Content { hash: tdh_hash(204) }
-    let u_dead = blood.link.UnitId.Content { hash: tdh_hash(205) }
-    let u_dead_child = blood.link.UnitId.Content { hash: tdh_hash(206) }
-    let u_missing = blood.link.UnitId.Content { hash: tdh_hash(299) }
+    let u_root = luce.link.UnitId.Content { hash: tdh_hash(200) }
+    let u_live = luce.link.UnitId.Content { hash: tdh_hash(201) }
+    let u_fn = luce.link.UnitId.Content { hash: tdh_hash(202) }
+    let u_cb = luce.link.UnitId.Content { hash: tdh_hash(203) }
+    let u_after_cb = luce.link.UnitId.Content { hash: tdh_hash(204) }
+    let u_dead = luce.link.UnitId.Content { hash: tdh_hash(205) }
+    let u_dead_child = luce.link.UnitId.Content { hash: tdh_hash(206) }
+    let u_missing = luce.link.UnitId.Content { hash: tdh_hash(299) }
 
-    let units: Vec<blood.query.FinalUnit> = [
+    let units: Vec<luce.query.FinalUnit> = [
         tdh_dummy_unit(200),
         tdh_dummy_unit(201),
         tdh_dummy_unit(202),
@@ -197,14 +197,14 @@ test "emit_target_dead_units_rows matches emit_target_dead_units across empty, e
         tdh_dummy_unit(205),
         tdh_dummy_unit(206),
     ]
-    let live_edge = blood.link.UnitEdges {
+    let live_edge = luce.link.UnitEdges {
         id: u_live,
         step_budget: .None,
         callees: [u_missing],
         indirect_calls: .None,
         make_fn_targets: [u_fn],
     }
-    let edges: Vec<blood.link.UnitEdges> = [
+    let edges: Vec<luce.link.UnitEdges> = [
         tdh_edge(u_root, [u_live, u_dead]),
         live_edge,
         tdh_edge(u_fn, []),
@@ -226,7 +226,7 @@ test "emit_target_dead_units_rows matches emit_target_dead_units across empty, e
         tdh_cached_row(i, edges[i].clone(), reaches[i].clone()) for i in 0..units.len()
     ]
 
-    let want_order: Vec<blood.link.UnitId> = [u_dead, u_dead_child]
+    let want_order: Vec<luce.link.UnitId> = [u_dead, u_dead_child]
     let empty_prog = tdh_bundle(triple, units.clone())
     let want = emit_target_dead_units(empty_prog, edges.view_of(), reaches.view_of())
     assert want.items_view() == want_order.view_of()
@@ -270,10 +270,10 @@ test "emit_target_dead_units_rows matches emit_target_dead_units across empty, e
 
     // Duplicate UnitId rows: marking the first row visits the second row's edges too, and
     // duplicate dead rows stay dead even when unit_by_id was populated with the last index.
-    let u_dup_live = blood.link.UnitId.Content { hash: tdh_hash(301) }
-    let u_after_dup = blood.link.UnitId.Content { hash: tdh_hash(302) }
-    let u_dup_dead = blood.link.UnitId.Content { hash: tdh_hash(303) }
-    let dup_units: Vec<blood.query.FinalUnit> = [
+    let u_dup_live = luce.link.UnitId.Content { hash: tdh_hash(301) }
+    let u_after_dup = luce.link.UnitId.Content { hash: tdh_hash(302) }
+    let u_dup_dead = luce.link.UnitId.Content { hash: tdh_hash(303) }
+    let dup_units: Vec<luce.query.FinalUnit> = [
         tdh_dummy_unit(200),
         tdh_dummy_unit(301),
         tdh_dummy_unit(301),
@@ -298,8 +298,8 @@ test "emit_target_dead_units_rows matches emit_target_dead_units across empty, e
 
 priv fn tdh_measure_rows_allocs(n: u64, mode: TdhIndexMode) -> u64 {
     let n_live = n - 1
-    let units: Vec<blood.query.FinalUnit> = Vec.with_capacity(n)
-    let uids: Vec<blood.link.UnitId> = Vec.with_capacity(n)
+    let units: Vec<luce.query.FinalUnit> = Vec.with_capacity(n)
+    let uids: Vec<luce.link.UnitId> = Vec.with_capacity(n)
     for i in 0..n {
         let seed = 1000 + i
         units.push(tdh_dummy_unit(seed))
@@ -308,7 +308,7 @@ priv fn tdh_measure_rows_allocs(n: u64, mode: TdhIndexMode) -> u64 {
     let rows: Vec<CachedUnitScan> = Vec.with_capacity(n)
     for i in 0..n {
         let next = if i + 1 < n_live { i + 1 } else { 0 }
-        let edge = blood.link.UnitEdges {
+        let edge = luce.link.UnitEdges {
             id: uids[i],
             step_budget: .None,
             callees: if i == 0 { [uids[next], uids[n_live]] } else { [uids[next], uids[0]] },

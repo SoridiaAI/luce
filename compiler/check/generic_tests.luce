@@ -1,27 +1,27 @@
 /// Checker generics: rigid bodies, slot-relative substitution, call inference and intrinsics.
-namespace blood.check;
+namespace luce.check;
 
-priv fn gs_arg_ty(s: State, arg: blood.cfg.Arg) -> blood.TyId {
+priv fn gs_arg_ty(s: State, arg: luce.cfg.Arg) -> luce.TyId {
     match arg {
-        blood.cfg.Arg.Temp { temp } => s.b.g.temp_ty(temp)
-        blood.cfg.Arg.Site { site } => s.b.g.place(s.b.uses[blood.Ordinal.index(site)].place).ty
+        luce.cfg.Arg.Temp { temp } => s.b.g.temp_ty(temp)
+        luce.cfg.Arg.Site { site } => s.b.g.place(s.b.uses[luce.Ordinal.index(site)].place).ty
     }
 }
 
 /// Form a lazy checked value and inspect the operation defining its actual graph temp.
-priv fn gs_value_op(env: Env, mut s: State, n: u32) -> blood.cfg.Op fails { blood.Unsupported } {
-    let temp = v_value(env, mut s, n)? ?? fail missing(blood.Site.Whole, blood.Construct.Malformed)
+priv fn gs_value_op(env: Env, mut s: State, n: u32) -> luce.cfg.Op fails { luce.Unsupported } {
+    let temp = v_value(env, mut s, n)? ?? fail missing(luce.Site.Whole, luce.Construct.Malformed)
     for op in s.b.g.ops.rows {
-        if blood.cfg.op_defines(op) is Option.Some(value) && value == temp { return op.clone() }
+        if luce.cfg.op_defines(op) is Option.Some(value) && value == temp { return op.clone() }
     }
-    fail missing(blood.Site.Whole, blood.Construct.Malformed)
+    fail missing(luce.Site.Whole, luce.Construct.Malformed)
 }
 
 /// `Vec<T> { items: buf<T> }`, the signature at slot 0 of an fx env.
-pub fn gs_vec_sig() -> blood.Sig {
-    let s = fx_sig([blood.TyNode.Param { index: 0 }, blood.TyNode.Buf { elem: blood.Ordinal.of(0) }],
-        blood.SigNode.Struct { origin: blood.NominalOrigin { a: 5, b: 5 }, fields: [blood.SigField { name: "items", ty: blood.Ordinal.of(1), has_default: false, private: false }], ownership: blood.DeclOwnership.Affine })
-    s.generics = [blood.SigGeneric { bounds: [] }]
+pub fn gs_vec_sig() -> luce.Sig {
+    let s = fx_sig([luce.TyNode.Param { index: 0 }, luce.TyNode.Buf { elem: luce.Ordinal.of(0) }],
+        luce.SigNode.Struct { origin: luce.NominalOrigin { a: 5, b: 5 }, fields: [luce.SigField { name: "items", ty: luce.Ordinal.of(1), has_default: false, private: false }], ownership: luce.DeclOwnership.Affine })
+    s.generics = [luce.SigGeneric { bounds: [] }]
     s
 }
 
@@ -29,23 +29,23 @@ test "generic id checks once but its parameter is not a u64" {
     let env: Env = fx_env([std.meta.ExprNode.Param { index: 0 }], gs_vec_sig())
     let t: std.meta.Ty = std.meta.Ty { id: 0 }
     env.d.types = [std.meta.TyNode.Param { index: 0 }, std.meta.TyNode.Scalar { kind: std.meta.Scalar.U64 }]
-    let func: blood.DefFn = blood.DefFn { type_params: [blood.TypeParam { bounds: [] }], budget: Option.None, todo: Option.None,
-        params: [blood.Param { binder: std.meta.Binder.View { ty: t }, attrs: [] }], ret: t,
+    let func: luce.DefFn = luce.DefFn { type_params: [luce.TypeParam { bounds: [] }], budget: Option.None, todo: Option.None,
+        params: [luce.Param { binder: std.meta.Binder.View { ty: t }, attrs: [] }], ret: t,
         from_clause: std.meta.FromClause { rows: [] }, errors: [], services: [], pre: [], post: [], body: fx_e(0), overflow: std.meta.OverflowMode.Default, always_inline: false }
-    env.d.kind = blood.DefKind.Fn { func: func.clone() }
-    let c: blood.Checked = check(blood.Draft { def: env.d.clone(), open: [] }, env.sigs)?
-    assert c.cfg.types.nodes[blood.Ordinal.index(c.cfg.header.ret)].eq(blood.TyNode.Param { index: 0 }) && c.cfg.locals.rows[0].ty.eq(c.cfg.header.ret)
+    env.d.kind = luce.DefKind.Fn { func: func.clone() }
+    let c: luce.Checked = check(luce.Draft { def: env.d.clone(), open: [] }, env.sigs)?
+    assert c.cfg.types.nodes[luce.Ordinal.index(c.cfg.header.ret)].eq(luce.TyNode.Param { index: 0 }) && c.cfg.locals.rows[0].ty.eq(c.cfg.header.ret)
     func.ret = std.meta.Ty { id: 1 }
-    env.d.kind = blood.DefKind.Fn { func: func.clone() }
-    assert try { check(blood.Draft { def: env.d.clone(), open: [] }, env.sigs)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.TypeMismatch && fx_site_is(diags[0].site, 0)
+    env.d.kind = luce.DefKind.Fn { func: func.clone() }
+    assert try { check(luce.Draft { def: env.d.clone(), open: [] }, env.sigs)?; false } catch {
+        luce.Rejected { diags } => diags[0].code is luce.Code.TypeMismatch && fx_site_is(diags[0].site, 0)
         _ => ?
     }
 }
 
-pub fn gs_fn(nodes: Vec<blood.TyNode>, params: Vec<blood.SigParam>, ret: u32, intrinsic: Option<str>) -> blood.Sig {
-    let sig: blood.Sig = fx_sig(nodes.clone(), blood.SigNode.Fn { params: params.clone(), ret: blood.Ordinal.of(ret.to_u64()), needs: [], fails: [], has_requires: false, intrinsic: intrinsic.clone(), inline: false, budget: Option.None, from: [] })
-    sig.generics = [blood.SigGeneric { bounds: [] }]
+pub fn gs_fn(nodes: Vec<luce.TyNode>, params: Vec<luce.SigParam>, ret: u32, intrinsic: Option<str>) -> luce.Sig {
+    let sig: luce.Sig = fx_sig(nodes.clone(), luce.SigNode.Fn { params: params.clone(), ret: luce.Ordinal.of(ret.to_u64()), needs: [], fails: [], has_requires: false, intrinsic: intrinsic.clone(), inline: false, budget: Option.None, from: [] })
+    sig.generics = [luce.SigGeneric { bounds: [] }]
     sig
 }
 
@@ -54,50 +54,50 @@ pub fn gs_call(type_args: Vec<std.meta.Ty>, args: Vec<std.meta.CallArg>) -> std.
 }
 
 test "generic trait inference binds a written Self and diagnoses excess arguments" {
-    let ord: blood.Sig = fx_sig([], blood.SigNode.Trait { origin: blood.NominalOrigin { a: 1, b: 2 }, ops: [] })
+    let ord: luce.Sig = fx_sig([], luce.SigNode.Trait { origin: luce.NominalOrigin { a: 1, b: 2 }, ops: [] })
     let env: Env = fx_env([], ord)
     env.d.types = [std.meta.TyNode.Scalar { kind: std.meta.Scalar.U64 }]
     let s: State = fx_state(env)
     let word: std.meta.Ty = std.meta.Ty { id: 0 }
-    let inf: Infer = infer_start(env, mut s, ord, [word], MatchSelf.Open, blood.Site.Whole)?
+    let inf: Infer = infer_start(env, mut s, ord, [word], MatchSelf.Open, luce.Site.Whole)?
     assert inf.binds.len() == 0
-    assert match inf.self_ty { Option.Some(value) => s.b.g.types.nodes[blood.Ordinal.index(value)].eq(blood.TyNode.Int { bits: 64, signed: false }), Option.None => false }
-    assert try { infer_start(env, mut s, ord, [word, word], MatchSelf.Open, blood.Site.Whole)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.TypeArgument && match (diags[0].args[0].clone(), diags[0].args[1].clone()) { (blood.DiagArg.Num { n: expected }, blood.DiagArg.Num { n: got }) => expected == 1 && got == 2, _ => false }
+    assert match inf.self_ty { Option.Some(value) => s.b.g.types.nodes[luce.Ordinal.index(value)].eq(luce.TyNode.Int { bits: 64, signed: false }), Option.None => false }
+    assert try { infer_start(env, mut s, ord, [word, word], MatchSelf.Open, luce.Site.Whole)?; false } catch {
+        luce.Rejected { diags } => diags[0].code is luce.Code.TypeArgument && match (diags[0].args[0].clone(), diags[0].args[1].clone()) { (luce.DiagArg.Num { n: expected }, luce.DiagArg.Num { n: got }) => expected == 1 && got == 2, _ => false }
         _ => ?
     }
 }
 
 test "generic infer_closed blames an unresolved open Self, ranks a missing parameter first, and accepts a closed call" {
     assert try { let _ = infer_closed(Infer { binds: [], self_mode: MatchSelf.Open, self_ty: Option.None }, fx_at(3))?; false } catch {
-        blood.Rejected { diags } => diags.len() == 1 && fx_site_is(diags[0].site, 3) && diags[0].code is blood.Code.TypeArgument && diags[0].args.len() == 1 && (match diags[0].args[0] { blood.DiagArg.Word { text } => text == "cannot infer the implementing type `Self` for this call — annotate the value's type", _ => false })
+        luce.Rejected { diags } => diags.len() == 1 && fx_site_is(diags[0].site, 3) && diags[0].code is luce.Code.TypeArgument && diags[0].args.len() == 1 && (match diags[0].args[0] { luce.DiagArg.Word { text } => text == "cannot infer the implementing type `Self` for this call — annotate the value's type", _ => false })
     }
     assert try { let _ = infer_closed(Infer { binds: [Bind.Open], self_mode: MatchSelf.Open, self_ty: Option.None }, fx_at(3))?; false } catch {
-        blood.Rejected { diags } => diags.len() == 1 && fx_site_is(diags[0].site, 3) && diags[0].code is blood.Code.TypeArgument && diags[0].args.len() == 2 && (match (diags[0].args[0], diags[0].args[1]) { (blood.DiagArg.Num { n: expected }, blood.DiagArg.Num { n: fixed }) => expected == 1 && fixed == 0, _ => false })
+        luce.Rejected { diags } => diags.len() == 1 && fx_site_is(diags[0].site, 3) && diags[0].code is luce.Code.TypeArgument && diags[0].args.len() == 2 && (match (diags[0].args[0], diags[0].args[1]) { (luce.DiagArg.Num { n: expected }, luce.DiagArg.Num { n: fixed }) => expected == 1 && fixed == 0, _ => false })
     }
     assert match infer_closed(Infer { binds: [], self_mode: MatchSelf.Closed, self_ty: Option.None }, fx_at(3))? { Subst.Concrete { args, self_ty } => args.len() == 0 && self_ty is Option.None, Subst.Rigid { .. } => false }
 }
 
-pub fn gs_expr(env: Env, mut s: State, hint: Option<blood.TyId>) -> u32 fails { blood.Rejected, blood.Unsupported } {
-    expr(env, mut s, Request { expr: fx_e(0), scope: [], ctx: ordinary(hint, blood.Site.Whole) })?
+pub fn gs_expr(env: Env, mut s: State, hint: Option<luce.TyId>) -> u32 fails { luce.Rejected, luce.Unsupported } {
+    expr(env, mut s, Request { expr: fx_e(0), scope: [], ctx: ordinary(hint, luce.Site.Whole) })?
 }
 
 test "generic biggest infers from its arguments and blames a conflicting second argument" {
-    let param: blood.SigParam = blood.SigParam { binder: blood.Binder.View, ty: blood.Ordinal.of(0) }
-    let f: blood.Sig = gs_fn([blood.TyNode.Param { index: 0 }], [param, param], 0, Option.None)
+    let param: luce.SigParam = luce.SigParam { binder: luce.Binder.View, ty: luce.Ordinal.of(0) }
+    let f: luce.Sig = gs_fn([luce.TyNode.Param { index: 0 }], [param, param], 0, Option.None)
     let a: std.meta.CallArg = std.meta.CallArg { value: fx_e(1), convention: std.meta.Convention.Read }
     let b: std.meta.CallArg = std.meta.CallArg { value: fx_e(2), convention: std.meta.Convention.Read }
     let env: Env = fx_env([gs_call([], [a, b]), std.meta.ExprNode.LitU64 { value: 3 }, std.meta.ExprNode.LitU64 { value: 4 }], f)
     let s: State = fx_state(env)
     let n: u32 = gs_expr(env, mut s, Option.None)?
     assert match gs_value_op(env, mut s, n)? {
-        blood.cfg.Op.Call { type_args, .. } => type_args.len() == 1 && type_args[0].eq(v_ty(s, n)) && s.b.g.types.nodes[blood.Ordinal.index(type_args[0])].eq(blood.TyNode.Int { signed: false, bits: 64 })
+        luce.cfg.Op.Call { type_args, .. } => type_args.len() == 1 && type_args[0].eq(v_ty(s, n)) && s.b.g.types.nodes[luce.Ordinal.index(type_args[0])].eq(luce.TyNode.Int { signed: false, bits: 64 })
         _ => false
     }
     env.d.exprs[2] = std.meta.ExprNode.Bool { value: true }
     let bad: State = fx_state(env)
     assert try { gs_expr(env, mut bad, Option.None)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.TypeMismatch && fx_site_is(diags[0].site, 2)
+        luce.Rejected { diags } => diags[0].code is luce.Code.TypeMismatch && fx_site_is(diags[0].site, 2)
         _ => ?
     }
 }
@@ -105,80 +105,80 @@ test "generic biggest infers from its arguments and blames a conflicting second 
 test "generic Vec.new infers through the expected nominal row and needs context" {
     let env: Env = fx_two_hop(true)
     env.sigs.sigs[1] = gs_vec_sig()
-    env.sigs.sigs[0] = gs_fn([blood.TyNode.Param { index: 0 }, blood.TyNode.Named { slot: blood.SlotPath { slots: [0] }, args: [blood.Ordinal.of(0)] }], [], 1, Option.None)
+    env.sigs.sigs[0] = gs_fn([luce.TyNode.Param { index: 0 }, luce.TyNode.Named { slot: luce.SlotPath { slots: [0] }, args: [luce.Ordinal.of(0)] }], [], 1, Option.None)
     env.d.exprs = [gs_call([], [])]
     let s: State = fx_state(env)
-    let word: blood.TyId = ty(mut s, blood.TyNode.Int { bits: 64, signed: false }, blood.Site.Whole)?
-    let vec: blood.TyId = ty(mut s, blood.TyNode.Named { slot: blood.SlotPath { slots: [1] }, args: [word] }, blood.Site.Whole)?
+    let word: luce.TyId = ty(mut s, luce.TyNode.Int { bits: 64, signed: false }, luce.Site.Whole)?
+    let vec: luce.TyId = ty(mut s, luce.TyNode.Named { slot: luce.SlotPath { slots: [1] }, args: [word] }, luce.Site.Whole)?
     let n: u32 = gs_expr(env, mut s, Option.Some(vec))?
     assert v_ty(s, n).eq(vec)
-    assert match gs_value_op(env, mut s, n)? { blood.cfg.Op.Call { type_args, .. } => type_args.len() == 1 && type_args[0].eq(word), _ => false }
+    assert match gs_value_op(env, mut s, n)? { luce.cfg.Op.Call { type_args, .. } => type_args.len() == 1 && type_args[0].eq(word), _ => false }
     let bare: State = fx_state(env)
-    assert try { gs_expr(env, mut bare, Option.None)?; false } catch { blood.Rejected { diags } => diags[0].code is blood.Code.TypeArgument, _ => ? }
+    assert try { gs_expr(env, mut bare, Option.None)?; false } catch { luce.Rejected { diags } => diags[0].code is luce.Code.TypeArgument, _ => ? }
 }
 
 test "generic std.buf.new with a written u64 emits the typed intrinsic" {
-    let f: blood.Sig = gs_fn([blood.TyNode.Param { index: 0 }, blood.TyNode.Buf { elem: blood.Ordinal.of(0) }], [], 1, Option.Some("buf_new"))
+    let f: luce.Sig = gs_fn([luce.TyNode.Param { index: 0 }, luce.TyNode.Buf { elem: luce.Ordinal.of(0) }], [], 1, Option.Some("buf_new"))
     let env: Env = fx_env([gs_call([std.meta.Ty { id: 0 }], [])], f)
     env.d.types = [std.meta.TyNode.Scalar { kind: std.meta.Scalar.U64 }]
     let s: State = fx_state(env)
     let n: u32 = gs_expr(env, mut s, Option.None)?
-    assert match gs_value_op(env, mut s, n)? { blood.cfg.Op.Intrinsic { row, args, .. } => row is blood.intrinsics.IntrinsicId.BufNew && args.len() == 0, _ => false }
-    assert match s.b.g.types.nodes[blood.Ordinal.index(v_ty(s, n))] { blood.TyNode.Buf { elem } => s.b.g.types.nodes[blood.Ordinal.index(elem)].eq(blood.TyNode.Int { signed: false, bits: 64 }), _ => false }
+    assert match gs_value_op(env, mut s, n)? { luce.cfg.Op.Intrinsic { row, args, .. } => row is luce.intrinsics.IntrinsicId.BufNew && args.len() == 0, _ => false }
+    assert match s.b.g.types.nodes[luce.Ordinal.index(v_ty(s, n))] { luce.TyNode.Buf { elem } => s.b.g.types.nodes[luce.Ordinal.index(elem)].eq(luce.TyNode.Int { signed: false, bits: 64 }), _ => false }
 }
 
 test "generic import substitutes a nominal's parameter" {
     let env = fx_env([], gs_vec_sig())
     let s = fx_state(env)
-    let word = ty(mut s, blood.TyNode.Int { signed: false, bits: 64 }, blood.Site.Whole)?
-    let vec = ty(mut s, blood.TyNode.Named { slot: blood.SlotPath { slots: [0] }, args: [word] }, blood.Site.Whole)?
-    let sub = nominal_subst(env, s, vec, blood.Site.Whole)?
+    let word = ty(mut s, luce.TyNode.Int { signed: false, bits: 64 }, luce.Site.Whole)?
+    let vec = ty(mut s, luce.TyNode.Named { slot: luce.SlotPath { slots: [0] }, args: [word] }, luce.Site.Whole)?
+    let sub = nominal_subst(env, s, vec, luce.Site.Whole)?
     let sub_args = subst_args(sub)
     assert sub_args.len() == 1 && sub_args[0].eq(word)
-    let items = import_inst(env, mut s, env.sigs.sigs[0].types, blood.SlotPath { slots: [0] }, blood.Ordinal.of(1), sub, blood.Site.Whole)?
-    assert match s.b.g.types.nodes[blood.Ordinal.index(items)] { blood.TyNode.Buf { elem } => elem.eq(word), _ => false }
+    let items = import_inst(env, mut s, env.sigs.sigs[0].types, luce.SlotPath { slots: [0] }, luce.Ordinal.of(1), sub, luce.Site.Whole)?
+    assert match s.b.g.types.nodes[luce.Ordinal.index(items)] { luce.TyNode.Buf { elem } => elem.eq(word), _ => false }
 }
 
 test "generic import keeps the subject's own parameter rigid and refuses a callee's without args" {
     let env = fx_env([], gs_vec_sig())
     let s = fx_state(env)
-    let own = fx_types([blood.TyNode.Param { index: 0 }])
-    let p = import_inst(env, mut s, own, blood.SlotPath { slots: [] }, blood.Ordinal.of(0), own_subst(), blood.Site.Whole)?
-    assert s.b.g.types.nodes[blood.Ordinal.index(p)] is blood.TyNode.Param
-    assert try { import_inst(env, mut s, env.sigs.sigs[0].types, blood.SlotPath { slots: [0] }, blood.Ordinal.of(0), args_subst([]), blood.Site.Whole)?; false } catch {
-        blood.Unsupported { feature, .. } => feature is blood.Feature.Generics
+    let own = fx_types([luce.TyNode.Param { index: 0 }])
+    let p = import_inst(env, mut s, own, luce.SlotPath { slots: [] }, luce.Ordinal.of(0), own_subst(), luce.Site.Whole)?
+    assert s.b.g.types.nodes[luce.Ordinal.index(p)] is luce.TyNode.Param
+    assert try { import_inst(env, mut s, env.sigs.sigs[0].types, luce.SlotPath { slots: [0] }, luce.Ordinal.of(0), args_subst([]), luce.Site.Whole)?; false } catch {
+        luce.Unsupported { feature, .. } => feature is luce.Feature.Generics
     }
 }
 
 test "generic match binds a parameter once and refuses a conflicting binding" {
     let env = fx_env([], gs_vec_sig())
     let s = fx_state(env)
-    let byte = ty(mut s, blood.TyNode.Int { signed: false, bits: 8 }, blood.Site.Whole)?
-    let half = ty(mut s, blood.TyNode.Int { signed: false, bits: 16 }, blood.Site.Whole)?
-    let pair = ty(mut s, blood.TyNode.Tuple { items: [byte, byte] }, blood.Site.Whole)?
-    let mixed = ty(mut s, blood.TyNode.Tuple { items: [byte, half] }, blood.Site.Whole)?
-    let pat = fx_types([blood.TyNode.Param { index: 0 }, blood.TyNode.Tuple { items: [blood.Ordinal.of(0), blood.Ordinal.of(0)] }])
-    let none: Option<blood.TyId> = Option.None
-    let ctx = MatchContext { self_mode: MatchSelf.Closed, rel: Rel.Read, at: blood.Site.Whole }
-    let empty_prefix = blood.SlotPath { slots: [] }
+    let byte = ty(mut s, luce.TyNode.Int { signed: false, bits: 8 }, luce.Site.Whole)?
+    let half = ty(mut s, luce.TyNode.Int { signed: false, bits: 16 }, luce.Site.Whole)?
+    let pair = ty(mut s, luce.TyNode.Tuple { items: [byte, byte] }, luce.Site.Whole)?
+    let mixed = ty(mut s, luce.TyNode.Tuple { items: [byte, half] }, luce.Site.Whole)?
+    let pat = fx_types([luce.TyNode.Param { index: 0 }, luce.TyNode.Tuple { items: [luce.Ordinal.of(0), luce.Ordinal.of(0)] }])
+    let none: Option<luce.TyId> = Option.None
+    let ctx = MatchContext { self_mode: MatchSelf.Closed, rel: Rel.Read, at: luce.Site.Whole }
+    let empty_prefix = luce.SlotPath { slots: [] }
     let st = MatchState { binds: [none], self_ty: Option.None }
-    assert match_sig_type(env, s.b.g.types, pat, empty_prefix, ctx, blood.Ordinal.of(1), pair, mut st)?
+    assert match_sig_type(env, s.b.g.types, pat, empty_prefix, ctx, luce.Ordinal.of(1), pair, mut st)?
     assert match st.binds[0] { Option.Some(value) => value.eq(byte), _ => false }
     let fresh = MatchState { binds: [none], self_ty: Option.None }
-    assert !match_sig_type(env, s.b.g.types, pat, empty_prefix, ctx, blood.Ordinal.of(1), mixed, mut fresh)?
+    assert !match_sig_type(env, s.b.g.types, pat, empty_prefix, ctx, luce.Ordinal.of(1), mixed, mut fresh)?
 
-    let bad_named = fx_types([blood.TyNode.Named { slot: blood.SlotPath { slots: [999u16] }, args: [] }])
-    let flag = ty(mut s, blood.TyNode.Bool, blood.Site.Whole)?
+    let bad_named = fx_types([luce.TyNode.Named { slot: luce.SlotPath { slots: [999u16] }, args: [] }])
+    let flag = ty(mut s, luce.TyNode.Bool, luce.Site.Whole)?
     let st_named = MatchState { binds: [], self_ty: Option.None }
-    assert try { let _ = match_sig_type(env, s.b.g.types, bad_named, empty_prefix, ctx, blood.Ordinal.of(0), flag, mut st_named)?; false } catch {
-        blood.Unsupported { feature, .. } => feature is blood.Feature.Construct { what: blood.Construct.Malformed }
+    assert try { let _ = match_sig_type(env, s.b.g.types, bad_named, empty_prefix, ctx, luce.Ordinal.of(0), flag, mut st_named)?; false } catch {
+        luce.Unsupported { feature, .. } => feature is luce.Feature.Construct { what: luce.Construct.Malformed }
     }
 
-    let bad_var = fx_types([blood.TyNode.Variant { slot: blood.SlotPath { slots: [999u16] }, variant: 0 }])
-    let other_var = ty(mut s, blood.TyNode.Variant { slot: blood.SlotPath { slots: [] }, variant: 1 }, blood.Site.Whole)?
+    let bad_var = fx_types([luce.TyNode.Variant { slot: luce.SlotPath { slots: [999u16] }, variant: 0 }])
+    let other_var = ty(mut s, luce.TyNode.Variant { slot: luce.SlotPath { slots: [] }, variant: 1 }, luce.Site.Whole)?
     let st_var = MatchState { binds: [], self_ty: Option.None }
-    assert try { let _ = match_sig_type(env, s.b.g.types, bad_var, empty_prefix, ctx, blood.Ordinal.of(0), other_var, mut st_var)?; false } catch {
-        blood.Unsupported { feature, .. } => feature is blood.Feature.Construct { what: blood.Construct.Malformed }
+    assert try { let _ = match_sig_type(env, s.b.g.types, bad_var, empty_prefix, ctx, luce.Ordinal.of(0), other_var, mut st_var)?; false } catch {
+        luce.Unsupported { feature, .. } => feature is luce.Feature.Construct { what: luce.Construct.Malformed }
     }
 }
 
@@ -188,140 +188,140 @@ test "generic match binds a parameter once and refuses a conflicting binding" {
 test "generic match memoizes a shared-node diamond past the free budget" {
     let env = fx_env([], gs_vec_sig())
     let s = fx_state(env)
-    let bool_ty = ty(mut s, blood.TyNode.Bool, blood.Site.Whole)?
-    let actual_root: blood.TyId = bool_ty
+    let bool_ty = ty(mut s, luce.TyNode.Bool, luce.Site.Whole)?
+    let actual_root: luce.TyId = bool_ty
     for _ in 0..45 {
-        actual_root = ty(mut s, blood.TyNode.Tuple { items: [actual_root, actual_root] }, blood.Site.Whole)?
+        actual_root = ty(mut s, luce.TyNode.Tuple { items: [actual_root, actual_root] }, luce.Site.Whole)?
     }
-    let pat_nodes: Vec<blood.TyNode> = [blood.TyNode.Param { index: 0 }]
+    let pat_nodes: Vec<luce.TyNode> = [luce.TyNode.Param { index: 0 }]
     for i in 1..46 {
-        let prev: blood.TyId = blood.Ordinal.of(i - 1)
-        pat_nodes.push(blood.TyNode.Tuple { items: [prev, prev] })
+        let prev: luce.TyId = luce.Ordinal.of(i - 1)
+        pat_nodes.push(luce.TyNode.Tuple { items: [prev, prev] })
     }
     let pat = fx_types(pat_nodes)
-    let empty_prefix = blood.SlotPath { slots: [] }
-    let ctx = MatchContext { self_mode: MatchSelf.Closed, rel: Rel.Read, at: blood.Site.Whole }
+    let empty_prefix = luce.SlotPath { slots: [] }
+    let ctx = MatchContext { self_mode: MatchSelf.Closed, rel: Rel.Read, at: luce.Site.Whole }
     let st = MatchState { binds: [Option.None], self_ty: Option.None }
-    assert match_sig_type(env, s.b.g.types, pat, empty_prefix, ctx, blood.Ordinal.of(45), actual_root, mut st)?
+    assert match_sig_type(env, s.b.g.types, pat, empty_prefix, ctx, luce.Ordinal.of(45), actual_root, mut st)?
     assert match st.binds[0] { Option.Some(value) => value.eq(bool_ty), _ => false }
 
-    pat_nodes.push(blood.TyNode.Str)
-    pat_nodes.push(blood.TyNode.Tuple { items: [blood.Ordinal.of(45), blood.Ordinal.of(46)] })
+    pat_nodes.push(luce.TyNode.Str)
+    pat_nodes.push(luce.TyNode.Tuple { items: [luce.Ordinal.of(45), luce.Ordinal.of(46)] })
     let late_pat = fx_types(pat_nodes)
-    let late_act = ty(mut s, blood.TyNode.Tuple { items: [actual_root, bool_ty] }, blood.Site.Whole)?
+    let late_act = ty(mut s, luce.TyNode.Tuple { items: [actual_root, bool_ty] }, luce.Site.Whole)?
     let late = MatchState { binds: [Option.None], self_ty: Option.None }
-    assert !match_sig_type(env, s.b.g.types, late_pat, empty_prefix, ctx, blood.Ordinal.of(47), late_act, mut late)?
+    assert !match_sig_type(env, s.b.g.types, late_pat, empty_prefix, ctx, luce.Ordinal.of(47), late_act, mut late)?
 
     // Left child (17-deep diamond) drains the 16-step free budget so node 18's self-loop is
     // entered with memoization active before `below(18, 18)` rejects the self-edge.
-    let cyc_nodes: Vec<blood.TyNode> = [blood.TyNode.Bool]
+    let cyc_nodes: Vec<luce.TyNode> = [luce.TyNode.Bool]
     for i in 1..18 {
-        let prev: blood.TyId = blood.Ordinal.of(i - 1)
-        cyc_nodes.push(blood.TyNode.Tuple { items: [prev, prev] })
+        let prev: luce.TyId = luce.Ordinal.of(i - 1)
+        cyc_nodes.push(luce.TyNode.Tuple { items: [prev, prev] })
     }
-    cyc_nodes.push(blood.TyNode.Tuple { items: [blood.Ordinal.of(18), blood.Ordinal.of(18)] })
-    cyc_nodes.push(blood.TyNode.Tuple { items: [blood.Ordinal.of(17), blood.Ordinal.of(18)] })
+    cyc_nodes.push(luce.TyNode.Tuple { items: [luce.Ordinal.of(18), luce.Ordinal.of(18)] })
+    cyc_nodes.push(luce.TyNode.Tuple { items: [luce.Ordinal.of(17), luce.Ordinal.of(18)] })
     let cyc_pat = fx_types(cyc_nodes)
     let cyc = MatchState { binds: [], self_ty: Option.None }
-    assert try { let _ = match_sig_type(env, cyc_pat, cyc_pat, empty_prefix, ctx, blood.Ordinal.of(19), blood.Ordinal.of(19), mut cyc)?; false } catch {
-        blood.Unsupported { feature, .. } => feature is blood.Feature.Construct { what: blood.Construct.Malformed }
+    assert try { let _ = match_sig_type(env, cyc_pat, cyc_pat, empty_prefix, ctx, luce.Ordinal.of(19), luce.Ordinal.of(19), mut cyc)?; false } catch {
+        luce.Unsupported { feature, .. } => feature is luce.Feature.Construct { what: luce.Construct.Malformed }
     }
 }
 
 test "generic rebuild replaces a container's children and keeps its other fields" {
-    let root: blood.TyNode = blood.TyNode.Named { slot: blood.SlotPath { slots: [3, 4] }, args: [blood.Ordinal.of(0)] }
-    let named: blood.TyNode = blood.ty_with_children(root, [blood.Ordinal.of(1), blood.Ordinal.of(2)])
-    assert match named { blood.TyNode.Named { slot, args } => slot.slots.len() == 2 && slot.slots[0] == 3 && args.len() == 2 && blood.Ordinal.index(args[0]) == 1 && blood.Ordinal.index(args[1]) == 2, _ => false }
-    let tuple: blood.TyNode = blood.ty_with_children(blood.TyNode.Tuple { items: [] }, [blood.Ordinal.of(5)])
-    assert match tuple { blood.TyNode.Tuple { items } => items.len() == 1 && blood.Ordinal.index(items[0]) == 5, _ => false }
-    let unary: blood.TyNode = blood.ty_with_children(blood.TyNode.Buf { elem: blood.Ordinal.of(0) }, [blood.Ordinal.of(7)])
-    assert match unary { blood.TyNode.Buf { elem } => blood.Ordinal.index(elem) == 7, _ => false }
-    assert blood.ty_with_children(blood.TyNode.Bool, []) is blood.TyNode.Bool
+    let root: luce.TyNode = luce.TyNode.Named { slot: luce.SlotPath { slots: [3, 4] }, args: [luce.Ordinal.of(0)] }
+    let named: luce.TyNode = luce.ty_with_children(root, [luce.Ordinal.of(1), luce.Ordinal.of(2)])
+    assert match named { luce.TyNode.Named { slot, args } => slot.slots.len() == 2 && slot.slots[0] == 3 && args.len() == 2 && luce.Ordinal.index(args[0]) == 1 && luce.Ordinal.index(args[1]) == 2, _ => false }
+    let tuple: luce.TyNode = luce.ty_with_children(luce.TyNode.Tuple { items: [] }, [luce.Ordinal.of(5)])
+    assert match tuple { luce.TyNode.Tuple { items } => items.len() == 1 && luce.Ordinal.index(items[0]) == 5, _ => false }
+    let unary: luce.TyNode = luce.ty_with_children(luce.TyNode.Buf { elem: luce.Ordinal.of(0) }, [luce.Ordinal.of(7)])
+    assert match unary { luce.TyNode.Buf { elem } => luce.Ordinal.index(elem) == 7, _ => false }
+    assert luce.ty_with_children(luce.TyNode.Bool, []) is luce.TyNode.Bool
 }
 
 test "generic rebuild leaves the caller's children usable for a second rebuild" {
-    let cs: Vec<blood.TyId> = [blood.Ordinal.of(1)]
-    let a: blood.TyNode = blood.ty_with_children(blood.TyNode.Tuple { items: [] }, cs)
-    let b: blood.TyNode = blood.ty_with_children(blood.TyNode.Named { slot: blood.SlotPath { slots: [] }, args: [] }, cs)
+    let cs: Vec<luce.TyId> = [luce.Ordinal.of(1)]
+    let a: luce.TyNode = luce.ty_with_children(luce.TyNode.Tuple { items: [] }, cs)
+    let b: luce.TyNode = luce.ty_with_children(luce.TyNode.Named { slot: luce.SlotPath { slots: [] }, args: [] }, cs)
     assert cs.len() == 1
-    assert a == .Tuple([blood.Ordinal.of(1)])
-    assert b == .Named { slot: blood.SlotPath { slots: [] }, args: [blood.Ordinal.of(1)] }
+    assert a == .Tuple([luce.Ordinal.of(1)])
+    assert b == .Named { slot: luce.SlotPath { slots: [] }, args: [luce.Ordinal.of(1)] }
 }
 
 test "generic recursive call infers its own substitution rather than importing a rigid result" {
-    let first: blood.TyId = blood.Ordinal.of(0)
-    let second: blood.TyId = blood.Ordinal.of(1)
-    let f = gs_fn([blood.TyNode.Param { index: 0 }, blood.TyNode.Param { index: 1 }],
-        [blood.SigParam { binder: blood.Binder.View, ty: first }, blood.SigParam { binder: blood.Binder.View, ty: second }], 0, Option.None)
-    f.generics.push(blood.SigGeneric { bounds: [] })
+    let first: luce.TyId = luce.Ordinal.of(0)
+    let second: luce.TyId = luce.Ordinal.of(1)
+    let f = gs_fn([luce.TyNode.Param { index: 0 }, luce.TyNode.Param { index: 1 }],
+        [luce.SigParam { binder: luce.Binder.View, ty: first }, luce.SigParam { binder: luce.Binder.View, ty: second }], 0, Option.None)
+    f.generics.push(luce.SigGeneric { bounds: [] })
     let env = fx_env([gs_call([], [std.meta.CallArg { value: fx_e(1), convention: std.meta.Convention.Read }, std.meta.CallArg { value: fx_e(2), convention: std.meta.Convention.Read }]), std.meta.ExprNode.Param { index: 1 }, std.meta.ExprNode.Param { index: 0 }], f.clone())
     env.own = f.clone()
-    env.d.refs = [blood.DefRef.SelfRef]
+    env.d.refs = [luce.DefRef.SelfRef]
     let s = fx_state(env)
     s.b.g.types = f.types
-    let _ = new_local(mut s, first, blood.Binder.View)
-    let _ = new_local(mut s, second, blood.Binder.View)
+    let _ = new_local(mut s, first, luce.Binder.View)
+    let _ = new_local(mut s, second, luce.Binder.View)
     s.param_count = 2
     s.b.g.header.param_count = 2
     let n = gs_expr(env, mut s, Option.None)?
     assert v_ty(s, n).eq(second)
-    assert match gs_value_op(env, mut s, n)? { blood.cfg.Op.Call { callee, type_args, .. } => callee is blood.Callee.SelfRef && type_args.len() == 2 && type_args[0].eq(second) && type_args[1].eq(first), _ => false }
+    assert match gs_value_op(env, mut s, n)? { luce.cfg.Op.Call { callee, type_args, .. } => callee is luce.Callee.SelfRef && type_args.len() == 2 && type_args[0].eq(second) && type_args[1].eq(first), _ => false }
 }
 
 test "generic Vec indexing projects only the trusted buffer and reads its instantiated element" {
     let f = gs_vec_sig()
     let env = fx_env([std.meta.ExprNode.Param { index: 0 }, std.meta.ExprNode.LitU64 { value: 3 }], f)
     let s = fx_state(env)
-    let elem = ty(mut s, blood.TyNode.Param { index: 2 }, blood.Site.Whole)?
-    let v = ty(mut s, blood.TyNode.Named { slot: blood.SlotPath { slots: [0] }, args: [elem] }, blood.Site.Whole)?
-    assert std_vec(env, s, v, blood.Site.Whole)? is Option.None
-    let fields = match f.node { blood.SigNode.Struct { fields, .. } => fields.clone(), _ => [] }
+    let elem = ty(mut s, luce.TyNode.Param { index: 2 }, luce.Site.Whole)?
+    let v = ty(mut s, luce.TyNode.Named { slot: luce.SlotPath { slots: [0] }, args: [elem] }, luce.Site.Whole)?
+    assert std_vec(env, s, v, luce.Site.Whole)? is Option.None
+    let fields = match f.node { luce.SigNode.Struct { fields, .. } => fields.clone(), _ => [] }
     let sealed = fields.clone()
-    f.node = blood.SigNode.Struct { fields, origin: blood.STD_VEC_ORIGIN, ownership: blood.DeclOwnership.Affine }
+    f.node = luce.SigNode.Struct { fields, origin: luce.STD_VEC_ORIGIN, ownership: luce.DeclOwnership.Affine }
     env.sigs.sigs[0] = f.clone()
-    assert std_vec(env, s, v, blood.Site.Whole)? is .None
+    assert std_vec(env, s, v, luce.Site.Whole)? is .None
     fx_vouch_std(mut env, [0])?
-    assert match std_vec(env, s, v, blood.Site.Whole)? { Option.Some(value) => value.eq(elem), _ => false }
+    assert match std_vec(env, s, v, luce.Site.Whole)? { Option.Some(value) => value.eq(elem), _ => false }
     sealed[0].private = true
-    f.node = blood.SigNode.Struct { fields: sealed, origin: blood.STD_VEC_ORIGIN, ownership: blood.DeclOwnership.Affine }
+    f.node = luce.SigNode.Struct { fields: sealed, origin: luce.STD_VEC_ORIGIN, ownership: luce.DeclOwnership.Affine }
     env.sigs.sigs[0] = f.clone()
     env.row_pkgs = []
     env.row_trusts = []
-    assert std_vec(env, s, v, blood.Site.Whole)? is .None
-    env.own_pkg = .Some(blood.PackageId.of_root("app"))
-    env.row_pkgs = [blood.PackageId.of_root("std")]
+    assert std_vec(env, s, v, luce.Site.Whole)? is .None
+    env.own_pkg = .Some(luce.PackageId.of_root("app"))
+    env.row_pkgs = [luce.PackageId.of_root("std")]
     env.row_trusts = [.User]
-    assert std_vec(env, s, v, blood.Site.Whole)? is .None
+    assert std_vec(env, s, v, luce.Site.Whole)? is .None
     env.row_trusts[0] = .Std
-    assert std_vec(env, s, v, blood.Site.Whole)? is .Some(_)
+    assert std_vec(env, s, v, luce.Site.Whole)? is .Some(_)
     let own = env.clone()
     own.own = f.clone()
-    own.own_pkg = .Some(blood.PackageId.of_root("std"))
-    own.path = "std/vec.blood"
+    own.own_pkg = .Some(luce.PackageId.of_root("std"))
+    own.path = "std/vec.luce"
     own.home = "std.Vec"
-    let self_ty = ty(mut s, blood.TyNode.Named { slot: blood.SlotPath { slots: [] }, args: [elem] }, blood.Site.Whole)?
-    assert std_vec(own, s, self_ty, blood.Site.Whole)? is .None
+    let self_ty = ty(mut s, luce.TyNode.Named { slot: luce.SlotPath { slots: [] }, args: [elem] }, luce.Site.Whole)?
+    assert std_vec(own, s, self_ty, luce.Site.Whole)? is .None
     own.trust = .Some(.User)
-    assert std_vec(own, s, self_ty, blood.Site.Whole)? is .None
+    assert std_vec(own, s, self_ty, luce.Site.Whole)? is .None
     own.trust = .Some(.Std)
-    assert std_vec(own, s, self_ty, blood.Site.Whole)? is .Some(_)
-    let r = Request { expr: fx_e(0), scope: [], ctx: ordinary(Option.None, blood.Site.Whole) }
-    let _ = new_local(mut s, v, blood.Binder.View)
+    assert std_vec(own, s, self_ty, luce.Site.Whole)? is .Some(_)
+    let r = Request { expr: fx_e(0), scope: [], ctx: ordinary(Option.None, luce.Site.Whole) }
+    let _ = new_local(mut s, v, luce.Binder.View)
     s.param_count = 1
     s.b.g.header.param_count = 1
     let b = expr(env, mut s, r)?
     let len = vec_len(env, mut s, b, fx_e(0))?
-    assert match gs_value_op(env, mut s, len)? { blood.cfg.Op.Intrinsic { row, args, .. } => row is blood.intrinsics.IntrinsicId.BufLen && args.len() == 1, _ => false }
-    assert s.b.g.types.nodes[blood.Ordinal.index(v_ty(s, len))].eq(blood.TyNode.Int { bits: 64, signed: false })
+    assert match gs_value_op(env, mut s, len)? { luce.cfg.Op.Intrinsic { row, args, .. } => row is luce.intrinsics.IntrinsicId.BufLen && args.len() == 1, _ => false }
+    assert s.b.g.types.nodes[luce.Ordinal.index(v_ty(s, len))].eq(luce.TyNode.Int { bits: 64, signed: false })
     let n = generic_index_read(env, mut s, r, b, fx_e(1))?
     assert v_ty(s, n).eq(elem)
     assert match gs_value_op(env, mut s, n)? {
-        blood.cfg.Op.Intrinsic { row, args, .. } => row is blood.intrinsics.IntrinsicId.BufGet && args.len() == 2 && match s.b.g.types.nodes[blood.Ordinal.index(gs_arg_ty(s, args[0]))] { blood.TyNode.Buf { elem: e } => e.eq(elem), _ => false }
+        luce.cfg.Op.Intrinsic { row, args, .. } => row is luce.intrinsics.IntrinsicId.BufGet && args.len() == 2 && match s.b.g.types.nodes[luce.Ordinal.index(gs_arg_ty(s, args[0]))] { luce.TyNode.Buf { elem: e } => e.eq(elem), _ => false }
         _ => false
     }
-    f.node = blood.SigNode.Struct { fields: [], origin: blood.STD_VEC_ORIGIN, ownership: blood.DeclOwnership.Affine }
+    f.node = luce.SigNode.Struct { fields: [], origin: luce.STD_VEC_ORIGIN, ownership: luce.DeclOwnership.Affine }
     env.sigs.sigs[0] = f
-    assert try { std_vec(env, s, v, blood.Site.Whole)?; false } catch { blood.Unsupported { feature, .. } => match feature { blood.Feature.Construct { what } => what is blood.Construct.Malformed, _ => false } }
+    assert try { std_vec(env, s, v, luce.Site.Whole)?; false } catch { luce.Unsupported { feature, .. } => match feature { luce.Feature.Construct { what } => what is luce.Construct.Malformed, _ => false } }
 }
 
 /// `f<T: Tag<bool>, U>(x: T, y: U)` with only `Tag<u64> for u64` at a row above it: the impl
@@ -330,33 +330,33 @@ test "generic Vec indexing projects only the trusted buffer and reads its instan
 /// refuses that same application with a `TypeMismatch`. `Tag<u64>` accepts, so the refusal is the
 /// bound, not the fixture.
 test "generic a bound its impl disagrees with closes nothing, and the evidence refuses it" {
-    let tag = fx_sig([blood.TyNode.Param { index: 0 }], blood.SigNode.Trait { origin: blood.NominalOrigin { a: 4, b: 4 }, ops: [] })
-    tag.generics = [blood.SigGeneric { bounds: [] }]
-    let imp = fx_sig([blood.TyNode.Int { signed: false, bits: 64 }, blood.TyNode.Int { signed: false, bits: 64 }],
-        blood.SigNode.Impl { target: blood.SlotPath { slots: [0] }, args: [blood.Ordinal.of(1)], self_ty: blood.Ordinal.of(0), ops: [] })
-    let bound = blood.SigBound { target: blood.SlotPath { slots: [0] }, args: [blood.Ordinal.of(1)] }
-    let bad = fx_sig([blood.TyNode.Param { index: 0 }, blood.TyNode.Bool, blood.TyNode.Param { index: 1 }], blood.SigNode.Test { params: [] })
-    bad.generics = [blood.SigGeneric { bounds: [bound.clone()] }, blood.SigGeneric { bounds: [] }]
-    let good = fx_sig([blood.TyNode.Param { index: 0 }, blood.TyNode.Int { signed: false, bits: 64 }, blood.TyNode.Param { index: 1 }], blood.SigNode.Test { params: [] })
-    good.generics = [blood.SigGeneric { bounds: [bound.clone()] }, blood.SigGeneric { bounds: [] }]
-    let env: Env = Env { d: fx_def([], [fx_slot(2)], [blood.DefRef.External { slot: 0 }]),
-        sigs: blood.Sigs { slot: [0, 1, 2], defs: [fx_hash(2), fx_hash(3), fx_hash(4)], sigs: [bad, tag, imp],
+    let tag = fx_sig([luce.TyNode.Param { index: 0 }], luce.SigNode.Trait { origin: luce.NominalOrigin { a: 4, b: 4 }, ops: [] })
+    tag.generics = [luce.SigGeneric { bounds: [] }]
+    let imp = fx_sig([luce.TyNode.Int { signed: false, bits: 64 }, luce.TyNode.Int { signed: false, bits: 64 }],
+        luce.SigNode.Impl { target: luce.SlotPath { slots: [0] }, args: [luce.Ordinal.of(1)], self_ty: luce.Ordinal.of(0), ops: [] })
+    let bound = luce.SigBound { target: luce.SlotPath { slots: [0] }, args: [luce.Ordinal.of(1)] }
+    let bad = fx_sig([luce.TyNode.Param { index: 0 }, luce.TyNode.Bool, luce.TyNode.Param { index: 1 }], luce.SigNode.Test { params: [] })
+    bad.generics = [luce.SigGeneric { bounds: [bound.clone()] }, luce.SigGeneric { bounds: [] }]
+    let good = fx_sig([luce.TyNode.Param { index: 0 }, luce.TyNode.Int { signed: false, bits: 64 }, luce.TyNode.Param { index: 1 }], luce.SigNode.Test { params: [] })
+    good.generics = [luce.SigGeneric { bounds: [bound.clone()] }, luce.SigGeneric { bounds: [] }]
+    let env: Env = Env { d: fx_def([], [fx_slot(2)], [luce.DefRef.External { slot: 0 }]),
+        sigs: luce.Sigs { slot: [0, 1, 2], defs: [fx_hash(2), fx_hash(3), fx_hash(4)], sigs: [bad, tag, imp],
             edges: [[Option.Some(1)], [], [Option.Some(1)]] },
-        own: fx_sig([], blood.SigNode.Test { params: [] }) }
+        own: fx_sig([], luce.SigNode.Test { params: [] }) }
     let s = fx_state(env)
-    let word = ty(mut s, blood.TyNode.Int { signed: false, bits: 64 }, blood.Site.Whole)?
-    let flag = ty(mut s, blood.TyNode.Bool, blood.Site.Whole)?
-    let binds: Vec<Option<blood.TyId>> = [Option.Some(word), Option.None]
+    let word = ty(mut s, luce.TyNode.Int { signed: false, bits: 64 }, luce.Site.Whole)?
+    let flag = ty(mut s, luce.TyNode.Bool, luce.Site.Whole)?
+    let binds: Vec<Option<luce.TyId>> = [Option.Some(word), Option.None]
     let tried = binds.clone()
-    assert !bound_solve(env, mut s, env.sigs.sigs[0], blood.SlotPath { slots: [0] }, mut tried, blood.Site.Whole, 0)?
-    assert try { bound_evidence(env, mut s, env.sigs.sigs[0], blood.SlotPath { slots: [0] }, args_subst([word, flag]), blood.Site.Whole)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.TypeMismatch
+    assert !bound_solve(env, mut s, env.sigs.sigs[0], luce.SlotPath { slots: [0] }, mut tried, luce.Site.Whole, 0)?
+    assert try { bound_evidence(env, mut s, env.sigs.sigs[0], luce.SlotPath { slots: [0] }, args_subst([word, flag]), luce.Site.Whole)?; false } catch {
+        luce.Rejected { diags } => diags[0].code is luce.Code.TypeMismatch
         _ => ?
     }
     env.sigs.sigs[0] = good
     let fitted = binds.clone()
-    assert bound_solve(env, mut s, env.sigs.sigs[0], blood.SlotPath { slots: [0] }, mut fitted, blood.Site.Whole, 0)?
-    assert bound_evidence(env, mut s, env.sigs.sigs[0], blood.SlotPath { slots: [0] }, args_subst([word, flag]), blood.Site.Whole)?.len() == 1
+    assert bound_solve(env, mut s, env.sigs.sigs[0], luce.SlotPath { slots: [0] }, mut fitted, luce.Site.Whole, 0)?
+    assert bound_evidence(env, mut s, env.sigs.sigs[0], luce.SlotPath { slots: [0] }, args_subst([word, flag]), luce.Site.Whole)?.len() == 1
 }
 
 /// A container's element is invariant end to end: `Vec<str>` never fills `Vec<view str>`.
@@ -364,7 +364,7 @@ test "a call refuses an owned Vec element for a written view element" {
     let text = "namespace t;\nstruct Vec<T> { items: buf<T> }\nfn f<U>(xs: Vec<view str>, u: U) -> u64 { 0 }\nfn probe(xs: Vec<str>, u: u64) -> u64 { f(xs, u) }"
     let (d, env) = wf_source(text, [0, 1, 2])?
     assert try { let _ = check_draft(d, env)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.TypeMismatch
+        luce.Rejected { diags } => diags[0].code is luce.Code.TypeMismatch
         _ => ?
     }
 }
@@ -374,7 +374,7 @@ test "a call refuses an owned Vec for a written view of a Vec of views" {
     let text = "namespace t;\nstruct S { n: u64 }\nstruct Vec<T> { items: buf<T> }\nfn f(v: view Vec<view S>) -> u64 { 0 }\nfn probe(v: Vec<S>) -> u64 { f(v) }"
     let (d, env) = wf_source(text, [0, 1, 2, 3])?
     assert try { let _ = check_draft(d, env)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.TypeMismatch
+        luce.Rejected { diags } => diags[0].code is luce.Code.TypeMismatch
         _ => ?
     }
 }
@@ -384,7 +384,7 @@ test "a call refuses an owned container for a parameter an earlier argument boun
     let text = "namespace t;\nstruct Vec<T> { items: buf<T> }\nfn f<T>(a: Vec<T>, b: Vec<T>) -> u64 { 0 }\nfn probe(a: Vec<view Vec<u8>>, b: Vec<Vec<u8>>) -> u64 { f(a, b) }"
     let (d, env) = wf_source(text, [0, 1, 2])?
     assert try { let _ = check_draft(d, env)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.TypeMismatch
+        luce.Rejected { diags } => diags[0].code is luce.Code.TypeMismatch
         _ => ?
     }
 }
@@ -402,86 +402,86 @@ test "a call still reads an owned argument as a written top-level view" {
 /// binds the caller keeps, so `infer_finish` never closes a call through a type a failed bound
 /// guessed (`f<T: Tag<U, bool>, U>` with `Tag<str, u64> for u64` used to leave `U = str`).
 test "a failed bound commits no partial substitution" {
-    let tag = fx_sig([blood.TyNode.Param { index: 0 }, blood.TyNode.Param { index: 1 }], blood.SigNode.Trait { origin: blood.NominalOrigin { a: 9, b: 9 }, ops: [] })
-    tag.generics = [blood.SigGeneric { bounds: [] }, blood.SigGeneric { bounds: [] }]
-    let imp = fx_sig([blood.TyNode.Int { signed: false, bits: 64 }, blood.TyNode.Str, blood.TyNode.Int { signed: false, bits: 64 }],
-        blood.SigNode.Impl { target: blood.SlotPath { slots: [0] }, args: [blood.Ordinal.of(1), blood.Ordinal.of(2)], self_ty: blood.Ordinal.of(0), ops: [] })
-    let bound = blood.SigBound { target: blood.SlotPath { slots: [0] }, args: [blood.Ordinal.of(1), blood.Ordinal.of(2)] }
-    let f = fx_sig([blood.TyNode.Param { index: 0 }, blood.TyNode.Param { index: 1 }, blood.TyNode.Bool], blood.SigNode.Test { params: [] })
-    f.generics = [blood.SigGeneric { bounds: [bound.clone()] }, blood.SigGeneric { bounds: [] }]
-    let env: Env = Env { d: fx_def([], [fx_slot(2)], [blood.DefRef.External { slot: 0 }]),
-        sigs: blood.Sigs { slot: [0, 1, 2], defs: [fx_hash(2), fx_hash(3), fx_hash(4)], sigs: [f, tag, imp],
+    let tag = fx_sig([luce.TyNode.Param { index: 0 }, luce.TyNode.Param { index: 1 }], luce.SigNode.Trait { origin: luce.NominalOrigin { a: 9, b: 9 }, ops: [] })
+    tag.generics = [luce.SigGeneric { bounds: [] }, luce.SigGeneric { bounds: [] }]
+    let imp = fx_sig([luce.TyNode.Int { signed: false, bits: 64 }, luce.TyNode.Str, luce.TyNode.Int { signed: false, bits: 64 }],
+        luce.SigNode.Impl { target: luce.SlotPath { slots: [0] }, args: [luce.Ordinal.of(1), luce.Ordinal.of(2)], self_ty: luce.Ordinal.of(0), ops: [] })
+    let bound = luce.SigBound { target: luce.SlotPath { slots: [0] }, args: [luce.Ordinal.of(1), luce.Ordinal.of(2)] }
+    let f = fx_sig([luce.TyNode.Param { index: 0 }, luce.TyNode.Param { index: 1 }, luce.TyNode.Bool], luce.SigNode.Test { params: [] })
+    f.generics = [luce.SigGeneric { bounds: [bound.clone()] }, luce.SigGeneric { bounds: [] }]
+    let env: Env = Env { d: fx_def([], [fx_slot(2)], [luce.DefRef.External { slot: 0 }]),
+        sigs: luce.Sigs { slot: [0, 1, 2], defs: [fx_hash(2), fx_hash(3), fx_hash(4)], sigs: [f, tag, imp],
             edges: [[Option.Some(1)], [], [Option.Some(1)]] },
-        own: fx_sig([], blood.SigNode.Test { params: [] }) }
+        own: fx_sig([], luce.SigNode.Test { params: [] }) }
     let s = fx_state(env)
-    let word = ty(mut s, blood.TyNode.Int { signed: false, bits: 64 }, blood.Site.Whole)?
-    let binds: Vec<Option<blood.TyId>> = [Option.Some(word), Option.None]
+    let word = ty(mut s, luce.TyNode.Int { signed: false, bits: 64 }, luce.Site.Whole)?
+    let binds: Vec<Option<luce.TyId>> = [Option.Some(word), Option.None]
     let tried = binds.clone()
-    assert !bound_solve(env, mut s, env.sigs.sigs[0], blood.SlotPath { slots: [0] }, mut tried, blood.Site.Whole, 0)?
+    assert !bound_solve(env, mut s, env.sigs.sigs[0], luce.SlotPath { slots: [0] }, mut tried, luce.Site.Whole, 0)?
     assert tried[1] is Option.None
 }
 
 /// A generic's bounds share no partial substitution: an earlier bound's impl matches and binds
 /// `U`, then a later bound's impl disagrees, so `bound_solve` restores `U` to unbound.
 test "a failed later bound rolls back an earlier bound's substitution" {
-    let a = fx_sig([blood.TyNode.Param { index: 0 }], blood.SigNode.Trait { origin: blood.NominalOrigin { a: 5, b: 5 }, ops: [] })
-    let b = fx_sig([blood.TyNode.Param { index: 0 }], blood.SigNode.Trait { origin: blood.NominalOrigin { a: 6, b: 6 }, ops: [] })
-    let imp_a = fx_sig([blood.TyNode.Int { signed: false, bits: 64 }, blood.TyNode.Str],
-        blood.SigNode.Impl { target: blood.SlotPath { slots: [0] }, args: [blood.Ordinal.of(1)], self_ty: blood.Ordinal.of(0), ops: [] })
-    let imp_b = fx_sig([blood.TyNode.Int { signed: false, bits: 64 }, blood.TyNode.Int { signed: false, bits: 64 }],
-        blood.SigNode.Impl { target: blood.SlotPath { slots: [0] }, args: [blood.Ordinal.of(1)], self_ty: blood.Ordinal.of(0), ops: [] })
-    let bound_a = blood.SigBound { target: blood.SlotPath { slots: [0] }, args: [blood.Ordinal.of(1)] }
-    let bound_b = blood.SigBound { target: blood.SlotPath { slots: [1] }, args: [blood.Ordinal.of(2)] }
-    let f = fx_sig([blood.TyNode.Param { index: 0 }, blood.TyNode.Param { index: 1 }, blood.TyNode.Bool], blood.SigNode.Test { params: [] })
-    f.generics = [blood.SigGeneric { bounds: [bound_a.clone(), bound_b] }, blood.SigGeneric { bounds: [] }]
-    let env: Env = Env { d: fx_def([], [fx_slot(2)], [blood.DefRef.External { slot: 0 }]),
-        sigs: blood.Sigs { slot: [0, 1, 2, 3, 4], defs: [fx_hash(2), fx_hash(3), fx_hash(4), fx_hash(5), fx_hash(6)],
+    let a = fx_sig([luce.TyNode.Param { index: 0 }], luce.SigNode.Trait { origin: luce.NominalOrigin { a: 5, b: 5 }, ops: [] })
+    let b = fx_sig([luce.TyNode.Param { index: 0 }], luce.SigNode.Trait { origin: luce.NominalOrigin { a: 6, b: 6 }, ops: [] })
+    let imp_a = fx_sig([luce.TyNode.Int { signed: false, bits: 64 }, luce.TyNode.Str],
+        luce.SigNode.Impl { target: luce.SlotPath { slots: [0] }, args: [luce.Ordinal.of(1)], self_ty: luce.Ordinal.of(0), ops: [] })
+    let imp_b = fx_sig([luce.TyNode.Int { signed: false, bits: 64 }, luce.TyNode.Int { signed: false, bits: 64 }],
+        luce.SigNode.Impl { target: luce.SlotPath { slots: [0] }, args: [luce.Ordinal.of(1)], self_ty: luce.Ordinal.of(0), ops: [] })
+    let bound_a = luce.SigBound { target: luce.SlotPath { slots: [0] }, args: [luce.Ordinal.of(1)] }
+    let bound_b = luce.SigBound { target: luce.SlotPath { slots: [1] }, args: [luce.Ordinal.of(2)] }
+    let f = fx_sig([luce.TyNode.Param { index: 0 }, luce.TyNode.Param { index: 1 }, luce.TyNode.Bool], luce.SigNode.Test { params: [] })
+    f.generics = [luce.SigGeneric { bounds: [bound_a.clone(), bound_b] }, luce.SigGeneric { bounds: [] }]
+    let env: Env = Env { d: fx_def([], [fx_slot(2)], [luce.DefRef.External { slot: 0 }]),
+        sigs: luce.Sigs { slot: [0, 1, 2, 3, 4], defs: [fx_hash(2), fx_hash(3), fx_hash(4), fx_hash(5), fx_hash(6)],
             sigs: [f.clone(), a, imp_a, b, imp_b], edges: [[Option.Some(1), Option.Some(3)], [], [Option.Some(1)], [], [Option.Some(3)]] },
-        own: fx_sig([], blood.SigNode.Test { params: [] }) }
+        own: fx_sig([], luce.SigNode.Test { params: [] }) }
     let s = fx_state(env)
-    let word = ty(mut s, blood.TyNode.Int { signed: false, bits: 64 }, blood.Site.Whole)?
-    let binds: Vec<Option<blood.TyId>> = [Option.Some(word), Option.None]
+    let word = ty(mut s, luce.TyNode.Int { signed: false, bits: 64 }, luce.Site.Whole)?
+    let binds: Vec<Option<luce.TyId>> = [Option.Some(word), Option.None]
     let tried = binds.clone()
-    assert !bound_solve(env, mut s, env.sigs.sigs[0], blood.SlotPath { slots: [0] }, mut tried, blood.Site.Whole, 0)?
+    assert !bound_solve(env, mut s, env.sigs.sigs[0], luce.SlotPath { slots: [0] }, mut tried, luce.Site.Whole, 0)?
     assert match tried[0] { Option.Some(value) => value.eq(word), Option.None => false }
     assert tried[1] is Option.None
 
     // The same bound alone binds U through A<str> for u64; the refusal above is B, not A.
     let only_a = f.clone()
-    only_a.generics = [blood.SigGeneric { bounds: [bound_a] }, blood.SigGeneric { bounds: [] }]
+    only_a.generics = [luce.SigGeneric { bounds: [bound_a] }, luce.SigGeneric { bounds: [] }]
     let fitted = binds.clone()
-    assert bound_solve(env, mut s, only_a, blood.SlotPath { slots: [0] }, mut fitted, blood.Site.Whole, 0)?
-    let text = ty(mut s, blood.TyNode.Str, blood.Site.Whole)?
+    assert bound_solve(env, mut s, only_a, luce.SlotPath { slots: [0] }, mut fitted, luce.Site.Whole, 0)?
+    let text = ty(mut s, luce.TyNode.Str, luce.Site.Whole)?
     assert match fitted[1] { Option.Some(value) => value.eq(text), _ => false }
 
     // Two succeeding bounds before a failing third pin that the snapshot is taken only once:
     // A<Param 1> binds Param 1 = str, D<Param 2> binds Param 2 = u32, then B<bool> fails and
     // both Param 1 and Param 2 return to None.
-    let c = fx_sig([blood.TyNode.Param { index: 0 }], blood.SigNode.Trait { origin: blood.NominalOrigin { a: 7, b: 7 }, ops: [] })
-    let imp_c = fx_sig([blood.TyNode.Str, blood.TyNode.Int { signed: false, bits: 64 }],
-        blood.SigNode.Impl { target: blood.SlotPath { slots: [0] }, args: [blood.Ordinal.of(1)], self_ty: blood.Ordinal.of(0), ops: [] })
-    let d_trait = fx_sig([blood.TyNode.Param { index: 0 }], blood.SigNode.Trait { origin: blood.NominalOrigin { a: 8, b: 8 }, ops: [] })
-    let imp_d = fx_sig([blood.TyNode.Int { signed: false, bits: 64 }, blood.TyNode.Int { signed: false, bits: 32 }],
-        blood.SigNode.Impl { target: blood.SlotPath { slots: [0] }, args: [blood.Ordinal.of(1)], self_ty: blood.Ordinal.of(0), ops: [] })
+    let c = fx_sig([luce.TyNode.Param { index: 0 }], luce.SigNode.Trait { origin: luce.NominalOrigin { a: 7, b: 7 }, ops: [] })
+    let imp_c = fx_sig([luce.TyNode.Str, luce.TyNode.Int { signed: false, bits: 64 }],
+        luce.SigNode.Impl { target: luce.SlotPath { slots: [0] }, args: [luce.Ordinal.of(1)], self_ty: luce.Ordinal.of(0), ops: [] })
+    let d_trait = fx_sig([luce.TyNode.Param { index: 0 }], luce.SigNode.Trait { origin: luce.NominalOrigin { a: 8, b: 8 }, ops: [] })
+    let imp_d = fx_sig([luce.TyNode.Int { signed: false, bits: 64 }, luce.TyNode.Int { signed: false, bits: 32 }],
+        luce.SigNode.Impl { target: luce.SlotPath { slots: [0] }, args: [luce.Ordinal.of(1)], self_ty: luce.Ordinal.of(0), ops: [] })
     env.sigs.slot.push(5u32); env.sigs.slot.push(6u32); env.sigs.slot.push(7u32); env.sigs.slot.push(8u32)
     env.sigs.defs.push(fx_hash(7)); env.sigs.defs.push(fx_hash(8)); env.sigs.defs.push(fx_hash(9)); env.sigs.defs.push(fx_hash(10))
     env.sigs.sigs.push(c); env.sigs.sigs.push(imp_c); env.sigs.sigs.push(d_trait); env.sigs.sigs.push(imp_d)
     env.sigs.edges.push([]); env.sigs.edges.push([Option.Some(5)]); env.sigs.edges.push([]); env.sigs.edges.push([Option.Some(7)])
     env.sigs.edges[0] = [Option.Some(1), Option.Some(3), Option.Some(7)]
-    let f3 = fx_sig([blood.TyNode.Param { index: 0 }, blood.TyNode.Param { index: 1 }, blood.TyNode.Param { index: 2 }, blood.TyNode.Bool], blood.SigNode.Test { params: [] })
+    let f3 = fx_sig([luce.TyNode.Param { index: 0 }, luce.TyNode.Param { index: 1 }, luce.TyNode.Param { index: 2 }, luce.TyNode.Bool], luce.SigNode.Test { params: [] })
     f3.generics = [
-        blood.SigGeneric { bounds: [
-            blood.SigBound { target: blood.SlotPath { slots: [0] }, args: [blood.Ordinal.of(1)] },
-            blood.SigBound { target: blood.SlotPath { slots: [2] }, args: [blood.Ordinal.of(2)] },
-            blood.SigBound { target: blood.SlotPath { slots: [1] }, args: [blood.Ordinal.of(3)] },
+        luce.SigGeneric { bounds: [
+            luce.SigBound { target: luce.SlotPath { slots: [0] }, args: [luce.Ordinal.of(1)] },
+            luce.SigBound { target: luce.SlotPath { slots: [2] }, args: [luce.Ordinal.of(2)] },
+            luce.SigBound { target: luce.SlotPath { slots: [1] }, args: [luce.Ordinal.of(3)] },
         ] },
-        blood.SigGeneric { bounds: [] },
-        blood.SigGeneric { bounds: [] },
+        luce.SigGeneric { bounds: [] },
+        luce.SigGeneric { bounds: [] },
     ]
     let s3 = fx_state(env)
-    let word3 = ty(mut s3, blood.TyNode.Int { signed: false, bits: 64 }, blood.Site.Whole)?
-    let multi: Vec<Option<blood.TyId>> = [Option.Some(word3), Option.None, Option.None]
-    assert !bound_solve(env, mut s3, f3, blood.SlotPath { slots: [0] }, mut multi, blood.Site.Whole, 0)?
+    let word3 = ty(mut s3, luce.TyNode.Int { signed: false, bits: 64 }, luce.Site.Whole)?
+    let multi: Vec<Option<luce.TyId>> = [Option.Some(word3), Option.None, Option.None]
+    assert !bound_solve(env, mut s3, f3, luce.SlotPath { slots: [0] }, mut multi, luce.Site.Whole, 0)?
     assert match multi[0] { Option.Some(value) => value.eq(word3), Option.None => false }
     assert multi[1] is Option.None && multi[2] is Option.None
 
@@ -490,14 +490,14 @@ test "a failed later bound rolls back an earlier bound's substitution" {
     // on str disagrees with impl C<u64> for str and restores Param 0 to None (Param 2 = u64).
     // A fresh state avoids the cached impl table populated before c/imp_c were appended.
     env.sigs.edges[0] = [Option.Some(1), Option.Some(5)]
-    let bound_c_u = blood.SigBound { target: blood.SlotPath { slots: [1] }, args: [blood.Ordinal.of(0)] }
-    let bound_a_u = blood.SigBound { target: blood.SlotPath { slots: [0] }, args: [blood.Ordinal.of(0)] }
-    let f2 = fx_sig([blood.TyNode.Param { index: 0 }, blood.TyNode.Param { index: 1 }, blood.TyNode.Param { index: 2 }], blood.SigNode.Test { params: [] })
-    f2.generics = [blood.SigGeneric { bounds: [bound_c_u] }, blood.SigGeneric { bounds: [] }, blood.SigGeneric { bounds: [bound_a_u] }]
+    let bound_c_u = luce.SigBound { target: luce.SlotPath { slots: [1] }, args: [luce.Ordinal.of(0)] }
+    let bound_a_u = luce.SigBound { target: luce.SlotPath { slots: [0] }, args: [luce.Ordinal.of(0)] }
+    let f2 = fx_sig([luce.TyNode.Param { index: 0 }, luce.TyNode.Param { index: 1 }, luce.TyNode.Param { index: 2 }], luce.SigNode.Test { params: [] })
+    f2.generics = [luce.SigGeneric { bounds: [bound_c_u] }, luce.SigGeneric { bounds: [] }, luce.SigGeneric { bounds: [bound_a_u] }]
     let s2 = fx_state(env)
-    let word2 = ty(mut s2, blood.TyNode.Int { signed: false, bits: 64 }, blood.Site.Whole)?
-    let two_round: Vec<Option<blood.TyId>> = [Option.None, Option.None, Option.Some(word2)]
-    assert !bound_solve(env, mut s2, f2, blood.SlotPath { slots: [0] }, mut two_round, blood.Site.Whole, 0)?
+    let word2 = ty(mut s2, luce.TyNode.Int { signed: false, bits: 64 }, luce.Site.Whole)?
+    let two_round: Vec<Option<luce.TyId>> = [Option.None, Option.None, Option.Some(word2)]
+    assert !bound_solve(env, mut s2, f2, luce.SlotPath { slots: [0] }, mut two_round, luce.Site.Whole, 0)?
     assert two_round[0] is Option.None && two_round[1] is Option.None
     assert match two_round[2] { Option.Some(value) => value.eq(word2), Option.None => false }
 }
@@ -508,8 +508,8 @@ test "a failed later bound rolls back an earlier bound's substitution" {
 /// into `bound_evidence` (`traits.luce:399`) and replace this pin.
 pub fn op_generics_refused(src: str, order: Vec<u32>) -> bool {
     try { let _ = wf_source(src, order)?; false } catch {
-        blood.Unsupported { feature, .. } => feature is blood.Feature.TraitCall
-        blood.Rejected { .. } => false
+        luce.Unsupported { feature, .. } => feature is luce.Feature.TraitCall
+        luce.Rejected { .. } => false
     }
 }
 
@@ -520,29 +520,29 @@ test "an operation's own type parameters are refused before any op bound can be 
 
 test "generic slice inference coerces [T; N] and mut [T; N] while keeping nested containers invariant" {
     let g1 = cp_source("fn first<T>(xs: [T]) -> u64 { 0 }\nfn ok(a: [u8; 8], b: [u64; 4]) -> u64 { first(a) + first(b) }")?
-    assert g1.cfg.ops.rows.any(|op| op is blood.cfg.Op.Intrinsic { row: blood.intrinsics.IntrinsicId.BufSlice, .. })
+    assert g1.cfg.ops.rows.any(|op| op is luce.cfg.Op.Intrinsic { row: luce.intrinsics.IntrinsicId.BufSlice, .. })
     let g2 = cp_source("fn touch<T>(mut xs: [T]) { () }\nfn ok(mut a: [u8; 8]) { touch(mut a) }")?
-    assert g2.cfg.ops.rows.any(|op| op is blood.cfg.Op.Intrinsic { row: blood.intrinsics.IntrinsicId.BufSliceMut, .. })
+    assert g2.cfg.ops.rows.any(|op| op is luce.cfg.Op.Intrinsic { row: luce.intrinsics.IntrinsicId.BufSliceMut, .. })
     let (bad_rval, er) = wf_source("namespace t;\nfn touch<T>(mut xs: [T]) { () }\nfn bad() { touch(mut [1u8, 2u8]) }", [0, 1])?
-    assert try { let _ = check_draft(bad_rval, er)?; false } catch { blood.Rejected { diags } => diags[0].code is blood.Code.TypeMismatch, blood.Unsupported => false }
+    assert try { let _ = check_draft(bad_rval, er)?; false } catch { luce.Rejected { diags } => diags[0].code is luce.Code.TypeMismatch, luce.Unsupported => false }
     let (bad_vec, ev) = wf_source("namespace t;\nstruct Vec<T> { items: buf<T> }\nfn take<T>(v: Vec<[T]>) -> u64 { 0 }\nfn bad(v: Vec<[u8; 4]>) -> u64 { take(v) }", [0, 1, 2])?
-    assert try { let _ = check_draft(bad_vec, ev)?; false } catch { blood.Rejected { diags } => diags[0].code is blood.Code.TypeMismatch, blood.Unsupported => false }
+    assert try { let _ = check_draft(bad_vec, ev)?; false } catch { luce.Rejected { diags } => diags[0].code is luce.Code.TypeMismatch, luce.Unsupported => false }
     let (bad_nest, en) = wf_source("namespace t;\nfn take<T>(xs: [[T]]) -> u64 { 0 }\nfn bad(a: [[u8; 4]; 2]) -> u64 { take(a) }", [0, 1])?
-    assert try { let _ = check_draft(bad_nest, en)?; false } catch { blood.Rejected { diags } => diags[0].code is blood.Code.TypeMismatch, blood.Unsupported => false }
+    assert try { let _ = check_draft(bad_nest, en)?; false } catch { luce.Rejected { diags } => diags[0].code is luce.Code.TypeMismatch, luce.Unsupported => false }
 }
 
-priv fn gt_item_name(s: blood.Surface, i: u64) -> str {
+priv fn gt_item_name(s: luce.Surface, i: u64) -> str {
     let item = s.items[i]
     let space = if item.ns.len != 0 { item.ns.clone() } else { s.ns.clone() }
-    if item.name.len == 0 { "" } else { blood.declared_full(item, space, item.name) }
+    if item.name.len == 0 { "" } else { luce.declared_full(item, space, item.name) }
 }
 
-priv fn gt_slots(env: blood.Sigs, d: blood.Def) -> Vec<u32> fails { blood.Unsupported } {
+priv fn gt_slots(env: luce.Sigs, d: luce.Def) -> Vec<u32> fails { luce.Unsupported } {
     let out: Vec<u32> = []
     for sl in d.slots {
-        if sl.target == blood.zero_hash() { out.push(std.u32.MAX) }
+        if sl.target == luce.zero_hash() { out.push(std.u32.MAX) }
         else {
-            let row = env.defs.index_of(sl.target) ?? fail missing(blood.Site.Whole, blood.Construct.Malformed)
+            let row = env.defs.index_of(sl.target) ?? fail missing(luce.Site.Whole, luce.Construct.Malformed)
             out.push(row.to_u32())
         }
     }
@@ -551,70 +551,70 @@ priv fn gt_slots(env: blood.Sigs, d: blood.Def) -> Vec<u32> fails { blood.Unsupp
 
 /// Checks the last item of `app_src` against `std_src` definitions, validates the emitted CFG, and
 /// re-checks the sealed round-tripped definition to verify unsealed/sealed lowering parity.
-priv fn gt_check_named(std_src: str, app_src: str) -> blood.cfg.Cfg fails { blood.Rejected, blood.Unsupported, std.Malformed, blood.codec.Unsupported } {
-    let names = blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: blood.resolve.std_prelude() }
-    let env = blood.Sigs.empty()
-    let std_tree = blood.parse(std_src)?
+priv fn gt_check_named(std_src: str, app_src: str) -> luce.cfg.Cfg fails { luce.Rejected, luce.Unsupported, std.Malformed, luce.codec.Unsupported } {
+    let names = luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: luce.resolve.std_prelude() }
+    let env = luce.Sigs.empty()
+    let std_tree = luce.parse(std_src)?
     let std_ids: Vec<u32> = [i.to_u32() for i in 0..std_tree.items.len()]
-    let std_rows = blood.resolve.resolve_items_at(std_tree, std_ids, names.clone(), "std/gt_probe.blood")?
+    let std_rows = luce.resolve.resolve_items_at(std_tree, std_ids, names.clone(), "std/gt_probe.luce")?
     for i in 0..std_rows.len() {
         let d = std_rows[i].draft.def
         env.slot = gt_slots(env, d)?
         let edges: Vec<Option<u32>> = [if row == std.u32.MAX { Option<u32>.None } else { Option<u32>.Some(row) } for row in env.slot]
         let sig = sig_of(d, env)?
-        let h = blood.resolve.group_plain_hash(d, std_tree.items[i].span)?
+        let h = luce.resolve.group_plain_hash(d, std_tree.items[i].span)?
         let nm = gt_item_name(std_tree, i)
-        blood.Sigs.push_instance(mut env, h, sig, edges)
+        luce.Sigs.push_instance(mut env, h, sig, edges)
         env.names.push(nm.clone())
-        if nm != "" { blood.Names.bind(mut names, nm, h) }
+        if nm != "" { luce.Names.bind(mut names, nm, h) }
     }
-    let app_tree = blood.parse(app_src)?
+    let app_tree = luce.parse(app_src)?
     let app_ids: Vec<u32> = [i.to_u32() for i in 0..app_tree.items.len()]
-    let app_rows = blood.resolve.resolve_items_at(app_tree, app_ids, names, "app/gt_probe.blood")?
+    let app_rows = luce.resolve.resolve_items_at(app_tree, app_ids, names, "app/gt_probe.luce")?
     let last = app_rows.len() - 1
     for i in 0..last {
         let d = app_rows[i].draft.def
         env.slot = gt_slots(env, d)?
         let edges: Vec<Option<u32>> = [if row == std.u32.MAX { Option<u32>.None } else { Option<u32>.Some(row) } for row in env.slot]
         let sig = sig_of(d, env)?
-        let h = blood.resolve.group_plain_hash(d, app_tree.items[i].span)?
-        blood.Sigs.push_instance(mut env, h, sig, edges)
+        let h = luce.resolve.group_plain_hash(d, app_tree.items[i].span)?
+        luce.Sigs.push_instance(mut env, h, sig, edges)
         env.names.push(gt_item_name(app_tree, i))
     }
     let sd = app_rows[last].draft.clone()
     env.slot = gt_slots(env, sd.def)?
     for r in 0..env.sigs.len() {
-        if env.sigs[r].node is blood.SigNode.Impl && !env.slot.contains(r.to_u32()) {
+        if env.sigs[r].node is luce.SigNode.Impl && !env.slot.contains(r.to_u32()) {
             env.slot.push(r.to_u32())
         }
     }
-    let app: Option<(blood.PackageId, blood.PackageTrust)> = .Some((blood.PackageId.of_root("app"), .User))
+    let app: Option<(luce.PackageId, luce.PackageTrust)> = .Some((luce.PackageId.of_root("app"), .User))
     let checked = check_draft_at(sd, fill_restore_dot_slots(sd, env.clone()), "", "", app, [i for i in 0..std_rows.len()])?
     checked.cfg.validate()?
-    let bytes = blood.codec.encode(checked.def)?
-    let decoded = blood.codec.decode(bytes.view_of())?
+    let bytes = luce.codec.encode(checked.def)?
+    let decoded = luce.codec.decode(bytes.view_of())?
     let reenv = env
     reenv.slot = gt_slots(reenv, decoded)?
     for r in 0..reenv.sigs.len() {
-        if reenv.sigs[r].node is blood.SigNode.Impl && !reenv.slot.contains(r.to_u32()) {
+        if reenv.sigs[r].node is luce.SigNode.Impl && !reenv.slot.contains(r.to_u32()) {
             reenv.slot.push(r.to_u32())
         }
     }
-    let rechecked = check_draft_at(blood.Draft { def: decoded, open: [] }, reenv, "", "", app, [i for i in 0..std_rows.len()])?
+    let rechecked = check_draft_at(luce.Draft { def: decoded, open: [] }, reenv, "", "", app, [i for i in 0..std_rows.len()])?
     rechecked.cfg.validate()?
-    if rechecked.cfg.ops.rows.len() != checked.cfg.ops.rows.len() { fail missing(blood.Site.Whole, blood.Construct.Malformed) }
+    if rechecked.cfg.ops.rows.len() != checked.cfg.ops.rows.len() { fail missing(luce.Site.Whole, luce.Construct.Malformed) }
     checked.cfg
 }
 
-priv fn gt_count_calls(g: blood.cfg.Cfg) -> u64 {
+priv fn gt_count_calls(g: luce.cfg.Cfg) -> u64 {
     let n: u64 = 0
-    for op in g.ops.rows { if op is blood.cfg.Op.Call { n += 1 } }
+    for op in g.ops.rows { if op is luce.cfg.Op.Call { n += 1 } }
     n
 }
 
-priv fn gt_count_intrinsic(g: blood.cfg.Cfg, want: blood.intrinsics.IntrinsicId) -> u64 {
+priv fn gt_count_intrinsic(g: luce.cfg.Cfg, want: luce.intrinsics.IntrinsicId) -> u64 {
     let n: u64 = 0
-    for op in g.ops.rows { if op is blood.cfg.Op.Intrinsic { row, .. } && row == want { n += 1 } }
+    for op in g.ops.rows { if op is luce.cfg.Op.Intrinsic { row, .. } && row == want { n += 1 } }
     n
 }
 
@@ -633,35 +633,35 @@ test "Stage 1C: Vec.len and Arena.len intrinsify to buf_len while Arena.contains
     // 1. Vec.len (dot and qualified, across view, explicit view, and mut receivers) -> BufLen, 0 Calls.
     let g_vec = gt_check_named(std_src, "${app_pre}fn f(v: std.Vec<u64>, vv: view std.Vec<u64>, mut mv: std.Vec<u64>) -> u64 { v.len() + vv.len() + mv.len() + std.Vec.len(v) }")?
     assert gt_count_calls(g_vec) == 0
-    assert gt_count_intrinsic(g_vec, blood.intrinsics.IntrinsicId.BufLen) == 4
+    assert gt_count_intrinsic(g_vec, luce.intrinsics.IntrinsicId.BufLen) == 4
 
     // 2. Arena.len (dot and qualified, across view, explicit view, and mut receivers) -> BufLen, 0 Calls.
     let g_alen = gt_check_named(std_src, "${app_pre}fn f(a: std.arena.Arena<std.arena.NodeId, str>, va: view std.arena.Arena<std.arena.NodeId, str>, mut ma: std.arena.Arena<std.arena.NodeId, str>) -> u64 { a.len() + va.len() + ma.len() + std.arena.Arena.len(a) }")?
     assert gt_count_calls(g_alen) == 0
-    assert gt_count_intrinsic(g_alen, blood.intrinsics.IntrinsicId.BufLen) == 4
+    assert gt_count_intrinsic(g_alen, luce.intrinsics.IntrinsicId.BufLen) == 4
 
     // 3. Arena.contains stays an ordinary Op.Call so unverified / custom Ordinal.index impls
     // (such as 1-based OneId where index(id) = raw - 1) are never bypassed.
     let g_one = gt_check_named(std_src, "${app_pre}fn f(a: std.arena.Arena<OneId, u64>, id: OneId) -> bool { a.contains(id) && std.arena.Arena.contains(a, id) }")?
     assert gt_count_calls(g_one) == 2
-    assert gt_count_intrinsic(g_one, blood.intrinsics.IntrinsicId.BufLen) == 0
+    assert gt_count_intrinsic(g_one, luce.intrinsics.IntrinsicId.BufLen) == 0
 
     let g_c32 = gt_check_named(std_src, "${app_pre}fn f(a: std.arena.Arena<std.arena.NodeId, str>, va: view std.arena.Arena<std.arena.NodeId, str>, id: std.arena.NodeId) -> bool { a.contains(id) && va.contains(id) && std.arena.Arena.contains(a, id) }")?
     assert gt_count_calls(g_c32) == 3
-    assert gt_count_intrinsic(g_c32, blood.intrinsics.IntrinsicId.BufLen) == 0
+    assert gt_count_intrinsic(g_c32, luce.intrinsics.IntrinsicId.BufLen) == 0
 
     let g_c64 = gt_check_named(std_src, "${app_pre}fn f(a: std.arena.Arena<std.arena.WideId, u64>, id: std.arena.WideId) -> bool { a.contains(id) }")?
     assert gt_count_calls(g_c64) == 1
-    assert gt_count_intrinsic(g_c64, blood.intrinsics.IntrinsicId.BufLen) == 0
+    assert gt_count_intrinsic(g_c64, luce.intrinsics.IntrinsicId.BufLen) == 0
 
     let g_mut2 = gt_check_named(std_src, "${app_pre}fn f(mut a: std.arena.Arena<std.arena.NodeId, u64>, id: std.arena.NodeId) -> bool { a.contains(touch_arena(mut a, id)) }")?
     assert gt_count_calls(g_mut2) == 2
-    assert gt_count_intrinsic(g_mut2, blood.intrinsics.IntrinsicId.BufLen) == 0
+    assert gt_count_intrinsic(g_mut2, luce.intrinsics.IntrinsicId.BufLen) == 0
 
     // 4. Non-std container methods with the same member name remain ordinary Op.Call.
     let g_bag = gt_check_named(std_src, "${app_pre}fn f(b: Bag<u64>) -> u64 { b.len() }")?
     assert gt_count_calls(g_bag) == 1
-    assert gt_count_intrinsic(g_bag, blood.intrinsics.IntrinsicId.BufLen) == 0
+    assert gt_count_intrinsic(g_bag, luce.intrinsics.IntrinsicId.BufLen) == 0
 }
 
 test "Vec.filled intrinsifies to buf_filled wrapped in Vec while non-std filled stays an Op.Call" {
@@ -669,81 +669,81 @@ test "Vec.filled intrinsifies to buf_filled wrapped in Vec while non-std filled 
     let app_pre = "namespace app;\nstruct Bag<T> { items: buf<T> }\nfn Bag.filled<T>(n: u64, move x: T) -> Bag<T> { Bag<T> { items: std.buf_filled<T>(n, move x) } }\n"
     let g_vec = gt_check_named(std_src, "${app_pre}fn f(n: u64, x: u8) -> std.Vec<u8> { std.Vec.filled<u8>(n, x) }")?
     assert gt_count_calls(g_vec) == 0
-    assert gt_count_intrinsic(g_vec, blood.intrinsics.IntrinsicId.BufFilled) == 1
+    assert gt_count_intrinsic(g_vec, luce.intrinsics.IntrinsicId.BufFilled) == 1
     let g_bag = gt_check_named(std_src, "${app_pre}fn f(n: u64, x: u8) -> Bag<u8> { Bag.filled<u8>(n, x) }")?
     assert gt_count_calls(g_bag) == 1
-    assert gt_count_intrinsic(g_bag, blood.intrinsics.IntrinsicId.BufFilled) == 0
+    assert gt_count_intrinsic(g_bag, luce.intrinsics.IntrinsicId.BufFilled) == 0
 }
 
 test "Vec.view_of intrinsifies on pure places while non-std, non-slice, indexed, and view stay Op.Call" {
     let std_src = "namespace std;\nfn std.buf_len<T>(b: buf<T>) -> u64 = @intrinsic(\"buf_len\")\nfn std.buf_slice<T>(b: buf<T>, s: u64, e: u64) -> [T] = @intrinsic(\"buf_slice\")\nfn std.buf_get<T>(b: buf<T>, i: u64) -> T = @intrinsic(\"buf_get\")\nstruct Vec<T> { items: buf<T> }\nfn Vec.view_of<T>(v: Vec<T>) -> [T] { std.buf_slice<T>(v.items, 0u64, std.buf_len<T>(v.items)) }\n"
     let app_pre = "namespace app;\nstruct Wrap { v: std.Vec<u8> }\nstruct Bag<T> { items: buf<T> }\nfn Bag.view_of<T>(b: Bag<T>) -> [T] { std.buf_slice<T>(b.items, 0u64, std.buf_len<T>(b.items)) }\nfn sink(xs: [u8]) -> u64 { xs.len }\n"
     let g_loc = gt_check_named(std_src, "${app_pre}fn f(v: std.Vec<u8>) -> u64 { sink(v.view_of()) }")?
-    assert gt_count_calls(g_loc) == 1 && gt_count_intrinsic(g_loc, blood.intrinsics.IntrinsicId.BufSlice) == 1
+    assert gt_count_calls(g_loc) == 1 && gt_count_intrinsic(g_loc, luce.intrinsics.IntrinsicId.BufSlice) == 1
     let g_fld = gt_check_named(std_src, "${app_pre}fn f(w: Wrap) -> u64 { sink(w.v.view_of()) }")?
-    assert gt_count_calls(g_fld) == 1 && gt_count_intrinsic(g_fld, blood.intrinsics.IntrinsicId.BufSlice) == 1
+    assert gt_count_calls(g_fld) == 1 && gt_count_intrinsic(g_fld, luce.intrinsics.IntrinsicId.BufSlice) == 1
     let g_bag = gt_check_named(std_src, "${app_pre}fn f(b: Bag<u8>) -> u64 { sink(b.view_of()) }")?
-    assert gt_count_calls(g_bag) == 2 && gt_count_intrinsic(g_bag, blood.intrinsics.IntrinsicId.BufSlice) == 0
+    assert gt_count_calls(g_bag) == 2 && gt_count_intrinsic(g_bag, luce.intrinsics.IntrinsicId.BufSlice) == 0
     let g_vw = gt_check_named(std_src, "${app_pre}fn f(v: view std.Vec<u8>) -> u64 { sink(std.Vec.view_of<u8>(v)) }")?
-    assert gt_count_calls(g_vw) == 2 && gt_count_intrinsic(g_vw, blood.intrinsics.IntrinsicId.BufSlice) == 0
+    assert gt_count_calls(g_vw) == 2 && gt_count_intrinsic(g_vw, luce.intrinsics.IntrinsicId.BufSlice) == 0
     let g_idx = gt_check_named(std_src, "${app_pre}fn f(xs: std.Vec<std.Vec<u8>>) -> u64 { sink(std.buf_get<std.Vec<u8>>(xs.items, 0u64).view_of()) }")?
-    assert gt_count_calls(g_idx) == 2 && gt_count_intrinsic(g_idx, blood.intrinsics.IntrinsicId.BufSlice) == 0
+    assert gt_count_calls(g_idx) == 2 && gt_count_intrinsic(g_idx, luce.intrinsics.IntrinsicId.BufSlice) == 0
     let mock_std = "namespace std;\nstruct Vec<T> { items: buf<T> }\nfn Vec.view_of<T>(v: Vec<T>) -> u64 { 0u64 }\n"
     let g_mock = gt_check_named(mock_std, "namespace app;\nfn f(v: std.Vec<u8>) -> u64 { v.view_of() }")?
-    assert gt_count_calls(g_mock) == 1 && gt_count_intrinsic(g_mock, blood.intrinsics.IntrinsicId.BufSlice) == 0
+    assert gt_count_calls(g_mock) == 1 && gt_count_intrinsic(g_mock, luce.intrinsics.IntrinsicId.BufSlice) == 0
 }
 
 test "Vec.push intrinsifies on mutable addressable places while non-std, non-move, and non-unit stay Op.Call" {
     let std_src = "namespace std;\nfn std.buf_push<T>(mut b: buf<T>, move x: T) = @intrinsic(\"buf_push\")\nstruct Vec<T> { items: buf<T> }\nfn Vec.push<T>(mut v: Vec<T>, move x: T) { std.buf_push<T>(mut v.items, move x) }\n"
     let app_pre = "namespace app;\nstruct Wrap { v: std.Vec<u64> }\nstruct Bag<T> { items: buf<T> }\nfn Bag.push<T>(mut b: Bag<T>, move x: T) { std.buf_push<T>(mut b.items, move x) }\n"
     let g_loc = gt_check_named(std_src, "${app_pre}fn f(mut v: std.Vec<u64>, x: u64) { v.push(x) }")?
-    assert gt_count_calls(g_loc) == 0 && gt_count_intrinsic(g_loc, blood.intrinsics.IntrinsicId.BufPush) == 1
+    assert gt_count_calls(g_loc) == 0 && gt_count_intrinsic(g_loc, luce.intrinsics.IntrinsicId.BufPush) == 1
     let g_fld = gt_check_named(std_src, "${app_pre}fn f(mut w: Wrap, x: u64) { w.v.push(x) }")?
-    assert gt_count_calls(g_fld) == 0 && gt_count_intrinsic(g_fld, blood.intrinsics.IntrinsicId.BufPush) == 1
+    assert gt_count_calls(g_fld) == 0 && gt_count_intrinsic(g_fld, luce.intrinsics.IntrinsicId.BufPush) == 1
     let g_bag = gt_check_named(std_src, "${app_pre}fn f(mut b: Bag<u64>, x: u64) { b.push(x) }")?
-    assert gt_count_calls(g_bag) == 1 && gt_count_intrinsic(g_bag, blood.intrinsics.IntrinsicId.BufPush) == 0
+    assert gt_count_calls(g_bag) == 1 && gt_count_intrinsic(g_bag, luce.intrinsics.IntrinsicId.BufPush) == 0
     let mock_ret = "namespace std;\nstruct Vec<T> { items: buf<T> }\nfn Vec.push<T>(mut v: Vec<T>, move x: T) -> u64 { 0u64 }\n"
     let g_ret = gt_check_named(mock_ret, "namespace app;\nfn f(mut v: std.Vec<u64>, x: u64) -> u64 { v.push(x) }")?
-    assert gt_count_calls(g_ret) == 1 && gt_count_intrinsic(g_ret, blood.intrinsics.IntrinsicId.BufPush) == 0
+    assert gt_count_calls(g_ret) == 1 && gt_count_intrinsic(g_ret, luce.intrinsics.IntrinsicId.BufPush) == 0
     let mock_view = "namespace std;\nstruct Vec<T> { items: buf<T> }\nfn Vec.push<T>(mut v: Vec<T>, x: T) { () }\n"
     let g_view = gt_check_named(mock_view, "namespace app;\nfn f(mut v: std.Vec<u64>, x: u64) { v.push(x) }")?
-    assert gt_count_calls(g_view) == 1 && gt_count_intrinsic(g_view, blood.intrinsics.IntrinsicId.BufPush) == 0
+    assert gt_count_calls(g_view) == 1 && gt_count_intrinsic(g_view, luce.intrinsics.IntrinsicId.BufPush) == 0
     let std_lin = "namespace std;\ntrait Discard {}\nfn std.buf_push<T: ?Discard>(mut b: buf<T>, move x: T) = @intrinsic(\"buf_push\")\nstruct Vec<T> { items: buf<T> }\nfn Vec.push<T: ?Discard>(mut v: Vec<T>, move x: T) { std.buf_push<T>(mut v.items, move x) }\n"
     let g_slice = gt_check_named(std_src, "namespace app;\nstruct SliceBox { xs: [u64] }\nfn f(mut v: std.Vec<SliceBox>, move sb: SliceBox) { v.push(move sb) }\n")?
-    assert gt_count_calls(g_slice) == 1 && gt_count_intrinsic(g_slice, blood.intrinsics.IntrinsicId.BufPush) == 0
+    assert gt_count_calls(g_slice) == 1 && gt_count_intrinsic(g_slice, luce.intrinsics.IntrinsicId.BufPush) == 0
     let g_lin = gt_check_named(std_lin, "namespace app;\nlinear struct LinWrap { v: std.Vec<u64> }\nfn f(mut w: LinWrap, x: u64) { w.v.push(x) }\n")?
-    assert gt_count_calls(g_lin) == 1 && gt_count_intrinsic(g_lin, blood.intrinsics.IntrinsicId.BufPush) == 0
+    assert gt_count_calls(g_lin) == 1 && gt_count_intrinsic(g_lin, luce.intrinsics.IntrinsicId.BufPush) == 0
     let g_tok = gt_check_named(std_lin, "namespace app;\nlinear struct Tok { x: u64 }\nfn f(mut v: std.Vec<Tok>, move t: Tok) { v.push(move t) }\n")?
-    assert gt_count_calls(g_tok) == 1 && gt_count_intrinsic(g_tok, blood.intrinsics.IntrinsicId.BufPush) == 0
+    assert gt_count_calls(g_tok) == 1 && gt_count_intrinsic(g_tok, luce.intrinsics.IntrinsicId.BufPush) == 0
 }
 
 test "Vec.slice_mut intrinsifies on mutable addressable places while non-std, non-slice, ref-bearing, and linear stay Op.Call" {
     let std_src = "namespace std;\nfn std.buf_slice_mut<T>(mut b: buf<T>, from: u64, to: u64) -> [T] = @intrinsic(\"buf_slice_mut\")\nfn std.buf_len<T>(b: buf<T>) -> u64 = @intrinsic(\"buf_len\")\nstruct Vec<T> { items: buf<T> }\nfn Vec.len<T>(v: Vec<T>) -> u64 { std.buf_len<T>(v.items) }\nfn Vec.slice_mut<T>(mut v: Vec<T>, from: u64, to: u64) -> [T] { std.buf_slice_mut<T>(mut v.items, from, to) }\n"
     let app_pre = "namespace app;\nstruct Wrap { v: std.Vec<u64> }\nstruct Bag<T> { items: buf<T> }\nfn Bag.slice_mut<T>(mut b: Bag<T>, from: u64, to: u64) -> [T] { std.buf_slice_mut<T>(mut b.items, from, to) }\n"
     let g_loc = gt_check_named(std_src, "${app_pre}fn f(mut v: std.Vec<u64>, n: u64) -> [u64] { v.slice_mut(0u64, n) }")?
-    assert gt_count_calls(g_loc) == 0 && gt_count_intrinsic(g_loc, blood.intrinsics.IntrinsicId.BufSliceMut) == 1
+    assert gt_count_calls(g_loc) == 0 && gt_count_intrinsic(g_loc, luce.intrinsics.IntrinsicId.BufSliceMut) == 1
     let g_fld = gt_check_named(std_src, "${app_pre}fn f(mut w: Wrap, n: u64) -> [u64] { w.v.slice_mut(0u64, n) }")?
-    assert gt_count_calls(g_fld) == 0 && gt_count_intrinsic(g_fld, blood.intrinsics.IntrinsicId.BufSliceMut) == 1
+    assert gt_count_calls(g_fld) == 0 && gt_count_intrinsic(g_fld, luce.intrinsics.IntrinsicId.BufSliceMut) == 1
     let g_bag = gt_check_named(std_src, "${app_pre}fn f(mut b: Bag<u64>, n: u64) -> [u64] { b.slice_mut(0u64, n) }")?
-    assert gt_count_calls(g_bag) == 1 && gt_count_intrinsic(g_bag, blood.intrinsics.IntrinsicId.BufSliceMut) == 0
+    assert gt_count_calls(g_bag) == 1 && gt_count_intrinsic(g_bag, luce.intrinsics.IntrinsicId.BufSliceMut) == 0
     let mock_ret = "namespace std;\nstruct Vec<T> { items: buf<T> }\nfn Vec.slice_mut<T>(mut v: Vec<T>, from: u64, to: u64) -> u64 { 0u64 }\n"
     let g_ret = gt_check_named(mock_ret, "namespace app;\nfn f(mut v: std.Vec<u64>, n: u64) -> u64 { v.slice_mut(0u64, n) }")?
-    assert gt_count_calls(g_ret) == 1 && gt_count_intrinsic(g_ret, blood.intrinsics.IntrinsicId.BufSliceMut) == 0
+    assert gt_count_calls(g_ret) == 1 && gt_count_intrinsic(g_ret, luce.intrinsics.IntrinsicId.BufSliceMut) == 0
     let mock_idx = "namespace std;\nfn std.buf_slice_mut<T>(mut b: buf<T>, from: u64, to: u64) -> [T] = @intrinsic(\"buf_slice_mut\")\nstruct Vec<T> { items: buf<T> }\nfn Vec.slice_mut<T>(mut v: Vec<T>, from: u32, to: u64) -> [T] { std.buf_slice_mut<T>(mut v.items, 0u64, to) }\n"
     let g_idx = gt_check_named(mock_idx, "namespace app;\nfn f(mut v: std.Vec<u64>, n: u64) -> [u64] { v.slice_mut(0u32, n) }")?
-    assert gt_count_calls(g_idx) == 1 && gt_count_intrinsic(g_idx, blood.intrinsics.IntrinsicId.BufSliceMut) == 0
+    assert gt_count_calls(g_idx) == 1 && gt_count_intrinsic(g_idx, luce.intrinsics.IntrinsicId.BufSliceMut) == 0
     let g_slice = gt_check_named(std_src, "namespace app;\nstruct SliceBox { xs: [u64] }\nfn f(mut v: std.Vec<SliceBox>, n: u64) -> [SliceBox] { v.slice_mut(0u64, n) }")?
-    assert gt_count_calls(g_slice) == 1 && gt_count_intrinsic(g_slice, blood.intrinsics.IntrinsicId.BufSliceMut) == 0
+    assert gt_count_calls(g_slice) == 1 && gt_count_intrinsic(g_slice, luce.intrinsics.IntrinsicId.BufSliceMut) == 0
     let std_lin = "namespace std;\ntrait Discard {}\nfn std.buf_slice_mut<T: ?Discard>(mut b: buf<T>, from: u64, to: u64) -> [T] = @intrinsic(\"buf_slice_mut\")\nstruct Vec<T> { items: buf<T> }\nfn Vec.slice_mut<T: ?Discard>(mut v: Vec<T>, from: u64, to: u64) -> [T] { std.buf_slice_mut<T>(mut v.items, from, to) }\n"
     let g_lin = gt_check_named(std_lin, "namespace app;\nlinear struct LinWrap { v: std.Vec<u64> }\nfn f(mut w: LinWrap, n: u64) -> [u64] { w.v.slice_mut(0u64, n) }")?
-    assert gt_count_calls(g_lin) == 1 && gt_count_intrinsic(g_lin, blood.intrinsics.IntrinsicId.BufSliceMut) == 0
+    assert gt_count_calls(g_lin) == 1 && gt_count_intrinsic(g_lin, luce.intrinsics.IntrinsicId.BufSliceMut) == 0
     let g_tok = gt_check_named(std_lin, "namespace app;\nlinear struct Tok { x: u64 }\nfn f(mut v: std.Vec<Tok>, n: u64) -> [Tok] { v.slice_mut(0u64, n) }")?
-    assert gt_count_calls(g_tok) == 1 && gt_count_intrinsic(g_tok, blood.intrinsics.IntrinsicId.BufSliceMut) == 0
+    assert gt_count_calls(g_tok) == 1 && gt_count_intrinsic(g_tok, luce.intrinsics.IntrinsicId.BufSliceMut) == 0
     let g_len = gt_check_named(std_src, "${app_pre}fn f(mut v: std.Vec<u64>) -> [u64] { v.slice_mut(0u64, v.len()) }")?
-    assert gt_count_calls(g_len) == 0 && gt_count_intrinsic(g_len, blood.intrinsics.IntrinsicId.BufSliceMut) == 1
+    assert gt_count_calls(g_len) == 0 && gt_count_intrinsic(g_len, luce.intrinsics.IntrinsicId.BufSliceMut) == 1
     let mock_el = "namespace std;\nstruct Vec<T> { items: buf<T> }\nfn Vec.slice_mut<T>(mut v: Vec<T>, from: u64, to: u64) -> [u8] { v.slice_mut(from, to) }\n"
     let g_el = gt_check_named(mock_el, "namespace app;\nfn f(mut v: std.Vec<u64>, n: u64) -> [u8] { v.slice_mut(0u64, n) }")?
-    assert gt_count_calls(g_el) == 1 && gt_count_intrinsic(g_el, blood.intrinsics.IntrinsicId.BufSliceMut) == 0
+    assert gt_count_calls(g_el) == 1 && gt_count_intrinsic(g_el, luce.intrinsics.IntrinsicId.BufSliceMut) == 0
 }
 
 test "Arena.contains respects custom 1-based Ordinal.index at runtime" {
@@ -789,13 +789,13 @@ fn f() -> u64 {
     // Applied receivers now resolve. Preserve both type arguments for check to
     // diagnose on this non-generic service, never an internal error in resolve.
     let arena_src = "namespace a;\nservice Arena {}\nstruct NodeId { raw: u32 }\nenum Expr { Lit { val: i64 } }\nfn f() { let a = Arena<NodeId, Expr>.new(); let _ = a }\n"
-    let tree = blood.parse(arena_src)?
-    let names = blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: blood.resolve.std_prelude() }
+    let tree = luce.parse(arena_src)?
+    let names = luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: luce.resolve.std_prelude() }
     let ids: Vec<u32> = [0u32, 1u32, 2u32, 3u32]
-    let rows = blood.resolve.resolve_items_at(tree, ids, names, "src/main.blood")?
+    let rows = luce.resolve.resolve_items_at(tree, ids, names, "src/main.luce")?
     assert (for e in rows[3].draft.def.exprs { if e is std.meta.ExprNode.Call { type_args } && type_args.len() == 2 { break true } } else { false })
     assert try { let _ = gt_check_named("namespace s;\n", arena_src)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.TypeArgument
+        luce.Rejected { diags } => diags[0].code is luce.Code.TypeArgument
         _ => ?
     }
 }
@@ -811,14 +811,14 @@ const GT_VIEW_GROW: str = "fn grow(mut prog: Program) -> u64 { prog.files = std.
 
 /// Whether a read in `g` names an element where it lies: a place ending in an `Element` step and
 /// then exactly `fields` field steps.
-priv fn gt_reads_element_fields(g: blood.cfg.Cfg, fields: u64) -> bool {
+priv fn gt_reads_element_fields(g: luce.cfg.Cfg, fields: u64) -> bool {
     for op in g.ops.rows {
-        if op is blood.cfg.Op.Read { site } {
+        if op is luce.cfg.Op.Read { site } {
             let pl = g.place(g.use_site(site).place)
             let n = pl.steps.len()
-            if n > fields && pl.steps[n - fields - 1] is blood.cfg.Step.Element {
+            if n > fields && pl.steps[n - fields - 1] is luce.cfg.Step.Element {
                 let tail = true
-                for k in (n - fields)..n { if !(pl.steps[k] is blood.cfg.Step.Field) { tail = false } }
+                for k in (n - fields)..n { if !(pl.steps[k] is luce.cfg.Step.Field) { tail = false } }
                 if tail { return true }
             }
         }
@@ -826,7 +826,7 @@ priv fn gt_reads_element_fields(g: blood.cfg.Cfg, fields: u64) -> bool {
     false
 }
 
-priv fn gt_view_index(body: str) -> blood.cfg.Cfg fails { blood.Rejected, blood.Unsupported, std.Malformed, blood.codec.Unsupported } {
+priv fn gt_view_index(body: str) -> luce.cfg.Cfg fails { luce.Rejected, luce.Unsupported, std.Malformed, luce.codec.Unsupported } {
     gt_check_named(GT_VIEW_STD, "namespace app;\n${GT_VIEW_TYPES}${body}")?
 }
 
@@ -843,21 +843,21 @@ test "a computed index through a view field reads the element's scalar in place"
     ]
     for body in in_place {
         let g = gt_view_index(body)?
-        assert gt_count_intrinsic(g, blood.intrinsics.IntrinsicId.BufGet) == 0
+        assert gt_count_intrinsic(g, luce.intrinsics.IntrinsicId.BufGet) == 0
         assert gt_reads_element_fields(g, 3)
     }
     let owned = gt_view_index("fn f(env: CheckEnv, file: u32) -> u32 { env.program.to_owned().files[file.to_u64()].parsed.diagnostics.errors }")?
-    assert gt_count_intrinsic(owned, blood.intrinsics.IntrinsicId.BufGet) == 1
+    assert gt_count_intrinsic(owned, luce.intrinsics.IntrinsicId.BufGet) == 1
     assert !gt_reads_element_fields(owned, 3)
 }
 
 /// Whether `g` lends a place rooted at a temp without stepping through that temp's view first:
 /// a lend of a staged slot itself, which would dangle once the slot is reused.
-fn gt_lends_temp_slot(g: blood.cfg.Cfg) -> bool {
+fn gt_lends_temp_slot(g: luce.cfg.Cfg) -> bool {
     for op in g.ops.rows {
-        if op is blood.cfg.Op.Intrinsic { row: blood.intrinsics.IntrinsicId.Lend, args, .. } && args.len() == 1 && args[0] is blood.cfg.Arg.Site { site } {
+        if op is luce.cfg.Op.Intrinsic { row: luce.intrinsics.IntrinsicId.Lend, args, .. } && args.len() == 1 && args[0] is luce.cfg.Arg.Site { site } {
             let pl = g.place(g.use_site(site).place)
-            if pl.root is blood.cfg.Root.Temp && !(pl.steps.len() > 0 && pl.steps[0] is blood.cfg.Step.Deref) { return true }
+            if pl.root is luce.cfg.Root.Temp && !(pl.steps.len() > 0 && pl.steps[0] is luce.cfg.Step.Deref) { return true }
         }
     }
     false
@@ -866,14 +866,14 @@ fn gt_lends_temp_slot(g: blood.cfg.Cfg) -> bool {
 /// Whether `g` lends an element where it lies: a `Lend` of a place rooted at a view read's temp,
 /// stepping through its `Deref` to an `Element` and then exactly `fields` field steps. A value
 /// spilled into a frame local and lent from there (`spill_lend`, `Root.Local`) is not one.
-priv fn gt_lends_element_fields(g: blood.cfg.Cfg, fields: u64) -> bool {
+priv fn gt_lends_element_fields(g: luce.cfg.Cfg, fields: u64) -> bool {
     for op in g.ops.rows {
-        if op is blood.cfg.Op.Intrinsic { row: blood.intrinsics.IntrinsicId.Lend, args, .. } && args.len() == 1 && args[0] is blood.cfg.Arg.Site { site } {
+        if op is luce.cfg.Op.Intrinsic { row: luce.intrinsics.IntrinsicId.Lend, args, .. } && args.len() == 1 && args[0] is luce.cfg.Arg.Site { site } {
             let pl = g.place(g.use_site(site).place)
             let n = pl.steps.len()
-            if pl.root is blood.cfg.Root.Temp && n > fields + 1 && pl.steps[0] is blood.cfg.Step.Deref && pl.steps[n - fields - 1] is blood.cfg.Step.Element {
+            if pl.root is luce.cfg.Root.Temp && n > fields + 1 && pl.steps[0] is luce.cfg.Step.Deref && pl.steps[n - fields - 1] is luce.cfg.Step.Element {
                 let tail = true
-                for k in (n - fields)..n { if !(pl.steps[k] is blood.cfg.Step.Field) { tail = false } }
+                for k in (n - fields)..n { if !(pl.steps[k] is luce.cfg.Step.Field) { tail = false } }
                 if tail { return true }
             }
         }
@@ -900,12 +900,12 @@ test "a lend of a computed-index element through a view field lends it in place"
         let g = gt_view_index(bodies[i])?
         assert !gt_lends_temp_slot(g)
         assert gt_lends_element_fields(g, fields[i])
-        assert gt_count_intrinsic(g, blood.intrinsics.IntrinsicId.BufGet) == 0
+        assert gt_count_intrinsic(g, luce.intrinsics.IntrinsicId.BufGet) == 0
     }
 }
 
-priv fn gt_view_probe(body: str) -> blood.own.ProbeBody fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
-    blood.own.compile_probe_closed("${blood.own.STRICT_STD}${GT_VIEW_TYPES}${GT_VIEW_GROW}${body}", ".f")?
+priv fn gt_view_probe(body: str) -> luce.own.ProbeBody fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported } {
+    luce.own.compile_probe_closed("${luce.own.STRICT_STD}${GT_VIEW_TYPES}${GT_VIEW_GROW}${body}", ".f")?
 }
 
 /// A view of a field behind a `view` (`borrow_vsf`'s `w.sf`) or of a computed-index element behind
@@ -915,7 +915,7 @@ test "a view returned through a view field or a computed index never escapes a f
     assert gt_view_probe("fn f(w: view BoundFile) -> view ParsedFile { w.parsed }")?.verdict == "accepted"
     let ret = gt_view_probe("fn f(env: CheckEnv, file: u32) -> view ParsedFile { env.program.files[ix(file)].parsed }")?
     assert ret.verdict == "accepted"
-    assert gt_count_intrinsic(ret.cfg, blood.intrinsics.IntrinsicId.BufGet) == 0
+    assert gt_count_intrinsic(ret.cfg, luce.intrinsics.IntrinsicId.BufGet) == 0
 }
 
 /// The in-place element keeps every borrow the staged copy had: the view read still happens after
@@ -925,7 +925,7 @@ test "a view returned through a view field or a computed index never escapes a f
 test "an in-place element through a view field keeps the view's loan live across its index" {
     let ok = gt_view_probe("fn f(env: CheckEnv, file: u32) -> u32 { env.program.files[ix(file)].parsed.diagnostics.errors }")?
     assert ok.verdict == "accepted"
-    assert gt_count_intrinsic(ok.cfg, blood.intrinsics.IntrinsicId.BufGet) == 0
+    assert gt_count_intrinsic(ok.cfg, luce.intrinsics.IntrinsicId.BufGet) == 0
     assert gt_view_probe("fn f(prog: Program, file: u32) -> u32 { let v: view Program = prog; v.files[ix(file)].parsed.diagnostics.errors }")?.verdict == "accepted"
     assert gt_view_probe("fn f(mut prog: Program, file: u32) -> u32 { let v: view Program = prog; v.files[grow(mut prog)].parsed.diagnostics.errors }")?.verdict == "live_view"
     assert gt_view_probe("fn f(mut prog: Program, file: u32) -> u32 { let env = CheckEnv { program: prog }; env.program.files[grow(mut prog)].parsed.diagnostics.errors }")?.verdict == "live_view"
@@ -937,91 +937,91 @@ test "an in-place element through a view field keeps the view's loan live across
 test "a computed index that rebinds the enclosing env reads the element through the new view" {
     let rebound = gt_view_probe("fn f(a: Program, b: Program, file: u32) -> u32 { let env = CheckEnv { program: a }; env.program.files[{ env = CheckEnv { program: b }; ix(file) }].parsed.diagnostics.errors }")?
     assert rebound.verdict == "accepted"
-    assert gt_count_intrinsic(rebound.cfg, blood.intrinsics.IntrinsicId.BufGet) == 0
+    assert gt_count_intrinsic(rebound.cfg, luce.intrinsics.IntrinsicId.BufGet) == 0
 }
 
 test "infer_bind_node rejects out-of-bounds actual and resolved types as Malformed" {
     let sig = gs_vec_sig()
     let env = fx_env([std.meta.ExprNode.Unit], sig)
-    let pat: blood.TyId = blood.Ordinal.of(0)
+    let pat: luce.TyId = luce.Ordinal.of(0)
     let policy = InferBindPolicy { rel: Rel.Read, origin: ExpectOrigin.Slot { site: fx_at(0) } }
     let s1 = fx_state(env)
     let n1 = s1.vals.len().to_u32()
-    s1.vals.push(Val { shape: VShape.Dead, ty: blood.Ordinal.of(99), origin: 0 })
+    s1.vals.push(Val { shape: VShape.Dead, ty: luce.Ordinal.of(99), origin: 0 })
     let inf1 = Infer { binds: [Bind.Open], self_ty: Option.None, self_mode: MatchSelf.Closed }
-    let oob_actual = try { infer_bind_node(env, mut s1, mut inf1, sig, blood.SlotPath { slots: [0] }, pat, n1, policy)?; false } catch {
-        blood.Unsupported { feature: blood.Feature.Construct { what: blood.Construct.Malformed }, .. } => true
-        blood.Unsupported { .. } | blood.Rejected { .. } => false
+    let oob_actual = try { infer_bind_node(env, mut s1, mut inf1, sig, luce.SlotPath { slots: [0] }, pat, n1, policy)?; false } catch {
+        luce.Unsupported { feature: luce.Feature.Construct { what: luce.Construct.Malformed }, .. } => true
+        luce.Unsupported { .. } | luce.Rejected { .. } => false
     }
     assert oob_actual
     let s2 = fx_state(env)
     let n2 = s2.vals.len().to_u32()
-    s2.vals.push(Val { shape: VShape.Dead, ty: blood.Ordinal.of(0), origin: 0 })
+    s2.vals.push(Val { shape: VShape.Dead, ty: luce.Ordinal.of(0), origin: 0 })
     let (v, _) = elab_fresh(mut s2, policy.origin, InferKind.General)?
-    s2.elab.inf.slots[blood.Ordinal.index(v)] = InferState.Bound { ty: blood.Ordinal.of(99) }
+    s2.elab.inf.slots[luce.Ordinal.index(v)] = InferState.Bound { ty: luce.Ordinal.of(99) }
     let inf2 = Infer { binds: [Bind.Var { var: v }], self_ty: Option.None, self_mode: MatchSelf.Closed }
-    let oob_resolved = try { infer_bind_node(env, mut s2, mut inf2, sig, blood.SlotPath { slots: [0] }, pat, n2, policy)?; false } catch {
-        blood.Unsupported { feature: blood.Feature.Construct { what: blood.Construct.Malformed }, .. } => true
-        blood.Unsupported { .. } | blood.Rejected { .. } => false
+    let oob_resolved = try { infer_bind_node(env, mut s2, mut inf2, sig, luce.SlotPath { slots: [0] }, pat, n2, policy)?; false } catch {
+        luce.Unsupported { feature: luce.Feature.Construct { what: luce.Construct.Malformed }, .. } => true
+        luce.Unsupported { .. } | luce.Rejected { .. } => false
     }
     assert oob_resolved
 }
 
-priv fn lmm_check_trust(std_src: str, app_src: str, real_ord: bool, std_root: str, std_trust: blood.PackageTrust, attach_meta: bool, impl_trust: blood.PackageTrust) -> blood.cfg.Cfg fails { blood.Rejected, blood.Unsupported, std.Malformed, blood.codec.Unsupported } {
-    let names = blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: blood.resolve.std_prelude() }
-    let env = blood.Sigs.empty()
-    let row_pkgs: Vec<blood.PackageId> = []
-    let row_trusts: Vec<blood.PackageTrust> = []
-    let std_pkg = blood.PackageId.of_root(std_root)
-    let app_pkg = blood.PackageId.of_root("apps/demo")
-    let std_tree = blood.parse(std_src)?
+priv fn lmm_check_trust(std_src: str, app_src: str, real_ord: bool, std_root: str, std_trust: luce.PackageTrust, attach_meta: bool, impl_trust: luce.PackageTrust) -> luce.cfg.Cfg fails { luce.Rejected, luce.Unsupported, std.Malformed, luce.codec.Unsupported } {
+    let names = luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: luce.resolve.std_prelude() }
+    let env = luce.Sigs.empty()
+    let row_pkgs: Vec<luce.PackageId> = []
+    let row_trusts: Vec<luce.PackageTrust> = []
+    let std_pkg = luce.PackageId.of_root(std_root)
+    let app_pkg = luce.PackageId.of_root("apps/demo")
+    let std_tree = luce.parse(std_src)?
     let std_ids: Vec<u32> = [i.to_u32() for i in 0..std_tree.items.len()]
-    let std_rows = blood.resolve.resolve_items_at(std_tree, std_ids, names.clone(), "std/lmm_probe.blood")?
+    let std_rows = luce.resolve.resolve_items_at(std_tree, std_ids, names.clone(), "std/lmm_probe.luce")?
     for i in 0..std_rows.len() {
         let d = std_rows[i].draft.def
         env.slot = gt_slots(env, d)?
         let edges: Vec<Option<u32>> = [if row == std.u32.MAX { Option<u32>.None } else { Option<u32>.Some(row) } for row in env.slot]
         let sig = sig_of(d, env)?
-        let is_impl = sig.node is blood.SigNode.Impl
+        let is_impl = sig.node is luce.SigNode.Impl
         let nm = gt_item_name(std_tree, i)
         if nm == "std.Ord" {
-            let want_origin = if real_ord { ORD_ORIGIN } else { blood.NominalOrigin { a: 1u64, b: 2u64 } }
+            let want_origin = if real_ord { ORD_ORIGIN } else { luce.NominalOrigin { a: 1u64, b: 2u64 } }
             let new_node = match sig.node {
-                blood.SigNode.Trait { ops, .. } => Option.Some(blood.SigNode.Trait { origin: want_origin, ops: ops.clone() })
-                _ => Option<blood.SigNode>.None
+                luce.SigNode.Trait { ops, .. } => Option.Some(luce.SigNode.Trait { origin: want_origin, ops: ops.clone() })
+                _ => Option<luce.SigNode>.None
             }
-            if new_node is Option.Some(node) { sig = blood.Sig { node, ..sig } }
+            if new_node is Option.Some(node) { sig = luce.Sig { node, ..sig } }
         }
-        let h = blood.resolve.group_plain_hash(d, std_tree.items[i].span)?
-        blood.Sigs.push_instance(mut env, h, sig, edges)
+        let h = luce.resolve.group_plain_hash(d, std_tree.items[i].span)?
+        luce.Sigs.push_instance(mut env, h, sig, edges)
         env.names.push(nm.clone())
         if attach_meta {
             row_pkgs.push(std_pkg)
             row_trusts.push(if is_impl { impl_trust } else { std_trust })
         }
-        if nm != "" { blood.Names.bind(mut names, nm, h) }
+        if nm != "" { luce.Names.bind(mut names, nm, h) }
     }
-    let app_tree = blood.parse(app_src)?
+    let app_tree = luce.parse(app_src)?
     let app_ids: Vec<u32> = [i.to_u32() for i in 0..app_tree.items.len()]
-    let app_rows = blood.resolve.resolve_items_at(app_tree, app_ids, names, "app/lmm_probe.blood")?
+    let app_rows = luce.resolve.resolve_items_at(app_tree, app_ids, names, "app/lmm_probe.luce")?
     let last = app_rows.len() - 1
     for i in 0..last {
         let d = app_rows[i].draft.def
         env.slot = gt_slots(env, d)?
         let edges: Vec<Option<u32>> = [if row == std.u32.MAX { Option<u32>.None } else { Option<u32>.Some(row) } for row in env.slot]
         let sig = sig_of(d, env)?
-        let h = blood.resolve.group_plain_hash(d, app_tree.items[i].span)?
-        blood.Sigs.push_instance(mut env, h, sig, edges)
+        let h = luce.resolve.group_plain_hash(d, app_tree.items[i].span)?
+        luce.Sigs.push_instance(mut env, h, sig, edges)
         env.names.push(gt_item_name(app_tree, i))
         if attach_meta {
             row_pkgs.push(app_pkg)
-            row_trusts.push(blood.PackageTrust.User)
+            row_trusts.push(luce.PackageTrust.User)
         }
     }
     let sd = app_rows[last].draft.clone()
     env.slot = gt_slots(env, sd.def)?
     for r in 0..env.sigs.len() {
-        if env.sigs[r].node is blood.SigNode.Impl && !env.slot.contains(r.to_u32()) {
+        if env.sigs[r].node is luce.SigNode.Impl && !env.slot.contains(r.to_u32()) {
             env.slot.push(r.to_u32())
         }
     }
@@ -1033,8 +1033,8 @@ priv fn lmm_check_trust(std_src: str, app_src: str, real_ord: bool, std_root: st
         Option.None,
         own_sig,
         "",
-        "app/lmm_probe.blood",
-        Option.Some(blood.PackageTrust.User),
+        "app/lmm_probe.luce",
+        Option.Some(luce.PackageTrust.User),
         Option.None,
         Option.Some(app_pkg),
         move row_pkgs,
@@ -1044,25 +1044,25 @@ priv fn lmm_check_trust(std_src: str, app_src: str, real_ord: bool, std_root: st
         .Public,
     )?
     checked.cfg.validate()?
-    assert blood.cfg.planned_graph(checked.cfg)
+    assert luce.cfg.planned_graph(checked.cfg)
     checked.cfg
 }
 
-priv fn lmm_check(std_src: str, app_src: str, real_ord: bool) -> blood.cfg.Cfg fails { blood.Rejected, blood.Unsupported, std.Malformed, blood.codec.Unsupported } {
-    lmm_check_trust(std_src, app_src, real_ord, "std", blood.PackageTrust.Std, true, blood.PackageTrust.Std)?
+priv fn lmm_check(std_src: str, app_src: str, real_ord: bool) -> luce.cfg.Cfg fails { luce.Rejected, luce.Unsupported, std.Malformed, luce.codec.Unsupported } {
+    lmm_check_trust(std_src, app_src, real_ord, "std", luce.PackageTrust.Std, true, luce.PackageTrust.Std)?
 }
 
-priv fn lmm_count_calls(g: blood.cfg.Cfg) -> u64 {
+priv fn lmm_count_calls(g: luce.cfg.Cfg) -> u64 {
     let n: u64 = 0
     for op in g.ops.rows {
-        if op is blood.cfg.Op.Call { n += 1 }
+        if op is luce.cfg.Op.Call { n += 1 }
     }
     n
 }
 
-priv fn lmm_has_cmp(g: blood.cfg.Cfg, want: std.meta.BinOp) -> bool {
+priv fn lmm_has_cmp(g: luce.cfg.Cfg, want: std.meta.BinOp) -> bool {
     for op in g.ops.rows {
-        if op is blood.cfg.Op.Pure { scalar: blood.cfg.Scalar.Binary { op: got }, traps: false, .. } && got == want {
+        if op is luce.cfg.Op.Pure { scalar: luce.cfg.Scalar.Binary { op: got }, traps: false, .. } && got == want {
             return true
         }
     }
@@ -1103,11 +1103,11 @@ test "std.num.min and max lower to branch diamonds for exact integer types and s
     // missing row trust metadata, and untrusted `Ord` impl must all stay `Op.Call`.
     let g_shadow = lmm_check(std_src, "namespace std.num;\npriv fn min<T: std.Ord>(move a: T, move b: T) -> T { let keep = move a; keep }\nfn f(a: u64, b: u64) -> u64 { min<u64>(a, b) }", true)?
     assert lmm_count_calls(g_shadow) == 1
-    let g_unvouched = lmm_check_trust(std_src, "namespace app;\nfn f(a: u64, b: u64) -> u64 { std.num.min<u64>(a, b) }", true, "std", blood.PackageTrust.User, true, blood.PackageTrust.Std)?
+    let g_unvouched = lmm_check_trust(std_src, "namespace app;\nfn f(a: u64, b: u64) -> u64 { std.num.min<u64>(a, b) }", true, "std", luce.PackageTrust.User, true, luce.PackageTrust.Std)?
     assert lmm_count_calls(g_unvouched) == 1
-    let g_nometa = lmm_check_trust(std_src, "namespace app;\nfn f(a: u64, b: u64) -> u64 { std.num.min<u64>(a, b) }", true, "std", blood.PackageTrust.Std, false, blood.PackageTrust.Std)?
+    let g_nometa = lmm_check_trust(std_src, "namespace app;\nfn f(a: u64, b: u64) -> u64 { std.num.min<u64>(a, b) }", true, "std", luce.PackageTrust.Std, false, luce.PackageTrust.Std)?
     assert lmm_count_calls(g_nometa) == 1
-    let g_bad_impl = lmm_check_trust(std_src, "namespace app;\nfn f(a: u64, b: u64) -> u64 { std.num.min<u64>(a, b) }", true, "std", blood.PackageTrust.Std, true, blood.PackageTrust.User)?
+    let g_bad_impl = lmm_check_trust(std_src, "namespace app;\nfn f(a: u64, b: u64) -> u64 { std.num.min<u64>(a, b) }", true, "std", luce.PackageTrust.Std, true, luce.PackageTrust.User)?
     assert lmm_count_calls(g_bad_impl) == 1
 }
 
@@ -1117,22 +1117,22 @@ test "std.Vec.swap and non-u8 std.Vec.with_capacity lower to buffer intrinsics o
     // Positive: non-u8 Vec.with_capacity<u64> lowers to BufNew + BufGrowU8 with zero Op.Call.
     let g_wc_u64 = gt_check_named(std_src, "namespace app;\nfn f(n: u64) -> std.Vec<u64> { std.Vec.with_capacity<u64>(n) }")?
     assert gt_count_calls(g_wc_u64) == 0
-    assert gt_count_intrinsic(g_wc_u64, blood.intrinsics.IntrinsicId.BufNew) == 1
-    assert gt_count_intrinsic(g_wc_u64, blood.intrinsics.IntrinsicId.BufGrowU8) == 1
+    assert gt_count_intrinsic(g_wc_u64, luce.intrinsics.IntrinsicId.BufNew) == 1
+    assert gt_count_intrinsic(g_wc_u64, luce.intrinsics.IntrinsicId.BufGrowU8) == 1
 
     // Positive: Vec.swap on mutable local and nested struct field lowers to BufSwap with zero Op.Call.
     let g_sw = gt_check_named(std_src, "namespace app;\nfn f(mut v: std.Vec<u64>, i: u64, j: u64) { v.swap(i, j) }")?
     assert gt_count_calls(g_sw) == 0
-    assert gt_count_intrinsic(g_sw, blood.intrinsics.IntrinsicId.BufSwap) == 1
+    assert gt_count_intrinsic(g_sw, luce.intrinsics.IntrinsicId.BufSwap) == 1
 
     let g_sw_fld = gt_check_named(std_src, "namespace app;\nstruct Wrap { xs: std.Vec<u64> }\nfn f(mut w: Wrap, i: u64, j: u64) { w.xs.swap(i, j) }")?
     assert gt_count_calls(g_sw_fld) == 0
-    assert gt_count_intrinsic(g_sw_fld, blood.intrinsics.IntrinsicId.BufSwap) == 1
+    assert gt_count_intrinsic(g_sw_fld, luce.intrinsics.IntrinsicId.BufSwap) == 1
 
     // Negative: Vec<u8>.with_capacity stays Op.Call (keeps `body_is_with_capacity_empty_in` / `with_cap_defs` recognition).
     let g_wc_u8 = gt_check_named(std_src, "namespace app;\nfn f(n: u64) -> std.Vec<u8> { std.Vec.with_capacity<u8>(n) }")?
     assert gt_count_calls(g_wc_u8) == 1
-    assert gt_count_intrinsic(g_wc_u8, blood.intrinsics.IntrinsicId.BufGrowU8) == 0
+    assert gt_count_intrinsic(g_wc_u8, luce.intrinsics.IntrinsicId.BufGrowU8) == 0
 
     // Negative: slice-bearing element, linear element, and linear ancestor stay Op.Call.
     let g_wc_sl = gt_check_named(std_src, "namespace app;\nstruct SliceBox { xs: [u64] }\nfn f(n: u64) -> std.Vec<SliceBox> { std.Vec.with_capacity<SliceBox>(n) }")?
@@ -1147,5 +1147,5 @@ test "std.Vec.swap and non-u8 std.Vec.with_capacity lower to buffer intrinsics o
     // Negative: wrong index type (u32) or non-std bag stays Op.Call.
     let mock_u32 = "namespace std;\ntrait Discard {}\nstruct Vec<T> { items: buf<T> }\nfn Vec.swap<T: ?Discard>(mut v: Vec<T>, i: u32, j: u64) { let _ = i; let _ = j }\n"
     let g_bad_idx = gt_check_named(mock_u32, "namespace app;\nfn f(mut v: std.Vec<u64>, j: u64) { v.swap(0u32, j) }")?
-    assert gt_count_calls(g_bad_idx) == 1 && gt_count_intrinsic(g_bad_idx, blood.intrinsics.IntrinsicId.BufSwap) == 0
+    assert gt_count_calls(g_bad_idx) == 1 && gt_count_intrinsic(g_bad_idx, luce.intrinsics.IntrinsicId.BufSwap) == 0
 }

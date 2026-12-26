@@ -1,6 +1,6 @@
 /// Unit tests for `luce.lsp`: framing, JSON-RPC 2.0 / LSP 3.17 codecs, line indexing,
 /// `file://` URI mapping, `OpenDocs`, and the `Server` lifecycle & sync state machine.
-namespace blood.lsp;
+namespace luce.lsp;
 
 fn lsp_test_pos(line: u32, character: u32) -> Position {
     Position { line, character }
@@ -15,7 +15,7 @@ fn lsp_test_diag(msg: str) -> Diagnostic {
         range: lsp_test_range(0u32, 0u32, 0u32, 4u32),
         severity: Option.Some(DIAG_ERROR),
         code: Option.Some("type_mismatch"),
-        source: Option.Some("blood"),
+        source: Option.Some("luce"),
         message: msg.clone(),
         related_information: [],
     }
@@ -294,7 +294,7 @@ test "lsp protocol: RpcId and response envelopes distinguish absent, null, int, 
 test "lsp protocol: InitializeResult and recursive DocumentSymbol round-trip with camelCase keys" {
     let init_res: InitializeResult = InitializeResult {
         capabilities: default_capabilities(PositionEncoding.Utf8),
-        server_info: Option.Some(ServerInfo { name: "blood", version: Option.Some("0.0.5") }),
+        server_info: Option.Some(ServerInfo { name: "luce", version: Option.Some("0.0.5") }),
     }
     let wire: str = std.json.encode<InitializeResult>(init_res)
     assert wire.contains("\"positionEncoding\":\"utf-8\"")
@@ -304,7 +304,7 @@ test "lsp protocol: InitializeResult and recursive DocumentSymbol round-trip wit
     assert wire.contains("\"documentSymbolProvider\":true")
     assert wire.contains("\"workspaceSymbolProvider\":true")
     assert wire.contains("\"foldingRangeProvider\":true")
-    assert wire.contains("\"serverInfo\":{\"name\":\"blood\",\"version\":\"0.0.5\"}")
+    assert wire.contains("\"serverInfo\":{\"name\":\"luce\",\"version\":\"0.0.5\"}")
     let init_back: InitializeResult = std.json.decode<InitializeResult>(wire)?
     assert init_back == init_res
 
@@ -367,20 +367,20 @@ test "lsp text: file:// URI converts cleanly for POSIX and Windows paths" {
     let posix: std.path.PathFlavor = std.path.PathFlavor.Posix
     let win: std.path.PathFlavor = std.path.PathFlavor.Windows
 
-    assert uri_to_path_in("file:///workspace/my%20file.blood", posix)? == "/workspace/my file.blood"
-    assert uri_to_path_in("file://localhost/workspace/a/../b.blood", posix)? == "/workspace/b.blood"
-    assert path_to_uri_in("/workspace/my file.blood", posix)? == "file:///workspace/my%20file.blood"
-    assert uri_to_rel_path_in("file:///workspace/src/main.blood", "/workspace", posix)? == Option.Some("src/main.blood")
-    assert uri_to_rel_path_in("file:///other/main.blood", "/workspace", posix)? is Option.None
+    assert uri_to_path_in("file:///workspace/my%20file.luce", posix)? == "/workspace/my file.luce"
+    assert uri_to_path_in("file://localhost/workspace/a/../b.luce", posix)? == "/workspace/b.luce"
+    assert path_to_uri_in("/workspace/my file.luce", posix)? == "file:///workspace/my%20file.luce"
+    assert uri_to_rel_path_in("file:///workspace/src/main.luce", "/workspace", posix)? == Option.Some("src/main.luce")
+    assert uri_to_rel_path_in("file:///other/main.luce", "/workspace", posix)? is Option.None
 
-    assert uri_to_path_in("file:///c%3A/workspace/a%20b.blood", win)? == "C:\\workspace\\a b.blood"
-    assert uri_to_path_in("file:///C:/workspace/a.blood", win)? == "C:\\workspace\\a.blood"
-    assert uri_to_path_in("file://server/share/a.blood", win)? == "\\\\server\\share\\a.blood"
-    assert path_to_uri_in("C:\\workspace\\a b.blood", win)? == "file:///C:/workspace/a%20b.blood"
-    assert uri_to_rel_path_in("file:///c%3A/workspace/src/a.blood", "C:\\workspace", win)? == Option.Some("src/a.blood")
-    assert uri_to_rel_path_in("file:///D:/other/a.blood", "C:\\workspace", win)? is Option.None
+    assert uri_to_path_in("file:///c%3A/workspace/a%20b.luce", win)? == "C:\\workspace\\a b.luce"
+    assert uri_to_path_in("file:///C:/workspace/a.luce", win)? == "C:\\workspace\\a.luce"
+    assert uri_to_path_in("file://server/share/a.luce", win)? == "\\\\server\\share\\a.luce"
+    assert path_to_uri_in("C:\\workspace\\a b.luce", win)? == "file:///C:/workspace/a%20b.luce"
+    assert uri_to_rel_path_in("file:///c%3A/workspace/src/a.luce", "C:\\workspace", win)? == Option.Some("src/a.luce")
+    assert uri_to_rel_path_in("file:///D:/other/a.luce", "C:\\workspace", win)? is Option.None
 
-    let bad_scheme: bool = try { let _ = uri_to_path_in("https://example.com/a.blood", posix)?; false } catch { UriError { .. } => true }
+    let bad_scheme: bool = try { let _ = uri_to_path_in("https://example.com/a.luce", posix)?; false } catch { UriError { .. } => true }
     assert bad_scheme
 }
 
@@ -406,37 +406,37 @@ test "lsp server: lifecycle, sync, diagnostic clearing, cancellation, and stdio 
 
     // didOpen publishes diagnostics; didChange clears them when host reports none.
     host.next_diag_msg = "bad type"
-    let open_replies: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
+    let open_replies: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
     assert open_replies.len() == 1u64
     assert open_replies[0u64].contains("\"textDocument/publishDiagnostics\"")
     assert open_replies[0u64].contains("\"bad type\"")
 
     // Hover and documentSymbol dispatch through LspAction.
-    let hover_replies: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}")
+    let hover_replies: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}")
     assert hover_replies.len() == 1u64 && host.last_hover_offset == 3u64
     assert hover_replies[0u64].contains("\"fn main() -> u8\"")
 
-    let sym_replies: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/documentSymbol\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/a.blood\"}}}")
+    let sym_replies: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/documentSymbol\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/a.luce\"}}}")
     assert sym_replies.len() == 1u64 && sym_replies[0u64].contains("\"name\":\"main\"")
 
     // Cancellation suppresses queued request id 5.
     assert lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":5}}").len() == 0u64
-    let cancel_replies: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/definition\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/a.blood\"},\"position\":{\"line\":0,\"character\":0}}}")
+    let cancel_replies: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/definition\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/a.luce\"},\"position\":{\"line\":0,\"character\":0}}}")
     let cancel_resp: RpcResponse = std.json.decode<RpcResponse>(cancel_replies[0u64])?
     assert cancel_resp.error == Option.Some(RpcError { code: ERR_REQUEST_CANCELLED, message: "request cancelled", data: "" })
 
     // didChange updates text and clears prior diagnostics once; subsequent clean change emits nothing.
     host.next_diag_msg = ""
-    let ch1: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/a.blood\",\"version\":2},\"contentChanges\":[{\"text\":\"fn main() -> u8 { 1 }\"}]}}")
+    let ch1: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/a.luce\",\"version\":2},\"contentChanges\":[{\"text\":\"fn main() -> u8 { 1 }\"}]}}")
     assert ch1.len() == 1u64 && ch1[0u64].contains("\"diagnostics\":[]")
-    assert s.docs.get_text_cloned("file:///workspace/a.blood") == Option.Some("fn main() -> u8 { 1 }")
-    let ch2: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/a.blood\",\"version\":3},\"contentChanges\":[{\"range\":{\"start\":{\"line\":0,\"character\":18},\"end\":{\"line\":0,\"character\":19}},\"text\":\"2\"}]}}")
+    assert s.docs.get_text_cloned("file:///workspace/a.luce") == Option.Some("fn main() -> u8 { 1 }")
+    let ch2: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/a.luce\",\"version\":3},\"contentChanges\":[{\"range\":{\"start\":{\"line\":0,\"character\":18},\"end\":{\"line\":0,\"character\":19}},\"text\":\"2\"}]}}")
     assert ch2.len() == 0u64
-    assert s.docs.get_text_cloned("file:///workspace/a.blood") == Option.Some("fn main() -> u8 { 2 }")
+    assert s.docs.get_text_cloned("file:///workspace/a.luce") == Option.Some("fn main() -> u8 { 2 }")
 
     // didClose drops document from OpenDocs.
-    let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/a.blood\"}}}")
-    assert !s.docs.contains("file:///workspace/a.blood")
+    let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/a.luce\"}}}")
+    assert !s.docs.contains("file:///workspace/a.luce")
 
     // Shutdown then exit exits with 0.
     let sd: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"shutdown\"}")
@@ -471,9 +471,9 @@ test "lsp server: reports parse, invalid-request, and method-not-found errors an
     assert unk.id == RpcId.Int { value: 2i64 } && unk.error == Option.Some(RpcError { code: ERR_METHOD_NOT_FOUND, message: "method not found: workspace/nope", data: "" })
 
     host.next_diag_msg = "saved err"
-    let saved: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didSave\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/b.blood\"}}}")
+    let saved: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didSave\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/b.luce\"}}}")
     assert saved.len() == 1u64 && saved[0u64].contains("\"saved err\"")
-    let closed: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/b.blood\"}}}")
+    let closed: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"file:///workspace/b.luce\"}}}")
     assert closed.len() == 1u64 && closed[0u64].contains("\"diagnostics\":[]")
 }
 
@@ -485,7 +485,7 @@ test "lsp server: exit without shutdown returns 1 and run_stdio keeps logs on st
         log_stderr("starting")
         let code: u8 = run_stdio(mut s, |move action: LspAction| -> LspReply { null_reply(move action) })?
         assert code == 1u8
-        assert std.sys.Stdio.Capture.stderr_text()? == "[blood-lsp] starting\n"
+        assert std.sys.Stdio.Capture.stderr_text()? == "[luce-lsp] starting\n"
         let frames: Vec<str> = lsp_test_pop_all(std.sys.Stdio.Capture.stdout_text()?)?
         assert frames.len() == 1u64 && frames[0u64].contains("\"positionEncoding\":\"utf-16\"")
     }
@@ -494,26 +494,26 @@ test "lsp server: exit without shutdown returns 1 and run_stdio keeps logs on st
 test "lsp text: OpenDocs exposes sorted uris, version, and checkout-relative overlay map" {
     let posix: std.path.PathFlavor = std.path.PathFlavor.Posix
     let docs: OpenDocs = OpenDocs.new()
-    docs.open("file:///workspace/b.blood", "blood", 2i64, "fn b() {}")
-    docs.open("file:///workspace/src/a.blood", "blood", 5i64, "fn a() {}")
-    docs.open("file:///outside/x.blood", "blood", 1i64, "fn x() {}")
-    docs.open("untitled:scratch", "blood", 1i64, "fn u() {}")
+    docs.open("file:///workspace/b.luce", "luce", 2i64, "fn b() {}")
+    docs.open("file:///workspace/src/a.luce", "luce", 5i64, "fn a() {}")
+    docs.open("file:///outside/x.luce", "luce", 1i64, "fn x() {}")
+    docs.open("untitled:scratch", "luce", 1i64, "fn u() {}")
 
-    assert docs.version("file:///workspace/b.blood") == Option.Some(2i64)
-    assert docs.version("file:///workspace/missing.blood") is Option.None
+    assert docs.version("file:///workspace/b.luce") == Option.Some(2i64)
+    assert docs.version("file:///workspace/missing.luce") is Option.None
 
     let uris: Vec<str> = docs.uris()
     assert uris.len() == 4u64
-    assert uris[0u64] == "file:///outside/x.blood"
-    assert uris[1u64] == "file:///workspace/b.blood"
-    assert uris[2u64] == "file:///workspace/src/a.blood"
+    assert uris[0u64] == "file:///outside/x.luce"
+    assert uris[1u64] == "file:///workspace/b.luce"
+    assert uris[2u64] == "file:///workspace/src/a.luce"
     assert uris[3u64] == "untitled:scratch"
 
     let overlays: Map<str, str> = docs.rel_overlays_in("/workspace", posix)
     assert overlays.len() == 2u64
-    assert overlays.get_cloned_str("b.blood") == Option.Some("fn b() {}")
-    assert overlays.get_cloned_str("src/a.blood") == Option.Some("fn a() {}")
-    assert !overlays.contains_str("x.blood")
+    assert overlays.get_cloned_str("b.luce") == Option.Some("fn b() {}")
+    assert overlays.get_cloned_str("src/a.luce") == Option.Some("fn a() {}")
+    assert !overlays.contains_str("x.luce")
 }
 
 test "lsp server: workspaceFolders fallback, didSave version, publish_many, and clear_stale_diagnostics" {
@@ -526,24 +526,24 @@ test "lsp server: workspaceFolders fallback, didSave version, publish_many, and 
     assert host.last_encoding == PositionEncoding.Utf16
 
     // didSave carries the open document's version on publishDiagnostics.
-    let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///repo/a.blood\",\"languageId\":\"blood\",\"version\":4,\"text\":\"fn a() {}\"}}}")
+    let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///repo/a.luce\",\"languageId\":\"luce\",\"version\":4,\"text\":\"fn a() {}\"}}}")
     host.next_diag_msg = "err on save"
-    let saved: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didSave\",\"params\":{\"textDocument\":{\"uri\":\"file:///repo/a.blood\"}}}")
+    let saved: Vec<str> = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didSave\",\"params\":{\"textDocument\":{\"uri\":\"file:///repo/a.luce\"}}}")
     assert saved.len() == 1u64 && saved[0u64].contains("\"version\":4")
 
     // publish_many publishes non-empty entries and skips clean untouched URIs.
     let batch_notes: Vec<str> = s.publish_many([
-        build_publish_diagnostics("file:///repo/c.blood", Option.None, [lsp_test_diag("c err")]),
-        build_publish_diagnostics("file:///repo/b.blood", Option.None, []),
+        build_publish_diagnostics("file:///repo/c.luce", Option.None, [lsp_test_diag("c err")]),
+        build_publish_diagnostics("file:///repo/b.luce", Option.None, []),
     ])
-    assert batch_notes.len() == 1u64 && batch_notes[0u64].contains("file:///repo/c.blood")
+    assert batch_notes.len() == 1u64 && batch_notes[0u64].contains("file:///repo/c.luce")
 
     // clear_stale_diagnostics clears a.luce (not in active set) in sorted order, keeping c.luce.
     let active: Set<str> = Set.new<str>()
-    let _ = active.insert("file:///repo/c.blood")
+    let _ = active.insert("file:///repo/c.luce")
     let cleared: Vec<str> = s.clear_stale_diagnostics(active)
     assert cleared.len() == 1u64
-    assert cleared[0u64].contains("file:///repo/a.blood") && cleared[0u64].contains("\"diagnostics\":[]")
+    assert cleared[0u64].contains("file:///repo/a.luce") && cleared[0u64].contains("\"diagnostics\":[]")
     assert cleared[0u64].contains("\"version\":4")
     // Second call with same active set emits nothing.
     assert s.clear_stale_diagnostics(active).len() == 0u64
@@ -554,12 +554,12 @@ test "lsp server: step_batch coalesces consecutive didChange edits and applies c
     let host: RecordingHost = lsp_test_host()
     let batch: Vec<str> = [
         "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn a() { 0 }\"}}}",
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"version\":2},\"contentChanges\":[{\"range\":{\"start\":{\"line\":0,\"character\":9},\"end\":{\"line\":0,\"character\":10}},\"text\":\"1\"}]}}",
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"version\":3},\"contentChanges\":[{\"range\":{\"start\":{\"line\":0,\"character\":9},\"end\":{\"line\":0,\"character\":10}},\"text\":\"2\"}]}}",
-        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/definition\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn a() { 0 }\"}}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"version\":2},\"contentChanges\":[{\"range\":{\"start\":{\"line\":0,\"character\":9},\"end\":{\"line\":0,\"character\":10}},\"text\":\"1\"}]}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"version\":3},\"contentChanges\":[{\"range\":{\"start\":{\"line\":0,\"character\":9},\"end\":{\"line\":0,\"character\":10}},\"text\":\"2\"}]}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/definition\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":2}}",
-        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/documentSymbol\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/documentSymbol\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"}}}",
     ]
     let replies: Vec<str> = lsp_test_step_batch(mut s, mut host, batch)
     // Replies: initialize (1), cancelled definition (2), documentSymbol (2).
@@ -569,22 +569,22 @@ test "lsp server: step_batch coalesces consecutive didChange edits and applies c
     // Consumed cancel ID 2 must not leak to the later request reusing ID 2.
     assert replies[2u64].contains("\"name\":\"main\"")
     // Both incremental edits were applied, yet LspAction.DidChange fired only once (version 3).
-    assert s.docs.get_text_cloned("file:///w/a.blood") == Option.Some("fn a() { 2 }")
+    assert s.docs.get_text_cloned("file:///w/a.luce") == Option.Some("fn a() { 2 }")
     assert host.events.len() == 3u64
     assert host.events[0u64] == "init"
-    assert host.events[1u64] == "open:file:///w/a.blood:1:fn a() { 0 }"
-    assert host.events[2u64] == "change:file:///w/a.blood:3:fn a() { 2 }"
+    assert host.events[1u64] == "open:file:///w/a.luce:1:fn a() { 0 }"
+    assert host.events[2u64] == "change:file:///w/a.luce:3:fn a() { 2 }"
 }
 
 test "lsp server: step_batch cancels per occurrence and ignores cancel before request" {
     let s: Server = Server.new("0.0.5")
     let host: RecordingHost = lsp_test_host()
     let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
-    let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
+    let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
 
     let cancel2: str = "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":2}}"
-    let hover2_a: str = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":1}}}"
-    let hover2_b: str = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":4}}}"
+    let hover2_a: str = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":1}}}"
+    let hover2_b: str = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":4}}}"
 
     // [request(2), cancel(2), request(2), cancel(2)] cancels both occurrences without invoking host.
     let both: Vec<str> = lsp_test_step_batch(mut s, mut host, [hover2_a.clone(), cancel2.clone(), hover2_b.clone(), cancel2.clone()])
@@ -613,12 +613,12 @@ test "lsp server: step_batch cancels per occurrence and ignores cancel before re
 
 test "lsp server: step_batch preserves parse and invalid-request errors before and after shutdown" {
     let init_msg: str = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
-    let open_msg: str = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}"
+    let open_msg: str = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}"
     let batch: Vec<str> = [
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"version\":2},\"contentChanges\":[{\"text\":\"fn main() -> u8 { 1 }\"}]}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"version\":2},\"contentChanges\":[{\"text\":\"fn main() -> u8 { 1 }\"}]}}",
         "{not valid json",
         "123",
-        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}",
         "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"shutdown\"}",
         "{also bad",
         "[1,2]",
@@ -657,7 +657,7 @@ test "lsp server: step_batch preserves parse and invalid-request errors before a
 
 test "lsp server: step_batch handles unparsed slots after shutdown and stops at exit" {
     let init_msg: str = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
-    let open_msg: str = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}"
+    let open_msg: str = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}"
     let s: Server = Server.new("0.0.5")
     let host: RecordingHost = lsp_test_host()
     let _ = lsp_test_step(mut s, mut host, init_msg)
@@ -700,30 +700,30 @@ test "lsp server: step_batch handles unparsed slots after shutdown and stops at 
     let _ = lsp_test_step(mut s_ex, mut h_ex, init_msg)
     let _ = lsp_test_step(mut s_ex, mut h_ex, open_msg)
     let ex_replies: Vec<str> = lsp_test_step_batch(mut s_ex, mut h_ex, [
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"version\":2},\"contentChanges\":[{\"text\":\"fn main() -> u8 { 9 }\"}]}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"version\":2},\"contentChanges\":[{\"text\":\"fn main() -> u8 { 9 }\"}]}}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}",
         "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"workspace/nope\"}",
     ])
     assert ex_replies.len() == 0u64
     assert s_ex.phase == ServerPhase.Exited && s_ex.exit_code == 1u8
-    assert h_ex.events.len() == 3u64 && h_ex.events[2u64] == "change:file:///w/a.blood:2:fn main() -> u8 { 9 }"
+    assert h_ex.events.len() == 3u64 && h_ex.events[2u64] == "change:file:///w/a.luce:2:fn main() -> u8 { 9 }"
 }
 
 test "lsp server: step_batch coalesces didChange across cancels and drops unmatched reuse cancels" {
     let s: Server = Server.new("0.0.5")
     let host: RecordingHost = lsp_test_host()
     let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
-    let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
+    let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
     let replies: Vec<str> = lsp_test_step_batch(mut s, mut host, [
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"version\":2},\"contentChanges\":[{\"text\":\"fn main() -> u8 { 1 }\"}]}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"version\":2},\"contentChanges\":[{\"text\":\"fn main() -> u8 { 1 }\"}]}}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":99}}",
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"version\":3},\"contentChanges\":[{\"text\":\"fn main() -> u8 { 2 }\"}]}}",
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"}}}",
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"version\":4},\"contentChanges\":[{\"text\":\"fn main() -> u8 { 3 }\"}]}}",
-        "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":1}}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"version\":3},\"contentChanges\":[{\"text\":\"fn main() -> u8 { 2 }\"}]}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"}}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"version\":4},\"contentChanges\":[{\"text\":\"fn main() -> u8 { 3 }\"}]}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":1}}}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":5}}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":5}}",
-        "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":4}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":4}}}",
     ])
     assert replies.len() == 2u64
     let r0: RpcResponse = std.json.decode<RpcResponse>(replies[0u64])?
@@ -731,19 +731,19 @@ test "lsp server: step_batch coalesces didChange across cancels and drops unmatc
     assert replies[1u64].contains("\"fn main() -> u8\"")
     assert host.last_hover_offset == 4u64
     assert s.cancelled.len() == 0u64
-    assert s.docs.get_text_cloned("file:///w/a.blood") == Option.Some("fn main() -> u8 { 3 }")
+    assert s.docs.get_text_cloned("file:///w/a.luce") == Option.Some("fn main() -> u8 { 3 }")
     assert host.events.len() == 4u64
-    assert host.events[2u64] == "change:file:///w/a.blood:3:fn main() -> u8 { 2 }"
-    assert host.events[3u64] == "change:file:///w/a.blood:4:fn main() -> u8 { 3 }"
+    assert host.events[2u64] == "change:file:///w/a.luce:3:fn main() -> u8 { 2 }"
+    assert host.events[3u64] == "change:file:///w/a.luce:4:fn main() -> u8 { 3 }"
 }
 
 test "lsp server: step_batch ignores invalid cancelRequest params and keeps running on cancelled shutdown" {
     let s: Server = Server.new("0.0.5")
     let host: RecordingHost = lsp_test_host()
     let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
-    let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
+    let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
     let replies: Vec<str> = lsp_test_step_batch(mut s, mut host, [
-        "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{}}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":true}}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":\"not-an-object\"}",
@@ -761,10 +761,10 @@ test "lsp server: step_batch ignores invalid cancelRequest params and keeps runn
     assert lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":8}}").len() == 0u64
     let after: Vec<str> = lsp_test_step_batch(mut s, mut host, [
         "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"shutdown\"}",
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"version\":2},\"contentChanges\":[{\"text\":\"fn main() -> u8 { 7 }\"}]}}",
-        "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":2}}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"version\":2},\"contentChanges\":[{\"text\":\"fn main() -> u8 { 7 }\"}]}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":2}}}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":9}}",
-        "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":5}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":5}}}",
     ])
     assert s.phase == ServerPhase.Running
     assert after.len() == 3u64
@@ -777,12 +777,12 @@ test "lsp server: step_batch ignores invalid cancelRequest params and keeps runn
     assert after[2u64].contains("\"fn main() -> u8\"")
     assert host.last_hover_offset == 5u64
     assert s.cancelled.is_empty()
-    assert s.docs.get_text_cloned("file:///w/a.blood") == .Some("fn main() -> u8 { 7 }")
+    assert s.docs.get_text_cloned("file:///w/a.luce") == .Some("fn main() -> u8 { 7 }")
 }
 
 test "lsp server: step_batch consumes pending cancel once when tracking shutdown" {
     let init_msg: str = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
-    let open_msg: str = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}"
+    let open_msg: str = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}"
 
     // Pending cancel 8 is consumed by the first shutdown(8), so cancel(9) still cancels hover(9)
     // across it, while the second shutdown(8) actually enters ShuttingDown.
@@ -792,11 +792,11 @@ test "lsp server: step_batch consumes pending cancel once when tracking shutdown
     let _ = lsp_test_step(mut s1, mut h1, open_msg)
     assert lsp_test_step(mut s1, mut h1, "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":8}}").is_empty()
     let r1: Vec<str> = lsp_test_step_batch(mut s1, mut h1, [
-        "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":2}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":2}}}",
         "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"shutdown\"}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":9}}",
         "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"shutdown\"}",
-        "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":4}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":4}}}",
     ])
     assert r1.len() == 4u64
     let r1_h9: RpcResponse = std.json.decode<RpcResponse>(r1[0u64])?
@@ -818,11 +818,11 @@ test "lsp server: step_batch consumes pending cancel once when tracking shutdown
     let _ = lsp_test_step(mut s2, mut h2, open_msg)
     assert lsp_test_step(mut s2, mut h2, "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":10}}").is_empty()
     let r2: Vec<str> = lsp_test_step_batch(mut s2, mut h2, [
-        "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":1}}}",
-        "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":4}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":1}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":4}}}",
         "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"shutdown\"}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":11}}",
-        "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":2}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":2}}}",
     ])
     assert r2.len() == 4u64
     let r2_h10: RpcResponse = std.json.decode<RpcResponse>(r2[0u64])?
@@ -846,7 +846,7 @@ test "lsp server: step_batch consumes pending cancel once when tracking shutdown
     let r3: Vec<str> = lsp_test_step_batch(mut s3, mut h3, [
         "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"shutdown\"}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}",
-        "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":2}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":2}}}",
     ])
     assert r3.len() == 1u64
     let r3_sd: RpcResponse = std.json.decode<RpcResponse>(r3[0u64])?
@@ -923,7 +923,7 @@ fn lsp_test_cancel_note(id: u64) -> str {
 }
 
 fn lsp_test_def_req(id: u64) -> str {
-    "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/definition\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":0}}}"
+    "{\"jsonrpc\":\"2.0\",\"id\":${id},\"method\":\"textDocument/definition\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":0}}}"
 }
 
 test "lsp transport: split terminator honors exact max_header_bytes without rejecting or overflowing" {
@@ -1030,65 +1030,65 @@ test "lsp text: rejects Windows drive-relative paths, non-authority file URIs, a
     let win: std.path.PathFlavor = std.path.PathFlavor.Windows
 
     assert uri_to_path_in("file:///C:", win)? == "C:\\"
-    assert uri_to_path_in("file:///C:/foo.blood", win)? == "C:\\foo.blood"
-    assert uri_to_path_in("file:///C%3A%2Ffoo.blood", win)? == "C:\\foo.blood"
-    assert uri_to_path_in("file://localhost/C:/foo.blood", win)? == "C:\\foo.blood"
-    assert uri_to_path_in("FILE:///C:/foo.blood", win)? == "C:\\foo.blood"
+    assert uri_to_path_in("file:///C:/foo.luce", win)? == "C:\\foo.luce"
+    assert uri_to_path_in("file:///C%3A%2Ffoo.luce", win)? == "C:\\foo.luce"
+    assert uri_to_path_in("file://localhost/C:/foo.luce", win)? == "C:\\foo.luce"
+    assert uri_to_path_in("FILE:///C:/foo.luce", win)? == "C:\\foo.luce"
 
-    assert lsp_test_uri_fails("file:///C:foo.blood", win)
-    assert lsp_test_uri_fails("file:///c%3Afoo.blood", win)
-    assert lsp_test_uri_fails("file:///C:%5Cfoo.blood", win)
-    assert lsp_test_uri_fails("file://localhost/C:foo.blood", win)
+    assert lsp_test_uri_fails("file:///C:foo.luce", win)
+    assert lsp_test_uri_fails("file:///c%3Afoo.luce", win)
+    assert lsp_test_uri_fails("file:///C:%5Cfoo.luce", win)
+    assert lsp_test_uri_fails("file://localhost/C:foo.luce", win)
 
-    assert lsp_test_uri_fails("file:src/main.blood", posix)
-    assert lsp_test_uri_fails("file:src/main.blood", win)
-    assert lsp_test_uri_fails("file:/workspace/a.blood", posix)
-    assert lsp_test_uri_fails("file:/C:/foo.blood", win)
-    assert lsp_test_uri_fails("file:C:/foo.blood", win)
+    assert lsp_test_uri_fails("file:src/main.luce", posix)
+    assert lsp_test_uri_fails("file:src/main.luce", win)
+    assert lsp_test_uri_fails("file:/workspace/a.luce", posix)
+    assert lsp_test_uri_fails("file:/C:/foo.luce", win)
+    assert lsp_test_uri_fails("file:C:/foo.luce", win)
     assert lsp_test_uri_fails("file:", posix)
     assert lsp_test_uri_fails("file:/", posix)
-    assert uri_to_path_in("file://LOCALHOST/workspace/a.blood", posix)? == "/workspace/a.blood"
-    assert uri_to_path_in("FILE://LocalHost/C:/foo.blood", win)? == "C:\\foo.blood"
-    assert uri_to_path_in("file://SERVER/share/foo.blood", win)? == "\\\\server\\share\\foo.blood"
-    assert lsp_test_uri_fails("file://SERVER/share/foo.blood", posix)
-    assert lsp_test_uri_fails("file://%6cocalhost/workspace/a.blood", posix)
-    assert lsp_test_uri_fails("file://c:/foo.blood", posix)
+    assert uri_to_path_in("file://LOCALHOST/workspace/a.luce", posix)? == "/workspace/a.luce"
+    assert uri_to_path_in("FILE://LocalHost/C:/foo.luce", win)? == "C:\\foo.luce"
+    assert uri_to_path_in("file://SERVER/share/foo.luce", win)? == "\\\\server\\share\\foo.luce"
+    assert lsp_test_uri_fails("file://SERVER/share/foo.luce", posix)
+    assert lsp_test_uri_fails("file://%6cocalhost/workspace/a.luce", posix)
+    assert lsp_test_uri_fails("file://c:/foo.luce", posix)
     for bad_uri in [
-        " file:///workspace/a.blood",
-        "file:///workspace/a.blood ",
-        "file:///workspace/\ta.blood",
-        "file:///workspace/a\nb.blood",
-        "file:///workspace/a\rb.blood",
-        "file:///workspace/a\0b.blood",
-        "file:///workspace/a\\b.blood",
-        "file://localhost\\workspace/a.blood",
+        " file:///workspace/a.luce",
+        "file:///workspace/a.luce ",
+        "file:///workspace/\ta.luce",
+        "file:///workspace/a\nb.luce",
+        "file:///workspace/a\rb.luce",
+        "file:///workspace/a\0b.luce",
+        "file:///workspace/a\\b.luce",
+        "file://localhost\\workspace/a.luce",
     ] {
         assert lsp_test_uri_fails(bad_uri, posix)
         assert lsp_test_uri_fails(bad_uri, win)
     }
 
-    assert lsp_test_path_uri_fails("C:foo.blood", win)
+    assert lsp_test_path_uri_fails("C:foo.luce", win)
     assert lsp_test_path_uri_fails("C:", win)
     assert lsp_test_path_uri_fails("C:a\\..", win)
     assert path_to_uri_in("C:\\", win)? == "file:///C:/"
-    assert path_to_uri_in("C:\\foo.blood", win)? == "file:///C:/foo.blood"
+    assert path_to_uri_in("C:\\foo.luce", win)? == "file:///C:/foo.luce"
 
-    assert lsp_test_rel_uri_fails("file:///C:foo.blood", "C:\\workspace", win)
-    assert lsp_test_rel_uri_fails("file:src/main.blood", "C:\\workspace", win)
-    assert lsp_test_rel_uri_fails("file:src/main.blood", "/workspace", posix)
+    assert lsp_test_rel_uri_fails("file:///C:foo.luce", "C:\\workspace", win)
+    assert lsp_test_rel_uri_fails("file:src/main.luce", "C:\\workspace", win)
+    assert lsp_test_rel_uri_fails("file:src/main.luce", "/workspace", posix)
     assert uri_to_rel_path_in("file:///C:", "C:\\workspace", win)? is Option.None
-    assert uri_to_rel_path_in("file:///C:/workspace/..%2F..%2Fsecret.blood", "C:\\workspace", win)? is Option.None
-    assert uri_to_rel_path_in("file:///C:/workspace/..%5C..%5Csecret.blood", "C:\\workspace", win)? is Option.None
-    assert uri_to_rel_path_in("file:///workspace/..%2Fsecret.blood", "/workspace", posix)? is Option.None
-    assert uri_to_rel_path_in("file://server/share/a.blood", "C:\\workspace", win)? is Option.None
+    assert uri_to_rel_path_in("file:///C:/workspace/..%2F..%2Fsecret.luce", "C:\\workspace", win)? is Option.None
+    assert uri_to_rel_path_in("file:///C:/workspace/..%5C..%5Csecret.luce", "C:\\workspace", win)? is Option.None
+    assert uri_to_rel_path_in("file:///workspace/..%2Fsecret.luce", "/workspace", posix)? is Option.None
+    assert uri_to_rel_path_in("file://server/share/a.luce", "C:\\workspace", win)? is Option.None
 
     let docs: OpenDocs = OpenDocs.new()
-    docs.open("file:///C:/workspace/ok.blood", "blood", 1i64, "fn ok() {}")
-    docs.open("file:///C:foo.blood", "blood", 1i64, "fn bad() {}")
-    docs.open("file:src/main.blood", "blood", 1i64, "fn bad2() {}")
+    docs.open("file:///C:/workspace/ok.luce", "luce", 1i64, "fn ok() {}")
+    docs.open("file:///C:foo.luce", "luce", 1i64, "fn bad() {}")
+    docs.open("file:src/main.luce", "luce", 1i64, "fn bad2() {}")
     let overlays: Map<str, str> = docs.rel_overlays_in("C:\\workspace", win)
     assert overlays.len() == 1u64
-    assert overlays.get_cloned_str("ok.blood") == Option.Some("fn ok() {}")
+    assert overlays.get_cloned_str("ok.luce") == Option.Some("fn ok() {}")
 }
 
 test "lsp protocol: RpcId.absent fails Missing and never conflates omitted id with null" {
@@ -1159,7 +1159,7 @@ test "lsp server: step bounds pending cancels to MAX_PENDING_CANCELS with FIFO e
     let s: Server = Server.new("0.0.5")
     let host: RecordingHost = lsp_test_host()
     let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
-    let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
+    let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
 
     // Missing id in $/cancelRequest params is ignored and does not queue RpcId.Null.
     assert lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{}}").len() == 0u64
@@ -1191,13 +1191,13 @@ test "lsp server: step bounds pending cancels to MAX_PENDING_CANCELS with FIFO e
 
     // Evicted ID 1 runs normally; ID 3 and the newest ID remain cancelled, once each.
     let r1_replies: Vec<str> = lsp_test_step(mut s, mut host, lsp_test_def_req(1u64))
-    assert r1_replies.len() == 1u64 && r1_replies[0u64].contains("\"file:///w/a.blood\"")
+    assert r1_replies.len() == 1u64 && r1_replies[0u64].contains("\"file:///w/a.luce\"")
 
     let r3_replies: Vec<str> = lsp_test_step(mut s, mut host, lsp_test_def_req(3u64))
     let r3: RpcResponse = std.json.decode<RpcResponse>(r3_replies[0u64])?
     assert r3.error == Option.Some(RpcError { code: ERR_REQUEST_CANCELLED, message: "request cancelled", data: "" })
     let r3_again: Vec<str> = lsp_test_step(mut s, mut host, lsp_test_def_req(3u64))
-    assert r3_again.len() == 1u64 && r3_again[0u64].contains("\"file:///w/a.blood\"")
+    assert r3_again.len() == 1u64 && r3_again[0u64].contains("\"file:///w/a.luce\"")
 
     let r_last_replies: Vec<str> = lsp_test_step(mut s, mut host, lsp_test_def_req(cap + 2u64))
     let r_last: RpcResponse = std.json.decode<RpcResponse>(r_last_replies[0u64])?
@@ -1232,7 +1232,7 @@ priv layer MockLspIoLive: MockLspIo {
 fn lsp_test_make_open_doc(uri: str, version: i64, text: str) -> OpenDoc {
     OpenDoc {
         uri: uri.clone(),
-        language_id: "blood",
+        language_id: "luce",
         version,
         text: text.clone(),
         index: LineIndex.build(text),
@@ -1259,26 +1259,26 @@ test "lsp server: pure sans-I/O step, step_batch, and apply preserve FIFO order 
     assert server_apply(mut s, LspReply.None).len() == 0u64
 
     let batch_events: Vec<LspEvent> = s.step_batch([
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn f() {\\n  0\\n}\"}}}",
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"version\":2},\"contentChanges\":[{\"text\":\"fn f() {\\n  1\\n}\"}]}}",
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"version\":3},\"contentChanges\":[{\"text\":\"fn f() {\\n  2\\n}\"}]}}",
-        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn f() {\\n  0\\n}\"}}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"version\":2},\"contentChanges\":[{\"text\":\"fn f() {\\n  1\\n}\"}]}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"version\":3},\"contentChanges\":[{\"text\":\"fn f() {\\n  2\\n}\"}]}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":2}}",
-        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/foldingRange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"}}}",
-        "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/definition\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/foldingRange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/definition\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}",
     ])
     // Exact FIFO interleaving: DidOpen(v1), coalesced DidChange(v3), Send(-32800 for 2), Send(foldingRange 3), Definition(4).
     assert batch_events.len() == 5u64
     assert match batch_events[0u64] {
         LspEvent.Action { action } => match action {
-            LspAction.DidOpen { doc } => doc.uri == "file:///w/a.blood" && doc.version == 1i64,
+            LspAction.DidOpen { doc } => doc.uri == "file:///w/a.luce" && doc.version == 1i64,
             _ => false,
         },
         _ => false,
     }
     assert match batch_events[1u64] {
         LspEvent.Action { action } => match action {
-            LspAction.DidChange { doc } => doc.uri == "file:///w/a.blood" && doc.version == 3i64 && doc.text.contains("2"),
+            LspAction.DidChange { doc } => doc.uri == "file:///w/a.luce" && doc.version == 3i64 && doc.text.contains("2"),
             _ => false,
         },
         _ => false,
@@ -1306,14 +1306,14 @@ test "lsp server: pure sans-I/O step, step_batch, and apply preserve FIFO order 
 
     let def_frames: Vec<str> = server_apply(mut s, LspReply.Definition {
         id: RpcId.Int { value: 4i64 },
-        result: Option.Some(Location { uri: "file:///w/a.blood", range: lsp_test_range(0u32, 3u32, 0u32, 4u32) }),
+        result: Option.Some(Location { uri: "file:///w/a.luce", range: lsp_test_range(0u32, 3u32, 0u32, 4u32) }),
         token: def_tok,
     })
-    assert def_frames.len() == 1u64 && def_frames[0u64].contains("\"file:///w/a.blood\"")
+    assert def_frames.len() == 1u64 && def_frames[0u64].contains("\"file:///w/a.luce\"")
 
     // Cancelling an in-flight request emits ERR_REQUEST_CANCELLED once without entering s.cancelled,
     // and the late host reply is suppressed.
-    let inflight: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}")
+    let inflight: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}")
     assert inflight.len() == 1u64 && inflight[0u64] is LspEvent.Action { .. }
     let tok9: u64 = lsp_test_action_token(inflight[0u64])
     let cancel9: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":9}}")
@@ -1331,7 +1331,7 @@ test "lsp server: pure sans-I/O step, step_batch, and apply preserve FIFO order 
 
     // Direct exit emits LspEvent.Exit without dropping pending replies before server_finish_exit,
     // rejects further step inputs immediately, and drops replies after server_finish_exit.
-    let pending_hover: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}")
+    let pending_hover: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}")
     assert pending_hover.len() == 1u64 && pending_hover[0u64] is LspEvent.Action { .. }
     let tok10: u64 = lsp_test_action_token(pending_hover[0u64])
     let exit_events: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}")
@@ -1346,9 +1346,9 @@ test "lsp server: pure sans-I/O step, step_batch, and apply preserve FIFO order 
 test "lsp server: apply handles multi-URI cross-file diagnostics, stale clearing, and same-batch close" {
     let s: Server = Server.new("0.0.14")
     let _ = s.step("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
-    let uri_a: str = "file:///w/a.blood"
-    let uri_b: str = "file:///w/b.blood"
-    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri_a}\",\"languageId\":\"blood\",\"version\":2,\"text\":\"fn a() {}\"} }}")
+    let uri_a: str = "file:///w/a.luce"
+    let uri_b: str = "file:///w/b.luce"
+    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri_a}\",\"languageId\":\"luce\",\"version\":2,\"text\":\"fn a() {}\"} }}")
 
     // Single edit publishes diagnostics for both a.luce and cross-file b.luce.
     let both: Vec<str> = server_apply(mut s, LspReply.Diagnostics {
@@ -1382,9 +1382,9 @@ test "lsp server: apply handles multi-URI cross-file diagnostics, stale clearing
     assert server_apply(mut s, LspReply.Diagnostics { batch: [], active_uris: Option.Some(empty_set2) }).len() == 0u64
 
     // Same-batch didOpen followed by didClose drops stale versioned diagnostics without a spurious clear.
-    let uri_c: str = "file:///w/c.blood"
+    let uri_c: str = "file:///w/c.luce"
     let versioned_batch: Vec<str> = server_step_batch_with(mut s, [
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri_c}\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn c() {}\"} }}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri_c}\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn c() {}\"} }}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"${uri_c}\"}}}",
     ], |move action: LspAction| -> LspReply {
         match move action {
@@ -1399,9 +1399,9 @@ test "lsp server: apply handles multi-URI cross-file diagnostics, stale clearing
     assert versioned_batch.is_empty() && !s.published_uris.contains(uri_c)
 
     // Unversioned diagnostics published in the same batch before didClose are still cleared once.
-    let uri_d: str = "file:///w/d.blood"
+    let uri_d: str = "file:///w/d.luce"
     let batch_out: Vec<str> = server_step_batch_with(mut s, [
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri_d}\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn d() {}\"} }}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri_d}\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn d() {}\"} }}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"${uri_d}\"}}}",
     ], |move action: LspAction| -> LspReply {
         match move action {
@@ -1426,8 +1426,8 @@ test "lsp server: step_with, step_batch_with, and run_stdio support effectful se
             null_reply(move action)
         })
         let batch_replies: Vec<str> = server_step_batch_with(mut s, [
-            "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn a() {}\"} }}",
-            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":0}}}",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn a() {}\"} }}",
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":0}}}",
         ], |move action: LspAction| -> LspReply {
             let _ = MockLspIo.record()
             match move action {
@@ -1461,7 +1461,7 @@ test "lsp server: step_with, step_batch_with, and run_stdio support effectful se
 }
 
 test "lsp server: null_reply handles every LspAction variant deterministically" {
-    let uri: str = "file:///w/n.blood"
+    let uri: str = "file:///w/n.luce"
     let doc: OpenDoc = lsp_test_make_open_doc(uri, 7i64, "fn n() {}")
 
     assert null_reply(LspAction.Initialize { root_uri: Option.None, root_path: Option.None, encoding: PositionEncoding.Utf16 }) is LspReply.None
@@ -1498,7 +1498,7 @@ test "lsp server: null_reply handles every LspAction variant deterministically" 
     // Applying null_reply clears a dirty URI once and is silent on a clean URI.
     let s: Server = Server.new("0.0.14")
     let _ = s.step("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
-    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\",\"languageId\":\"blood\",\"version\":7,\"text\":\"fn n() {}\"} }}")
+    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\",\"languageId\":\"luce\",\"version\":7,\"text\":\"fn n() {}\"} }}")
     assert server_apply(mut s, null_reply(LspAction.DidOpen { doc: doc.clone() })).is_empty()
     let _ = publish_doc_diags(mut s, uri, Option.Some(7i64), [lsp_test_diag("dirty")])
     let cleared: Vec<str> = server_apply(mut s, null_reply(LspAction.DidChange { doc }))
@@ -1509,13 +1509,13 @@ test "lsp server: same-batch exit preserves pre-exit action replies and drops po
     let s: Server = Server.new("0.0.14")
     let host: RecordingHost = lsp_test_host()
     let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
-    let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
+    let _ = lsp_test_step(mut s, mut host, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
 
     let replies: Vec<str> = lsp_test_step_batch(mut s, mut host, [
-        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}",
         "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"shutdown\"}",
         "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}",
-        "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}",
     ])
     assert replies.len() == 2u64
     let r_hover: RpcResponse = std.json.decode<RpcResponse>(replies[0u64])?
@@ -1526,9 +1526,9 @@ test "lsp server: same-batch exit preserves pre-exit action replies and drops po
 }
 
 test "lsp server: single didClose clear parity and stale versioned diagnostic guard" {
-    let uri: str = "file:///w/close.blood"
-    let cross: str = "file:///w/cross.blood"
-    let open_v1: str = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn a() {}\"} }}"
+    let uri: str = "file:///w/close.luce"
+    let cross: str = "file:///w/cross.luce"
+    let open_v1: str = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn a() {}\"} }}"
     let change_v2: str = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\",\"version\":2},\"contentChanges\":[{\"text\":\"fn a() { 1 }\"}]}}"
     let close_msg: str = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"}}}"
 
@@ -1589,8 +1589,8 @@ test "lsp server: single didClose clear parity and stale versioned diagnostic gu
 test "lsp server: cross-batch cancelRequest suppresses in-flight reply without leaking" {
     let s: Server = Server.new("0.0.14")
     let _ = s.step("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
-    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
-    let hover5: str = "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}"
+    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
+    let hover5: str = "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}"
     let cancel5: str = "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":5}}"
 
     // Batch 1 emits Hover(5).
@@ -1623,19 +1623,19 @@ test "lsp server: server_apply rejects uninitialized, unknown, mismatched, and d
     let s: Server = Server.new("0.0.14")
     // Uninitialized phase rejects all replies.
     assert server_apply(mut s, LspReply.Diagnostics {
-        batch: [build_publish_diagnostics("file:///w/a.blood", Option.None, [lsp_test_diag("early")])],
+        batch: [build_publish_diagnostics("file:///w/a.luce", Option.None, [lsp_test_diag("early")])],
         active_uris: Option.None,
     }).is_empty()
     assert server_apply(mut s, LspReply.Hover { id: RpcId.Int { value: 1i64 }, result: Option.None, token: 0u64 }).is_empty()
 
     let _ = s.step("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
-    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
+    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
 
     // Unknown ID is rejected.
     assert server_apply(mut s, LspReply.Hover { id: RpcId.Int { value: 999i64 }, result: Option.None, token: 1u64 }).is_empty()
 
     // Mismatched reply variant and mismatched token are rejected without consuming Hover(2).
-    let hover2: str = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}"
+    let hover2: str = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}"
     let h2a: Vec<LspEvent> = s.step(hover2)
     assert h2a.len() == 1u64
     let tok2a: u64 = lsp_test_action_token(h2a[0u64])
@@ -1669,17 +1669,17 @@ test "lsp server: server_apply rejects uninitialized, unknown, mismatched, and d
 test "server bounds in_flight entries with cancelled-first FIFO eviction and clears state on exit" {
     let s: Server = Server.new("0.1.0")
     let _ = s.step("{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{}}")
-    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
+    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
 
     for i: i64 in 1i64..=1024i64 {
-        let req: str = "{\"jsonrpc\":\"2.0\",\"id\":${i},\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}"
+        let req: str = "{\"jsonrpc\":\"2.0\",\"id\":${i},\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}"
         assert s.step(req).len() == 1u64
     }
     // Cancel #5 while leaving #1..#1024 in flight; adding #1025 evicts #5 first, preserving #1.
     let cancel5_ev: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":5}}")
     assert cancel5_ev.len() == 1u64
     lsp_test_assert_cancelled(cancel5_ev[0u64], RpcId.Int { value: 5i64 })?
-    let ev1025: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":1025,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}")
+    let ev1025: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":1025,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}")
     assert ev1025.len() == 1u64
     // Duplicate step_batch cancel after #5 was evicted emits nothing and does not enter s.cancelled.
     assert s.step_batch(["{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":5}}"]).is_empty()
@@ -1688,8 +1688,8 @@ test "server bounds in_flight entries with cancelled-first FIFO eviction and cle
     // #1 survived because cancelled #5 was evicted first.
     assert server_apply(mut s, LspReply.Hover { id: RpcId.Int { value: 1i64 }, result: Option.None, token: 1u64 }).len() == 1u64
     // Refill to 1024 (#1026) and overflow (#1027) with no cancelled entries: oldest live (#2) is evicted, #3 stays.
-    let ev1026: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":1026,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}")
-    let ev1027: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":1027,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}")
+    let ev1026: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":1026,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}")
+    let ev1027: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":1027,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}")
     assert ev1026.len() == 1u64 && ev1027.len() == 1u64
     assert server_apply(mut s, LspReply.Hover { id: RpcId.Int { value: 2i64 }, result: Option.None, token: 2u64 }).is_empty()
     assert server_apply(mut s, LspReply.Hover { id: RpcId.Int { value: 3i64 }, result: Option.None, token: 3u64 }).len() == 1u64
@@ -1701,16 +1701,16 @@ test "server bounds in_flight entries with cancelled-first FIFO eviction and cle
     // and rejects the stale pre-refresh token (4) without consuming the refreshed entry.
     assert server_in_flight_len(s) == 1020u64
     for i: i64 in 1028i64..=1031i64 {
-        let req: str = "{\"jsonrpc\":\"2.0\",\"id\":${i},\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}"
+        let req: str = "{\"jsonrpc\":\"2.0\",\"id\":${i},\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}"
         assert s.step(req).len() == 1u64
     }
     assert server_in_flight_len(s) == 1024u64
-    let ev4_new: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}")
+    let ev4_new: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}")
     assert ev4_new.len() == 1u64
     let tok4_new: u64 = lsp_test_action_token(ev4_new[0u64])
     assert tok4_new > 4u64
     assert server_in_flight_len(s) == 1024u64
-    assert s.step("{\"jsonrpc\":\"2.0\",\"id\":1032,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}").len() == 1u64
+    assert s.step("{\"jsonrpc\":\"2.0\",\"id\":1032,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}").len() == 1u64
     assert server_apply(mut s, LspReply.Hover { id: RpcId.Int { value: 6i64 }, result: Option.None, token: 6u64 }).is_empty()
     assert server_apply(mut s, LspReply.Hover { id: RpcId.Int { value: 4i64 }, result: Option.None, token: 4u64 }).is_empty()
     assert server_apply(mut s, LspReply.Hover { id: RpcId.Int { value: 4i64 }, result: Option.None, token: tok4_new }).len() == 1u64
@@ -1729,21 +1729,21 @@ test "server bounds in_flight entries with cancelled-first FIFO eviction and cle
 test "step_batch does not leak cancel into s.cancelled when earlier request in same batch evicts it" {
     let s: Server = Server.new("0.1.0")
     let _ = s.step("{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{}}")
-    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
+    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
     for i: i64 in 1i64..=1024i64 {
-        let req: str = "{\"jsonrpc\":\"2.0\",\"id\":${i},\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}"
+        let req: str = "{\"jsonrpc\":\"2.0\",\"id\":${i},\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}"
         assert s.step(req).len() == 1u64
     }
-    let hover1025: str = "{\"jsonrpc\":\"2.0\",\"id\":1025,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}"
+    let hover1025: str = "{\"jsonrpc\":\"2.0\",\"id\":1025,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}"
     let cancel1: str = "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":1}}"
-    let hover1: str = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}"
+    let hover1: str = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}"
     let evs: Vec<LspEvent> = s.step_batch([hover1025, cancel1, hover1])
     assert s.cancelled.len() == 0u64
     assert evs.len() == 2u64
     assert evs[1u64] is LspEvent.Action { action: LspAction.Hover { .. } }
 
     // Same pattern when a trailing shutdown reuses an evicted ID (#3): must transition to ShuttingDown.
-    let hover1026: str = "{\"jsonrpc\":\"2.0\",\"id\":1026,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}"
+    let hover1026: str = "{\"jsonrpc\":\"2.0\",\"id\":1026,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}"
     let cancel3: str = "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":3}}"
     let shutdown3: str = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"shutdown\"}"
     let evs2: Vec<LspEvent> = s.step_batch([hover1026, cancel3, shutdown3])
@@ -1756,8 +1756,8 @@ test "step_batch does not leak cancel into s.cancelled when earlier request in s
 test "lsp server: request token prevents stale cancelled reply hijacking reused id across step and step_batch" {
     let s: Server = Server.new("0.0.14")
     let _ = s.step("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
-    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
-    let hover5: str = "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}"
+    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
+    let hover5: str = "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}"
     let cancel5: str = "{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":5}}"
 
     // Single-step: hover(5, A) -> cancel(5) (-32800) -> hover(5, B) before A's reply arrives.
@@ -1805,7 +1805,7 @@ test "lsp server: request token prevents stale cancelled reply hijacking reused 
     assert fresh2.len() == 1u64 && fresh2[0u64].contains("\"fresh-batch\"")
 
     // String RpcId in-flight cancel.
-    let hstr: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":\"req-a\",\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}")
+    let hstr: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":\"req-a\",\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}")
     assert hstr.len() == 1u64
     let tok_str: u64 = lsp_test_action_token(hstr[0u64])
     let cstr: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"$/cancelRequest\",\"params\":{\"id\":\"req-a\"}}")
@@ -1814,7 +1814,7 @@ test "lsp server: request token prevents stale cancelled reply hijacking reused 
     assert server_apply(mut s, LspReply.Hover { id: RpcId.Str { value: "req-a" }, result: Option.None, token: tok_str }).is_empty()
 
     // [shutdown, cancel] ignores cancel while ShuttingDown; pre-shutdown reply still emits once.
-    let h7: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\"},\"position\":{\"line\":0,\"character\":3}}}")
+    let h7: Vec<LspEvent> = s.step("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"textDocument/hover\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\"},\"position\":{\"line\":0,\"character\":3}}}")
     assert h7.len() == 1u64
     let tok7: u64 = lsp_test_action_token(h7[0u64])
     let sd: Vec<LspEvent> = s.step_batch([
@@ -1828,7 +1828,7 @@ test "lsp server: request token prevents stale cancelled reply hijacking reused 
     // [cancel, exit] emits -32800 then Exit; [exit, cancel] stops at Exit.
     let s2: Server = Server.new("0.0.14")
     let _ = s2.step("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
-    let _ = s2.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
+    let _ = s2.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
     assert s2.step(hover5).len() == 1u64
     let ce: Vec<LspEvent> = s2.step_batch([cancel5.clone(), "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}"])
     assert ce.len() == 2u64
@@ -1837,7 +1837,7 @@ test "lsp server: request token prevents stale cancelled reply hijacking reused 
 
     let s3: Server = Server.new("0.0.14")
     let _ = s3.step("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
-    let _ = s3.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
+    let _ = s3.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"fn main() -> u8 { 0 }\"}}}")
     assert s3.step(hover5).len() == 1u64
     let ec: Vec<LspEvent> = s3.step_batch(["{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}", cancel5])
     assert ec.len() == 1u64 && ec[0u64] is LspEvent.Exit
@@ -1859,21 +1859,21 @@ test "run_stdio exits immediately and finalizes when exit is already queued" {
 test "server_apply skips active_uris sweep when a versioned diagnostic entry is stale" {
     let s: Server = Server.new("0.1.0")
     let _ = s.step("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}")
-    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"a\"}}}")
-    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/b.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"b\"}}}")
-    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.blood\",\"version\":2},\"contentChanges\":[{\"text\":\"aa\"}]}}")
+    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"a\"}}}")
+    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/b.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"b\"}}}")
+    let _ = s.step("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.luce\",\"version\":2},\"contentChanges\":[{\"text\":\"aa\"}]}}")
 
     let diag: Diagnostic = Diagnostic {
         range: Range { start: Position { line: 0u32, character: 0u32 }, end: Position { line: 0u32, character: 1u32 } },
         severity: Option.Some(DIAG_ERROR),
         code: Option.None,
-        source: Option.Some("blood"),
+        source: Option.Some("luce"),
         message: "err",
     }
     let pub_init: Vec<str> = server_apply(mut s, LspReply.Diagnostics {
         batch: [
-            PublishDiagnosticsParams { uri: "file:///w/a.blood", version: Option.Some(2i64), diagnostics: [diag.clone()] },
-            PublishDiagnosticsParams { uri: "file:///w/b.blood", version: Option.Some(1i64), diagnostics: [diag.clone()] },
+            PublishDiagnosticsParams { uri: "file:///w/a.luce", version: Option.Some(2i64), diagnostics: [diag.clone()] },
+            PublishDiagnosticsParams { uri: "file:///w/b.luce", version: Option.Some(1i64), diagnostics: [diag.clone()] },
         ],
         active_uris: Option.None,
     })
@@ -1881,33 +1881,33 @@ test "server_apply skips active_uris sweep when a versioned diagnostic entry is 
 
     // Stale v1 entry for a.luce must NOT sweep a.luce or b.luce via active_uris.
     let stale_out: Vec<str> = server_apply(mut s, LspReply.Diagnostics {
-        batch: [PublishDiagnosticsParams { uri: "file:///w/a.blood", version: Option.Some(1i64), diagnostics: [diag.clone()] }],
+        batch: [PublishDiagnosticsParams { uri: "file:///w/a.luce", version: Option.Some(1i64), diagnostics: [diag.clone()] }],
         active_uris: Option.Some(Set.new<str>()),
     })
     assert stale_out.is_empty()
-    assert s.published_uris.contains("file:///w/a.blood") && s.published_uris.contains("file:///w/b.blood")
+    assert s.published_uris.contains("file:///w/a.luce") && s.published_uris.contains("file:///w/b.luce")
 
     // Fresh empty batch with active_uris still sweeps omitted b.luce while keeping a.luce.
     let keep: Set<str> = Set.new<str>()
-    let _ = keep.insert("file:///w/a.blood")
+    let _ = keep.insert("file:///w/a.luce")
     let sweep_out: Vec<str> = server_apply(mut s, LspReply.Diagnostics {
         batch: [],
         active_uris: Option.Some(move keep),
     })
-    assert sweep_out.len() == 1u64 && sweep_out[0u64].contains("file:///w/b.blood")
-    assert s.published_uris.contains("file:///w/a.blood") && !s.published_uris.contains("file:///w/b.blood")
+    assert sweep_out.len() == 1u64 && sweep_out[0u64].contains("file:///w/b.luce")
+    assert s.published_uris.contains("file:///w/a.luce") && !s.published_uris.contains("file:///w/b.luce")
 }
 
 test "lsp server: unsaved new file didOpen, didChange fix, and didClose clear diagnostics cleanly" {
     let s: Server = Server.new("0.0.19")
     let _ = s.step("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"rootUri\":\"file:///w\"}}")
-    let uri = "file:///w/new.blood"
+    let uri = "file:///w/new.luce"
     let err_diag = lsp_test_diag("rejected type_mismatch: expected `u8`, found `str`")
 
     // didOpen with a type error publishes immediately.
     let out1 = server_step_with(
         mut s,
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/new.blood\",\"languageId\":\"blood\",\"version\":1,\"text\":\"namespace repro\\npub fn bad() -> u8 { \\\"wrong\\\" }\\n\"}}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/new.luce\",\"languageId\":\"luce\",\"version\":1,\"text\":\"namespace repro\\npub fn bad() -> u8 { \\\"wrong\\\" }\\n\"}}}",
         |move action: LspAction| -> LspReply {
             match move action {
                 LspAction.DidOpen { doc } => LspReply.Diagnostics {
@@ -1923,7 +1923,7 @@ test "lsp server: unsaved new file didOpen, didChange fix, and didClose clear di
     // didChange fixing the type error publishes empty diagnostics and clears published_uris.
     let out2 = server_step_with(
         mut s,
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/new.blood\",\"version\":2},\"contentChanges\":[{\"text\":\"namespace repro\\npub fn bad() -> u8 { 0 }\\n\"}]}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/new.luce\",\"version\":2},\"contentChanges\":[{\"text\":\"namespace repro\\npub fn bad() -> u8 { 0 }\\n\"}]}}",
         |move action: LspAction| -> LspReply {
             match move action {
                 LspAction.DidChange { doc } => LspReply.Diagnostics {
@@ -1939,7 +1939,7 @@ test "lsp server: unsaved new file didOpen, didChange fix, and didClose clear di
     // Re-introduce error via didChange, then didClose unsaved file -> closes cleanly and publishes empty clear.
     let out3 = server_step_with(
         mut s,
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/new.blood\",\"version\":3},\"contentChanges\":[{\"text\":\"namespace repro\\npub fn bad() -> u8 { \\\"wrong\\\" }\\n\"}]}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/new.luce\",\"version\":3},\"contentChanges\":[{\"text\":\"namespace repro\\npub fn bad() -> u8 { \\\"wrong\\\" }\\n\"}]}}",
         |move action: LspAction| -> LspReply {
             match move action {
                 LspAction.DidChange { doc } => LspReply.Diagnostics {
@@ -1954,7 +1954,7 @@ test "lsp server: unsaved new file didOpen, didChange fix, and didClose clear di
 
     let out4 = server_step_with(
         mut s,
-        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/new.blood\"}}}",
+        "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/new.luce\"}}}",
         |move action: LspAction| -> LspReply {
             match move action {
                 LspAction.DidClose { .. } => LspReply.Diagnostics { batch: [], active_uris: Option.Some(Set.new<str>()) }
@@ -1966,9 +1966,9 @@ test "lsp server: unsaved new file didOpen, didChange fix, and didClose clear di
 }
 
 test "lsp uri: uri_to_rel_path_in preserves literal backslashes on POSIX" {
-    assert uri_to_rel_path_in("file:///workspace/a%5Cb.blood", "/workspace", .Posix)? == .Some("a\\b.blood")
-    assert uri_to_rel_path_in("file:///workspace/..%5Cnote.blood", "/workspace", .Posix)? == .Some("..\\note.blood")
-    assert uri_to_rel_path_in("file:///other/b.blood", "/workspace", .Posix)? is .None
-    assert uri_to_rel_path_in("file:///C:/workspace/a/b.blood", "C:\\workspace", .Windows)? == .Some("a/b.blood")
-    assert uri_to_rel_path_in("file:///C:/other/b.blood", "C:\\workspace", .Windows)? is .None
+    assert uri_to_rel_path_in("file:///workspace/a%5Cb.luce", "/workspace", .Posix)? == .Some("a\\b.luce")
+    assert uri_to_rel_path_in("file:///workspace/..%5Cnote.luce", "/workspace", .Posix)? == .Some("..\\note.luce")
+    assert uri_to_rel_path_in("file:///other/b.luce", "/workspace", .Posix)? is .None
+    assert uri_to_rel_path_in("file:///C:/workspace/a/b.luce", "C:\\workspace", .Windows)? == .Some("a/b.luce")
+    assert uri_to_rel_path_in("file:///C:/other/b.luce", "C:\\workspace", .Windows)? is .None
 }

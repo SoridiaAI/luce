@@ -1,5 +1,5 @@
 /// Unit and mock-release tests for the luce update engine.
-namespace blood.drive_core;
+namespace luce.drive_core;
 
 priv fn upd_write(path: str, text: str) needs { std.sys.LuceOs } fails { std.sys.IoError } {
     provide { std.sys.SystemFs } {
@@ -60,7 +60,7 @@ priv fn upd_set_fake_env(root: str, ctrl: str) needs { std.sys.LuceOs } {
     host_setenv("LUCE_UPDATE_TEST_CTRL", ctrl)
     host_setenv(UPDATE_RELEASE_URL_ENV, "https://release.invalid")
     host_unsetenv(TOOLCHAIN_OFFLINE_ENV)
-    host_setenv(TOOLCHAIN_REPO_ENV, "anomalyco/blood")
+    host_setenv(TOOLCHAIN_REPO_ENV, "anomalyco/luce")
 }
 
 priv fn upd_write_fake_bins(root: str) needs { std.sys.LuceOs } fails { std.sys.IoError } {
@@ -129,8 +129,8 @@ priv fn upd_set_ctrl(ctrl: str, status: str, manifest: str, headers: str) needs 
 
 priv fn upd_make_complete_dir(dir: str) needs { std.sys.LuceOs } fails { std.sys.IoError } {
     upd_mkdir("$dir/std-store")?
-    upd_write("$dir/blood", "#!/bin/sh\necho fake-blood\n")?
-    upd_chmod_x("$dir/blood")?
+    upd_write("$dir/luce", "#!/bin/sh\necho fake-luce\n")?
+    upd_chmod_x("$dir/luce")?
     upd_write("$dir/std-store/sysroot.k2", "k2\n")?
 }
 
@@ -145,7 +145,7 @@ priv fn upd_make_archive(src_root: str, archive_path: str, ver: str, archive_nam
     let src_dir = "$src_root/archive-src-$ver"
     upd_make_complete_dir(src_dir.clone())?
     let tar_res = provide { std.sys.SystemProcess } {
-        std.sys.Process.run_status(std.sys.argv_command(["tar", "-czf", archive_path.clone(), "-C", src_dir.clone(), "blood", "std-store"]))?
+        std.sys.Process.run_status(std.sys.argv_command(["tar", "-czf", archive_path.clone(), "-C", src_dir.clone(), "luce", "std-store"]))?
     }
     assert exit_code(tar_res.status) == 0u32
     let sha = upd_sha256_file_hex(archive_path.clone())?
@@ -223,11 +223,11 @@ test "update_target_key_for maps supported targets and rejects others" {
     assert update_target_key_for(std.os.Os.Windows, Option.None) is Option.None
 
     assert toolchain_host_platform_for(std.os.Os.Linux, Option.Some(std.os.CpuArch.Aarch64)) == Result.Ok("linux-arm64")
-    assert toolchain_archive_name("0.1.0", "linux-arm64") == "blood-0.1.0-linux-arm64.tar.gz"
+    assert toolchain_archive_name("0.1.0", "linux-arm64") == "luce-0.1.0-linux-arm64.tar.gz"
     assert toolchain_host_platform_for(std.os.Os.Linux, Option.Some(std.os.CpuArch.X86_64)) == Result.Ok("linux-x86_64")
-    assert toolchain_archive_name("0.1.0", "linux-x86_64") == "blood-0.1.0-linux-x86_64.tar.gz"
+    assert toolchain_archive_name("0.1.0", "linux-x86_64") == "luce-0.1.0-linux-x86_64.tar.gz"
     assert toolchain_host_platform_for(std.os.Os.MacOs, Option.Some(std.os.CpuArch.Aarch64)) == Result.Ok("macos-arm64")
-    assert toolchain_archive_name("0.1.0", "macos-arm64") == "blood-0.1.0-macos-arm64.tar.gz"
+    assert toolchain_archive_name("0.1.0", "macos-arm64") == "luce-0.1.0-macos-arm64.tar.gz"
     assert toolchain_host_platform_for(std.os.Os.Linux, Option.None) is Result.Err { .. }
     assert toolchain_host_platform_for(std.os.Os.MacOs, Option.None) is Result.Err { .. }
 }
@@ -310,73 +310,73 @@ test "update_parse_manifest validates stable release schema and rollout rules" {
 test "update_rollout_bucket is deterministic, bounded, and normalizes empty and separator roots" {
     assert update_rollout_bucket("", "0.1.2") == 99u8
     assert update_rollout_bucket("", "9.9.9") == 99u8
-    let base = update_rollout_bucket("/home/dev/.blood", "0.1.2")
+    let base = update_rollout_bucket("/home/dev/.luce", "0.1.2")
     assert base < 100u8
-    assert update_rollout_bucket("/home/dev/.blood/", "0.1.2") == base
-    assert update_rollout_bucket("/home/dev/.blood///", "0.1.2") == base
-    assert update_rollout_bucket("C:/Users/dev/Blood", "0.1.2") == update_rollout_bucket("C:\\Users\\dev\\Blood\\", "0.1.2")
+    assert update_rollout_bucket("/home/dev/.luce/", "0.1.2") == base
+    assert update_rollout_bucket("/home/dev/.luce///", "0.1.2") == base
+    assert update_rollout_bucket("C:/Users/dev/Luce", "0.1.2") == update_rollout_bucket("C:\\Users\\dev\\Luce\\", "0.1.2")
     assert update_rollout_bucket("/", "0.1.2") < 100u8
     assert update_rollout_bucket("C:\\", "0.1.2") < 100u8
-    let changed = update_rollout_bucket("/home/dev/.blood", "0.1.3")
+    let changed = update_rollout_bucket("/home/dev/.luce", "0.1.3")
     assert changed < 100u8
-    assert changed == update_rollout_bucket("/home/dev/.blood", "0.1.3")
+    assert changed == update_rollout_bucket("/home/dev/.luce", "0.1.3")
     assert changed != base
 }
 
 test "update_is_managed_install accepts managed toolchain paths and rejects external or traversal paths" {
-    let root = "/home/user/.blood"
-    assert update_is_managed_install("$root/toolchains/v0.1.0/blood", root.clone())
-    assert update_is_managed_install("$root/toolchains/v0.1.0/blood", "$root/")
-    assert update_is_managed_install("$root\\toolchains\\v0.1.0\\blood.exe", root.clone())
-    assert update_is_managed_install("$root/toolchains/v0.1.0/bin/blood", root.clone())
-    assert update_is_managed_install("~/.blood/toolchains/v0.1.0/blood", "~/.blood")
-    assert !update_is_managed_install("/usr/local/bin/blood", root.clone())
-    assert !update_is_managed_install("/opt/homebrew/bin/blood", root.clone())
-    assert !update_is_managed_install("$root/bin/blood", root.clone())
+    let root = "/home/user/.luce"
+    assert update_is_managed_install("$root/toolchains/v0.1.0/luce", root.clone())
+    assert update_is_managed_install("$root/toolchains/v0.1.0/luce", "$root/")
+    assert update_is_managed_install("$root\\toolchains\\v0.1.0\\luce.exe", root.clone())
+    assert update_is_managed_install("$root/toolchains/v0.1.0/bin/luce", root.clone())
+    assert update_is_managed_install("~/.luce/toolchains/v0.1.0/luce", "~/.luce")
+    assert !update_is_managed_install("/usr/local/bin/luce", root.clone())
+    assert !update_is_managed_install("/opt/homebrew/bin/luce", root.clone())
+    assert !update_is_managed_install("$root/bin/luce", root.clone())
     assert !update_is_managed_install("$root/toolchains/v0.1.0", root.clone())
-    assert !update_is_managed_install("$root/other/toolchains/v0.1.0/blood", root.clone())
-    assert !update_is_managed_install("$root/toolchains/v0.1.0/../evil/blood", root.clone())
-    assert !update_is_managed_install("$root/toolchains/v0.1.0/blood", "/home/user/../user/.blood")
-    assert !update_is_managed_install("$root/toolchains/v/blood", root.clone())
-    assert !update_is_managed_install("$root/toolchains/v../blood", root.clone())
+    assert !update_is_managed_install("$root/other/toolchains/v0.1.0/luce", root.clone())
+    assert !update_is_managed_install("$root/toolchains/v0.1.0/../evil/luce", root.clone())
+    assert !update_is_managed_install("$root/toolchains/v0.1.0/luce", "/home/user/../user/.luce")
+    assert !update_is_managed_install("$root/toolchains/v/luce", root.clone())
+    assert !update_is_managed_install("$root/toolchains/v../luce", root.clone())
     assert !update_is_managed_install("$root/toolchains/v0.1.0/", root.clone())
-    assert update_is_managed_install("/toolchains/v0.1.0/blood", "/")
+    assert update_is_managed_install("/toolchains/v0.1.0/luce", "/")
     assert !update_is_managed_install("", root)
-    assert !update_is_managed_install("$root/toolchains/v0.1.0/blood", "")
+    assert !update_is_managed_install("$root/toolchains/v0.1.0/luce", "")
 }
 
 test "update_is_managed_install_for honors explicit POSIX and Windows path styles" {
-    assert update_is_managed_install_for(PathStyle.Posix, "//a/b/toolchains/v0.1.0/blood", "//a/b")
-    assert update_is_managed_install_for(PathStyle.Posix, "/toolchains/v0.1.0/blood", "///")
-    assert update_is_managed_install_for(PathStyle.Posix, "c:foo\\/toolchains/v0.1.0/blood", "c:foo\\")
-    assert !update_is_managed_install_for(PathStyle.Posix, "c:foo/toolchains/v0.1.0/blood", "c:foo\\")
-    assert !update_is_managed_install_for(PathStyle.Posix, "/home/user/.blood/toolchains/v0.1.0/../evil/blood", "/home/user/.blood")
-    assert !update_is_managed_install_for(PathStyle.Posix, "/home/user/.blood/toolchains/v0.1.0/blood", "/home/user/../user/.blood")
-    assert !update_is_managed_install_for(PathStyle.Posix, "/tmp/foo\\toolchains\\v0.1.0\\blood", "/tmp/foo")
-    assert update_is_managed_install_for(PathStyle.Posix, "/tmp/foo\\/toolchains/v0.1.0/blood", "/tmp/foo\\")
-    assert !update_is_managed_install_for(PathStyle.Posix, "/tmp/foo\\/toolchains/v0.1.0/../evil/blood", "/tmp/foo\\")
-    assert !update_is_managed_install_for(PathStyle.Posix, "/tmp/foo\\/toolchains/v0.1.0/blood", "/tmp/foo\\/..")
-    assert update_is_managed_install_for(PathStyle.Windows, "\\Blood\\toolchains\\v0.1.0\\blood.exe", "\\Blood\\")
-    assert update_is_managed_install_for(PathStyle.Windows, "Blood\\toolchains\\v0.1.0\\blood.exe", "Blood\\")
-    assert update_is_managed_install_for(PathStyle.Windows, "\\Blood\\toolchains\\v0.1.0\\blood.exe", "/Blood\\")
-    assert update_is_managed_install_for(PathStyle.Windows, "C:\\toolchains\\v0.1.0\\blood.exe", "C:\\")
-    assert update_is_managed_install_for(PathStyle.Windows, "/toolchains/v0.1.0/blood", "/")
-    assert update_is_managed_install_for(PathStyle.Windows, "/toolchains/v0.1.0/blood", "///")
-    assert !update_is_managed_install_for(PathStyle.Windows, "C:\\Users\\dev\\Blood\\toolchains\\v0.1.0\\blood.exe", "C:\\Users\\dev\\Blood\\.")
-    assert !update_is_managed_install_for(PathStyle.Windows, "C:\\Users\\dev\\Blood\\toolchains\\v0.1.0\\blood.exe", "C:..\\Blood")
-    assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Blood/\\toolchains\\v0.1.0\\blood.exe", "\\\\?\\C:\\Blood/")
-    assert !update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Blood\\toolchains\\v0.1.0\\blood.exe", "\\\\?\\C:\\Blood/")
-    assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Blood\\toolchains\\v0.1.0\\blood.exe", "\\\\?\\C:\\Blood\\")
-    assert !update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Blood/toolchains/v0.1.0/blood.exe", "\\\\?\\C:\\Blood")
-    assert !update_is_managed_install("\\\\?\\C:\\Blood/toolchains/v0.1.0/../evil/blood.exe", "//?/C:/Blood")
-    assert !update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Blood/toolchains/v0.1.0/blood.exe", "\\\\?/C:/Blood")
-    assert !update_is_managed_install_for(PathStyle.Windows, "//?/C:/Blood/toolchains/v0.1.0/blood.exe", "\\\\?\\C:\\Blood")
-    assert update_win_install_root("\\\\?\\C:\\Blood/toolchains/v0.1.0/../evil/blood.exe", "//?/C:/Blood", "0.1.2") is Option.None
-    assert update_win_install_root("\\\\?\\C:\\Blood/\\toolchains\\v0.1.0\\blood.exe", "\\\\?\\C:\\Blood/", "0.1.2") == Option.Some(("\\\\?\\C:\\Blood/\\toolchains\\v0.1.2", true))
-    assert update_win_install_root("\\\\?\\C:\\a/b\\toolchains\\v0.1.0\\blood.exe", "\\\\?\\C:\\a/b\\", "0.1.2") == Option.Some(("\\\\?\\C:\\a/b\\toolchains\\v0.1.2", true))
-    assert update_win_install_root("C:..\\Blood\\toolchains\\v0.1.0\\blood.exe", "C:..\\Blood", "0.1.2") is Option.None
-    assert update_win_install_root("C:\\Users\\dev\\Blood\\toolchains\\v0.1.0\\blood.exe", "", "0.1.2") is Option.None
-    assert update_win_install_root("C:\\Users\\dev\\Blood\\bin\\blood.exe", "", "0.1.2") == Option.Some(("C:\\Users\\dev\\Blood", false))
+    assert update_is_managed_install_for(PathStyle.Posix, "//a/b/toolchains/v0.1.0/luce", "//a/b")
+    assert update_is_managed_install_for(PathStyle.Posix, "/toolchains/v0.1.0/luce", "///")
+    assert update_is_managed_install_for(PathStyle.Posix, "c:foo\\/toolchains/v0.1.0/luce", "c:foo\\")
+    assert !update_is_managed_install_for(PathStyle.Posix, "c:foo/toolchains/v0.1.0/luce", "c:foo\\")
+    assert !update_is_managed_install_for(PathStyle.Posix, "/home/user/.luce/toolchains/v0.1.0/../evil/luce", "/home/user/.luce")
+    assert !update_is_managed_install_for(PathStyle.Posix, "/home/user/.luce/toolchains/v0.1.0/luce", "/home/user/../user/.luce")
+    assert !update_is_managed_install_for(PathStyle.Posix, "/tmp/foo\\toolchains\\v0.1.0\\luce", "/tmp/foo")
+    assert update_is_managed_install_for(PathStyle.Posix, "/tmp/foo\\/toolchains/v0.1.0/luce", "/tmp/foo\\")
+    assert !update_is_managed_install_for(PathStyle.Posix, "/tmp/foo\\/toolchains/v0.1.0/../evil/luce", "/tmp/foo\\")
+    assert !update_is_managed_install_for(PathStyle.Posix, "/tmp/foo\\/toolchains/v0.1.0/luce", "/tmp/foo\\/..")
+    assert update_is_managed_install_for(PathStyle.Windows, "\\Luce\\toolchains\\v0.1.0\\luce.exe", "\\Luce\\")
+    assert update_is_managed_install_for(PathStyle.Windows, "Luce\\toolchains\\v0.1.0\\luce.exe", "Luce\\")
+    assert update_is_managed_install_for(PathStyle.Windows, "\\Luce\\toolchains\\v0.1.0\\luce.exe", "/Luce\\")
+    assert update_is_managed_install_for(PathStyle.Windows, "C:\\toolchains\\v0.1.0\\luce.exe", "C:\\")
+    assert update_is_managed_install_for(PathStyle.Windows, "/toolchains/v0.1.0/luce", "/")
+    assert update_is_managed_install_for(PathStyle.Windows, "/toolchains/v0.1.0/luce", "///")
+    assert !update_is_managed_install_for(PathStyle.Windows, "C:\\Users\\dev\\Luce\\toolchains\\v0.1.0\\luce.exe", "C:\\Users\\dev\\Luce\\.")
+    assert !update_is_managed_install_for(PathStyle.Windows, "C:\\Users\\dev\\Luce\\toolchains\\v0.1.0\\luce.exe", "C:..\\Luce")
+    assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Luce/\\toolchains\\v0.1.0\\luce.exe", "\\\\?\\C:\\Luce/")
+    assert !update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Luce\\toolchains\\v0.1.0\\luce.exe", "\\\\?\\C:\\Luce/")
+    assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Luce\\toolchains\\v0.1.0\\luce.exe", "\\\\?\\C:\\Luce\\")
+    assert !update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Luce/toolchains/v0.1.0/luce.exe", "\\\\?\\C:\\Luce")
+    assert !update_is_managed_install("\\\\?\\C:\\Luce/toolchains/v0.1.0/../evil/luce.exe", "//?/C:/Luce")
+    assert !update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Luce/toolchains/v0.1.0/luce.exe", "\\\\?/C:/Luce")
+    assert !update_is_managed_install_for(PathStyle.Windows, "//?/C:/Luce/toolchains/v0.1.0/luce.exe", "\\\\?\\C:\\Luce")
+    assert update_win_install_root("\\\\?\\C:\\Luce/toolchains/v0.1.0/../evil/luce.exe", "//?/C:/Luce", "0.1.2") is Option.None
+    assert update_win_install_root("\\\\?\\C:\\Luce/\\toolchains\\v0.1.0\\luce.exe", "\\\\?\\C:\\Luce/", "0.1.2") == Option.Some(("\\\\?\\C:\\Luce/\\toolchains\\v0.1.2", true))
+    assert update_win_install_root("\\\\?\\C:\\a/b\\toolchains\\v0.1.0\\luce.exe", "\\\\?\\C:\\a/b\\", "0.1.2") == Option.Some(("\\\\?\\C:\\a/b\\toolchains\\v0.1.2", true))
+    assert update_win_install_root("C:..\\Luce\\toolchains\\v0.1.0\\luce.exe", "C:..\\Luce", "0.1.2") is Option.None
+    assert update_win_install_root("C:\\Users\\dev\\Luce\\toolchains\\v0.1.0\\luce.exe", "", "0.1.2") is Option.None
+    assert update_win_install_root("C:\\Users\\dev\\Luce\\bin\\luce.exe", "", "0.1.2") == Option.Some(("C:\\Users\\dev\\Luce", false))
 }
 
 test "update_extract_etag_header parses case-insensitively and keeps the last valid ETag" {
@@ -402,7 +402,7 @@ test "toolchain_update_exec_with handles offline, 404, 304, paused rollout, and 
             upd_restore_var(TOOLCHAIN_OFFLINE_ENV, prev_offline)
             upd_restore_var(TOOLCHAIN_REPO_ENV, prev_repo)
         }
-        let root = std.os.temp_dir(host_temp_dir(), "blood-upd-basic")?
+        let root = std.os.temp_dir(host_temp_dir(), "luce-upd-basic")?
         defer upd_rm_rf(root)
         let ctrl = "$root/ctrl"
         let project = "$root/project"
@@ -415,7 +415,7 @@ test "toolchain_update_exec_with handles offline, 404, 304, paused rollout, and 
         let h1 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         let h2 = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
         let manifest = upd_manifest("0.1.2", 100u64, h1, h2, h2, h2, "https://notes.invalid/release")
-        let self_exe = "$tc_root/toolchains/v0.1.0/blood"
+        let self_exe = "$tc_root/toolchains/v0.1.0/luce"
 
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
         let (off_out, off_code) = toolchain_update_exec_with(false, true, "0.1.0", self_exe, tc_root, project, std.os.Os.Linux, std.os.CpuArch.X86_64)
@@ -432,7 +432,7 @@ test "toolchain_update_exec_with handles offline, 404, 304, paused rollout, and 
         upd_set_ctrl(ctrl.clone(), "404", "", "")?
         let (missing_out, missing_code) = toolchain_update_exec_with(false, false, "0.1.0", self_exe, tc_root, project, std.os.Os.Linux, std.os.CpuArch.X86_64)
         assert missing_code == 2u8 && missing_out.contains("no stable release is published yet")
-        assert upd_read("$ctrl/curl.log")?.contains("https://release.invalid/blood/cli/stable.json")
+        assert upd_read("$ctrl/curl.log")?.contains("https://release.invalid/luce/cli/stable.json")
 
         let (check_missing_out, check_missing_code) = toolchain_update_exec_with(true, false, "0.1.0", self_exe, tc_root, project, std.os.Os.Linux, std.os.CpuArch.X86_64)
         assert check_missing_code == 2u8 && check_missing_out.contains("no stable release is published yet")
@@ -448,10 +448,10 @@ test "toolchain_update_exec_with handles offline, 404, 304, paused rollout, and 
         upd_write("$tc_root/update-stable.etag", "0.1.0 https://release.invalid \"etag-a\"\n")?
         upd_set_ctrl(ctrl.clone(), "304", "", "ETag: \"etag-a\"\r\n")?
         let (cached_out, cached_code) = toolchain_update_exec_with(false, false, "0.1.0", self_exe, tc_root, project, std.os.Os.Linux, std.os.CpuArch.X86_64)
-        assert cached_code == 0u8 && cached_out.contains("blood 0.1.0 is up to date")
+        assert cached_code == 0u8 && cached_out.contains("luce 0.1.0 is up to date")
         let cached_log = upd_read("$ctrl/curl.log")?
         assert cached_log.contains("If-None-Match: \"etag-a\"")
-        assert cached_log.contains("blood/stable/0.1.0")
+        assert cached_log.contains("luce/stable/0.1.0")
 
         upd_remove("$tc_root/update-stable.etag")
         let paused_manifest = "{\"release\":{\"version\":\"0.1.2\",\"rollout_percent\":0,\"targets\":{}}}"
@@ -465,27 +465,27 @@ test "toolchain_update_exec_with handles offline, 404, 304, paused rollout, and 
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
         let (check_out, check_code) = toolchain_update_exec_with(true, false, "0.1.0", self_exe, tc_root, project, std.os.Os.Linux, std.os.CpuArch.X86_64)
         assert check_code == 1u8
-        assert check_out.contains("blood 0.1.0 -> 0.1.2\n")
+        assert check_out.contains("luce 0.1.0 -> 0.1.2\n")
         assert check_out.contains("Notes: https://notes.invalid/release\n")
         let check_log = upd_read("$ctrl/curl.log")?
         assert !check_log.contains("releases/download")
         assert !check_log.contains("SHA256SUMS.txt")
 
         // `luce update --check` creates a missing tc_root, saves its ETag, and sends If-None-Match next.
-        let fresh_tc = "$root/fresh/Blood"
+        let fresh_tc = "$root/fresh/Luce"
         let current_manifest = upd_manifest("0.1.0", 100, h1, h2, h2, h2, "")
         upd_set_ctrl(ctrl, "200", current_manifest, "ETag: \"t1\"\r\n")?
         let (out1, code1) = toolchain_update_exec_with(
             true, false, "0.1.0", self_exe, fresh_tc, project, .Linux, .X86_64,
         )
-        assert code1 == 0 && out1.contains("blood 0.1.0 is up to date")
+        assert code1 == 0 && out1.contains("luce 0.1.0 is up to date")
         assert update_read_cached_etag(fresh_tc, "0.1.0", "https://release.invalid") == .Some("\"t1\"")
 
         upd_set_ctrl(ctrl, "304", "", "ETag: \"t1\"\r\n")?
         let (out2, code2) = toolchain_update_exec_with(
             true, false, "0.1.0", self_exe, fresh_tc, project, .Linux, .X86_64,
         )
-        assert code2 == 0 && out2.contains("blood 0.1.0 is up to date")
+        assert code2 == 0 && out2.contains("luce 0.1.0 is up to date")
         assert upd_read("$ctrl/curl.log")?.contains("If-None-Match: \"t1\"")
     }
 }
@@ -505,7 +505,7 @@ test "update_fetch_manifest bounds manifest reads and ignores invalid etag cache
             upd_restore_var(TOOLCHAIN_OFFLINE_ENV, prev_offline)
             upd_restore_var(TOOLCHAIN_REPO_ENV, prev_repo)
         }
-        let root = std.os.temp_dir(host_temp_dir(), "blood-upd-bounds")?
+        let root = std.os.temp_dir(host_temp_dir(), "luce-upd-bounds")?
         defer upd_rm_rf(root)
         let ctrl = "$root/ctrl"
         let project = "$root/project"
@@ -516,7 +516,7 @@ test "update_fetch_manifest bounds manifest reads and ignores invalid etag cache
         upd_write_fake_bins(root.clone())?
         upd_set_fake_env(root.clone(), ctrl.clone())
         let paused = "{\"release\":{\"version\":\"0.1.2\",\"rollout_percent\":0,\"targets\":{}}}"
-        let self_exe = "$tc_root/toolchains/v0.1.0/blood"
+        let self_exe = "$tc_root/toolchains/v0.1.0/luce"
 
         // A symlinked ETag cache is ignored and the manifest is fetched without If-None-Match.
         let real_etag = "$root/real-etag.txt"
@@ -571,7 +571,7 @@ test "toolchain_update_exec_with gates partial rollout cohorts locally without t
             upd_restore_var(TOOLCHAIN_OFFLINE_ENV, prev_offline)
             upd_restore_var(TOOLCHAIN_REPO_ENV, prev_repo)
         }
-        let root = std.os.temp_dir(host_temp_dir(), "blood-upd-cohort")?
+        let root = std.os.temp_dir(host_temp_dir(), "luce-upd-cohort")?
         defer upd_rm_rf(root)
         let ctrl = "$root/ctrl"
         let project = "$root/project"
@@ -586,7 +586,7 @@ test "toolchain_update_exec_with gates partial rollout cohorts locally without t
         let h_win = "aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
         let manifest25 = upd_manifest("0.1.2", 25u64, h1, h1, h2, h_win, "")
         let manifest50 = upd_manifest("0.1.2", 50u64, h1, h1, h2, h_win, "")
-        let self_exe = "/usr/local/bin/blood"
+        let self_exe = "/usr/local/bin/luce"
 
         let root_low_opt: Option<str> = Option.None
         let root_mid_opt: Option<str> = Option.None
@@ -622,7 +622,7 @@ test "toolchain_update_exec_with gates partial rollout cohorts locally without t
         upd_set_ctrl(ctrl.clone(), "200", manifest25.clone(), "ETag: \"etag-partial\"\r\n")?
         let (low_check_out, low_check_code) = toolchain_update_exec_with(true, false, "0.1.0", self_exe, root_low.clone(), project, std.os.Os.Linux, std.os.CpuArch.X86_64)
         assert low_check_code == 1u8
-        assert low_check_out.contains("blood 0.1.0 -> 0.1.2\n")
+        assert low_check_out.contains("luce 0.1.0 -> 0.1.2\n")
         upd_set_ctrl(ctrl.clone(), "200", manifest25.clone(), "ETag: \"etag-partial\"\r\n")?
         let (low_win_out, low_win_code) = toolchain_update_exec_with(false, false, "0.1.0", self_exe, root_low, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert low_win_code == 0u8
@@ -639,7 +639,7 @@ test "toolchain_update_exec_with gates partial rollout cohorts locally without t
         let (mid_unix_out, mid_unix_code) = toolchain_update_exec_with(false, false, "0.1.0", self_exe, root_mid.clone(), project, std.os.Os.Linux, std.os.CpuArch.X86_64)
         assert mid_unix_code == 0u8
         assert mid_unix_out.contains("rolling out (25%)")
-        assert mid_unix_out.contains("'blood toolchain install 0.1.2' and 'blood toolchain default 0.1.2'")
+        assert mid_unix_out.contains("'luce toolchain install 0.1.2' and 'luce toolchain default 0.1.2'")
         let mid_log = upd_read("$ctrl/curl.log")?
         assert !mid_log.contains(".tar.gz")
         assert !mid_log.contains("SHA256SUMS.txt")
@@ -653,7 +653,7 @@ test "toolchain_update_exec_with gates partial rollout cohorts locally without t
         assert mid_win_code == 0u8
         assert mid_win_out.contains("rolling out (25%)")
         assert mid_win_out.contains("install.ps1")
-        assert mid_win_out.contains("-Repo 'anomalyco/blood'")
+        assert mid_win_out.contains("-Repo 'anomalyco/luce'")
         assert mid_win_out.contains("ExpectedSha256")
         assert provide { std.sys.SystemFs } { (try std.sys.Fs.lstat("$root_mid/update-stable.etag")).ok() is Option.None }
 
@@ -661,7 +661,7 @@ test "toolchain_update_exec_with gates partial rollout cohorts locally without t
         upd_set_ctrl(ctrl.clone(), "200", manifest50.clone(), "ETag: \"etag-partial\"\r\n")?
         let (mid50_check_out, mid50_check_code) = toolchain_update_exec_with(true, false, "0.1.0", self_exe, root_mid, project, std.os.Os.Linux, std.os.CpuArch.X86_64)
         assert mid50_check_code == 1u8
-        assert mid50_check_out.contains("blood 0.1.0 -> 0.1.2\n")
+        assert mid50_check_out.contains("luce 0.1.0 -> 0.1.2\n")
 
         // High cohort: rejected at 50% with platform-specific manual install guidance.
         upd_set_ctrl(ctrl.clone(), "200", manifest50.clone(), "ETag: \"etag-partial\"\r\n")?
@@ -672,14 +672,14 @@ test "toolchain_update_exec_with gates partial rollout cohorts locally without t
         let (high_unix_out, high_unix_code) = toolchain_update_exec_with(false, false, "0.1.0", self_exe, root_high.clone(), project, std.os.Os.Linux, std.os.CpuArch.X86_64)
         assert high_unix_code == 0u8
         assert high_unix_out.contains("rolling out (50%)")
-        assert high_unix_out.contains("'blood toolchain install 0.1.2' and 'blood toolchain default 0.1.2'")
+        assert high_unix_out.contains("'luce toolchain install 0.1.2' and 'luce toolchain default 0.1.2'")
         upd_set_ctrl(ctrl.clone(), "200", manifest50.clone(), "ETag: \"etag-partial\"\r\n")?
         let (high_win_out, high_win_code) = toolchain_update_exec_with(false, false, "0.1.0", self_exe, root_high.clone(), project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert high_win_code == 0u8
         assert high_win_out.contains("rolling out (50%)")
         assert high_win_out.contains("install.ps1")
         assert high_win_out.contains("ExpectedSha256")
-        assert high_win_out.contains("install.ps1 -Version '0.1.2' -Repo 'anomalyco/blood' -ExpectedSha256 '$h_win'")
+        assert high_win_out.contains("install.ps1 -Version '0.1.2' -Repo 'anomalyco/luce' -ExpectedSha256 '$h_win'")
         assert !high_win_out.contains("-InstallRoot")
         let high_log = upd_read("$ctrl/curl.log")?
         assert !high_log.contains(".tar.gz")
@@ -687,21 +687,21 @@ test "toolchain_update_exec_with gates partial rollout cohorts locally without t
         assert !high_log.contains("bucket")
         assert !high_log.contains("root_")
         assert provide { std.sys.SystemFs } { (try std.sys.Fs.lstat("$root_high/update-stable.etag")).ok() is Option.None }
-        let win_dispatch_tc_root = "C:\\Users\\dev\\AppData\\Local\\Blood\\"
-        let win_dispatch_exe = "c:\\users\\dev\\appdata\\local\\blood\\toolchains\\v0.1.0\\bin\\blood.exe"
+        let win_dispatch_tc_root = "C:\\Users\\dev\\AppData\\Local\\Luce\\"
+        let win_dispatch_exe = "c:\\users\\dev\\appdata\\local\\luce\\toolchains\\v0.1.0\\bin\\luce.exe"
         upd_set_ctrl(ctrl.clone(), "200", manifest25.clone(), "ETag: \"etag-partial\"\r\n")?
         let (dispatch_hint_out, dispatch_hint_code) = toolchain_update_exec_with(false, false, "0.1.0", win_dispatch_exe, win_dispatch_tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert dispatch_hint_code == 0u8
         assert dispatch_hint_out.contains("rolling out (25%)")
-        assert dispatch_hint_out.contains("install.ps1 -Version '0.1.2' -Repo 'anomalyco/blood' -ExpectedSha256 '$h_win' -InstallRoot 'C:\\Users\\dev\\AppData\\Local\\Blood\\toolchains\\v0.1.2' -NoPathUpdate")
-        assert dispatch_hint_out.contains("Then activate it in PowerShell 7 with:\n  $$env:LUCE_TOOLCHAIN = '0.1.2'\n(Or pin a project with: blood toolchain use 0.1.2)\n")
+        assert dispatch_hint_out.contains("install.ps1 -Version '0.1.2' -Repo 'anomalyco/luce' -ExpectedSha256 '$h_win' -InstallRoot 'C:\\Users\\dev\\AppData\\Local\\Luce\\toolchains\\v0.1.2' -NoPathUpdate")
+        assert dispatch_hint_out.contains("Then activate it in PowerShell 7 with:\n  $$env:LUCE_TOOLCHAIN = '0.1.2'\n(Or pin a project with: luce toolchain use 0.1.2)\n")
         assert !dispatch_hint_out.ends_with("\n\n")
-        host_setenv(TOOLCHAIN_REPO_ENV, "acme/blood-fork")
+        host_setenv(TOOLCHAIN_REPO_ENV, "acme/luce-fork")
         upd_set_ctrl(ctrl.clone(), "200", manifest25.clone(), "ETag: \"etag-partial\"\r\n")?
         let (fork_hint_out, fork_hint_code) = toolchain_update_exec_with(false, false, "0.1.0", win_dispatch_exe, win_dispatch_tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert fork_hint_code == 0u8
-        assert fork_hint_out.contains("install.ps1 -Version '0.1.2' -Repo 'acme/blood-fork' -ExpectedSha256 '$h_win' -InstallRoot 'C:\\Users\\dev\\AppData\\Local\\Blood\\toolchains\\v0.1.2' -NoPathUpdate")
-        host_setenv(TOOLCHAIN_REPO_ENV, "anomalyco/blood")
+        assert fork_hint_out.contains("install.ps1 -Version '0.1.2' -Repo 'acme/luce-fork' -ExpectedSha256 '$h_win' -InstallRoot 'C:\\Users\\dev\\AppData\\Local\\Luce\\toolchains\\v0.1.2' -NoPathUpdate")
+        host_setenv(TOOLCHAIN_REPO_ENV, "anomalyco/luce")
     }
 }
 
@@ -723,7 +723,7 @@ test "toolchain_update_exec_with refuses unmanaged installs and prints Windows i
             upd_restore_var(TOOLCHAIN_RELEASE_REPO_ALIAS_ENV, prev_release_repo)
         }
         host_unsetenv(TOOLCHAIN_RELEASE_REPO_ALIAS_ENV)
-        let root = std.os.temp_dir(host_temp_dir(), "blood-upd-offer")?
+        let root = std.os.temp_dir(host_temp_dir(), "luce-upd-offer")?
         defer upd_rm_rf(root)
         let ctrl = "$root/ctrl"
         let project = "$root/project"
@@ -743,9 +743,9 @@ test "toolchain_update_exec_with refuses unmanaged installs and prints Windows i
         let manifest = upd_manifest("0.1.2", 100u64, h1, h1, h2, h_win, "")
 
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
-        let (refuse_out, refuse_code) = toolchain_update_exec_with(false, false, "0.1.0", "/usr/local/bin/blood", tc_root, project, std.os.Os.Linux, std.os.CpuArch.X86_64)
+        let (refuse_out, refuse_code) = toolchain_update_exec_with(false, false, "0.1.0", "/usr/local/bin/luce", tc_root, project, std.os.Os.Linux, std.os.CpuArch.X86_64)
         assert refuse_code == 2u8
-        assert refuse_out.contains("refusing to update '/usr/local/bin/blood'")
+        assert refuse_out.contains("refusing to update '/usr/local/bin/luce'")
         assert refuse_out.contains("not a managed install")
         provide { std.sys.SystemFs } {
             assert std.sys.Fs.read_link("$tc_root/default")? == "toolchains/v0.1.0"
@@ -753,23 +753,23 @@ test "toolchain_update_exec_with refuses unmanaged installs and prints Windows i
         assert !upd_read("$ctrl/curl.log")?.contains("releases/download")
 
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
-        let (win_check_out, win_check_code) = toolchain_update_exec_with(true, false, "0.1.0", "/usr/local/bin/blood", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
+        let (win_check_out, win_check_code) = toolchain_update_exec_with(true, false, "0.1.0", "/usr/local/bin/luce", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert win_check_code == 1u8
-        assert win_check_out.contains("blood 0.1.0 -> 0.1.2\n")
+        assert win_check_out.contains("luce 0.1.0 -> 0.1.2\n")
         assert !win_check_out.contains("install.ps1")
 
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
-        let (win_out, win_code) = toolchain_update_exec_with(false, false, "0.1.0", "/usr/local/bin/blood", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
+        let (win_out, win_code) = toolchain_update_exec_with(false, false, "0.1.0", "/usr/local/bin/luce", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert win_code == 0u8
-        assert win_out.contains("blood 0.1.0 -> 0.1.2\n")
+        assert win_out.contains("luce 0.1.0 -> 0.1.2\n")
         assert win_out.contains("PowerShell 7 (pwsh)")
         assert win_out.contains("pwsh -NoProfile -File")
-        assert win_out.contains("https://raw.githubusercontent.com/anomalyco/blood/v0.1.2/tools/install/install.ps1")
+        assert win_out.contains("https://raw.githubusercontent.com/anomalyco/luce/v0.1.2/tools/install/install.ps1")
         assert win_out.contains("-Version '0.1.2'")
-        assert win_out.contains("-Repo 'anomalyco/blood'")
+        assert win_out.contains("-Repo 'anomalyco/luce'")
         assert win_out.contains("-ExpectedSha256 '$h_win'")
         assert win_out.contains("$$installer = Join-Path")
-        assert win_out.contains("Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/anomalyco/blood/v0.1.2/tools/install/install.ps1' -OutFile $$installer")
+        assert win_out.contains("Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/anomalyco/luce/v0.1.2/tools/install/install.ps1' -OutFile $$installer")
         assert !win_out.contains("/HEAD/")
         assert !win_out.contains("/main/")
         assert !win_out.contains("| iex")
@@ -779,71 +779,71 @@ test "toolchain_update_exec_with refuses unmanaged installs and prints Windows i
         assert !win_out.contains("-InstallRoot")
         assert !upd_read("$ctrl/curl.log")?.contains("releases/download")
 
-        host_setenv(TOOLCHAIN_REPO_ENV, "acme/blood-fork")
+        host_setenv(TOOLCHAIN_REPO_ENV, "acme/luce-fork")
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
-        let (fork_out, fork_code) = toolchain_update_exec_with(false, false, "0.1.0", "/usr/local/bin/blood", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
+        let (fork_out, fork_code) = toolchain_update_exec_with(false, false, "0.1.0", "/usr/local/bin/luce", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert fork_code == 0u8
-        assert fork_out.contains("https://raw.githubusercontent.com/acme/blood-fork/v0.1.2/tools/install/install.ps1")
-        assert fork_out.contains("-Repo 'acme/blood-fork'")
-        assert !fork_out.contains("raw.githubusercontent.com/anomalyco/blood")
+        assert fork_out.contains("https://raw.githubusercontent.com/acme/luce-fork/v0.1.2/tools/install/install.ps1")
+        assert fork_out.contains("-Repo 'acme/luce-fork'")
+        assert !fork_out.contains("raw.githubusercontent.com/anomalyco/luce")
 
         host_setenv(TOOLCHAIN_REPO_ENV, "bad repo")
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
-        let (bad_repo_out, bad_repo_code) = toolchain_update_exec_with(false, false, "0.1.0", "/usr/local/bin/blood", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
+        let (bad_repo_out, bad_repo_code) = toolchain_update_exec_with(false, false, "0.1.0", "/usr/local/bin/luce", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert bad_repo_code == 2u8
         assert bad_repo_out.contains("invalid toolchain release repository")
-        host_setenv(TOOLCHAIN_REPO_ENV, "anomalyco/blood")
+        host_setenv(TOOLCHAIN_REPO_ENV, "anomalyco/luce")
 
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
-        let (ordinary_out, ordinary_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\Users\\O'Brien\\AppData\\Local\\Programs\\Blood\\bin\\blood.exe", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
+        let (ordinary_out, ordinary_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\Users\\O'Brien\\AppData\\Local\\Programs\\Luce\\bin\\luce.exe", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert ordinary_code == 0u8
-        assert ordinary_out.contains("-InstallRoot 'C:\\Users\\O''Brien\\AppData\\Local\\Programs\\Blood'")
+        assert ordinary_out.contains("-InstallRoot 'C:\\Users\\O''Brien\\AppData\\Local\\Programs\\Luce'")
         assert !ordinary_out.contains("-NoPathUpdate")
-        assert !ordinary_out.contains("blood toolchain default")
+        assert !ordinary_out.contains("luce toolchain default")
 
-        let win_tc_root = "C:\\Users\\dev\\AppData\\Local\\Blood\\"
+        let win_tc_root = "C:\\Users\\dev\\AppData\\Local\\Luce\\"
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
-        let (dispatch_out, dispatch_code) = toolchain_update_exec_with(false, false, "0.1.0", "c:\\users\\dev\\appdata\\local\\blood\\toolchains\\v0.1.0\\bin\\blood.exe", win_tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
+        let (dispatch_out, dispatch_code) = toolchain_update_exec_with(false, false, "0.1.0", "c:\\users\\dev\\appdata\\local\\luce\\toolchains\\v0.1.0\\bin\\luce.exe", win_tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert dispatch_code == 0u8
-        assert dispatch_out.contains("-Version '0.1.2' -Repo 'anomalyco/blood' -ExpectedSha256 '$h_win' -InstallRoot 'C:\\Users\\dev\\AppData\\Local\\Blood\\toolchains\\v0.1.2' -NoPathUpdate")
-        assert dispatch_out.contains("Then activate it in PowerShell 7 with:\n  $$env:LUCE_TOOLCHAIN = '0.1.2'\n(Or pin a project with: blood toolchain use 0.1.2)\n")
-        assert !dispatch_out.contains("blood toolchain default")
+        assert dispatch_out.contains("-Version '0.1.2' -Repo 'anomalyco/luce' -ExpectedSha256 '$h_win' -InstallRoot 'C:\\Users\\dev\\AppData\\Local\\Luce\\toolchains\\v0.1.2' -NoPathUpdate")
+        assert dispatch_out.contains("Then activate it in PowerShell 7 with:\n  $$env:LUCE_TOOLCHAIN = '0.1.2'\n(Or pin a project with: luce toolchain use 0.1.2)\n")
+        assert !dispatch_out.contains("luce toolchain default")
 
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
-        let (drive_root_out, drive_root_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\bin\\blood.exe", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
+        let (drive_root_out, drive_root_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\bin\\luce.exe", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert drive_root_code == 0u8
         assert !drive_root_out.contains("-InstallRoot")
 
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
-        let (empty_root_out, empty_root_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\Users\\dev\\Local\\Blood\\toolchains\\v0.1.0\\bin\\blood.exe", "", project, std.os.Os.Windows, std.os.CpuArch.X86_64)
+        let (empty_root_out, empty_root_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\Users\\dev\\Local\\Luce\\toolchains\\v0.1.0\\bin\\luce.exe", "", project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert empty_root_code == 0u8
         assert !empty_root_out.contains("-InstallRoot")
 
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
-        let (other_root_out, other_root_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\Users\\dev\\Local\\Blood\\toolchains\\v0.1.0\\bin\\blood.exe", "C:\\Users\\other\\Blood", project, std.os.Os.Windows, std.os.CpuArch.X86_64)
+        let (other_root_out, other_root_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\Users\\dev\\Local\\Luce\\toolchains\\v0.1.0\\bin\\luce.exe", "C:\\Users\\other\\Luce", project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert other_root_code == 0u8
         assert !other_root_out.contains("-InstallRoot")
 
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
-        let dotdot_tc_root = "C:\\Users\\dev\\Roaming\\..\\Local\\Blood"
-        let (dotdot_out, dotdot_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\Users\\dev\\Local\\Blood\\toolchains\\v0.1.0\\bin\\blood.exe", dotdot_tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
+        let dotdot_tc_root = "C:\\Users\\dev\\Roaming\\..\\Local\\Luce"
+        let (dotdot_out, dotdot_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\Users\\dev\\Local\\Luce\\toolchains\\v0.1.0\\bin\\luce.exe", dotdot_tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert dotdot_code == 0u8
         assert !dotdot_out.contains("-InstallRoot")
         assert !dotdot_out.contains("v0.1.0")
 
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
-        let newline_tc_root = "C:\\Users\\bad\nBlood"
-        let (newline_tc_out, newline_tc_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\Users\\bad\nBlood\\toolchains\\v0.1.0\\bin\\blood.exe", newline_tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
+        let newline_tc_root = "C:\\Users\\bad\nLuce"
+        let (newline_tc_out, newline_tc_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\Users\\bad\nLuce\\toolchains\\v0.1.0\\bin\\luce.exe", newline_tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert newline_tc_code == 2u8
         assert newline_tc_out.contains("install path contains unsafe characters for PowerShell command")
 
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
-        let (ctrl_out, ctrl_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\Users\\bad\n;whoami\\bin\\blood.exe", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
+        let (ctrl_out, ctrl_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\Users\\bad\n;whoami\\bin\\luce.exe", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert ctrl_code == 2u8
         assert ctrl_out.contains("install path contains unsafe characters for PowerShell command")
 
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
-        let (curly_out, curly_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\Users\\bad\u{2019}\\bin\\blood.exe", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
+        let (curly_out, curly_code) = toolchain_update_exec_with(false, false, "0.1.0", "C:\\Users\\bad\u{2019}\\bin\\luce.exe", tc_root, project, std.os.Os.Windows, std.os.CpuArch.X86_64)
         assert curly_code == 2u8
         assert curly_out.contains("install path contains unsafe characters for PowerShell command")
     }
@@ -864,7 +864,7 @@ test "toolchain_update_exec_with rejects SHA-256 mismatch and installs a verifie
             upd_restore_var(TOOLCHAIN_OFFLINE_ENV, prev_offline)
             upd_restore_var(TOOLCHAIN_REPO_ENV, prev_repo)
         }
-        let root = std.os.temp_dir(host_temp_dir(), "blood-upd-e2e")?
+        let root = std.os.temp_dir(host_temp_dir(), "luce-upd-e2e")?
         defer upd_rm_rf(root)
         let ctrl = "$root/ctrl"
         let project = "$root/project"
@@ -895,7 +895,7 @@ test "toolchain_update_exec_with rejects SHA-256 mismatch and installs a verifie
             assert false
             return
         }
-        let self_exe = "$resolved_tc_root/toolchains/v0.1.0/blood"
+        let self_exe = "$resolved_tc_root/toolchains/v0.1.0/luce"
 
         let bad_sums = "0000000000000000000000000000000000000000000000000000000000000000  $archive_name\n"
         upd_write("$ctrl/sums.txt", bad_sums)?
@@ -912,25 +912,25 @@ test "toolchain_update_exec_with rejects SHA-256 mismatch and installs a verifie
             assert std.sys.Fs.read_link("$tc_root/default")? == "toolchains/v0.1.0"
         }
 
-        upd_write("$project/workspace.blood", "Workspace {\n    toolchain: \"0.1.0\"\n    members: [\"src\"]\n}\n")?
-        let ws_before = upd_read("$project/workspace.blood")?
+        upd_write("$project/workspace.luce", "Workspace {\n    toolchain: \"0.1.0\"\n    members: [\"src\"]\n}\n")?
+        let ws_before = upd_read("$project/workspace.luce")?
         upd_write("$ctrl/sums.txt", sums_line)?
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "HTTP/1.1 200 OK\r\nETag: \"etag-success\"\r\n")?
         let (ok_out, ok_code) = toolchain_update_exec_with(false, false, "0.1.0", self_exe, tc_root, project, host_os, host_cpu)
         assert ok_code == 0u8
-        assert ok_out.contains("blood 0.1.0 -> 0.1.2\n")
+        assert ok_out.contains("luce 0.1.0 -> 0.1.2\n")
         assert ok_out.contains("Notes: https://example.invalid/notes\n")
-        assert ok_out.contains("This project pins 0.1.0 in $project/workspace.blood and will keep using it.\n")
-        assert ok_out.contains("To move it: blood toolchain use 0.1.2\n")
+        assert ok_out.contains("This project pins 0.1.0 in $project/workspace.luce and will keep using it.\n")
+        assert ok_out.contains("To move it: luce toolchain use 0.1.2\n")
         assert tc_install_complete(tc_root, "0.1.2")
         provide { std.sys.SystemFs } {
             assert std.sys.Fs.read_link("$tc_root/default")? == "toolchains/v0.1.2"
         }
         assert upd_read("$tc_root/update-stable.etag")? == "0.1.2 https://release.invalid \"etag-success\"\n"
-        assert upd_read("$project/workspace.blood")? == ws_before
+        assert upd_read("$project/workspace.luce")? == ws_before
         let ok_log = upd_read("$ctrl/curl.log")?
-        assert ok_log.contains("blood/stable/0.1.0")
-        assert ok_log.contains("https://release.invalid/blood/cli/stable.json")
+        assert ok_log.contains("luce/stable/0.1.0")
+        assert ok_log.contains("https://release.invalid/luce/cli/stable.json")
         assert !ok_log.contains("rollout_bucket")
         assert !ok_log.contains("?")
         assert ok_log.contains(archive_name)
@@ -953,7 +953,7 @@ test "toolchain_update_exec_with prevents downgrade and handles already-on-pause
             upd_restore_var(TOOLCHAIN_OFFLINE_ENV, prev_offline)
             upd_restore_var(TOOLCHAIN_REPO_ENV, prev_repo)
         }
-        let root = std.os.temp_dir(host_temp_dir(), "blood-upd-order")?
+        let root = std.os.temp_dir(host_temp_dir(), "luce-upd-order")?
         defer upd_rm_rf(root)
         let ctrl = "$root/ctrl"
         let project = "$root/project"
@@ -966,13 +966,13 @@ test "toolchain_update_exec_with prevents downgrade and handles already-on-pause
         let h1 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         let h2 = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
         let older = upd_manifest("0.1.2", 100u64, h1, h1, h2, h2, "")
-        let self_exe = "/usr/local/bin/blood"
+        let self_exe = "/usr/local/bin/luce"
 
         upd_set_ctrl(ctrl.clone(), "200", older.clone(), "ETag: \"etag-older\"\r\n")?
         let (downgrade_check_out, downgrade_check_code) = toolchain_update_exec_with(true, false, "0.1.5", self_exe, tc_root, project, std.os.Os.Linux, std.os.CpuArch.X86_64)
         assert downgrade_check_code == 0u8
         assert downgrade_check_out.contains("newer than stable")
-        assert downgrade_check_out.contains("'blood toolchain install 0.1.2' and 'blood toolchain default 0.1.2'")
+        assert downgrade_check_out.contains("'luce toolchain install 0.1.2' and 'luce toolchain default 0.1.2'")
         let downgrade_check_log = upd_read("$ctrl/curl.log")?
         assert !downgrade_check_log.contains("releases/download")
         assert !downgrade_check_log.contains(".tar.gz")
@@ -981,7 +981,7 @@ test "toolchain_update_exec_with prevents downgrade and handles already-on-pause
         let (downgrade_out, downgrade_code) = toolchain_update_exec_with(false, false, "0.1.5", self_exe, tc_root, project, std.os.Os.Linux, std.os.CpuArch.X86_64)
         assert downgrade_code == 0u8
         assert downgrade_out.contains("newer than stable")
-        assert downgrade_out.contains("'blood toolchain install 0.1.2' and 'blood toolchain default 0.1.2'")
+        assert downgrade_out.contains("'luce toolchain install 0.1.2' and 'luce toolchain default 0.1.2'")
         let downgrade_log = upd_read("$ctrl/curl.log")?
         assert !downgrade_log.contains("releases/download")
         assert !downgrade_log.contains(".tar.gz")
@@ -991,7 +991,7 @@ test "toolchain_update_exec_with prevents downgrade and handles already-on-pause
         upd_set_ctrl(ctrl.clone(), "200", same_paused, "")?
         let (same_out, same_code) = toolchain_update_exec_with(false, false, "0.1.2", self_exe, tc_root, project, std.os.Os.Linux, std.os.CpuArch.X86_64)
         assert same_code == 0u8
-        assert same_out == "blood 0.1.2 is up to date\n"
+        assert same_out == "luce 0.1.2 is up to date\n"
     }
 }
 
@@ -1010,7 +1010,7 @@ test "toolchain_update_exec_with rejects existing toolchain with missing or mism
             upd_restore_var(TOOLCHAIN_OFFLINE_ENV, prev_offline)
             upd_restore_var(TOOLCHAIN_REPO_ENV, prev_repo)
         }
-        let root = std.os.temp_dir(host_temp_dir(), "blood-upd-receipt")?
+        let root = std.os.temp_dir(host_temp_dir(), "luce-upd-receipt")?
         defer upd_rm_rf(root)
         let ctrl = "$root/ctrl"
         let project = "$root/project"
@@ -1033,7 +1033,7 @@ test "toolchain_update_exec_with rejects existing toolchain with missing or mism
             assert false
             return
         }
-        let self_exe = "$resolved_tc_root/toolchains/v0.1.0/blood"
+        let self_exe = "$resolved_tc_root/toolchains/v0.1.0/luce"
 
         upd_set_ctrl(ctrl.clone(), "200", manifest.clone(), "")?
         let (missing_out, missing_code) = toolchain_update_exec_with(false, false, "0.1.0", self_exe, tc_root, project, std.os.Os.Linux, std.os.CpuArch.X86_64)
@@ -1059,7 +1059,7 @@ test "toolchain_update_exec_with rejects existing toolchain with missing or mism
         upd_set_ctrl(ctrl.clone(), "200", manifest, "")?
         let (ok_out, ok_code) = toolchain_update_exec_with(false, false, "0.1.0", self_exe, tc_root, project, std.os.Os.Linux, std.os.CpuArch.X86_64)
         assert ok_code == 0u8
-        assert ok_out.contains("blood 0.1.0 -> 0.1.2")
+        assert ok_out.contains("luce 0.1.0 -> 0.1.2")
         provide { std.sys.SystemFs } {
             assert std.sys.Fs.read_link("$tc_root/default")? == "toolchains/v0.1.2"
         }
@@ -1081,7 +1081,7 @@ test "toolchain_update_exec_with allows symlinked HOME ancestor for managed inst
             upd_restore_var(TOOLCHAIN_OFFLINE_ENV, prev_offline)
             upd_restore_var(TOOLCHAIN_REPO_ENV, prev_repo)
         }
-        let raw_root = std.os.temp_dir(host_temp_dir(), "blood-upd-symhome")?
+        let raw_root = std.os.temp_dir(host_temp_dir(), "luce-upd-symhome")?
         defer upd_rm_rf(raw_root)
         let Option.Some(root) = provide { std.sys.SystemFs } { (try std.sys.Fs.resolve(raw_root.clone())).ok() } else {
             assert false
@@ -1091,8 +1091,8 @@ test "toolchain_update_exec_with allows symlinked HOME ancestor for managed inst
         let project = "$root/project"
         let real_home = "$root/real-home"
         let link_home = "$root/link-home"
-        let real_tc = "$real_home/.blood"
-        let link_tc = "$link_home/.blood"
+        let real_tc = "$real_home/.luce"
+        let link_tc = "$link_home/.luce"
         upd_mkdir(ctrl.clone())?
         upd_mkdir(project.clone())?
         upd_write_fake_bins(root.clone())?
@@ -1108,11 +1108,11 @@ test "toolchain_update_exec_with allows symlinked HOME ancestor for managed inst
         upd_write("$ctrl/sums.txt", sums_line)?
         let manifest = upd_manifest("0.1.2", 100u64, sha, sha, sha, sha, "")
         upd_set_ctrl(ctrl.clone(), "200", manifest, "")?
-        let self_exe = "$real_tc/toolchains/v0.1.0/blood"
+        let self_exe = "$real_tc/toolchains/v0.1.0/luce"
         let (out, code) = toolchain_update_exec_with(false, false, "0.1.0", self_exe, link_tc, project, std.os.Os.Linux, std.os.CpuArch.X86_64)
         assert code == 0u8
         assert !out.contains("not a managed install")
-        assert out.contains("blood 0.1.0 -> 0.1.2\n")
+        assert out.contains("luce 0.1.0 -> 0.1.2\n")
         provide { std.sys.SystemFs } {
             assert std.sys.Fs.read_link("$real_tc/default")? == "toolchains/v0.1.2"
         }
@@ -1134,7 +1134,7 @@ test "update cached etag and update exec preserve POSIX trailing backslash and r
             upd_restore_var(TOOLCHAIN_OFFLINE_ENV, prev_offline)
             upd_restore_var(TOOLCHAIN_REPO_ENV, prev_repo)
         }
-        let raw_root = std.os.temp_dir(host_temp_dir(), "blood-upd-rootnorm")?
+        let raw_root = std.os.temp_dir(host_temp_dir(), "luce-upd-rootnorm")?
         defer upd_rm_rf(raw_root)
         let Option.Some(root) = provide { std.sys.SystemFs } { (try std.sys.Fs.resolve(raw_root.clone())).ok() } else {
             assert false
@@ -1185,7 +1185,7 @@ test "update cached etag and update exec preserve POSIX trailing backslash and r
         let h1 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         let manifest = upd_manifest("0.1.2", 100u64, h1, h1, h1, h1, "")
         upd_set_ctrl(ctrl.clone(), "200", manifest, "")?
-        let self_exe = "$root_plain/toolchains/v0.1.0/blood"
+        let self_exe = "$root_plain/toolchains/v0.1.0/luce"
         let (fs_root_out, fs_root_code) = toolchain_update_exec_with(false, false, "0.1.0", self_exe.clone(), "/", project.clone(), std.os.Os.Linux, std.os.CpuArch.X86_64)
         assert fs_root_code == 2u8
         assert fs_root_out.contains("filesystem root")
@@ -1206,7 +1206,7 @@ test "driveUpdateC64C67" {
     provide { std.sys.LuceOs } {
         let prev_repo = upd_env_var(TOOLCHAIN_REPO_ENV)
         defer upd_restore_var(TOOLCHAIN_REPO_ENV, prev_repo)
-        host_setenv(TOOLCHAIN_REPO_ENV, "anomalyco/blood")
+        host_setenv(TOOLCHAIN_REPO_ENV, "anomalyco/luce")
 
         // Windows partial-rollout dispatcher hint keeps install flags and activation guidance.
         let h_hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -1214,7 +1214,7 @@ test "driveUpdateC64C67" {
         let win_root_opt: Option<str> = Option.None
         let probe: u64 = 0u64
         while probe < 2000u64 && win_root_opt is Option.None {
-            let candidate = "C:\\Users\\dev\\Blood_${probe}"
+            let candidate = "C:\\Users\\dev\\Luce_${probe}"
             if update_rollout_bucket(candidate, "0.1.2") >= 25u8 {
                 win_root_opt = Option<str>.Some(candidate.clone())
             }
@@ -1224,17 +1224,17 @@ test "driveUpdateC64C67" {
             assert false
             return
         }
-        let win_exe = "${win_root}\\toolchains\\v0.1.0\\bin\\blood.exe"
+        let win_exe = "${win_root}\\toolchains\\v0.1.0\\bin\\luce.exe"
         let (hint_out, hint_code) = update_handle_body(false, "0.1.0", win_exe, win_root, "https://release.invalid", ".", std.os.Os.Windows, "windows-x64", partial_manifest, Option<str>.None)
         assert hint_code == 0u8
         assert hint_out.contains("rolling out (25%)")
         assert hint_out.contains("-NoPathUpdate")
         assert hint_out.contains("$$env:LUCE_TOOLCHAIN = '0.1.2'")
-        assert hint_out.contains("blood toolchain use 0.1.2")
+        assert hint_out.contains("luce toolchain use 0.1.2")
         assert !hint_out.contains("\n\n")
 
         // Non-dispatcher Windows and POSIX partial-rollout hints omit activation guidance.
-        let (win_standalone_out, win_standalone_code) = update_handle_body(false, "0.1.0", "C:\\Blood\\bin\\blood.exe", win_root, "https://release.invalid", ".", std.os.Os.Windows, "windows-x64", partial_manifest, Option<str>.None)
+        let (win_standalone_out, win_standalone_code) = update_handle_body(false, "0.1.0", "C:\\Luce\\bin\\luce.exe", win_root, "https://release.invalid", ".", std.os.Os.Windows, "windows-x64", partial_manifest, Option<str>.None)
         assert win_standalone_code == 0u8
         assert win_standalone_out.contains("rolling out (25%)")
         assert win_standalone_out.contains("install.ps1")
@@ -1243,7 +1243,7 @@ test "driveUpdateC64C67" {
         let posix_root_opt: Option<str> = Option.None
         let probe_posix: u64 = 0u64
         while probe_posix < 2000u64 && posix_root_opt is Option.None {
-            let candidate = "/home/dev/.blood_${probe_posix}"
+            let candidate = "/home/dev/.luce_${probe_posix}"
             if update_rollout_bucket(candidate, "0.1.2") >= 25u8 {
                 posix_root_opt = Option<str>.Some(candidate.clone())
             }
@@ -1253,63 +1253,63 @@ test "driveUpdateC64C67" {
             assert false
             return
         }
-        let (posix_hint_out, posix_hint_code) = update_handle_body(false, "0.1.0", "/home/dev/.blood/bin/blood", posix_root, "https://release.invalid", ".", std.os.Os.Linux, "linux-x64", partial_manifest, Option<str>.None)
+        let (posix_hint_out, posix_hint_code) = update_handle_body(false, "0.1.0", "/home/dev/.luce/bin/luce", posix_root, "https://release.invalid", ".", std.os.Os.Linux, "linux-x64", partial_manifest, Option<str>.None)
         assert posix_hint_code == 0u8
         assert posix_hint_out.contains("rolling out (25%)")
-        assert posix_hint_out.contains("'blood toolchain install 0.1.2'")
+        assert posix_hint_out.contains("'luce toolchain install 0.1.2'")
         assert !posix_hint_out.contains("Then activate it")
         assert !posix_hint_out.contains("\n\n")
 
         // Managed-install root matching rejects drive-relative, incomplete, and mismatched roots.
-        assert update_is_managed_install_for(PathStyle.Windows, "C:\\Blood\\toolchains\\v0.1.0\\blood.exe", "C:\\Blood")
-        assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Blood\\toolchains\\v0.1.0\\blood.exe", "\\\\?\\C:\\Blood")
-        assert !update_is_managed_install_for(PathStyle.Windows, "C:", "C:\\toolchains\\v0.1.0\\bin\\blood.exe")
-        assert !update_is_managed_install_for(PathStyle.Windows, "C:\\toolchains\\v0.1.0\\bin\\blood.exe", "C:")
-        assert !update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\toolchains\\v0.1.0\\bin\\blood.exe", "\\\\?\\C:")
-        assert !update_is_managed_install_for(PathStyle.Windows, "D:\\Blood\\toolchains\\v0.1.0\\blood.exe", "C:\\Blood")
-        assert !update_is_managed_install_for(PathStyle.Windows, "C:\\Blood\\toolchains\\v0.1.0\\blood.exe", "D:\\Blood")
-        assert !update_is_managed_install_for(PathStyle.Windows, "\\\\?\\UNC\\srv\\share\\toolchains\\v0.1.0\\blood.exe", "\\\\?\\UNC\\srv")
-        assert update_is_managed_install_for(PathStyle.Windows, "\\\\srv\\share\\Blood\\toolchains\\v0.1.0\\blood.exe", "\\\\srv\\share\\Blood")
-        assert update_is_managed_install_for(PathStyle.Windows, "\\\\srv\\share\\toolchains\\v0.1.0\\blood.exe", "\\\\srv\\share")
-        assert update_is_managed_install_for(PathStyle.Windows, "\\\\srv\\share\\toolchains\\v0.1.0\\blood.exe", "//srv/share")
-        assert update_is_managed_install_for(PathStyle.Windows, "\\\\srv\\share\\toolchains\\v0.1.0\\blood.exe", "\\\\srv\\share\\")
-        assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\UNC\\srv\\share\\toolchains\\v0.1.0\\blood.exe", "\\\\?\\UNC\\srv\\share")
-        assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\UNC\\srv\\share\\toolchains\\v0.1.0\\blood.exe", "\\\\?\\UNC\\srv\\share\\")
-        assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\Volume{abc}\\toolchains\\v0.1.0\\blood.exe", "\\\\?\\Volume{abc}")
-        assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Blood\\toolchains\\v0.1.0\\blood.exe", "\\\\?\\c:\\Blood")
-        assert !update_is_managed_install_for(PathStyle.Windows, "\\\\.\\C:\\toolchains\\v0.1.0\\blood.exe", "\\\\.\\C:")
-        assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Blood\\toolchains\\v0.1.0\\blood.exe", "\\\\?\\c:\\blood")
+        assert update_is_managed_install_for(PathStyle.Windows, "C:\\Luce\\toolchains\\v0.1.0\\luce.exe", "C:\\Luce")
+        assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Luce\\toolchains\\v0.1.0\\luce.exe", "\\\\?\\C:\\Luce")
+        assert !update_is_managed_install_for(PathStyle.Windows, "C:", "C:\\toolchains\\v0.1.0\\bin\\luce.exe")
+        assert !update_is_managed_install_for(PathStyle.Windows, "C:\\toolchains\\v0.1.0\\bin\\luce.exe", "C:")
+        assert !update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\toolchains\\v0.1.0\\bin\\luce.exe", "\\\\?\\C:")
+        assert !update_is_managed_install_for(PathStyle.Windows, "D:\\Luce\\toolchains\\v0.1.0\\luce.exe", "C:\\Luce")
+        assert !update_is_managed_install_for(PathStyle.Windows, "C:\\Luce\\toolchains\\v0.1.0\\luce.exe", "D:\\Luce")
+        assert !update_is_managed_install_for(PathStyle.Windows, "\\\\?\\UNC\\srv\\share\\toolchains\\v0.1.0\\luce.exe", "\\\\?\\UNC\\srv")
+        assert update_is_managed_install_for(PathStyle.Windows, "\\\\srv\\share\\Luce\\toolchains\\v0.1.0\\luce.exe", "\\\\srv\\share\\Luce")
+        assert update_is_managed_install_for(PathStyle.Windows, "\\\\srv\\share\\toolchains\\v0.1.0\\luce.exe", "\\\\srv\\share")
+        assert update_is_managed_install_for(PathStyle.Windows, "\\\\srv\\share\\toolchains\\v0.1.0\\luce.exe", "//srv/share")
+        assert update_is_managed_install_for(PathStyle.Windows, "\\\\srv\\share\\toolchains\\v0.1.0\\luce.exe", "\\\\srv\\share\\")
+        assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\UNC\\srv\\share\\toolchains\\v0.1.0\\luce.exe", "\\\\?\\UNC\\srv\\share")
+        assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\UNC\\srv\\share\\toolchains\\v0.1.0\\luce.exe", "\\\\?\\UNC\\srv\\share\\")
+        assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\Volume{abc}\\toolchains\\v0.1.0\\luce.exe", "\\\\?\\Volume{abc}")
+        assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Luce\\toolchains\\v0.1.0\\luce.exe", "\\\\?\\c:\\Luce")
+        assert !update_is_managed_install_for(PathStyle.Windows, "\\\\.\\C:\\toolchains\\v0.1.0\\luce.exe", "\\\\.\\C:")
+        assert update_is_managed_install_for(PathStyle.Windows, "\\\\?\\C:\\Luce\\toolchains\\v0.1.0\\luce.exe", "\\\\?\\c:\\luce")
 
         // Standalone Windows install root keeps verbatim literal segments and rejects traversal.
-        assert update_win_install_root("\\\\?\\C:\\a/b\\bin\\blood.exe", "", "0.1.2") == Option.Some(("\\\\?\\C:\\a/b", false))
-        assert update_win_install_root("\\\\?\\C:\\evil/bin/blood.exe", "", "0.1.2") is Option.None
-        assert update_win_install_root("\\\\?\\C:\\a\\..\\b\\bin\\blood.exe", "", "0.1.2") is Option.None
-        assert update_win_install_root("C:/Blood/bin/blood.exe", "", "0.1.2") == Option.Some(("C:\\Blood", false))
-        assert update_win_install_root("\\\\?\\C:\\a/../b\\bin\\blood.exe", "", "0.1.2") == Option.Some(("\\\\?\\C:\\a/../b", false))
-        assert update_win_install_root("\\\\?\\C:\\a/\\bin\\blood.exe", "", "0.1.2") == Option.Some(("\\\\?\\C:\\a/", false))
-        assert update_win_install_root("C:\\bin\\blood.exe", "", "0.1.2") is Option.None
-        assert update_win_install_root("\\\\?\\C:\\bin\\blood.exe", "", "0.1.2") is Option.None
-        assert update_win_install_root("\\\\srv\\share\\bin\\blood.exe", "", "0.1.2") is Option.None
-        assert update_win_install_root("\\\\?\\UNC\\srv\\share\\bin\\blood.exe", "", "0.1.2") is Option.None
-        assert update_win_install_root("///bin/blood.exe", "", "0.1.2") is Option.None
-        assert update_win_install_root("\\\\\\bin\\blood.exe", "", "0.1.2") is Option.None
-        assert update_win_install_root("////bin/blood.exe", "", "0.1.2") is Option.None
-        assert update_win_install_root("\\\\\\\\bin\\blood.exe", "", "0.1.2") is Option.None
+        assert update_win_install_root("\\\\?\\C:\\a/b\\bin\\luce.exe", "", "0.1.2") == Option.Some(("\\\\?\\C:\\a/b", false))
+        assert update_win_install_root("\\\\?\\C:\\evil/bin/luce.exe", "", "0.1.2") is Option.None
+        assert update_win_install_root("\\\\?\\C:\\a\\..\\b\\bin\\luce.exe", "", "0.1.2") is Option.None
+        assert update_win_install_root("C:/Luce/bin/luce.exe", "", "0.1.2") == Option.Some(("C:\\Luce", false))
+        assert update_win_install_root("\\\\?\\C:\\a/../b\\bin\\luce.exe", "", "0.1.2") == Option.Some(("\\\\?\\C:\\a/../b", false))
+        assert update_win_install_root("\\\\?\\C:\\a/\\bin\\luce.exe", "", "0.1.2") == Option.Some(("\\\\?\\C:\\a/", false))
+        assert update_win_install_root("C:\\bin\\luce.exe", "", "0.1.2") is Option.None
+        assert update_win_install_root("\\\\?\\C:\\bin\\luce.exe", "", "0.1.2") is Option.None
+        assert update_win_install_root("\\\\srv\\share\\bin\\luce.exe", "", "0.1.2") is Option.None
+        assert update_win_install_root("\\\\?\\UNC\\srv\\share\\bin\\luce.exe", "", "0.1.2") is Option.None
+        assert update_win_install_root("///bin/luce.exe", "", "0.1.2") is Option.None
+        assert update_win_install_root("\\\\\\bin\\luce.exe", "", "0.1.2") is Option.None
+        assert update_win_install_root("////bin/luce.exe", "", "0.1.2") is Option.None
+        assert update_win_install_root("\\\\\\\\bin\\luce.exe", "", "0.1.2") is Option.None
 
         // Windows verbatim roots join manifest control files and UPGRADE.md with backslashes.
-        let (win_headers, win_body) = update_manifest_paths_for("\\\\?\\C:\\tmp\\blood-upd", PathStyle.Windows)
-        assert win_headers == "\\\\?\\C:\\tmp\\blood-upd\\headers.txt"
-        assert win_body == "\\\\?\\C:\\tmp\\blood-upd\\body.json"
-        let (win_headers2, win_body2) = update_manifest_paths_for("\\\\?\\C:\\Blood", PathStyle.Windows)
-        assert win_headers2 == "\\\\?\\C:\\Blood\\headers.txt"
-        assert win_body2 == "\\\\?\\C:\\Blood\\body.json"
-        assert update_upgrade_guide_path_for("\\\\?\\C:\\Blood", "0.1.2", PathStyle.Windows) == "\\\\?\\C:\\Blood\\toolchains\\v0.1.2\\share\\migrations\\UPGRADE.md"
-        assert update_upgrade_guide_path_for("\\\\?\\C:\\tmp\\blood-upd", "0.1.2", PathStyle.Windows) == "\\\\?\\C:\\tmp\\blood-upd\\toolchains\\v0.1.2\\share\\migrations\\UPGRADE.md"
-        assert update_upgrade_guide_path_for("/home/user/.blood", "0.1.2", PathStyle.Posix) == "/home/user/.blood/toolchains/v0.1.2/share/migrations/UPGRADE.md"
+        let (win_headers, win_body) = update_manifest_paths_for("\\\\?\\C:\\tmp\\luce-upd", PathStyle.Windows)
+        assert win_headers == "\\\\?\\C:\\tmp\\luce-upd\\headers.txt"
+        assert win_body == "\\\\?\\C:\\tmp\\luce-upd\\body.json"
+        let (win_headers2, win_body2) = update_manifest_paths_for("\\\\?\\C:\\Luce", PathStyle.Windows)
+        assert win_headers2 == "\\\\?\\C:\\Luce\\headers.txt"
+        assert win_body2 == "\\\\?\\C:\\Luce\\body.json"
+        assert update_upgrade_guide_path_for("\\\\?\\C:\\Luce", "0.1.2", PathStyle.Windows) == "\\\\?\\C:\\Luce\\toolchains\\v0.1.2\\share\\migrations\\UPGRADE.md"
+        assert update_upgrade_guide_path_for("\\\\?\\C:\\tmp\\luce-upd", "0.1.2", PathStyle.Windows) == "\\\\?\\C:\\tmp\\luce-upd\\toolchains\\v0.1.2\\share\\migrations\\UPGRADE.md"
+        assert update_upgrade_guide_path_for("/home/user/.luce", "0.1.2", PathStyle.Posix) == "/home/user/.luce/toolchains/v0.1.2/share/migrations/UPGRADE.md"
 
         // ETag cache writes atomically through a DirFd and refuses symlinked roots/files.
         if !std.os.windows() && !(std.os.target() is .Wasm) {
-            let root = std.os.temp_dir(host_temp_dir(), "blood-upd-etag")?
+            let root = std.os.temp_dir(host_temp_dir(), "luce-upd-etag")?
             defer upd_rm_rf(root)
             let tc = "$root/tc"
             upd_mkdir(tc)?
@@ -1375,13 +1375,13 @@ test "driveUpdateC64C67" {
 test "update_write_cached_etag creates missing parent directories and persists ETag" {
     if std.os.target() is .Wasm { return }
     provide { std.sys.LuceOs } {
-        let raw_root = std.os.temp_dir(host_temp_dir(), "blood-upd-etag-mkdir")?
+        let raw_root = std.os.temp_dir(host_temp_dir(), "luce-upd-etag-mkdir")?
         defer upd_rm_rf(raw_root)
         let root = provide { std.sys.SystemFs } { (try std.sys.Fs.resolve(raw_root)).ok() } ?? raw_root.clone()
         let base_url = "https://release.invalid"
 
         // Neither the parent nor the leaf toolchain root exists yet (e.g. fresh %LOCALAPPDATA%\Luce).
-        let missing_tc = "$root/nested/Blood"
+        let missing_tc = "$root/nested/Luce"
         assert update_read_cached_etag(missing_tc, "0.1.0", base_url) is .None
         update_write_cached_etag(missing_tc, "0.1.0", base_url, "\"etag-created\"")
         assert update_read_cached_etag(missing_tc, "0.1.0", base_url) == .Some("\"etag-created\"")
@@ -1400,7 +1400,7 @@ test "update_write_cached_etag creates missing parent directories and persists E
         upd_write(file_parent, "keep\n")?
         update_write_cached_etag(file_parent, "0.1.0", base_url, "\"etag-file-root\"")
         assert update_read_cached_etag(file_parent, "0.1.0", base_url) is .None
-        let blocked_tc = "$file_parent/Blood"
+        let blocked_tc = "$file_parent/Luce"
         update_write_cached_etag(blocked_tc, "0.1.0", base_url, "\"etag-blocked\"")
         assert update_read_cached_etag(blocked_tc, "0.1.0", base_url) is .None
         assert upd_read(file_parent)? == "keep\n"
@@ -1411,9 +1411,9 @@ test "update_write_cached_etag creates missing parent directories and persists E
             upd_mkdir(outside)?
             let sym_parent = "$root/sym-parent"
             provide { std.sys.SystemFs } { std.sys.Fs.symlink(outside, sym_parent)? }
-            let via_sym = "$sym_parent/Blood"
+            let via_sym = "$sym_parent/Luce"
             update_write_cached_etag(via_sym, "0.1.0", base_url, "\"etag-sym-parent\"")
-            assert provide { std.sys.SystemFs } { (try std.sys.Fs.lstat("$outside/Blood")).ok() is .None }
+            assert provide { std.sys.SystemFs } { (try std.sys.Fs.lstat("$outside/Luce")).ok() is .None }
         }
     }
 }

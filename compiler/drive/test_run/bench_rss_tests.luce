@@ -2,7 +2,7 @@
 /// verifies that each benchmark's reported `peak_rss_bytes` reflects only that benchmark child's
 /// own post-`execve` high-water RSS, not the parent `luce` compiler's RSS or a prior allocating
 /// benchmark's RSS.
-namespace blood.drive;
+namespace luce.drive;
 
 @derive(std.Json)
 priv struct BenchRssJsonRow {
@@ -19,7 +19,7 @@ priv struct BenchRssJsonEnvelope {
 
 priv fn br_repo_root() -> str needs { std.sys.Fs } {
     for prefix in ["", "../", "../../"] {
-        if std.sys.Fs.exists("${prefix}std/perf.blood") ?? false {
+        if std.sys.Fs.exists("${prefix}std/perf.luce") ?? false {
             return prefix.clone()
         }
     }
@@ -34,7 +34,7 @@ priv fn br_copy_std_tree(src: str, dst: str) needs { std.sys.Fs } fails { std.sy
         let dp = "$dst/${e.name}"
         if e.kind is std.sys.FileKind.Dir {
             br_copy_std_tree(sp, dp)?
-        } else if e.name.ends_with(".blood") && !e.name.ends_with("_tests.blood") && e.name != "tests.blood" {
+        } else if e.name.ends_with(".luce") && !e.name.ends_with("_tests.luce") && e.name != "tests.luce" {
             let bytes = std.sys.Fs.read(sp)?
             std.sys.Fs.write(dp, bytes)?
         }
@@ -45,14 +45,14 @@ priv fn br_run_bench(
     root: str,
     inv: CliInvocation,
     mut lib: QueryStd,
-    id: blood.emit.BinaryIdentity,
-) -> blood.diag.Rendered needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
-    blood.dev_x64.enable_test_host_override()
-    let prof = blood.drive_core.RunProfile.with_sink(.Off)
+    id: luce.emit.BinaryIdentity,
+) -> luce.diag.Rendered needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
+    luce.dev_x64.enable_test_host_override()
+    let prof = luce.drive_core.RunProfile.with_sink(.Off)
     try { exec_bench_v2(inv, root, mut lib, id, mut prof)? } catch {
-        blood.drive_core.IoFailed { path, code } => b2b_fault(blood.drive_core.IoFailed { path, code })
-        blood.drive_core.BackingRefused { dir, .. } => blood.diag.Rendered { text: "error: $dir: backing refused\n", code: 2u8 }
-        blood.drive_core.Corrupt { what, at } => blood.diag.Rendered { text: "error: corrupt $what at $at\n", code: 2u8 }
+        luce.drive_core.IoFailed { path, code } => b2b_fault(luce.drive_core.IoFailed { path, code })
+        luce.drive_core.BackingRefused { dir, .. } => luce.diag.Rendered { text: "error: $dir: backing refused\n", code: 2u8 }
+        luce.drive_core.Corrupt { what, at } => luce.diag.Rendered { text: "error: corrupt $what at $at\n", code: 2u8 }
     }
 }
 
@@ -69,7 +69,7 @@ test "bench: peak_rss_bytes is isolated from parent compiler RSS and prior alloc
     if std.os.target_os() >= 2u8 { return }
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         let repo = br_repo_root()
-        if !(std.sys.Fs.exists("${repo}std/perf.blood") ?? false) { return }
+        if !(std.sys.Fs.exists("${repo}std/perf.luce") ?? false) { return }
 
         // Bloat this parent process by 64 MiB so its mm->hiwater_rss sits far above a tiny
         // benchmark child; Linux `getrusage(RUSAGE_SELF)` in the child would inherit this floor.
@@ -79,23 +79,23 @@ test "bench: peak_rss_bytes is isolated from parent compiler RSS and prior alloc
         let parent_peak: u64 = std.perf.peak_rss_bytes() ?? 0u64
         assert parent_peak >= 67_108_864u64
 
-        let dir = blood.drive_core.scratch_work_dir("bench-rss-iso")?
+        let dir = luce.drive_core.scratch_work_dir("bench-rss-iso")?
         defer { let _ = try { std.os.remove_all(dir)?; true } catch { std.os.Errno { .. } => false } }
         let root = "$dir/ws"
-        let base = blood.Hash { a: 10, b: 39, c: 10, d: 39 }
+        let base = luce.Hash { a: 10, b: 39, c: 10, d: 39 }
         let (std_lib, id) = match tgt_std_store(repo, base) {
             Option.Some((lib, run_id)) => {
-                b2b_put(root, "workspace.blood", "Workspace { members: [\"app\"] }\n")
+                b2b_put(root, "workspace.luce", "Workspace { members: [\"app\"] }\n")
                 (lib, run_id)
             }
             Option.None => {
                 br_copy_std_tree("${repo}std", "$root/std")?
-                b2b_put(root, "std/package.blood", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/\"] }] }\n")
-                b2b_put(root, "workspace.blood", "Workspace { members: [\"std\", \"app\"] }\n")
-                (QueryStd {}, blood.emit.BinaryIdentity.from_hash(base, "")?)
+                b2b_put(root, "std/package.luce", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/\"] }] }\n")
+                b2b_put(root, "workspace.luce", "Workspace { members: [\"std\", \"app\"] }\n")
+                (QueryStd {}, luce.emit.BinaryIdentity.from_hash(base, "")?)
             }
         }
-        b2b_put(root, "app/package.blood", "Package { name: \"app\" }\n")
+        b2b_put(root, "app/package.luce", "Package { name: \"app\" }\n")
         let bench_src = std.text.join([
             "namespace app;",
             "",
@@ -122,17 +122,17 @@ test "bench: peak_rss_bytes is isolated from parent compiler RSS and prior alloc
             "}",
             "",
         ], "\n")
-        b2b_put(root, "app/main.blood", bench_src)
+        b2b_put(root, "app/main.luce", bench_src)
 
         let req = BenchRequest {
-            opts: blood.runner.BenchOptions {
+            opts: luce.runner.BenchOptions {
                 samples: 2u64,
                 warmup_ms: Option.Some(0u64),
                 min_ms: Option.Some(1u64),
             },
         }
         let inv = CliInvocation {
-            format: blood.diag.RenderFormat.Json,
+            format: luce.diag.RenderFormat.Json,
             ..b2b_inv("$dir/db", Command.Bench { req })
         }
         let out = br_run_bench(root.clone(), inv, mut std_lib, id)

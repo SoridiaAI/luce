@@ -2,10 +2,10 @@
 /// and nested-struct invalidation, scoped `luce check <name>` reachability across files, and
 /// post-monomorphization `layout_fault` across filtered VM tests and `--dev` / LLVM builds
 /// (including phantom vs. stored generic wrapper arguments and cross-function instantiation).
-namespace blood.drive
+namespace luce.drive
 
-priv fn write_repr_nopad_file(mut disk: blood.drive_core.Disk, path: str, text: str) fails { blood.drive_core.IoFailed } {
-    blood.drive_core.disk_replace(mut disk, path, std.bytes.of_str(text))?
+priv fn write_repr_nopad_file(mut disk: luce.drive_core.Disk, path: str, text: str) fails { luce.drive_core.IoFailed } {
+    luce.drive_core.disk_replace(mut disk, path, std.bytes.of_str(text))?
 }
 
 priv fn repr_nopad_receipt_has_refusal(r: K2Receipt, needle: str) -> bool {
@@ -22,59 +22,59 @@ priv fn repr_nopad_receipt_has_refusal(r: K2Receipt, needle: str) -> bool {
 
 test "cli check: @repr(C, nopad) reports definition spans, accepts valid structs, and rechecks on nested edit" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        let base = blood.drive_core.host_temp_dir()
-        let dir = std.os.temp_dir(base, "blood-repr-nopad")?
+        let base = luce.drive_core.host_temp_dir()
+        let dir = std.os.temp_dir(base, "luce-repr-nopad")?
         defer { let _ = (try std.os.remove_all(dir)).ok() }
         let root = "$dir/proj"
         let db = "$dir/db"
         std.os.mkdir_all("$root/src")?
-        let disk = blood.drive_core.system_disk()
-        write_repr_nopad_file(mut disk, "$root/package.blood", "Package {\n    name: \"app\"\n    batches: [Batch { name: \"app\", include: [\"src/*.blood\"] }]\n}\n")?
-        write_repr_nopad_file(mut disk, "$root/src/inner.blood", "namespace app\n@repr(C)\npub struct Inner {\n    pub a: u8\n}\n")?
-        write_repr_nopad_file(mut disk, "$root/src/outer.blood", "namespace app\n@repr(C, nopad)\npub struct Outer {\n    pub tag: u8\n    pub inner: Inner\n}\n@repr(C, nopad)\npub struct Tight {\n    pub a: u64\n    pub b: u32\n    pub c: u32\n}\n")?
+        let disk = luce.drive_core.system_disk()
+        write_repr_nopad_file(mut disk, "$root/package.luce", "Package {\n    name: \"app\"\n    batches: [Batch { name: \"app\", include: [\"src/*.luce\"] }]\n}\n")?
+        write_repr_nopad_file(mut disk, "$root/src/inner.luce", "namespace app\n@repr(C)\npub struct Inner {\n    pub a: u8\n}\n")?
+        write_repr_nopad_file(mut disk, "$root/src/outer.luce", "namespace app\n@repr(C, nopad)\npub struct Outer {\n    pub tag: u8\n    pub inner: Inner\n}\n@repr(C, nopad)\npub struct Tight {\n    pub a: u64\n    pub b: u32\n    pub c: u32\n}\n")?
 
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 0x90a1, b: 0x5c, c: 0x17, d: 0x04 }, "")?
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 0x90a1, b: 0x5c, c: 0x17, d: 0x04 }, "")?
         let lib = QueryStd {}
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
         let ok_res = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }, root, mut lib, id, mut prof)?
         assert ok_res.code == 0
 
         // Edit only inner.luce so unchanged Outer in outer.luce now requires padding.
-        write_repr_nopad_file(mut disk, "$root/src/inner.blood", "namespace app\n@repr(C)\npub struct Inner {\n    pub a: u32\n}\n")?
+        write_repr_nopad_file(mut disk, "$root/src/inner.luce", "namespace app\n@repr(C)\npub struct Inner {\n    pub a: u32\n}\n")?
         let nested_res = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }, root, mut lib, id, mut prof)?
         assert nested_res.code == 1
         assert nested_res.text.contains("invalid_repr")
         assert nested_res.text.contains("app.Outer")
-        assert nested_res.text.contains("outer.blood:5:")
+        assert nested_res.text.contains("outer.luce:5:")
         assert nested_res.text.contains("3 padding bytes")
         assert !nested_res.text.contains("fn_")
 
         // Restore inner.luce and add internal, trailing, and @align(N) padding regressions.
-        write_repr_nopad_file(mut disk, "$root/src/inner.blood", "namespace app\n@repr(C)\npub struct Inner {\n    pub a: u8\n}\n")?
-        write_repr_nopad_file(mut disk, "$root/src/bad.blood", "namespace app\n@repr(C, nopad)\npub struct BadInternal {\n    pub a: u8\n    pub b: u64\n}\n@repr(C, nopad)\npub struct BadTail {\n    pub a: u64\n    pub b: u8\n}\n@repr(C, nopad)\n@align(16)\npub struct BadAlign {\n    pub a: u64\n}\n")?
+        write_repr_nopad_file(mut disk, "$root/src/inner.luce", "namespace app\n@repr(C)\npub struct Inner {\n    pub a: u8\n}\n")?
+        write_repr_nopad_file(mut disk, "$root/src/bad.luce", "namespace app\n@repr(C, nopad)\npub struct BadInternal {\n    pub a: u8\n    pub b: u64\n}\n@repr(C, nopad)\npub struct BadTail {\n    pub a: u64\n    pub b: u8\n}\n@repr(C, nopad)\n@align(16)\npub struct BadAlign {\n    pub a: u64\n}\n")?
         let bad_res = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Json, cmd: .Check { names: [] } }, root, mut lib, id, mut prof)?
         assert bad_res.code == 1
         let rep = std.json.decode<V2Report>(std.text.trim(bad_res.text))?
         assert !rep.ok && rep.diagnostics.len() == 3
         let joined = std.text.join(rep.diagnostics, "\n")
-        assert joined.contains("bad.blood:5:") && joined.contains("app.BadInternal")
-        assert joined.contains("bad.blood:8:") && joined.contains("app.BadTail")
-        assert joined.contains("bad.blood:14:") && joined.contains("app.BadAlign")
+        assert joined.contains("bad.luce:5:") && joined.contains("app.BadInternal")
+        assert joined.contains("bad.luce:8:") && joined.contains("app.BadTail")
+        assert joined.contains("bad.luce:14:") && joined.contains("app.BadAlign")
         assert !joined.contains("fn_")
     }
 }
 
 test "cli scoped check, filtered vm test, and dev build reject reachable @repr(C, nopad) structs" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        let base = blood.drive_core.host_temp_dir()
-        let dir = std.os.temp_dir(base, "blood-repr-nopad-scoped")?
+        let base = luce.drive_core.host_temp_dir()
+        let dir = std.os.temp_dir(base, "luce-repr-nopad-scoped")?
         defer { let _ = (try std.os.remove_all(dir)).ok() }
         let root = "$dir/proj"
         let db = "$dir/db"
         std.os.mkdir_all("$root/src")?
-        let disk = blood.drive_core.system_disk()
-        write_repr_nopad_file(mut disk, "$root/package.blood", "Package {\n    name: \"app\"\n    batches: [Batch { name: \"app\", include: [\"src/*.blood\"] }]\n}\n")?
-        write_repr_nopad_file(mut disk, "$root/src/padded.blood", """
+        let disk = luce.drive_core.system_disk()
+        write_repr_nopad_file(mut disk, "$root/package.luce", "Package {\n    name: \"app\"\n    batches: [Batch { name: \"app\", include: [\"src/*.luce\"] }]\n}\n")?
+        write_repr_nopad_file(mut disk, "$root/src/padded.luce", """
             namespace app
             @repr(C, nopad)
             pub struct Padded {
@@ -98,7 +98,7 @@ test "cli scoped check, filtered vm test, and dev build reject reachable @repr(C
                 pub inner: Padded
             }
         """)?
-        write_repr_nopad_file(mut disk, "$root/src/main.blood", """
+        write_repr_nopad_file(mut disk, "$root/src/main.luce", """
             namespace app
             pub fn clean_fn() -> u8 { 1 }
             pub fn use_holder() -> u8 {
@@ -112,9 +112,9 @@ test "cli scoped check, filtered vm test, and dev build reject reachable @repr(C
             test "hits_padded" { let _ = use_holder() }
         """)?
 
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 0x90a2, b: 0x5c, c: 0x17, d: 0x05 }, "")?
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 0x90a2, b: 0x5c, c: 0x17, d: 0x05 }, "")?
         let lib = QueryStd {}
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
 
         let clean = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: ["app.clean_fn"] } }, root, mut lib, id, mut prof)?
         assert clean.code == 0
@@ -143,20 +143,20 @@ test "cli scoped check, filtered vm test, and dev build reject reachable @repr(C
 
 test "cli vm, dev build, and ir emit validate generic @repr(C, nopad) instantiations while skipping phantom args" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        let base = blood.drive_core.host_temp_dir()
-        let dir = std.os.temp_dir(base, "blood-repr-nopad-gen")?
+        let base = luce.drive_core.host_temp_dir()
+        let dir = std.os.temp_dir(base, "luce-repr-nopad-gen")?
         defer { let _ = (try std.os.remove_all(dir)).ok() }
         let root = "$dir/proj"
         let db = "$dir/db"
         std.os.mkdir_all("$root/src")?
         std.os.mkdir_all("$root/std")?
-        let disk = blood.drive_core.system_disk()
+        let disk = luce.drive_core.system_disk()
         // `fn()` values pull the three buffer-glue runtime hooks during closed linking.
-        write_repr_nopad_file(mut disk, "$root/workspace.blood", "Workspace { members: [\"std\", \".\"] }\n")?
-        write_repr_nopad_file(mut disk, "$root/std/package.blood", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/*.blood\"] }] }\n")?
-        write_repr_nopad_file(mut disk, "$root/std/rt.blood", "namespace std.rt\npub fn buf_copy_val_aligned(old_data: u64, alloc_len: u64, copy_len: u64, elem_size: u64, elem_align: u64, site: u64) -> (u64, u64, u64) { (0, 0, 0) }\npub fn buf_flush() {}\npub fn buf_free_sized(addr: u64, cap: u64, elem_size: u64) {}\n")?
-        write_repr_nopad_file(mut disk, "$root/package.blood", "Package {\n    name: \"app\"\n    batches: [Batch { name: \"app\", include: [\"src/*.blood\"] }]\n}\n")?
-        write_repr_nopad_file(mut disk, "$root/src/main.blood", """
+        write_repr_nopad_file(mut disk, "$root/workspace.luce", "Workspace { members: [\"std\", \".\"] }\n")?
+        write_repr_nopad_file(mut disk, "$root/std/package.luce", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/*.luce\"] }] }\n")?
+        write_repr_nopad_file(mut disk, "$root/std/rt.luce", "namespace std.rt\npub fn buf_copy_val_aligned(old_data: u64, alloc_len: u64, copy_len: u64, elem_size: u64, elem_align: u64, site: u64) -> (u64, u64, u64) { (0, 0, 0) }\npub fn buf_flush() {}\npub fn buf_free_sized(addr: u64, cap: u64, elem_size: u64) {}\n")?
+        write_repr_nopad_file(mut disk, "$root/package.luce", "Package {\n    name: \"app\"\n    batches: [Batch { name: \"app\", include: [\"src/*.luce\"] }]\n}\n")?
+        write_repr_nopad_file(mut disk, "$root/src/main.luce", """
             namespace app
             @derive(Copy)
             @repr(transparent)
@@ -230,9 +230,9 @@ test "cli vm, dev build, and ir emit validate generic @repr(C, nopad) instantiat
             test "vm_indirect_bad" { let _ = main_indirect_bad() }
         """)?
 
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 0x90a3, b: 0x5c, c: 0x17, d: 0x06 }, "")?
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 0x90a3, b: 0x5c, c: 0x17, d: 0x06 }, "")?
         let lib = QueryStd {}
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
 
         assert qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }, root, mut lib, id, mut prof)?.code == 0
 

@@ -310,7 +310,7 @@ def analyze_binary(bin_path: pathlib.Path) -> Dict[str, Any]:
         if "llvm" in sl or sname.startswith("_ZN4llvm") or sname.startswith("_ZNK4llvm") or sname.startswith("LLVM"):
             sym_buckets["llvm_libllvm"]["count"] += 1
             sym_buckets["llvm_libllvm"]["bytes"] += sz
-        elif "blood" in sl or "luce" in sl or sname.startswith("std.") or "__blood" in sl:
+        elif "luce" in sl or sname.startswith("std.") or "__luce" in sl:
             sym_buckets["luce_code"]["count"] += 1
             sym_buckets["luce_code"]["bytes"] += sz
         elif sname.startswith("_ZNSt") or sname.startswith("_ZNKSt") or sname.startswith("__cxa") or sname.startswith("__gxx") or sname.startswith("_Unwind"):

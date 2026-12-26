@@ -1,6 +1,6 @@
 /// Differential negative cases. The ordinary Program executable and the
 /// resident supervisor run separate compilations of exactly the same BIR.
-namespace blood.dev_x64;
+namespace luce.dev_x64;
 
 fn trap_main(names: Vec<str>) -> str {
     let ir = ""
@@ -21,12 +21,12 @@ struct TrapCases {
     functions: Vec<compiler.UnitInput> = []
     names: Vec<str> = []
     imports: Set<str> = Set.new()
-    units: Vec<blood.dev.DevUnit> = []
+    units: Vec<luce.dev.DevUnit> = []
 }
 
-fn trap_cases() -> TrapCases fails { compiler.NativeGap, compiler.BodyGap, std.Malformed, blood.dev.Fallback } {
+fn trap_cases() -> TrapCases fails { compiler.NativeGap, compiler.BodyGap, std.Malformed, luce.dev.Fallback } {
     let out = TrapCases {}
-    let symbols = blood.dev.Symbols {}
+    let symbols = luce.dev.Symbols {}
     for row in compiler.TRAPS {
         let .Some(kind) = row.kind else { continue }
         let i = out.kinds.len()
@@ -55,7 +55,7 @@ fn trap_cases() -> TrapCases fails { compiler.NativeGap, compiler.BodyGap, std.M
                 let _ = out.imports.insert(r.symbol.clone())
                 symbols.imports.insert(r.symbol.clone(), .Import { provider: .Runtime, name: r.symbol.clone() })
             }
-            out.units.push(blood.dev.x64_unit(move obj, symbols)?)
+            out.units.push(luce.dev.x64_unit(move obj, symbols)?)
         }
     }
     out
@@ -64,13 +64,13 @@ fn trap_cases() -> TrapCases fails { compiler.NativeGap, compiler.BodyGap, std.M
 test "every BirTrapKind has LLVM exit, blame, origin, stdout and stderr" {
     if !std.os.linux() || !supported() { return }
     provide { std.sys.LuceOs, std.sys.SystemProcess, std.sys.SystemFs } {
-        let root = std.os.temp_dir("/tmp", "blood-trap-oracle")?
+        let root = std.os.temp_dir("/tmp", "luce-trap-oracle")?
         defer { let _ = try std.os.remove_all(root) }
         let cases = trap_cases()?
         assert cases.kinds.len() == 15
         let cc = compiler.ir_judge_cc()
-        let toolchain = try { blood.emit.probe_cc(cc.clone(), blood.drive_core.EmitPurpose.Test)?.version }
-            catch { e => fail blood.dev.Fallback { reason: "probe trap clang" } }
+        let toolchain = try { luce.emit.probe_cc(cc.clone(), luce.drive_core.EmitPurpose.Test)?.version }
+            catch { e => fail luce.dev.Fallback { reason: "probe trap clang" } }
         let rt = compiler.test_rt_input()
         let shard = compiler.emit_fn_shard(cases.functions, compiler.ShardConfig { target: rt.target.clone() })?
         compiler.shard_test_write("$root/bodies.ll", shard)?

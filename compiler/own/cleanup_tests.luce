@@ -1,12 +1,12 @@
 /// `errdefer`, and a `defer` whose action can fail, under the one strict ownership rule: what each
 /// accepts and what it refuses, by the checker's verdict or the ownership pass's. That they run
 /// as said, natively, is `compiler/eval/vm_native_cleanup_tests.luce`.
-namespace blood.own;
+namespace luce.own;
 
 pub const CLEANUP_STD: str = "linear struct Fd { raw: u64 }\nstruct Bad { n: u64 }\nstruct Boom { n: u64 }\nfn open(n: u64) -> Fd fails { Bad } { if n == 0u64 { fail Bad { n } }; Fd { raw: n } }\nfn qopen(n: u64) -> Fd { Fd { raw: n } }\nfn close(move f: Fd) fails { Bad } { let Fd { raw } = f; if raw == 7u64 { fail Bad { n: raw } } }\nfn quiet(move f: Fd) { let Fd { raw } = f }\nfn mk(n: u64) -> str { \"abc\" }\nfn chk(n: u64) -> u64 fails { Bad } { if n == 0u64 { fail Bad { n } }; n }\nfn bm(n: u64) -> u64 fails { Boom } { if n == 0u64 { fail Boom { n } }; n }\nfn flush(n: u64) fails { Bad } { if n == 9u64 { fail Bad { n } } }\nfn note(n: u64) { }\nfn opt(n: u64) -> Option<u64> { Option.Some { value: n } }\n"
 
 /// The Strict verdict on `p` of `src`, written after `CLEANUP_STD`.
-priv fn cleanup(src: str) -> str fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
+priv fn cleanup(src: str) -> str fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported } {
     compile_probe_closed("${STRICT_STD}${CLEANUP_STD}${src}", ".p")?.verdict
 }
 
@@ -65,7 +65,7 @@ test "Strict: a value read for an exit that a failing defer cancels is never han
     assert check_body_full(plain.cfg.clone(), plain.env, plain.callees, Option<u32>.None)?.facts.drops.len() == 0
 }
 
-priv fn cleanup_diag_spans(d: blood.Diag) -> (u32, Option<u32>) fails { NotFound } {
+priv fn cleanup_diag_spans(d: luce.Diag) -> (u32, Option<u32>) fails { NotFound } {
     assert d.code is .UseAfterMove
     let .Expr { id } = d.site else { fail NotFound {} }
     let mv: Option<u32> = match pd_tag_num(d.args, "move_expr") {
@@ -78,14 +78,14 @@ priv fn cleanup_diag_spans(d: blood.Diag) -> (u32, Option<u32>) fails { NotFound
 priv fn cleanup_uam_all(
     src: str,
 ) -> (Vec<(u32, Option<u32>)>, ProbeBody)
-fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
+fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported } {
     let p = compile_probe_closed("${STRICT_STD}${CLEANUP_STD}${src}", ".p")?
     assert p.verdict == "use_after_move"
     let diags = try {
         let _ = check_body_full(p.cfg.clone(), p.env, p.callees, Option<u32>.None)?
         fail NotFound {}
     } catch {
-        blood.Rejected { diags } => diags
+        luce.Rejected { diags } => diags
         _ => ?
     }
     let out: Vec<(u32, Option<u32>)> = []
@@ -96,14 +96,14 @@ fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
     (out, p)
 }
 
-priv fn cleanup_uam_spans(src: str) -> (u32, Option<u32>, ProbeBody) fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
+priv fn cleanup_uam_spans(src: str) -> (u32, Option<u32>, ProbeBody) fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported } {
     let p = compile_probe_closed("${STRICT_STD}${CLEANUP_STD}${src}", ".p")?
     assert p.verdict == "use_after_move"
     let (id, mv) = cleanup_diag_spans(pd_reject(p.cfg, p.env, p.callees)?)?
     (id, mv, p)
 }
 
-priv fn cleanup_lit_u64(g: blood.cfg.Cfg, temp: blood.cfg.TempId) -> Option<u64> {
+priv fn cleanup_lit_u64(g: luce.cfg.Cfg, temp: luce.cfg.TempId) -> Option<u64> {
     for op in g.ops.rows {
         if op is .Pure { dst, scalar: .Lit { bits }, .. } && dst == temp {
             return .Some(bits)
@@ -112,13 +112,13 @@ priv fn cleanup_lit_u64(g: blood.cfg.Cfg, temp: blood.cfg.TempId) -> Option<u64>
     .None
 }
 
-priv fn cleanup_arg_span(g: blood.cfg.Cfg, arg: blood.cfg.Arg) -> Option<u32> {
+priv fn cleanup_arg_span(g: luce.cfg.Cfg, arg: luce.cfg.Arg) -> Option<u32> {
     match arg {
-        .Site { site } => g.op_span(g.uses.rows[blood.Ordinal.index(site)].op)
+        .Site { site } => g.op_span(g.uses.rows[luce.Ordinal.index(site)].op)
         .Temp { temp } => {
             for oi in 0..g.ops.rows.len() {
                 if g.ops.rows[oi] is .Read { dst, .. } && dst == temp {
-                    return g.op_span(blood.Ordinal.of(oi))
+                    return g.op_span(luce.Ordinal.of(oi))
                 }
             }
             .None
@@ -126,7 +126,7 @@ priv fn cleanup_arg_span(g: blood.cfg.Cfg, arg: blood.cfg.Arg) -> Option<u32> {
     }
 }
 
-priv fn cleanup_tag_span(g: blood.cfg.Cfg, tag: u64) -> Option<u32> {
+priv fn cleanup_tag_span(g: luce.cfg.Cfg, tag: u64) -> Option<u32> {
     for op in g.ops.rows {
         let .Call { args, .. } = op else { continue }
         if args.len() != 2 { continue }
@@ -138,7 +138,7 @@ priv fn cleanup_tag_span(g: blood.cfg.Cfg, tag: u64) -> Option<u32> {
     .None
 }
 
-priv fn cleanup_assert_move_tag(g: blood.cfg.Cfg, mv: Option<u32>, tag: u64) {
+priv fn cleanup_assert_move_tag(g: luce.cfg.Cfg, mv: Option<u32>, tag: u64) {
     assert mv is .Some(m) && cleanup_tag_span(g, tag) == .Some(m)
 }
 

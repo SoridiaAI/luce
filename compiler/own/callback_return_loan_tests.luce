@@ -2,7 +2,7 @@
 /// `view`, callable-capture, and foreign-parameter root entry loans, while leaving borrow-free and
 /// `std.Storable`-bounded values (and `std.Storable` callers of unbounded generic summaries)
 /// unborrowed.
-namespace blood.own
+namespace luce.own
 
 priv const CALLBACK_LOAN_MEM: str = """
 pub struct Lease { pub id: u64 }
@@ -36,7 +36,7 @@ pub service Mem {
 priv fn callback_loan_probe(
     src: str,
     want: str,
-) -> ProbeBody fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
+) -> ProbeBody fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported } {
     compile_probe_closed("${STRICT_STD}${P0_STD}namespace p\n${CALLBACK_LOAN_MEM}${src}", want)?
 }
 
@@ -44,7 +44,7 @@ priv fn callback_loan_probe(
 priv fn callback_loan_verdict(
     src: str,
     want: str,
-) -> str fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
+) -> str fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported } {
     callback_loan_probe(src, want)?.verdict
 }
 
@@ -52,12 +52,12 @@ priv fn callback_loan_verdict(
 priv fn callback_loan_expanded_verdict(
     src: str,
     want: str,
-) -> str fails { std.Malformed, NotFound, blood.Rejected } {
+) -> str fails { std.Malformed, NotFound, luce.Rejected } {
     try {
         let full = "${STRICT_STD}${P0_STD}namespace p\n${CALLBACK_LOAN_MEM}${src}"
         compile_probe_expanded(full, want)?.verdict
     } catch {
-        blood.Unsupported { feature, .. } => "expand_unsupported:${blood.feature_name(feature)}"
+        luce.Unsupported { feature, .. } => "expand_unsupported:${luce.feature_name(feature)}"
         _ => ?
     }
 }
@@ -66,8 +66,8 @@ priv fn callback_loan_expanded_verdict(
 priv fn callback_loan_sig(
     src: str,
     want: str,
-) -> blood.FactsSig fails {
-    std.Malformed, NotFound, blood.Rejected, blood.Unsupported, SccRejected, SccGap
+) -> luce.FactsSig fails {
+    std.Malformed, NotFound, luce.Rejected, luce.Unsupported, SccRejected, SccGap
 } {
     let p = callback_loan_probe(src, want)?
     let solved = solve_scc_sigs([SccMemberInput {
@@ -83,14 +83,14 @@ priv fn callback_loan_sig(
 /// Checks `caller` in `src` after supplying `sig` for its first unresolved `Callee.Slot` call.
 priv fn callback_loan_verdict_with_sig(
     src: str,
-    sig: blood.FactsSig,
+    sig: luce.FactsSig,
     caller: str,
-) -> str fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
+) -> str fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported } {
     let pc = callback_loan_probe(src, caller)?
     if pc.cfg.blocks.rows.len() == 0 { return pc.verdict }
     let callees = pc.callees.clone()
     let target: Option<u64> = for oi in 0..pc.cfg.ops.rows.len() {
-        let blood.cfg.Op.Call { callee: blood.Callee.Slot { slot }, .. } = pc.cfg.ops.rows[oi]
+        let luce.cfg.Op.Call { callee: luce.Callee.Slot { slot }, .. } = pc.cfg.ops.rows[oi]
             else { continue }
         let si = slot.to_u64()
         if si < callees.len() && callees[si] is .None { break .Some(si) }
@@ -107,23 +107,23 @@ priv fn callback_loan_verdict_with_sig(
         "accepted"
     } catch {
         SccRejected { diags, .. } => {
-            if diags.len() > 0 { blood.code_name(diags[0].code) } else { "rejected" }
+            if diags.len() > 0 { luce.code_name(diags[0].code) } else { "rejected" }
         }
-        SccGap { gap, .. } => "unsupported:${blood.feature_name(gap.feature)}"
-        blood.Unsupported { feature, .. } => "unsupported:${blood.feature_name(feature)}"
+        SccGap { gap, .. } => "unsupported:${luce.feature_name(gap.feature)}"
+        luce.Unsupported { feature, .. } => "unsupported:${luce.feature_name(feature)}"
     }
 }
 
 /// Whether `srcs` contains `OriginSource.Held` naming parameter `input`.
-priv fn callback_loan_has_held(srcs: Vec<blood.OriginSource>, input: u32) -> bool {
+priv fn callback_loan_has_held(srcs: Vec<luce.OriginSource>, input: u32) -> bool {
     for s in srcs {
-        if s is blood.OriginSource.Held { input: at, .. } && at == input { return true }
+        if s is luce.OriginSource.Held { input: at, .. } && at == input { return true }
     }
     false
 }
 
 /// Whether `exit` of `sig` carries a `Held` origin on parameter `input`.
-priv fn callback_loan_exit_holds(sig: blood.FactsSig, exit: u64, input: u32) -> bool {
+priv fn callback_loan_exit_holds(sig: luce.FactsSig, exit: u64, input: u32) -> bool {
     if exit >= sig.result_origins.len() { return false }
     for row in sig.result_origins[exit] {
         if callback_loan_has_held(row.sources, input) { return true }
@@ -132,14 +132,14 @@ priv fn callback_loan_exit_holds(sig: blood.FactsSig, exit: u64, input: u32) -> 
 }
 
 /// Whether exit 0 of `sig` carries a `Held` origin on parameter `input`.
-priv fn callback_loan_result_holds(sig: blood.FactsSig, input: u32) -> bool {
+priv fn callback_loan_result_holds(sig: luce.FactsSig, input: u32) -> bool {
     callback_loan_exit_holds(sig, 0, input)
 }
 
 /// Whether exit 0 of `sig` carries a `Held` origin on `input` at exact `out_steps`.
 priv fn callback_loan_result_holds_at(
-    sig: blood.FactsSig,
-    steps: Vec<blood.PathStep>,
+    sig: luce.FactsSig,
+    steps: Vec<luce.PathStep>,
     input: u32,
 ) -> bool {
     if sig.result_origins.len() == 0 { return false }
@@ -151,9 +151,9 @@ priv fn callback_loan_result_holds_at(
 
 /// Whether `sig.escapes` records a `Held` origin from `src` into `into` at exact `into_steps`.
 priv fn callback_loan_escape_holds_at(
-    sig: blood.FactsSig,
+    sig: luce.FactsSig,
     into: u32,
-    steps: Vec<blood.PathStep>,
+    steps: Vec<luce.PathStep>,
     src: u32,
 ) -> bool {
     for row in sig.escapes {
@@ -166,7 +166,7 @@ priv fn callback_loan_escape_holds_at(
 }
 
 /// Whether `sig.escapes` records a `Held` origin from `src` into `into`.
-priv fn callback_loan_escape_holds(sig: blood.FactsSig, into: u32, src: u32) -> bool {
+priv fn callback_loan_escape_holds(sig: luce.FactsSig, into: u32, src: u32) -> bool {
     for row in sig.escapes {
         if row.into_param == into && callback_loan_has_held(row.sources, src) { return true }
     }
@@ -174,10 +174,10 @@ priv fn callback_loan_escape_holds(sig: blood.FactsSig, into: u32, src: u32) -> 
 }
 
 /// Finds the first trait or service operation named `name` in `env`.
-priv fn callback_loan_op(env: blood.Sigs, name: str) -> Option<(u32, blood.SigOp)> {
+priv fn callback_loan_op(env: luce.Sigs, name: str) -> Option<(u32, luce.SigOp)> {
     for r in 0..env.sig_count() {
         match env.sig_view(r).node {
-            blood.SigNode.Trait { ops, .. } | blood.SigNode.Service { ops, .. } => {
+            luce.SigNode.Trait { ops, .. } | luce.SigNode.Service { ops, .. } => {
                 for o in ops {
                     if o.name == name { return .Some((r.to_u32(), o.clone())) }
                 }
@@ -189,11 +189,11 @@ priv fn callback_loan_op(env: blood.Sigs, name: str) -> Option<(u32, blood.SigOp
 }
 
 /// Finds the first whole-root `PlaceId` for `local` index `idx` in `g`.
-priv fn callback_loan_local_place(g: blood.cfg.Cfg, idx: u64) -> Option<blood.cfg.PlaceId> {
+priv fn callback_loan_local_place(g: luce.cfg.Cfg, idx: u64) -> Option<luce.cfg.PlaceId> {
     for pi in 0..g.places.rows.len() {
         let pr = g.places.rows[pi]
-        if pr.steps.len() == 0 && pr.root is .Local { local } && blood.Ordinal.index(local) == idx {
-            return .Some(blood.Ordinal.of(pi))
+        if pr.steps.len() == 0 && pr.root is .Local { local } && luce.Ordinal.index(local) == idx {
+            return .Some(luce.Ordinal.of(pi))
         }
     }
     .None
@@ -221,20 +221,20 @@ test "own #4176: generic pick keeps captured view loan across join and refuses a
     let p_bad = callback_loan_probe(bad, ".body")?
     assert p_bad.verdict == "live_view"
     assert p_bad.diags.len() > 0
-    assert p_bad.diags[0].code is blood.Code.LiveView
+    assert p_bad.diags[0].code is luce.Code.LiveView
     // Confirm the diagnostic points at `Mem.close(move short)` (the sole 1-arg `move` service op)
     // or its `move short` operand read, not an earlier statement or `Site.Whole`.
-    let close_sites: Vec<blood.Site> = []
+    let close_sites: Vec<luce.Site> = []
     for oi in 0..p_bad.cfg.ops.rows.len() {
         if p_bad.cfg.ops.rows[oi] is .Call { callee: .Op, args, conventions, .. }
             && conventions.len() == 1 && conventions[0] is .Move && args.len() == 1 {
-            close_sites.push(p_bad.cfg.op_site(blood.Ordinal.of(oi)))
+            close_sites.push(p_bad.cfg.op_site(luce.Ordinal.of(oi)))
             match args[0] {
                 .Site { site } => close_sites.push(p_bad.cfg.op_site(p_bad.cfg.use_site(site).op))
                 .Temp { temp } => {
                     for ri in 0..p_bad.cfg.ops.rows.len() {
                         if p_bad.cfg.ops.rows[ri].defined_temp() is .Some(dt) && dt == temp {
-                            close_sites.push(p_bad.cfg.op_site(blood.Ordinal.of(ri)))
+                            close_sites.push(p_bad.cfg.op_site(luce.Ordinal.of(ri)))
                         }
                     }
                 }
@@ -242,7 +242,7 @@ test "own #4176: generic pick keeps captured view loan across join and refuses a
         }
     }
     assert close_sites.len() > 0
-    assert !(p_bad.diags[0].site is blood.Site.Whole)
+    assert !(p_bad.diags[0].site is luce.Site.Whole)
     assert close_sites.contains(p_bad.diags[0].site)
 
     let bad_plain = """
@@ -947,9 +947,9 @@ test "own #4176: declared ceilings, trait/service ops, and fallible error exits"
 
     // CFG-level `Term.Fallible` -> `Fill(local, err)` -> `Read(Move)` -> `Term.Raise` on a generic
     // error type `T` keeps the callback formal's capture loan on exit 1 (`result_origins[1]`).
-    let ty_t: blood.TyId = blood.Ordinal.of(0)
-    let ty_cb: blood.TyId = blood.Ordinal.of(1)
-    let types: Vec<blood.TyNode> = [
+    let ty_t: luce.TyId = luce.Ordinal.of(0)
+    let ty_cb: luce.TyId = luce.Ordinal.of(1)
+    let types: Vec<luce.TyNode> = [
         .Param { index: 0 },
         .Closure { params: [], ret: ty_t, forwards_fails: true },
     ]
@@ -957,29 +957,29 @@ test "own #4176: declared ceilings, trait/service ops, and fallible error exits"
     let p_boom = callback_loan_probe(boom_src, ".mk")?
     assert p_boom.cfg.header.fails.len() == 1
     let boom_slot = p_boom.cfg.header.fails[0].clone()
-    let g = blood.cfg.Cfg { types: blood.Types { nodes: types }, entry: blood.Ordinal.of(0) }
+    let g = luce.cfg.Cfg { types: luce.Types { nodes: types }, entry: luce.Ordinal.of(0) }
     g.header.param_count = 1
     g.header.ret = ty_t
     g.header.fails = [boom_slot.clone()]
-    let t_ok = blood.push_id(mut g.temps, ty_t)
-    let t_err = blood.push_id(mut g.temps, ty_t)
-    let t_moved = blood.push_id(mut g.temps, ty_t)
-    let _ = blood.push_id(mut g.locals, blood.cfg.CfgLocal { ty: ty_cb, binder: .View })
-    let l_err = blood.push_id(mut g.locals, blood.cfg.CfgLocal { ty: ty_t, binder: .Move })
-    let root_err = blood.cfg.Root.Local { local: l_err }
-    let path_err = blood.push_id(mut g.paths, blood.cfg.Path {
+    let t_ok = luce.push_id(mut g.temps, ty_t)
+    let t_err = luce.push_id(mut g.temps, ty_t)
+    let t_moved = luce.push_id(mut g.temps, ty_t)
+    let _ = luce.push_id(mut g.locals, luce.cfg.CfgLocal { ty: ty_cb, binder: .View })
+    let l_err = luce.push_id(mut g.locals, luce.cfg.CfgLocal { ty: ty_t, binder: .Move })
+    let root_err = luce.cfg.Root.Local { local: l_err }
+    let path_err = luce.push_id(mut g.paths, luce.cfg.Path {
         root: root_err,
         steps: [],
         up: .None,
     })
-    let place_err = blood.push_id(mut g.places, blood.cfg.Place {
+    let place_err = luce.push_id(mut g.places, luce.cfg.Place {
         root: root_err,
         steps: [],
         ty: ty_t,
         path: path_err,
         up: .None,
     })
-    let op_call = blood.push_id(mut g.ops, blood.cfg.Op.Call {
+    let op_call = luce.push_id(mut g.ops, luce.cfg.Op.Call {
         dst: t_ok,
         callee: .Local { local: 0 },
         args: [],
@@ -987,34 +987,34 @@ test "own #4176: declared ceilings, trait/service ops, and fallible error exits"
         evidence: [],
         conventions: [],
     })
-    let op_fill = blood.push_id(mut g.ops, blood.cfg.Op.Fill { dst: place_err, src: t_err })
-    let read_id: blood.cfg.OpId = blood.Ordinal.of(2)
-    let u_move = blood.push_id(mut g.uses, blood.cfg.UseSite {
+    let op_fill = luce.push_id(mut g.ops, luce.cfg.Op.Fill { dst: place_err, src: t_err })
+    let read_id: luce.cfg.OpId = luce.Ordinal.of(2)
+    let u_move = luce.push_id(mut g.uses, luce.cfg.UseSite {
         place: place_err,
         how: .Move,
         op: read_id,
     })
-    let op_read = blood.push_id(mut g.ops, blood.cfg.Op.Read { dst: t_moved, site: u_move })
+    let op_read = luce.push_id(mut g.ops, luce.cfg.Op.Read { dst: t_moved, site: u_move })
     assert op_read == read_id
-    let catch_row = blood.cfg.Catch {
-        row: blood.Ordinal.of(1),
+    let catch_row = luce.cfg.Catch {
+        row: luce.Ordinal.of(1),
         def: boom_slot,
-        to: blood.Ordinal.of(2),
+        to: luce.Ordinal.of(2),
         error: t_err,
     }
-    blood.Column.append(mut g.blocks, blood.cfg.Block {
+    luce.Column.append(mut g.blocks, luce.cfg.Block {
         ops: [op_call],
-        term: .Fallible { ok: blood.Ordinal.of(1), failures: [catch_row] },
+        term: .Fallible { ok: luce.Ordinal.of(1), failures: [catch_row] },
         loop_head: .None,
     })
-    blood.Column.append(mut g.blocks, blood.cfg.Block {
+    luce.Column.append(mut g.blocks, luce.cfg.Block {
         ops: [],
         term: .Return { value: t_ok },
         loop_head: .None,
     })
-    blood.Column.append(mut g.blocks, blood.cfg.Block {
+    luce.Column.append(mut g.blocks, luce.cfg.Block {
         ops: [op_fill, op_read],
-        term: .Raise { row: blood.Ordinal.of(1), value: t_moved, trace: .New },
+        term: .Raise { row: luce.Ordinal.of(1), value: t_moved, trace: .New },
         loop_head: .None,
     })
     let f_env = p_boom.env
@@ -1205,16 +1205,16 @@ test "own #4176: cut generic aggregate and flow_take_strip helper invariants" {
     let p_st = callback_loan_probe(repl_src, ".repl_st")?
     let c_st = check_body_full(p_st.cfg, p_st.env, p_st.callees, Option<u32>.None)?
     let .Some(st_lid) = c_st.flow.loans.entry_param_loans[0] else { fail NotFound {} }
-    let st_li = blood.Ordinal.index(st_lid)
+    let st_li = luce.Ordinal.index(st_lid)
     let st_ty = c_st.cfg.locals.rows[0].ty
-    let .Some(st_path) = flow_root(c_st.domains, .Local { local: blood.Ordinal.of(0) })
+    let .Some(st_path) = flow_root(c_st.domains, .Local { local: luce.Ordinal.of(0) })
         else { fail NotFound {} }
     let .Some(st_place) = callback_loan_local_place(c_st.cfg, 0) else { fail NotFound {} }
     let st_ctx = FlowStepCtx { g: c_st.cfg, d: c_st.domains, m: c_st.mode, loans: c_st.flow.loans }
     let st_strip = flow_take_strip(st_ctx, st_place, st_path, st_ty)
     assert st_strip is .AllNonMove
     assert flow_take_strips_entry_loan(st_ctx, st_strip, st_li)
-    assert flow_take_strip(st_ctx, blood.Ordinal.of(99999), st_path, st_ty) is .KeepAll
+    assert flow_take_strip(st_ctx, luce.Ordinal.of(99999), st_path, st_ty) is .KeepAll
 
     // Spliced inline capture slots are never stripped even under `AllNonMove`.
     let l_spl = c_st.flow.loans.clone()
@@ -1224,7 +1224,7 @@ test "own #4176: cut generic aggregate and flow_take_strip helper invariants" {
 
     // Refused `TypeOwn` fails closed to `KeepAll`.
     let d_ref = c_st.domains.clone()
-    d_ref.type_own[blood.Ordinal.index(st_ty)].kind_refused = .Some(blood.Feature.Budget)
+    d_ref.type_own[luce.Ordinal.index(st_ty)].kind_refused = .Some(luce.Feature.Budget)
     let ref_ctx = FlowStepCtx { g: c_st.cfg, d: d_ref, m: c_st.mode, loans: c_st.flow.loans }
     let ref_strip = flow_take_strip(ref_ctx, st_place, st_path, st_ty)
     assert ref_strip is .KeepAll
@@ -1235,9 +1235,9 @@ test "own #4176: cut generic aggregate and flow_take_strip helper invariants" {
     let p_op = callback_loan_probe(repl_src, ".repl_open")?
     let c_op = check_body_full(p_op.cfg, p_op.env, p_op.callees, Option<u32>.None)?
     let .Some(op_lid) = c_op.flow.loans.entry_param_loans[0] else { fail NotFound {} }
-    let op_li = blood.Ordinal.index(op_lid)
+    let op_li = luce.Ordinal.index(op_lid)
     let op_ty = c_op.cfg.locals.rows[0].ty
-    let .Some(op_path) = flow_root(c_op.domains, .Local { local: blood.Ordinal.of(0) })
+    let .Some(op_path) = flow_root(c_op.domains, .Local { local: luce.Ordinal.of(0) })
         else { fail NotFound {} }
     let .Some(op_place) = callback_loan_local_place(c_op.cfg, 0) else { fail NotFound {} }
     let op_ctx = FlowStepCtx { g: c_op.cfg, d: c_op.domains, m: c_op.mode, loans: c_op.flow.loans }
@@ -1269,8 +1269,8 @@ test "own #4176: cut generic aggregate and flow_take_strip helper invariants" {
 /// Replaces the first `Callee.Slot` entry in `p.callees` with `sig` and returns the updated list.
 priv fn callback_loan_override_first_slot(
     p: ProbeBody,
-    sig: blood.FactsSig,
-) -> Vec<Option<blood.FactsSig>> fails { NotFound } {
+    sig: luce.FactsSig,
+) -> Vec<Option<luce.FactsSig>> fails { NotFound } {
     let callees = p.callees.clone()
     let target: Option<u64> = for op in p.cfg.ops.rows {
         let .Call { callee: .Slot { slot }, .. } = op else { continue }
@@ -1300,7 +1300,7 @@ test "own #4176: std.Storable discharges CopiedReadOnly-only result and escape r
     empty_ret.result_origins = [[]]
     empty_ret.escapes = []
     let ro_ret = empty_ret.clone()
-    ro_ret.result_origins = [[blood.ResultOrigin {
+    ro_ret.result_origins = [[luce.ResultOrigin {
         out_steps: [], kind: .View, sources: [.CopiedReadOnly],
     }]]
 
@@ -1327,7 +1327,7 @@ test "own #4176: std.Storable discharges CopiedReadOnly-only result and escape r
     empty_esc.result_origins = [[]]
     empty_esc.escapes = []
     let ro_esc = empty_esc.clone()
-    ro_esc.escapes = [blood.EscapeRow {
+    ro_esc.escapes = [luce.EscapeRow {
         into_param: 0, into_steps: [], kind: .View, sources: [.CopiedReadOnly],
     }]
 

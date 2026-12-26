@@ -1,5 +1,5 @@
 /// Host triples, tool and path discovery, temporary directories and prerequisite hints.
-namespace blood.drive_core;
+namespace luce.drive_core;
 
 test "the host Target uses the host OS and canonical LLVM architecture spelling" {
     assert host_target_of(.X86_64, .Windows) == WINDOWS_X64 && host_target_of(.X86_64, .Windows).triple() == "x86_64-pc-windows-msvc"
@@ -12,17 +12,17 @@ test "the host Target uses the host OS and canonical LLVM architecture spelling"
 }
 
 test "the emitter and host agree on probe cache layout for each path style" {
-    let win_dir = (blood.host.CacheEnv { flavor: .Windows, local_app_data: "C:\\Local", user_profile: "C:\\Profile", home: "/home" }).subdir("toolchain")
-    let unix_dir = (blood.host.CacheEnv { flavor: .Posix, local_app_data: "C:\\Local", user_profile: "C:\\Profile", home: "/home" }).subdir("toolchain")
-    assert win_dir is .Some("C:\\Local\\blood\\cache\\toolchain")
-    assert unix_dir is .Some("/home/.cache/blood/toolchain")
-    assert (blood.host.CacheEnv { flavor: .Windows, user_profile: "C:\\Profile\\", home: "/home" }).subdir("toolchain") is .Some("C:\\Profile\\.cache\\blood\\toolchain")
-    assert (blood.host.CacheEnv { flavor: .Windows, home: "C:\\Profile" }).subdir("toolchain") is .Some("C:\\Profile\\.cache\\blood\\toolchain")
-    assert (blood.host.CacheEnv { flavor: .Windows }).subdir("toolchain") is .None
-    assert (blood.host.CacheEnv { flavor: .Windows, home: "rel\\home" }).subdir("toolchain") is .None
-    assert (blood.host.CacheEnv { flavor: .Posix, xdg_cache_home: "/xdg", home: "/home" }).subdir("toolchain") is .Some("/xdg/blood/toolchain")
-    assert (blood.host.CacheEnv { flavor: .Posix, cache_dir: "/custom/blood", xdg_cache_home: "/xdg", home: "/home" }).subdir("toolchain") is .Some("/custom/blood/toolchain")
-    assert (blood.host.CacheEnv { flavor: .Posix, home: "rel/home" }).subdir("toolchain") is .None
+    let win_dir = (luce.host.CacheEnv { flavor: .Windows, local_app_data: "C:\\Local", user_profile: "C:\\Profile", home: "/home" }).subdir("toolchain")
+    let unix_dir = (luce.host.CacheEnv { flavor: .Posix, local_app_data: "C:\\Local", user_profile: "C:\\Profile", home: "/home" }).subdir("toolchain")
+    assert win_dir is .Some("C:\\Local\\luce\\cache\\toolchain")
+    assert unix_dir is .Some("/home/.cache/luce/toolchain")
+    assert (luce.host.CacheEnv { flavor: .Windows, user_profile: "C:\\Profile\\", home: "/home" }).subdir("toolchain") is .Some("C:\\Profile\\.cache\\luce\\toolchain")
+    assert (luce.host.CacheEnv { flavor: .Windows, home: "C:\\Profile" }).subdir("toolchain") is .Some("C:\\Profile\\.cache\\luce\\toolchain")
+    assert (luce.host.CacheEnv { flavor: .Windows }).subdir("toolchain") is .None
+    assert (luce.host.CacheEnv { flavor: .Windows, home: "rel\\home" }).subdir("toolchain") is .None
+    assert (luce.host.CacheEnv { flavor: .Posix, xdg_cache_home: "/xdg", home: "/home" }).subdir("toolchain") is .Some("/xdg/luce/toolchain")
+    assert (luce.host.CacheEnv { flavor: .Posix, cache_dir: "/custom/luce", xdg_cache_home: "/xdg", home: "/home" }).subdir("toolchain") is .Some("/custom/luce/toolchain")
+    assert (luce.host.CacheEnv { flavor: .Posix, home: "rel/home" }).subdir("toolchain") is .None
 }
 
 test "toolchain cache path helpers keep a trailing POSIX backslash inside the cache dir" {
@@ -171,25 +171,25 @@ test "drive test_runner: resolve_elf_lld probes versioned ld.lld-16..22 and cc_p
     assert clang_version_major("gcc (Ubuntu 13.2.0) 13.2.0") is Option.None
     let h_lin = cc_prereq_hint("clang", .Linux, CcFailure.Spawn {}) ?? ""
     assert h_lin.contains("apt install clang") && h_lin.contains("LUCE_CC")
-    assert h_lin.contains("blood test --engine vm") && h_lin.contains("apt.llvm.org") && !h_lin.contains("clang-18")
+    assert h_lin.contains("luce test --engine vm") && h_lin.contains("apt.llvm.org") && !h_lin.contains("clang-18")
     assert h_lin.contains("older than 16") && !h_lin.contains("lld-18")
     assert std.text.count(h_lin, "`") % 2u64 == 0u64
     assert (cc_prereq_hint("clang", .Wasm, CcFailure.Spawn {}) ?? "") == h_lin
     let h_mac = cc_prereq_hint("clang", .MacOs, CcFailure.Spawn {}) ?? ""
-    assert h_mac.contains("xcode-select --install") && h_mac.contains("blood test --engine vm")
+    assert h_mac.contains("xcode-select --install") && h_mac.contains("luce test --engine vm")
     assert std.text.count(h_mac, "`") % 2u64 == 0u64
     let h_clt = cc_prereq_hint("/usr/bin/clang", .MacOs, CcFailure.Exit { stderr: "xcrun: error: invalid active developer path" }) ?? ""
     assert h_clt.contains("xcode-select --install")
     let h_old = cc_prereq_hint("clang-14", .Linux, CcFailure.Exit { stderr: "error: expected type", clang_major: Option.Some(14) }) ?? ""
     assert h_old.contains("Clang 14") && h_old.contains("Clang 16+")
     assert h_old.contains("apt install clang lld") && h_old.contains("apt.llvm.org") && h_old.contains("LUCE_CC=/path/to/clang")
-    assert h_old.contains("blood test --engine vm") && !h_old.contains("clang-18") && !h_old.contains("lld-18")
+    assert h_old.contains("luce test --engine vm") && !h_old.contains("clang-18") && !h_old.contains("lld-18")
     assert h_old.contains("Upgrade via ")
     assert std.text.count(h_old, "`") % 2u64 == 0u64
     let h_ir = cc_prereq_hint("clang", .Linux, CcFailure.Exit { stderr: "error: unknown attribute 'memory'" }) ?? ""
     assert h_ir.contains("Clang 16+")
     assert h_ir.contains("apt install clang lld") && h_ir.contains("apt.llvm.org") && h_ir.contains("LUCE_CC=/path/to/clang")
-    assert h_ir.contains("blood test --engine vm") && !h_ir.contains("clang-18") && !h_ir.contains("lld-18")
+    assert h_ir.contains("luce test --engine vm") && !h_ir.contains("clang-18") && !h_ir.contains("lld-18")
     assert std.text.count(h_ir, "`") % 2u64 == 0u64
     let h_wasm = cc_prereq_hint("wasm-ld", .Linux, CcFailure.Spawn {}) ?? ""
     assert h_wasm.contains("LUCE_WASM_LD")
@@ -202,16 +202,16 @@ test "drive test_runner: compiler identity start hint is conditional and names C
     assert h_lin.contains("apt install clang lld") && h_lin.contains("apt.llvm.org") && h_lin.contains("LUCE_CC=/path/to/clang")
     assert !h_lin.contains("clang-18") && !h_lin.contains("lld-18")
     assert h_lin.contains("Clang 16+") && h_lin.contains("PATH") && h_lin.contains("LUCE_CC")
-    assert h_lin.contains("blood test --engine vm")
+    assert h_lin.contains("luce test --engine vm")
     assert std.text.count(h_lin, "`") % 2u64 == 0u64
     let h_custom = spawn_failure_hint("compiler identity", "could not start customcc", .MacOs) ?? ""
     assert h_custom.contains("exists and is executable") && h_custom.contains("xcode-select --install")
     assert h_custom.contains("Clang 16+") && h_custom.contains("PATH") && h_custom.contains("LUCE_CC")
-    assert h_custom.contains("blood test --engine vm") && std.text.count(h_custom, "`") % 2u64 == 0u64
+    assert h_custom.contains("luce test --engine vm") && std.text.count(h_custom, "`") % 2u64 == 0u64
     let h_win = spawn_failure_hint("compiler identity", "could not start clang.exe", .Windows) ?? ""
     assert h_win.contains("exists and is executable") && h_win.contains("Clang 16+")
     assert h_win.contains("PATH") && h_win.contains("LUCE_CC")
-    assert h_win.contains("blood test --engine vm") && std.text.count(h_win, "`") % 2u64 == 0u64
+    assert h_win.contains("luce test --engine vm") && std.text.count(h_win, "`") % 2u64 == 0u64
     assert spawn_failure_hint("compile", "cc exit 1: error: unknown attribute 'memory'", .Linux) is Option.None
     assert spawn_failure_hint("compiler identity", "cc exit 1: nope", .Linux) is Option.None
     assert spawn_failure_hint("link", "could not start /usr/bin/ld", .Linux) is Option.None
@@ -359,7 +359,7 @@ test "drive test_runner: Windows prerequisite hints and full parent env inherita
     let h_spawn = cc_prereq_hint("clang.exe", .Windows, CcFailure.Spawn {}) ?? ""
     assert h_spawn.contains("LLVM.LLVM") && h_spawn.contains("BuildTools") && h_spawn.contains("LUCE_CC")
     assert h_spawn.contains("C++ desktop workload") && h_spawn.contains("Windows SDK")
-    assert h_spawn.contains("blood test --engine vm") && std.text.count(h_spawn, "`") % 2u64 == 0u64
+    assert h_spawn.contains("luce test --engine vm") && std.text.count(h_spawn, "`") % 2u64 == 0u64
     let h_wasm = cc_prereq_hint("wasm-ld.exe", .Windows, CcFailure.Spawn {}) ?? ""
     assert h_wasm.contains("LLVM.LLVM") && h_wasm.contains("LUCE_WASM_LD")
     let h_sdk = cc_prereq_hint("clang.exe", .Windows, CcFailure.Exit { stderr: "lld-link: error: could not open 'kernel32.lib': no such file" }) ?? ""
@@ -370,7 +370,7 @@ test "drive test_runner: Windows prerequisite hints and full parent env inherita
     assert h_x86.contains("link the x64 version") && h_x86.ends_with("open the `x64 Native Tools Command Prompt` (in PowerShell: `Enter-VsDevShell` with `-Arch amd64`).") && !h_x86.contains("--target")
     let arm_file = "lld-link: error: kernel32.lib(KERNEL32.dll): machine type arm64 conflicts with x64"
     let h_arm = cc_prereq_hint("clang.exe", .Windows, .Exit { stderr: arm_file, target: .Some(WINDOWS_X64) }) ?? ""
-    assert h_arm.contains("got a file for arm64. To build for arm64, run `blood build` with `--target windows-arm64`. To build for x64, link")
+    assert h_arm.contains("got a file for arm64. To build for arm64, run `luce build` with `--target windows-arm64`. To build for x64, link")
     // The CPU LLD names counts: a `/MACHINE:` flag can make it differ from the target.
     let targets: Vec<Option<Target>> = [.Some(WINDOWS_ARM64), .Some(WINDOWS_X64), .None]
     for target in targets {
@@ -389,7 +389,7 @@ test "drive test_runner: Windows prerequisite hints and full parent env inherita
     let h_old = cc_prereq_hint("clang-14.exe", .Windows, CcFailure.Exit { stderr: "error: expected type", clang_major: Option.Some(14) }) ?? ""
     assert h_old.contains("Clang 14") && h_old.contains("LLVM.LLVM")
     assert !h_old.contains("BuildTools") && h_old.contains("Upgrade LLVM")
-    assert h_old.contains("blood test --engine vm") && std.text.count(h_old, "`") % 2u64 == 0u64
+    assert h_old.contains("luce test --engine vm") && std.text.count(h_old, "`") % 2u64 == 0u64
 
     let cmd = link_cc_command("clang.exe", ["@a.rsp", "-o", "a.exe"], false)
     assert cmd.env is Option.None
@@ -1361,7 +1361,7 @@ priv fn android_ndk_sibling_lld_in_path(
 priv fn link_elf_lld_for_android_with(
     raw_cc: str,
     resolved_cc: str,
-    blood_cc: str,
+    luce_cc: str,
     ndk_clang: Option<str>,
     path_env: str,
     pathext_env: str,
@@ -1369,7 +1369,7 @@ priv fn link_elf_lld_for_android_with(
     style: PathStyle,
 ) -> LinkLld needs { std.sys.LuceOs } {
     link_elf_lld_for_android_choice_with(
-        raw_cc, resolved_cc, blood_cc, ndk_clang, path_env, pathext_env, extra, style,
+        raw_cc, resolved_cc, luce_cc, ndk_clang, path_env, pathext_env, extra, style,
     ).lld
 }
 
@@ -1625,7 +1625,7 @@ test "drive test_runner: Android NDK Windows PATH resolution skips drive-relativ
 
         // Drive-relative `C:...` must never search `PATH` under Windows style (use a unique
         // scratch-derived stem so a real `clang.exe` in Windows cwd cannot interfere).
-        let absent_stem = "blood-absent-${path_basename(dir)}"
+        let absent_stem = "luce-absent-${path_basename(dir)}"
         let absent_drive_exe = "C:${absent_stem}.exe"
         let absent_drive_bare = "C:${absent_stem}"
         assert android_ndk_resolve_cc_in_path(absent_drive_exe, good_bin, ".EXE", PathStyle.Windows) is Option.None

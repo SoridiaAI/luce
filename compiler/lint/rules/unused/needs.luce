@@ -8,13 +8,13 @@
 ///
 /// Only a Luce service with operations is judged: an `extern service`, a marker service
 /// (`std.mem.Arena`) or a bundle passes no evidence, so whether one is used is not in the graph.
-namespace blood.lint;
+namespace luce.lint;
 
 /// Record every own-need evidence parameter (`bound == 0`) referenced in `g` or nested closures.
 /// Returns `false` if `fuel` runs out with unvisited nested closures remaining.
-priv fn collect_need_evidence_in(g: blood.cfg.Cfg, fuel: u64, mut out: Set<u32>) -> bool {
+priv fn collect_need_evidence_in(g: luce.cfg.Cfg, fuel: u64, mut out: Set<u32>) -> bool {
     for ev in g.evidence {
-        if ev is blood.Evidence.Bound { param, bound } && bound == 0u32 { let _ = out.insert(param) }
+        if ev is luce.Evidence.Bound { param, bound } && bound == 0u32 { let _ = out.insert(param) }
     }
     if g.closures.rows.len() == 0u64 { return true }
     if fuel == 0u64 { return false }
@@ -26,7 +26,7 @@ priv fn collect_need_evidence_in(g: blood.cfg.Cfg, fuel: u64, mut out: Set<u32>)
 
 /// Collect every own-need evidence parameter referenced in any body of `checked`.
 /// Returns `false` if any body exceeds `MAX_LINT_DEPTH` nested closures.
-priv fn collect_need_evidence(checked: blood.Checked, mut out: Set<u32>) -> bool {
+priv fn collect_need_evidence(checked: luce.Checked, mut out: Set<u32>) -> bool {
     if !collect_need_evidence_in(checked.cfg, MAX_LINT_DEPTH, mut out) { return false }
     for op in checked.ops {
         if !collect_need_evidence_in(op, MAX_LINT_DEPTH, mut out) { return false }
@@ -40,8 +40,8 @@ priv enum UnusedRowKind { Fails, Needs }
 /// The name a finding gives written row `i` (sig row `row`): the env's name for the row, else the
 /// presentation's spelling of the written slot, else the kind's fallback phrase.
 priv fn unused_row_name(subject: LintSubject, row: u64, i: u64, kind: UnusedRowKind) -> str {
-    if row < subject.env.names.len() && subject.env.names[row] != "" { return blood.ingest.vis_label(subject.env.names[row]) }
-    if subject.def.kind is blood.DefKind.Fn { func } {
+    if row < subject.env.names.len() && subject.env.names[row] != "" { return luce.ingest.vis_label(subject.env.names[row]) }
+    if subject.def.kind is luce.DefKind.Fn { func } {
         let n = match kind {
             UnusedRowKind.Fails => func.errors.len(),
             UnusedRowKind.Needs => func.services.len(),
@@ -64,8 +64,8 @@ priv fn unused_row_name(subject: LintSubject, row: u64, i: u64, kind: UnusedRowK
 
 /// Flag each written row of `checked` that remains in `unused` (and not `used`), once per sig row,
 /// with the rule's message and suggestion for `kind`.
-priv fn emit_unused_rows(subject: LintSubject, checked: blood.Checked, used: Set<u32>, unused: Set<u32>, kind: UnusedRowKind, mut out: LintReport) {
-    let blood.DefKind.Fn { func } = checked.def.kind else { return }
+priv fn emit_unused_rows(subject: LintSubject, checked: luce.Checked, used: Set<u32>, unused: Set<u32>, kind: UnusedRowKind, mut out: LintReport) {
+    let luce.DefKind.Fn { func } = checked.def.kind else { return }
     let n = match kind {
         UnusedRowKind.Fails => func.errors.len(),
         UnusedRowKind.Needs => func.services.len(),
@@ -77,27 +77,27 @@ priv fn emit_unused_rows(subject: LintSubject, checked: blood.Checked, used: Set
             UnusedRowKind.Needs => func.services[i],
         }
         if w.id >= checked.def.refs.len() { continue }
-        let blood.DefRef.External { slot } = checked.def.refs[w.id] else { continue }
+        let luce.DefRef.External { slot } = checked.def.refs[w.id] else { continue }
         let .Some(row_u64) = def_slot_env_row_in(checked.def, subject.env, slot) else { continue }
         if row_u64 > std.u32.MAX.to_u64() { continue }
         let row = row_u64.to_u32()
         if !unused.contains(row) || used.contains(row) || !flagged.insert(row) { continue }
         let name = unused_row_name(subject, row_u64, i, kind)
         match kind {
-            UnusedRowKind.Fails => flag_finding(mut out, RuleId.UnusedFails, subject.def_name, blood.Site.Whole,
+            UnusedRowKind.Fails => flag_finding(mut out, RuleId.UnusedFails, subject.def_name, luce.Site.Whole,
                 "`fails { $name }` is never raised: nothing in `${subject.label()}` fails with or propagates it",
-                "drop `$name` from the `fails` row, or allow `unused_fails` in blood-lint.json"),
-            UnusedRowKind.Needs => flag_finding(mut out, RuleId.UnusedNeeds, subject.def_name, blood.Site.Whole,
+                "drop `$name` from the `fails` row, or allow `unused_fails` in luce-lint.json"),
+            UnusedRowKind.Needs => flag_finding(mut out, RuleId.UnusedNeeds, subject.def_name, luce.Site.Whole,
                 "`needs { $name }` is never used: no service op, call, closure or layer in `${subject.label()}` reaches it",
-                "drop `$name` from the `needs` row so callers stop providing it, or allow `unused_needs` in blood-lint.json"),
+                "drop `$name` from the `needs` row so callers stop providing it, or allow `unused_needs` in luce-lint.json"),
         }
     }
 }
 
 /// Rule: `UnusedNeeds` — flag each written `needs` entry of fn `checked` naming a Luce service
 /// with operations whose own-need evidence no body of the function mints.
-pub fn check_unused_needs(subject: LintSubject, sig: blood.Sig, checked: blood.Checked, mut out: LintReport) {
-    let blood.DefKind.Fn { func } = checked.def.kind else { return }
+pub fn check_unused_needs(subject: LintSubject, sig: luce.Sig, checked: luce.Checked, mut out: LintReport) {
+    let luce.DefKind.Fn { func } = checked.def.kind else { return }
     if func.intrinsic is Option.Some || func.services.len() == 0 { return }
     // `own_need_evidence` numbers the Luce needs among the signature's expanded needs after its
     // generics: need `k` is `Evidence.Bound { param: generics + k, bound: 0 }`.
@@ -108,7 +108,7 @@ pub fn check_unused_needs(subject: LintSubject, sig: blood.Sig, checked: blood.C
     let base = sig.generics.len()
     let k: u64 = 0
     for p in checked.cfg.header.needs {
-        let .Some(row) = blood.row_at(subject.env, p) else { return }
+        let .Some(row) = luce.row_at(subject.env, p) else { return }
         if row.to_u64() >= subject.env.sig_count() { return }
         if !subject.env.sig_view(row.to_u64()).takes_evidence() { continue }
         let param = base + k

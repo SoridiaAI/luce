@@ -61,7 +61,7 @@ priv fn luce_emit_field_walk(
             if src_reg is .Some(sr) {
                 lea(mut a, Reg64.Rsi, mem_operand(sr, off))
             }
-            call_sym(mut a, "__blood_${verb}_${ftag}")
+            call_sym(mut a, "__luce_${verb}_${ftag}")
         }
     }
 }
@@ -116,14 +116,14 @@ priv fn luce_emit_enum_walk(
                         if verb == "drop" {
                             luce_emit_field_walk(mut a, Reg64.R12, .None, ftys, vplan.offsets, 0u64, tags_by_ty, inline_strings, "drop")
                             mov_rr(mut a, Reg64.Rdi, Reg64.R12)
-                            call_sym(mut a, "blood_dev_cell_free")
+                            call_sym(mut a, "luce_dev_cell_free")
                         } else if verb == "retain" {
                             let csize = vplan.total.size
                             let calign = if vplan.total.align < 8u64 { 8u64 } else { vplan.total.align }
                             mov_ri64(mut a, Reg64.Rdi, csize)
                             mov_ri64(mut a, Reg64.Rsi, calign)
                             mov_ri64(mut a, Reg64.Rdx, 0u64)
-                            call_sym(mut a, "blood_dev_cell_alloc")
+                            call_sym(mut a, "luce_dev_cell_alloc")
                             mov_mem_r(mut a, mem_operand(Reg64.Rbx, 0i32), Reg64.Rax)
                             push(mut a, Reg64.R13)
                             sub_ri(mut a, Reg64.Rsp, 8i32)
@@ -180,14 +180,14 @@ priv fn luce_emit_enum_walk(
                         if verb == "drop" {
                             luce_emit_field_walk(mut a, Reg64.R12, .None, ftys, vplan.offsets, 0u64, tags_by_ty, inline_strings, "drop")
                             mov_rr(mut a, Reg64.Rdi, Reg64.R12)
-                            call_sym(mut a, "blood_dev_cell_free")
+                            call_sym(mut a, "luce_dev_cell_free")
                         } else if verb == "retain" {
                             let csize = vplan.total.size
                             let calign = if vplan.total.align < 8u64 { 8u64 } else { vplan.total.align }
                             mov_ri64(mut a, Reg64.Rdi, csize)
                             mov_ri64(mut a, Reg64.Rsi, calign)
                             mov_ri64(mut a, Reg64.Rdx, 0u64)
-                            call_sym(mut a, "blood_dev_cell_alloc")
+                            call_sym(mut a, "luce_dev_cell_alloc")
                             mov_mem_r(mut a, mem_operand(Reg64.Rbx, poff.to_i32()), Reg64.Rax)
                             push(mut a, Reg64.R13)
                             sub_ri(mut a, Reg64.Rsp, 8i32)
@@ -217,13 +217,13 @@ priv fn luce_emit_enum_walk(
 }
 
 priv fn luce_emit_drop_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, tags_by_ty: Map<u32, str>, inline_strings: Set<u32>) -> ObjImage {
-    let sym = "__blood_drop_${tag}"
+    let sym = "__luce_drop_${tag}"
     let a = x64_new()
     match m.types[ty.to_u64()] {
         .Str => {
             mov_r_mem(mut a, Reg64.Rsi, mem_operand(Reg64.Rdi, 16i32))
             mov_r_mem(mut a, Reg64.Rdi, mem_operand(Reg64.Rdi, 0i32))
-            luce_x64_jmp_sym(mut a, "blood_dev_str_free_val")
+            luce_x64_jmp_sym(mut a, "luce_dev_str_free_val")
         },
         .Buf { elem } => {
             let elem_l = type_layout(m, mut memo, elem) ?? TypeLayout { size: 1u64, align: 1u64 }
@@ -246,7 +246,7 @@ priv fn luce_emit_drop_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, ta
                 let lp = x64_label(mut a)
                 let _ = x64_bind(mut a, lp)
                 mov_rr(mut a, Reg64.Rdi, Reg64.R14)
-                call_sym(mut a, "__blood_drop_${etag}")
+                call_sym(mut a, "__luce_drop_${etag}")
                 mov_ri64(mut a, Reg64.Rax, elem_l.size)
                 add_rr(mut a, Reg64.R14, Reg64.Rax)
                 sub_ri(mut a, Reg64.R13, 1i32)
@@ -258,7 +258,7 @@ priv fn luce_emit_drop_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, ta
             mov_r_mem(mut a, Reg64.Rdi, mem_operand(Reg64.Rbx, 0i32))
             mov_rr(mut a, Reg64.Rsi, Reg64.R12)
             mov_ri64(mut a, Reg64.Rdx, elem_l.size)
-            call_sym(mut a, "blood_dev_buf_free_sized")
+            call_sym(mut a, "luce_dev_buf_free_sized")
             let _ = x64_bind(mut a, done)
             pop(mut a, Reg64.R13)
             pop(mut a, Reg64.R12)
@@ -270,7 +270,7 @@ priv fn luce_emit_drop_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, ta
             let done = x64_label(mut a)
             test_rr(mut a, Reg64.Rdi, Reg64.Rdi)
             jcc(mut a, Cond.E, done)
-            luce_x64_jmp_sym(mut a, "blood_dev_cell_drop")
+            luce_x64_jmp_sym(mut a, "luce_dev_cell_drop")
             let _ = x64_bind(mut a, done)
             ret(mut a)
         },
@@ -305,13 +305,13 @@ priv fn luce_emit_drop_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, ta
                         let skip_drop = x64_label(mut a)
                         jcc(mut a, Cond.Ne, skip_drop)
                         mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
-                        call_sym(mut a, "__blood_drop_${etag}")
+                        call_sym(mut a, "__luce_drop_${etag}")
                         let _ = x64_bind(mut a, skip_drop)
                     }
                     mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
                     mov_ri64(mut a, Reg64.Rsi, box_cap)
                     mov_ri64(mut a, Reg64.Rdx, elem_l.size)
-                    call_sym(mut a, "blood_dev_buf_free_sized")
+                    call_sym(mut a, "luce_dev_buf_free_sized")
                     let _ = x64_bind(mut a, done)
                     add_ri(mut a, Reg64.Rsp, 8i32)
                     pop(mut a, Reg64.R12)
@@ -343,7 +343,7 @@ priv fn luce_emit_drop_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, ta
                     let lp = x64_label(mut a)
                     let _ = x64_bind(mut a, lp)
                     mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
-                    call_sym(mut a, "__blood_drop_${etag}")
+                    call_sym(mut a, "__luce_drop_${etag}")
                     mov_ri64(mut a, Reg64.Rax, elem_l.size)
                     add_rr(mut a, Reg64.Rbx, Reg64.Rax)
                     sub_ri(mut a, Reg64.R12, 1i32)
@@ -368,14 +368,14 @@ priv fn luce_emit_drop_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, ta
 }
 
 priv fn luce_emit_retain_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, tags_by_ty: Map<u32, str>, inline_strings: Set<u32>) -> ObjImage {
-    let sym = "__blood_retain_${tag}"
+    let sym = "__luce_retain_${tag}"
     let a = x64_new()
     match m.types[ty.to_u64()] {
         .Str => {
             mov_r_mem(mut a, Reg64.Rsi, mem_operand(Reg64.Rdi, 0i32))
             mov_r_mem(mut a, Reg64.Rdx, mem_operand(Reg64.Rdi, 8i32))
             mov_r_mem(mut a, Reg64.Rcx, mem_operand(Reg64.Rdi, 16i32))
-            luce_x64_jmp_sym(mut a, "blood_dev_str_clone_val")
+            luce_x64_jmp_sym(mut a, "luce_dev_str_clone_val")
         },
         .Buf { elem } => {
             let elem_l = type_layout(m, mut memo, elem) ?? TypeLayout { size: 1u64, align: 1u64 }
@@ -397,7 +397,7 @@ priv fn luce_emit_retain_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, 
             mov_rr(mut a, Reg64.Rcx, Reg64.R13)
             mov_ri64(mut a, Reg64.R8, elem_l.size)
             mov_ri64(mut a, Reg64.R9, elem_l.align)
-            call_sym(mut a, "blood_dev_buf_copy_val_aligned")
+            call_sym(mut a, "luce_dev_buf_copy_val_aligned")
             add_ri(mut a, Reg64.Rsp, 16i32)
             if tags_by_ty.get_view(elem) is .Some(etag) && elem_l.size > 0u64 {
                 test_rr(mut a, Reg64.R13, Reg64.R13)
@@ -406,7 +406,7 @@ priv fn luce_emit_retain_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, 
                 let lp = x64_label(mut a)
                 let _ = x64_bind(mut a, lp)
                 mov_rr(mut a, Reg64.Rdi, Reg64.R12)
-                call_sym(mut a, "__blood_retain_${etag}")
+                call_sym(mut a, "__luce_retain_${etag}")
                 mov_ri64(mut a, Reg64.Rax, elem_l.size)
                 add_rr(mut a, Reg64.R12, Reg64.Rax)
                 sub_ri(mut a, Reg64.R13, 1i32)
@@ -459,7 +459,7 @@ priv fn luce_emit_retain_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, 
                     mov_ri64(mut a, Reg64.Rsi, elem_l.size)
                     mov_ri64(mut a, Reg64.Rdx, eal)
                     mov_ri64(mut a, Reg64.Rcx, 0u64)
-                    call_sym(mut a, "blood_dev_buf_alloc_exact_buf_aligned")
+                    call_sym(mut a, "luce_dev_buf_alloc_exact_buf_aligned")
                     mov_rr(mut a, Reg64.R13, Reg64.Rax)
                     mov_rr(mut a, Reg64.Rax, Reg64.R12)
                     and_ri(mut a, Reg64.Rax, 1i32)
@@ -478,7 +478,7 @@ priv fn luce_emit_retain_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, 
                     }
                     if tags_by_ty.get_view(elem_ty) is .Some(etag) {
                         mov_rr(mut a, Reg64.Rdi, Reg64.R13)
-                        call_sym(mut a, "__blood_retain_${etag}")
+                        call_sym(mut a, "__luce_retain_${etag}")
                     }
                     mov_mem_r(mut a, mem_operand(Reg64.Rbx, 0i32), Reg64.R13)
                     let _ = x64_bind(mut a, done)
@@ -512,7 +512,7 @@ priv fn luce_emit_retain_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, 
                     let lp = x64_label(mut a)
                     let _ = x64_bind(mut a, lp)
                     mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
-                    call_sym(mut a, "__blood_retain_${etag}")
+                    call_sym(mut a, "__luce_retain_${etag}")
                     mov_ri64(mut a, Reg64.Rax, elem_l.size)
                     add_rr(mut a, Reg64.Rbx, Reg64.Rax)
                     sub_ri(mut a, Reg64.R12, 1i32)
@@ -537,7 +537,7 @@ priv fn luce_emit_retain_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, 
 }
 
 priv fn luce_emit_buf_cow_fn(m: BirModule, mut memo: AbiMemo, elem: u32, tag: str, tags_by_ty: Map<u32, str>) -> ObjImage {
-    let sym = "__blood_buf_cow_${tag}"
+    let sym = "__luce_buf_cow_${tag}"
     let elem_l = type_layout(m, mut memo, elem) ?? TypeLayout { size: 1u64, align: 1u64 }
     let a = x64_new()
     push(mut a, Reg64.Rbx)
@@ -554,7 +554,7 @@ priv fn luce_emit_buf_cow_fn(m: BirModule, mut memo: AbiMemo, elem: u32, tag: st
     mov_rr(mut a, Reg64.Rcx, Reg64.R13)
     mov_ri64(mut a, Reg64.R8, elem_l.size)
     mov_ri64(mut a, Reg64.R9, elem_l.align)
-    call_sym(mut a, "blood_dev_buf_copy_val_aligned")
+    call_sym(mut a, "luce_dev_buf_copy_val_aligned")
     add_ri(mut a, Reg64.Rsp, 16i32)
     let done = x64_label(mut a)
     if tags_by_ty.get_view(elem) is .Some(etag) && elem_l.size > 0u64 {
@@ -564,7 +564,7 @@ priv fn luce_emit_buf_cow_fn(m: BirModule, mut memo: AbiMemo, elem: u32, tag: st
         let lp = x64_label(mut a)
         let _ = x64_bind(mut a, lp)
         mov_rr(mut a, Reg64.Rdi, Reg64.R12)
-        call_sym(mut a, "__blood_retain_${etag}")
+        call_sym(mut a, "__luce_retain_${etag}")
         mov_ri64(mut a, Reg64.Rax, elem_l.size)
         add_rr(mut a, Reg64.R12, Reg64.Rax)
         sub_ri(mut a, Reg64.R13, 1i32)
@@ -579,7 +579,7 @@ priv fn luce_emit_buf_cow_fn(m: BirModule, mut memo: AbiMemo, elem: u32, tag: st
 }
 
 priv fn luce_emit_rehome_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, tags_by_ty: Map<u32, str>, inline_strings: Set<u32>) -> ObjImage {
-    let sym = "__blood_rehome_${tag}"
+    let sym = "__luce_rehome_${tag}"
     let a = x64_new()
     match m.types[ty.to_u64()] {
         .Str => {
@@ -640,7 +640,7 @@ priv fn luce_emit_rehome_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, 
                     let _ = x64_bind(mut a, lp)
                     mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
                     mov_rr(mut a, Reg64.Rsi, Reg64.R12)
-                    call_sym(mut a, "__blood_rehome_${etag}")
+                    call_sym(mut a, "__luce_rehome_${etag}")
                     mov_ri64(mut a, Reg64.Rax, elem_l.size)
                     add_rr(mut a, Reg64.Rbx, Reg64.Rax)
                     add_rr(mut a, Reg64.R12, Reg64.Rax)
@@ -671,7 +671,7 @@ priv fn luce_emit_rehome_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str, 
 }
 
 priv fn luce_emit_drop_slice_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: str) -> ObjImage {
-    let sym = "__blood_drop_slice_${tag}"
+    let sym = "__luce_drop_slice_${tag}"
     let l = type_layout(m, mut memo, ty) ?? TypeLayout { size: 1u64, align: 1u64 }
     let a = x64_new()
     if l.size > 0u64 {
@@ -686,7 +686,7 @@ priv fn luce_emit_drop_slice_fn(m: BirModule, mut memo: AbiMemo, ty: u32, tag: s
         let lp = x64_label(mut a)
         let _ = x64_bind(mut a, lp)
         mov_rr(mut a, Reg64.Rdi, Reg64.Rbx)
-        call_sym(mut a, "__blood_drop_${tag}")
+        call_sym(mut a, "__luce_drop_${tag}")
         mov_ri64(mut a, Reg64.Rax, l.size)
         add_rr(mut a, Reg64.Rbx, Reg64.Rax)
         sub_ri(mut a, Reg64.R12, 1i32)
@@ -1018,27 +1018,27 @@ pub fn luce_emit_unit_glue_x64_split(
         let ty = pair.0
         let tag = pair.1
         if ty.to_u64() >= m.types.len() { continue }
-        let drop_sym = "__blood_drop_${tag}"
+        let drop_sym = "__luce_drop_${tag}"
         if !already_emitted.contains(drop_sym) && seen.insert(drop_sym) {
             shared_out.push(luce_emit_drop_fn(m, mut memo.abi, ty, tag.clone(), tags_by_ty, inline_strings))
         }
-        let retain_sym = "__blood_retain_${tag}"
+        let retain_sym = "__luce_retain_${tag}"
         if !already_emitted.contains(retain_sym) && seen.insert(retain_sym) {
             shared_out.push(luce_emit_retain_fn(m, mut memo.abi, ty, tag.clone(), tags_by_ty, inline_strings))
         }
         if m.types[ty.to_u64()] is .Buf { elem } {
-            let cow_sym = "__blood_buf_cow_${tag}"
+            let cow_sym = "__luce_buf_cow_${tag}"
             if !already_emitted.contains(cow_sym) && seen.insert(cow_sym) {
                 shared_out.push(luce_emit_buf_cow_fn(m, mut memo.abi, elem, tag.clone(), tags_by_ty))
             }
         }
         if inline_strings.contains(ty) {
-            let rehome_sym = "__blood_rehome_${tag}"
+            let rehome_sym = "__luce_rehome_${tag}"
             if !already_emitted.contains(rehome_sym) && seen.insert(rehome_sym) {
                 shared_out.push(luce_emit_rehome_fn(m, mut memo.abi, ty, tag.clone(), tags_by_ty, inline_strings))
             }
         }
-        let dslice_sym = "__blood_drop_slice_${tag}"
+        let dslice_sym = "__luce_drop_slice_${tag}"
         if !already_emitted.contains(dslice_sym) && seen.insert(dslice_sym) {
             shared_out.push(luce_emit_drop_slice_fn(m, mut memo.abi, ty, tag))
         }
@@ -1137,27 +1137,27 @@ pub fn luce_emit_unit_glue_x64(input: UnitInput, mut seen: Set<str>) -> Vec<ObjI
         let ty = pair.0
         let tag = pair.1
         if ty.to_u64() >= m.types.len() { continue }
-        let drop_sym = "__blood_drop_${tag}"
+        let drop_sym = "__luce_drop_${tag}"
         if seen.insert(drop_sym) {
             out.push(luce_emit_drop_fn(m, mut memo.abi, ty, tag.clone(), tags_by_ty, inline_strings))
         }
-        let retain_sym = "__blood_retain_${tag}"
+        let retain_sym = "__luce_retain_${tag}"
         if seen.insert(retain_sym) {
             out.push(luce_emit_retain_fn(m, mut memo.abi, ty, tag.clone(), tags_by_ty, inline_strings))
         }
         if m.types[ty.to_u64()] is .Buf { elem } {
-            let cow_sym = "__blood_buf_cow_${tag}"
+            let cow_sym = "__luce_buf_cow_${tag}"
             if seen.insert(cow_sym) {
                 out.push(luce_emit_buf_cow_fn(m, mut memo.abi, elem, tag.clone(), tags_by_ty))
             }
         }
         if inline_strings.contains(ty) {
-            let rehome_sym = "__blood_rehome_${tag}"
+            let rehome_sym = "__luce_rehome_${tag}"
             if seen.insert(rehome_sym) {
                 out.push(luce_emit_rehome_fn(m, mut memo.abi, ty, tag.clone(), tags_by_ty, inline_strings))
             }
         }
-        let dslice_sym = "__blood_drop_slice_${tag}"
+        let dslice_sym = "__luce_drop_slice_${tag}"
         if seen.insert(dslice_sym) {
             out.push(luce_emit_drop_slice_fn(m, mut memo.abi, ty, tag))
         }

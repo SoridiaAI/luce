@@ -1,6 +1,6 @@
 /// Durable publication path: `Cuts`, fd/anchor primitives, atomic install/retire,
 /// checkpoint commit and swap, same-fence reanchor, publish, and compact.
-namespace blood.store_v2;
+namespace luce.store_v2;
 
 /// Longest sanitized advisory verb tag carried in `$dir/owner.info`.
 priv const OWNER_LABEL_MAX: u64 = 32u64
@@ -160,7 +160,7 @@ fn finish_publication(store: Store, prior: Option<Anchor>, history_len: u64, jou
 /// process doing the write. It commits to the exact frame, including all page
 /// index digests. It is evidence to look up, not authority to publish.
 @derive(Eq, bind.Pack, Copy)
-pub struct PublishTicket { prior: Anchor, after: blood_core.PublishFence, fingerprint: blood_core.ContentDigest }
+pub struct PublishTicket { prior: Anchor, after: luce_core.PublishFence, fingerprint: luce_core.ContentDigest }
 
 /// Access mode for [[lock_owner]]: shared opens always use `ReadNonBlockNoFollow` so a writerless
 /// FIFO cannot block before `stat_fd` runs and a trailing symlink is refused; exclusive opens use
@@ -329,8 +329,8 @@ pub fn read_owner_info(dir: str) -> Option<OwnerInfo> needs { std.sys.Fs } {
 
 priv struct PinnedBacking {
     bytes: Vec<u8>
-    ranges: Map<blood_core.ContentDigest, (u64, u64)>
-    excluded: Vec<blood_core.ContentDigest>
+    ranges: Map<luce_core.ContentDigest, (u64, u64)>
+    excluded: Vec<luce_core.ContentDigest>
 }
 
 /// The permanent lock inode is never renamed. Re-check the *whole* fence,
@@ -341,7 +341,7 @@ priv fn install(
     prior: Option<Anchor>,
     history_len: u64,
     prefix: u64,
-    seal: Option<blood_core.ContentDigest>,
+    seal: Option<luce_core.ContentDigest>,
     share: Option<str>,
     outer: Option<std.sys.FileId>,
     mut cuts: Cuts,
@@ -368,7 +368,7 @@ priv fn install_with(
     prior: Option<Anchor>,
     history_len: u64,
     prefix: u64,
-    seal: Option<blood_core.ContentDigest>,
+    seal: Option<luce_core.ContentDigest>,
     share: Option<str>,
     outer: Option<std.sys.FileId>,
     mut cuts: Cuts,
@@ -389,7 +389,7 @@ priv fn install_with(
     }
     let skip = 0u64
     let mounted = false
-    let pinned_raw: Option<(Vec<u8>, Map<blood_core.ContentDigest, (u64, u64)>)> = .None
+    let pinned_raw: Option<(Vec<u8>, Map<luce_core.ContentDigest, (u64, u64)>)> = .None
     if prior is .Some(old) && old.fence.generation.value == 0 {
         // Settle any prior unsynced HEAD rename (e.g. a crashed or interrupted
         // `Session.reset_stale_backing` before its trailing directory sync)
@@ -417,7 +417,7 @@ priv fn install_with(
     } else if prior is .Some(old) && old.fence.generation.value > 0 {
         detach_shared_backing(dir, mut detached)?
     }
-    let excluded: Vec<blood_core.ContentDigest> = []
+    let excluded: Vec<luce_core.ContentDigest> = []
     let batch = if !mounted && skip == 0 { publication(store, prior, history_len, extent, journal)? }
         else { finish_publication(store, prior, history_len, journal, pack_overlay(store, skip, extent, mut excluded)?)? }
     write_segment(part_path(dir, batch.next.format, "objects"), extent, batch.data, mut cuts)?
@@ -748,7 +748,7 @@ pub enum Session.BackingReset {
 /// matching seals). Returns `.None` when no pin exists.
 priv fn read_backing_seal(
     dir: str,
-) -> Option<blood_core.ContentDigest> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
+) -> Option<luce_core.ContentDigest> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
     let .Some((fd, st)) = open_backing_if_present("$dir/backing")? else { return .None }
     defer std.sys.close_quiet(move fd)
     let meta = read_backing_meta(fd, st.len)?
@@ -762,8 +762,8 @@ priv fn read_backing_seal(
 /// instead of triggering a reset of a damaged store.
 priv fn verify_backing_seal_for_reset(
     dir: str,
-    want_seal: blood_core.ContentDigest,
-) -> Option<blood_core.ContentDigest> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
+    want_seal: luce_core.ContentDigest,
+) -> Option<luce_core.ContentDigest> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
     let .Some((fd, st)) = open_backing_if_present("$dir/backing")? else { return .None }
     let meta = {
         errdefer std.sys.close_quiet(move fd)
@@ -841,7 +841,7 @@ priv fn write_genesis_checkpoint(
 /// `.Kept`); on a header mismatch, checks the full anchor under `$dir/owner`.
 pub fn Session.reset_stale_backing(
     mut s: Session,
-    want_seal: blood_core.ContentDigest,
+    want_seal: luce_core.ContentDigest,
     writer: u64,
     branch: str,
     mut cuts: Cuts,
@@ -893,7 +893,7 @@ needs { std.sys.Fs, std.sys.Process } fails { DiskFault, std.sys.IoError } {
         fence: fresh.fence(),
         journal: 0,
         extent: 0,
-        checksum: blood_core.ContentDigest.zero(),
+        checksum: luce_core.ContentDigest.zero(),
     }
     let next = write_genesis_checkpoint(s.dir, old, next_format, fresh, seed, mut cuts)?
     let _ = stamp_owner(s.dir, s.owner_label)

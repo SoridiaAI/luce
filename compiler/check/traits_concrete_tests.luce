@@ -2,30 +2,30 @@
 /// impl of the trait for that type names the trait's arguments, so the call reads them from the
 /// impl instead of asking a bound that only a generic parameter has (docs/luce-pain.md 112).
 /// Self-contained like the other per-rule specs: b2:test loads one spec alone.
-namespace blood.check;
+namespace luce.check;
 
 /// Form a lazy checked value and inspect the operation defining its actual graph temp.
-priv fn tc_value_op(env: Env, mut s: State, n: u32) -> blood.cfg.Op fails { blood.Unsupported } {
-    let temp = v_value(env, mut s, n)? ?? fail missing(blood.Site.Whole, blood.Construct.Malformed)
+priv fn tc_value_op(env: Env, mut s: State, n: u32) -> luce.cfg.Op fails { luce.Unsupported } {
+    let temp = v_value(env, mut s, n)? ?? fail missing(luce.Site.Whole, luce.Construct.Malformed)
     for op in s.b.g.ops.rows {
-        if blood.cfg.op_defines(op) is Option.Some(value) && value == temp { return op.clone() }
+        if luce.cfg.op_defines(op) is Option.Some(value) && value == temp { return op.clone() }
     }
-    fail missing(blood.Site.Whole, blood.Construct.Malformed)
+    fail missing(luce.Site.Whole, luce.Construct.Malformed)
 }
 
 /// `trait Iter<T> { fn next(mut s: Self) -> T }` over the cursor struct in slot 1 and its
 /// `Iter<u64>` impl in slot 2, with a caller whose first argument is the cursor, so the receiver
 /// sets Self outright. The impl's self path reaches row 1 through its own slot edge.
 priv fn tc_env() -> Env {
-    let self_ref: blood.TyNode = blood.TyNode.Named { slot: blood.SlotPath { slots: [] }, args: [] }
-    let op = blood.SigOp { name: "next", params: [blood.SigParam { binder: blood.Binder.Mut, ty: blood.Ordinal.of(0) }], ret: blood.Ordinal.of(1), fails: [], symbol: Option.None }
-    let iter = fx_sig([self_ref, blood.TyNode.Param { index: 0 }], blood.SigNode.Trait { origin: blood.NominalOrigin { a: 7, b: 7 }, ops: [op] })
-    iter.generics = [blood.SigGeneric { bounds: [] }]
-    let cursor = fx_sig([blood.TyNode.Int { signed: false, bits: 64 }], blood.SigNode.Struct { origin: blood.NominalOrigin { a: 8, b: 8 }, fields: [blood.SigField { name: "cur", ty: blood.Ordinal.of(0), has_default: false, private: false }], ownership: blood.DeclOwnership.Affine })
-    let imp = fx_sig([blood.TyNode.Named { slot: blood.SlotPath { slots: [1] }, args: [] }, blood.TyNode.Int { signed: false, bits: 64 }],
-        blood.SigNode.Impl { target: blood.SlotPath { slots: [0] }, args: [blood.Ordinal.of(1)], self_ty: blood.Ordinal.of(0), ops: [0] })
+    let self_ref: luce.TyNode = luce.TyNode.Named { slot: luce.SlotPath { slots: [] }, args: [] }
+    let op = luce.SigOp { name: "next", params: [luce.SigParam { binder: luce.Binder.Mut, ty: luce.Ordinal.of(0) }], ret: luce.Ordinal.of(1), fails: [], symbol: Option.None }
+    let iter = fx_sig([self_ref, luce.TyNode.Param { index: 0 }], luce.SigNode.Trait { origin: luce.NominalOrigin { a: 7, b: 7 }, ops: [op] })
+    iter.generics = [luce.SigGeneric { bounds: [] }]
+    let cursor = fx_sig([luce.TyNode.Int { signed: false, bits: 64 }], luce.SigNode.Struct { origin: luce.NominalOrigin { a: 8, b: 8 }, fields: [luce.SigField { name: "cur", ty: luce.Ordinal.of(0), has_default: false, private: false }], ownership: luce.DeclOwnership.Affine })
+    let imp = fx_sig([luce.TyNode.Named { slot: luce.SlotPath { slots: [1] }, args: [] }, luce.TyNode.Int { signed: false, bits: 64 }],
+        luce.SigNode.Impl { target: luce.SlotPath { slots: [0] }, args: [luce.Ordinal.of(1)], self_ty: luce.Ordinal.of(0), ops: [0] })
     let env = fx_env([std.meta.ExprNode.Param { index: 0 }, std.meta.ExprNode.Unit], iter)
-    env.sigs = blood.Sigs {
+    env.sigs = luce.Sigs {
         slot: [0u32, 1u32, 2u32],
         defs: [fx_hash(2), fx_hash(20), fx_hash(21)],
         sigs: [iter, cursor, imp],
@@ -35,30 +35,30 @@ priv fn tc_env() -> Env {
 }
 
 /// One `mut` local of `taken` reading the call site's first argument.
-priv fn tc_call(env: Env, mut s: State, taken: blood.TyNode) -> u32 fails { blood.Rejected, blood.Unsupported } {
+priv fn tc_call(env: Env, mut s: State, taken: luce.TyNode) -> u32 fails { luce.Rejected, luce.Unsupported } {
     s.param_count = 1
     s.b.g.header.param_count = 1
-    let word = ty(mut s, taken, blood.Site.Whole)?
-    let _ = new_local(mut s, word, blood.Binder.Mut)
-    let t = Target { callee: blood.Callee.Slot { slot: 0 }, path: blood.SlotPath { slots: [0] }, sig: env.sigs.sigs[0].clone() }
+    let word = ty(mut s, taken, luce.Site.Whole)?
+    let _ = new_local(mut s, word, luce.Binder.Mut)
+    let t = Target { callee: luce.Callee.Slot { slot: 0 }, path: luce.SlotPath { slots: [0] }, sig: env.sigs.sigs[0].clone() }
     let args: Vec<std.meta.CallArg> = [std.meta.CallArg { convention: std.meta.Convention.Inout, value: fx_e(0) }]
-    trait_call(env, mut s, Request { expr: fx_e(1), scope: [], ctx: ordinary(Option.None, blood.Site.Whole) }, t, "next", [], args)?
+    trait_call(env, mut s, Request { expr: fx_e(1), scope: [], ctx: ordinary(Option.None, luce.Site.Whole) }, t, "next", [], args)?
 }
 
 test "a concrete receiver takes the trait's arguments from its one impl" {
     let env = tc_env()
     let s = fx_state(env)
-    let n = tc_call(env, mut s, blood.TyNode.Named { slot: blood.SlotPath { slots: [1] }, args: [] })?
-    let word = ty(mut s, blood.TyNode.Int { signed: false, bits: 64 }, blood.Site.Whole)?
-    assert match s.b.g.evidence[0] { blood.Evidence.Impl { slot, .. } => slot.slots == [2u16], _ => false }
-    assert match tc_value_op(env, mut s, n)? { blood.cfg.Op.Call { type_args, .. } => type_args.len() == 2 && type_args[1] == word, _ => false }
+    let n = tc_call(env, mut s, luce.TyNode.Named { slot: luce.SlotPath { slots: [1] }, args: [] })?
+    let word = ty(mut s, luce.TyNode.Int { signed: false, bits: 64 }, luce.Site.Whole)?
+    assert match s.b.g.evidence[0] { luce.Evidence.Impl { slot, .. } => slot.slots == [2u16], _ => false }
+    assert match tc_value_op(env, mut s, n)? { luce.cfg.Op.Call { type_args, .. } => type_args.len() == 2 && type_args[1] == word, _ => false }
 }
 
 test "a concrete receiver with no impl is refused as a missing impl, never an unsupported construct" {
     let env = tc_env()
     let s = fx_state(env)
-    assert try { tc_call(env, mut s, blood.TyNode.Bool)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.TraitImpl, failure => fail failure
+    assert try { tc_call(env, mut s, luce.TyNode.Bool)?; false } catch {
+        luce.Rejected { diags } => diags[0].code is luce.Code.TraitImpl, failure => fail failure
     }
 }
 
@@ -69,12 +69,12 @@ test "a deferred dot on a concrete cursor takes the generic trait's arguments fr
     let src = "namespace t; struct Range { n: u64 }\ntrait Iter<T> { fn next(mut s: Self) -> T }\nimpl Iter<u64> for Range { fn next(mut s: Range) -> u64 { s.n } }\nfn make_any<T>() -> T { $$v: T }\nfn consume(r: Range) { () }\nfn probe() -> u64 { let x = make_any(); let a = x.next(); consume(x); a }"
     let c = ob_check_program_dots(src, "next", [1u64])?
     let resolves = for node in c.cfg.ops.rows {
-        if node is blood.cfg.Op.Call { callee: blood.Callee.Op { op: 0, .. }, type_args, evidence, .. }
+        if node is luce.cfg.Op.Call { callee: luce.Callee.Op { op: 0, .. }, type_args, evidence, .. }
             && type_args.len() == 2
-            && c.cfg.types.nodes[blood.Ordinal.index(type_args[0])] is blood.TyNode.Named { .. }
-            && c.cfg.types.nodes[blood.Ordinal.index(type_args[1])] is blood.TyNode.Int { signed: false, bits: 64 }
+            && c.cfg.types.nodes[luce.Ordinal.index(type_args[0])] is luce.TyNode.Named { .. }
+            && c.cfg.types.nodes[luce.Ordinal.index(type_args[1])] is luce.TyNode.Int { signed: false, bits: 64 }
             && evidence.len() == 1
-            && c.cfg.evidence[blood.Ordinal.index(evidence[0])] is blood.Evidence.Impl { .. }
+            && c.cfg.evidence[luce.Ordinal.index(evidence[0])] is luce.Evidence.Impl { .. }
         { break true }
     } else { false }
     assert resolves
@@ -83,25 +83,25 @@ test "a deferred dot on a concrete cursor takes the generic trait's arguments fr
 /// The sealed type form: `BadTitle.status()` with the receiver dropped is the trait's op, `BadTitle`
 /// as its `Self`, evidence its one impl (docs/features/examples/trait-calls/type_form.luce).
 priv fn tp_env() -> Env {
-    let self_ref: blood.TyNode = blood.TyNode.Named { slot: blood.SlotPath { slots: [] }, args: [] }
-    let op = blood.SigOp { name: "status", params: [], ret: blood.Ordinal.of(1), fails: [], symbol: Option.None }
-    let stated = fx_sig([self_ref, blood.TyNode.Int { signed: false, bits: 16 }], blood.SigNode.Trait { origin: blood.NominalOrigin { a: 7, b: 7 }, ops: [op] })
-    let bad = fx_sig([blood.TyNode.Int { signed: false, bits: 64 }], blood.SigNode.Struct { origin: blood.NominalOrigin { a: 8, b: 8 }, fields: [blood.SigField { name: "n", ty: blood.Ordinal.of(0), has_default: false, private: false }], ownership: blood.DeclOwnership.Affine })
-    let imp = fx_sig([blood.TyNode.Named { slot: blood.SlotPath { slots: [1] }, args: [] }], blood.SigNode.Impl { target: blood.SlotPath { slots: [0] }, args: [], self_ty: blood.Ordinal.of(0), ops: [0] })
+    let self_ref: luce.TyNode = luce.TyNode.Named { slot: luce.SlotPath { slots: [] }, args: [] }
+    let op = luce.SigOp { name: "status", params: [], ret: luce.Ordinal.of(1), fails: [], symbol: Option.None }
+    let stated = fx_sig([self_ref, luce.TyNode.Int { signed: false, bits: 16 }], luce.SigNode.Trait { origin: luce.NominalOrigin { a: 7, b: 7 }, ops: [op] })
+    let bad = fx_sig([luce.TyNode.Int { signed: false, bits: 64 }], luce.SigNode.Struct { origin: luce.NominalOrigin { a: 8, b: 8 }, fields: [luce.SigField { name: "n", ty: luce.Ordinal.of(0), has_default: false, private: false }], ownership: luce.DeclOwnership.Affine })
+    let imp = fx_sig([luce.TyNode.Named { slot: luce.SlotPath { slots: [1] }, args: [] }], luce.SigNode.Impl { target: luce.SlotPath { slots: [0] }, args: [], self_ty: luce.Ordinal.of(0), ops: [0] })
     let call = std.meta.ExprNode.Call { callee: std.meta.Def { id: 0 }, type_args: [], has_member: true, member: "status", args: [] }
     let env = fx_env([call], stated)
-    env.sigs = blood.Sigs { slot: [1u32, 2u32, 0u32], defs: [fx_hash(20), fx_hash(2), fx_hash(22)], sigs: [stated, bad, imp], edges: [[], [], [Option<u32>.Some(0), Option<u32>.Some(1)]] }
+    env.sigs = luce.Sigs { slot: [1u32, 2u32, 0u32], defs: [fx_hash(20), fx_hash(2), fx_hash(22)], sigs: [stated, bad, imp], edges: [[], [], [Option<u32>.Some(0), Option<u32>.Some(1)]] }
     env
 }
 
 test "the sealed type form is the trait's op with the type as its Self" {
     let env = tp_env()
     let s = fx_state(env)
-    let n = expr(env, mut s, Request { expr: fx_e(0), scope: [], ctx: ordinary(Option.None, blood.Site.Whole) })?
-    assert match s.b.g.evidence[0] { blood.Evidence.Impl { slot, .. } => slot.slots == [1u16], _ => false }
-    let word = ty(mut s, blood.TyNode.Int { signed: false, bits: 16 }, blood.Site.Whole)?
+    let n = expr(env, mut s, Request { expr: fx_e(0), scope: [], ctx: ordinary(Option.None, luce.Site.Whole) })?
+    assert match s.b.g.evidence[0] { luce.Evidence.Impl { slot, .. } => slot.slots == [1u16], _ => false }
+    let word = ty(mut s, luce.TyNode.Int { signed: false, bits: 16 }, luce.Site.Whole)?
     assert v_ty(s, n) == word
-    assert match tc_value_op(env, mut s, n)? { blood.cfg.Op.Call { callee: blood.Callee.Op { slot, op }, type_args, .. } => slot == 2u16 && op == 0 && type_args.len() == 1, _ => false }
+    assert match tc_value_op(env, mut s, n)? { luce.cfg.Op.Call { callee: luce.Callee.Op { slot, op }, type_args, .. } => slot == 2u16 && op == 0 && type_args.len() == 1, _ => false }
 }
 
 /// The type form written against the type: `BadTitle.status()` names a type, not a value, so the
@@ -110,7 +110,7 @@ test "an op called on a concrete type is that type's one trait's op" {
     let src = "namespace t; struct BadTitle { n: u64 }\ntrait Stated { fn status() -> u16 }\nimpl Stated for BadTitle { fn status() -> u16 { 422 } }\nfn of_bad() -> u16 { BadTitle.status() }"
     let c = ob_check_program_dots(src, "status", [1u64])?
     assert c.cfg.ops.rows.len() != 0
-    assert match c.cfg.evidence[0] { blood.Evidence.Impl { .. } => true, _ => false }
+    assert match c.cfg.evidence[0] { luce.Evidence.Impl { .. } => true, _ => false }
 }
 
 /// Without an impl the type form is a missing impl, never the unsupported construct a type in
@@ -118,7 +118,7 @@ test "an op called on a concrete type is that type's one trait's op" {
 test "a type form with no impl is refused as a missing impl" {
     let src = "namespace t; struct BadTitle { n: u64 }\ntrait Stated { fn status() -> u16 }\nfn of_bad() -> u16 { BadTitle.status() }"
     assert try { let _ = ob_check_program_dots(src, "status", [1u64])?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.TraitImpl, _ => ?
+        luce.Rejected { diags } => diags[0].code is luce.Code.TraitImpl, _ => ?
     }
 }
 
@@ -126,8 +126,8 @@ test "a type form with no impl is refused as a missing impl" {
 test "a parenthesized variant build is not the type form" {
     let src = "namespace t; enum Opt { None, Some { value: u64 } }\nfn f() -> u64 { match Opt.Some(1u64) { Opt.Some { value } => value, Opt.None => 0u64 } }"
     let c = ob_check_program(src)?
-    assert c.cfg.ops.rows.any(|op| op is blood.cfg.Op.Make { shape: blood.cfg.Shape.Enum { variant: 1 }, .. })
-    assert !c.cfg.ops.rows.any(|op| op is blood.cfg.Op.Call { callee: blood.Callee.Op { .. }, .. })
+    assert c.cfg.ops.rows.any(|op| op is luce.cfg.Op.Make { shape: luce.cfg.Shape.Enum { variant: 1 }, .. })
+    assert !c.cfg.ops.rows.any(|op| op is luce.cfg.Op.Call { callee: luce.Callee.Op { .. }, .. })
 }
 
 /// A rigid generic parameter (`T: Iter<u64>`) names its trait's arguments on the bound, not on an
@@ -137,9 +137,9 @@ test "a deferred dot on a rigid generic parameter takes the trait's arguments fr
     let src = "namespace t; struct Range { n: u64 }\ntrait Iter<T> { fn next(mut s: Self) -> T }\nimpl Iter<u64> for Range { fn next(mut s: Range) -> u64 { s.n } }\nfn make_any<T>() -> T { $$v: T }\nfn step<T: Iter<u64>>(mut it: T) -> u64 { let y = make_any(); let a = y.next(); it = y; a }"
     let c = ob_check_program_dots(src, "next", [1u64])?
     assert c.cfg.ops.rows.len() != 0
-    let from_bound = for e in c.cfg.evidence { if e is blood.Evidence.Bound { break true } } else { false }
+    let from_bound = for e in c.cfg.evidence { if e is luce.Evidence.Bound { break true } } else { false }
     assert from_bound
-    let resolves = for node in c.cfg.ops.rows { if node is blood.cfg.Op.Call { type_args, .. } && type_args.len() == 2 && c.cfg.types.nodes[blood.Ordinal.index(type_args[0])] is blood.TyNode.Param { index: 0 } && c.cfg.types.nodes[blood.Ordinal.index(type_args[1])] is blood.TyNode.Int { signed: false, bits: 64 } { break true } } else { false }
+    let resolves = for node in c.cfg.ops.rows { if node is luce.cfg.Op.Call { type_args, .. } && type_args.len() == 2 && c.cfg.types.nodes[luce.Ordinal.index(type_args[0])] is luce.TyNode.Param { index: 0 } && c.cfg.types.nodes[luce.Ordinal.index(type_args[1])] is luce.TyNode.Int { signed: false, bits: 64 } { break true } } else { false }
     assert resolves
 }
 
@@ -148,7 +148,7 @@ test "an eager dot on a rigid generic parameter takes the trait's arguments from
     let src = "namespace t; struct Range { n: u64 }\ntrait Iter<T> { fn next(mut s: Self) -> T }\nimpl Iter<u64> for Range { fn next(mut s: Range) -> u64 { s.n } }\nfn step<T: Iter<u64>>(mut it: T) -> u64 { it.next() }"
     let c = ob_check_program_dots(src, "next", [1u64])?
     assert c.cfg.ops.rows.len() != 0
-    let from_bound = for e in c.cfg.evidence { if e is blood.Evidence.Bound { break true } } else { false }
+    let from_bound = for e in c.cfg.evidence { if e is luce.Evidence.Bound { break true } } else { false }
     assert from_bound
 }
 
@@ -193,55 +193,55 @@ test "a trait with <T: ?Discard> accepts a linear struct natively across call fo
 
 /// Resolve and check the last item of `src` with `std.Discard` in the prelude (as real `std`
 /// provides via `std/copy.luce`) so `<T: ?Discard>` resolves by exact binding identity.
-priv fn tc_check_discard_dots(src: str, member: str, trait_rows: Vec<u64>, comp: Option<(u64, u64)>) -> blood.Checked fails { blood.Rejected, blood.Unsupported } {
-    let tree = blood.parse(src)?
+priv fn tc_check_discard_dots(src: str, member: str, trait_rows: Vec<u64>, comp: Option<(u64, u64)>) -> luce.Checked fails { luce.Rejected, luce.Unsupported } {
+    let tree = luce.parse(src)?
     let ids: Vec<u32> = [i.to_u32() for i in 0..tree.items.len()]
     let disc = fx_hash(901)
-    let bindings = Map.new<str, blood.Hash>()
+    let bindings = Map.new<str, luce.Hash>()
     bindings.insert("std.Discard", disc)
-    let by_hash = Map.new<blood.Hash, Vec<str>>()
+    let by_hash = Map.new<luce.Hash, Vec<str>>()
     by_hash.insert(disc, ["std.Discard"])
     let prelude = Map.new<str, str>()
     prelude.insert("Discard", "std.Discard")
-    let rows = blood.resolve.resolve_items(tree, ids, blood.Names { bindings, by_hash, prelude })?
-    let env = blood.Sigs.empty()
+    let rows = luce.resolve.resolve_items(tree, ids, luce.Names { bindings, by_hash, prelude })?
+    let env = luce.Sigs.empty()
     let last = rows.len() - 1
     for i in 0..rows.len() {
         let d = rows[i].draft.def
         env.slot = []
         let edges: Vec<Option<u32>> = []
         for sl in d.slots {
-            if sl.target == blood.zero_hash() {
+            if sl.target == luce.zero_hash() {
                 env.slot.push(std.u32.MAX)
                 edges.push(Option.None)
             } else {
-                let row = env.defs.index_of(sl.target) ?? fail missing(blood.Site.Whole, blood.Construct.Malformed)
+                let row = env.defs.index_of(sl.target) ?? fail missing(luce.Site.Whole, luce.Construct.Malformed)
                 env.slot.push(row.to_u32())
                 edges.push(Option.Some(row.to_u32()))
             }
         }
         if i < last {
             let sig = sig_of(d, env)?
-            let h = blood.resolve.group_plain_hash(d, tree.items[i].span)?
-            blood.Sigs.push_instance(mut env, h, sig, edges)
+            let h = luce.resolve.group_plain_hash(d, tree.items[i].span)?
+            luce.Sigs.push_instance(mut env, h, sig, edges)
             ()
         }
     }
     let draft = rows[last].draft.clone()
     for r in 0..env.sigs.len() {
-        let is_impl = env.sigs[r].node is blood.SigNode.Impl
-        let is_std_iter = env.sigs[r].node is blood.SigNode.Trait { origin, .. } && origin.a == blood.STD_ITER_ORIGIN.a && origin.b == blood.STD_ITER_ORIGIN.b
+        let is_impl = env.sigs[r].node is luce.SigNode.Impl
+        let is_std_iter = env.sigs[r].node is luce.SigNode.Trait { origin, .. } && origin.a == luce.STD_ITER_ORIGIN.a && origin.b == luce.STD_ITER_ORIGIN.b
         if (is_impl || is_std_iter) && !env.slot.contains(r.to_u32()) { env.slot.push(r.to_u32()) }
     }
     for i in trait_rows {
-        let h = blood.resolve.group_plain_hash(rows[i].draft.def, tree.items[i].span)?
-        draft.dots.push(blood.resolve.dot_trait_fallback(member, h))
+        let h = luce.resolve.group_plain_hash(rows[i].draft.def, tree.items[i].span)?
+        draft.dots.push(luce.resolve.dot_trait_fallback(member, h))
         ()
     }
     if comp is Option.Some((owner_row, fn_row)) {
-        let oh = blood.resolve.group_plain_hash(rows[owner_row].draft.def, tree.items[owner_row].span)?
-        let fh = blood.resolve.group_plain_hash(rows[fn_row].draft.def, tree.items[fn_row].span)?
-        draft.dots.push(blood.DotCandidate { member: member.clone(), owner: blood.DotOwner.Nominal { hash: oh }, target: fh })
+        let oh = luce.resolve.group_plain_hash(rows[owner_row].draft.def, tree.items[owner_row].span)?
+        let fh = luce.resolve.group_plain_hash(rows[fn_row].draft.def, tree.items[fn_row].span)?
+        draft.dots.push(luce.DotCandidate { member: member.clone(), owner: luce.DotOwner.Nominal { hash: oh }, target: fh })
     }
     check_draft(draft, fill_restore_dot_slots(draft, env))?
 }
@@ -251,8 +251,8 @@ priv fn tc_verdict_dots(src: str, member: str, trait_rows: Vec<u64>, comp: Optio
         let _ = tc_check_discard_dots(src, member, trait_rows, comp)?
         "ok"
     } catch {
-        blood.Rejected { diags } => if diags.len() != 0 { "rejected:${blood.code_name(diags[0].code)}" } else { "rejected" }
-        blood.Unsupported { feature, .. } => "unsupported:${blood.feature_name(feature)}"
+        luce.Rejected { diags } => if diags.len() != 0 { "rejected:${luce.code_name(diags[0].code)}" } else { "rejected" }
+        luce.Unsupported { feature, .. } => "unsupported:${luce.feature_name(feature)}"
     }
 }
 
@@ -261,8 +261,8 @@ priv fn tc_verdict(src: str, member: str, trait_rows: Vec<u64>) -> str {
         let _ = tc_check_discard_dots(src, member, trait_rows, Option.None)?
         "ok"
     } catch {
-        blood.Rejected { diags } => if diags.len() != 0 { "rejected:${blood.code_name(diags[0].code)}" } else { "rejected" }
-        blood.Unsupported { feature, .. } => "unsupported:${blood.feature_name(feature)}"
+        luce.Rejected { diags } => if diags.len() != 0 { "rejected:${luce.code_name(diags[0].code)}" } else { "rejected" }
+        luce.Unsupported { feature, .. } => "unsupported:${luce.feature_name(feature)}"
     }
 }
 
@@ -352,142 +352,142 @@ fn go(p: Pad) -> u64 { p.eat() }
     }
 }
 
-priv fn coh_struct_sig(a: u64, gens: u64) -> blood.Sig {
-    let s = fx_sig([], blood.SigNode.Struct { origin: blood.NominalOrigin { a, b: 1u64 }, fields: [], ownership: blood.DeclOwnership.Affine })
-    s.generics = [blood.SigGeneric { bounds: [] } for _ in 0..gens]
+priv fn coh_struct_sig(a: u64, gens: u64) -> luce.Sig {
+    let s = fx_sig([], luce.SigNode.Struct { origin: luce.NominalOrigin { a, b: 1u64 }, fields: [], ownership: luce.DeclOwnership.Affine })
+    s.generics = [luce.SigGeneric { bounds: [] } for _ in 0..gens]
     s
 }
 
-priv fn coh_trait_sig(a: u64, gens: u64) -> blood.Sig {
-    let s = fx_sig([], blood.SigNode.Trait { origin: blood.NominalOrigin { a, b: 2u64 }, ops: [] })
-    s.generics = [blood.SigGeneric { bounds: [] } for _ in 0..gens]
+priv fn coh_trait_sig(a: u64, gens: u64) -> luce.Sig {
+    let s = fx_sig([], luce.SigNode.Trait { origin: luce.NominalOrigin { a, b: 2u64 }, ops: [] })
+    s.generics = [luce.SigGeneric { bounds: [] } for _ in 0..gens]
     s
 }
 
-priv fn coh_impl_sig(nodes: Vec<blood.TyNode>, trait_slot: u16, self_idx: u64, trait_args: Vec<u64>, gens: u64) -> blood.Sig {
-    let s = fx_sig(nodes, blood.SigNode.Impl {
-        target: blood.SlotPath { slots: [trait_slot] },
-        args: [blood.Ordinal.of(a) for a in trait_args],
-        self_ty: blood.Ordinal.of(self_idx),
+priv fn coh_impl_sig(nodes: Vec<luce.TyNode>, trait_slot: u16, self_idx: u64, trait_args: Vec<u64>, gens: u64) -> luce.Sig {
+    let s = fx_sig(nodes, luce.SigNode.Impl {
+        target: luce.SlotPath { slots: [trait_slot] },
+        args: [luce.Ordinal.of(a) for a in trait_args],
+        self_ty: luce.Ordinal.of(self_idx),
         ops: [],
     })
-    s.generics = [blood.SigGeneric { bounds: [] } for _ in 0..gens]
+    s.generics = [luce.SigGeneric { bounds: [] } for _ in 0..gens]
     s
 }
 
-priv fn coh_code(res: Result<(), blood.Rejected>) -> str {
+priv fn coh_code(res: Result<(), luce.Rejected>) -> str {
     match res {
         Result.Ok { .. } => "ok"
-        Result.Err(error) => if error.diags.len() != 0 { blood.code_name(error.diags[0].code) } else { "rejected" }
+        Result.Err(error) => if error.diags.len() != 0 { luce.code_name(error.diags[0].code) } else { "rejected" }
     }
 }
 
 test "trait coherence: orphan rule allows local trait or uncovered local head and rejects orphans" {
-    let pkg_std = blood.PackageId.of_root("std")
-    let pkg_a = blood.PackageId.of_root("pkg/a")
-    let pkg_b = blood.PackageId.of_root("pkg/b")
+    let pkg_std = luce.PackageId.of_root("std")
+    let pkg_a = luce.PackageId.of_root("pkg/a")
+    let pkg_b = luce.PackageId.of_root("pkg/b")
     let tr0 = coh_trait_sig(100u64, 0u64)
     let tr1 = coh_trait_sig(101u64, 1u64)
     let opt = coh_struct_sig(102u64, 1u64)
     let local = coh_struct_sig(103u64, 0u64)
     let foreign = coh_struct_sig(104u64, 0u64)
     // Rows: 0=tr0 (pkg_a), 1=tr1 (pkg_a), 2=opt (std), 3=local (pkg_b), 4=foreign (pkg_a).
-    let sigs = blood.Sigs.empty()
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(1), blood.DefSubject.Definition { hi: 1, lo: 1 }, tr0, [])
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(2), blood.DefSubject.Definition { hi: 1, lo: 2 }, tr1, [])
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(3), blood.DefSubject.Definition { hi: 1, lo: 3 }, opt, [])
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(4), blood.DefSubject.Definition { hi: 1, lo: 4 }, local, [])
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(5), blood.DefSubject.Definition { hi: 1, lo: 5 }, foreign, [])
+    let sigs = luce.Sigs.empty()
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(1), luce.DefSubject.Definition { hi: 1, lo: 1 }, tr0, [])
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(2), luce.DefSubject.Definition { hi: 1, lo: 2 }, tr1, [])
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(3), luce.DefSubject.Definition { hi: 1, lo: 3 }, opt, [])
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(4), luce.DefSubject.Definition { hi: 1, lo: 4 }, local, [])
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(5), luce.DefSubject.Definition { hi: 1, lo: 5 }, foreign, [])
     sigs.slot = [0u32, 1u32, 2u32, 3u32, 4u32]
-    let row_pkgs: Vec<blood.PackageId> = [pkg_a, pkg_a, pkg_std, pkg_b, pkg_a]
+    let row_pkgs: Vec<luce.PackageId> = [pkg_a, pkg_a, pkg_std, pkg_b, pkg_a]
 
-    let imp_u64 = coh_impl_sig([blood.TyNode.Int { signed: false, bits: 64u8 }], 0u16, 0u64, [], 0u64)
-    let imp_foreign = coh_impl_sig([blood.TyNode.Named { slot: blood.SlotPath { slots: [4u16] }, args: [] }], 0u16, 0u64, [], 0u64)
-    let imp_local = coh_impl_sig([blood.TyNode.Named { slot: blood.SlotPath { slots: [3u16] }, args: [] }], 0u16, 0u64, [], 0u64)
+    let imp_u64 = coh_impl_sig([luce.TyNode.Int { signed: false, bits: 64u8 }], 0u16, 0u64, [], 0u64)
+    let imp_foreign = coh_impl_sig([luce.TyNode.Named { slot: luce.SlotPath { slots: [4u16] }, args: [] }], 0u16, 0u64, [], 0u64)
+    let imp_local = coh_impl_sig([luce.TyNode.Named { slot: luce.SlotPath { slots: [3u16] }, args: [] }], 0u16, 0u64, [], 0u64)
     let imp_view_local = coh_impl_sig([
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [3u16] }, args: [] },
-        blood.TyNode.View { elem: blood.Ordinal.of(0) },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [3u16] }, args: [] },
+        luce.TyNode.View { elem: luce.Ordinal.of(0) },
     ], 0u16, 1u64, [], 0u64)
     let imp_opt_local = coh_impl_sig([
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [3u16] }, args: [] },
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [2u16] }, args: [blood.Ordinal.of(0)] },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [3u16] }, args: [] },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [2u16] }, args: [luce.Ordinal.of(0)] },
     ], 0u16, 1u64, [], 0u64)
     let imp_param_before_local = coh_impl_sig([
-        blood.TyNode.Param { index: 0u32 },
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [3u16] }, args: [] },
+        luce.TyNode.Param { index: 0u32 },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [3u16] }, args: [] },
     ], 1u16, 0u64, [1u64], 1u64)
     let imp_local_before_param = coh_impl_sig([
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [3u16] }, args: [] },
-        blood.TyNode.Param { index: 0u32 },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [3u16] }, args: [] },
+        luce.TyNode.Param { index: 0u32 },
     ], 1u16, 0u64, [1u64], 1u64)
     // A local type only in the trait arguments does not save a foreign trait on a foreign Self:
     // coherence keys on `(trait, Self)` alone (`check_impl_overlap`), so this impl still collides
     // with every other `impl ForeignTrait<_> for ForeignType`.
     let imp_foreign_local_arg = coh_impl_sig([
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [3u16] }, args: [] },
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [4u16] }, args: [] },
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [3u16] }, args: [] },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [3u16] }, args: [] },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [4u16] }, args: [] },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [3u16] }, args: [] },
     ], 1u16, 1u64, [2u64], 0u64)
 
     // Foreign trait + builtin/foreign head -> orphan in pkg_b; allowed in pkg_a (owns trait) or std (owns u64).
-    assert coh_code(try check_impl_orphan(sigs, imp_u64, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) == "orphan_impl"
-    assert coh_code(try check_impl_orphan(sigs, imp_u64, pkg_a, row_pkgs, pkg_std, blood.Site.Whole)) == "ok"
-    assert coh_code(try check_impl_orphan(sigs, imp_u64, pkg_std, row_pkgs, pkg_std, blood.Site.Whole)) == "ok"
-    assert coh_code(try check_impl_orphan(sigs, imp_foreign, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) == "orphan_impl"
+    assert coh_code(try check_impl_orphan(sigs, imp_u64, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) == "orphan_impl"
+    assert coh_code(try check_impl_orphan(sigs, imp_u64, pkg_a, row_pkgs, pkg_std, luce.Site.Whole)) == "ok"
+    assert coh_code(try check_impl_orphan(sigs, imp_u64, pkg_std, row_pkgs, pkg_std, luce.Site.Whole)) == "ok"
+    assert coh_code(try check_impl_orphan(sigs, imp_foreign, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) == "orphan_impl"
     // Foreign trait + local head (including outer view) -> allowed in pkg_b.
-    assert coh_code(try check_impl_orphan(sigs, imp_local, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) == "ok"
-    assert coh_code(try check_impl_orphan(sigs, imp_view_local, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) == "ok"
+    assert coh_code(try check_impl_orphan(sigs, imp_local, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) == "ok"
+    assert coh_code(try check_impl_orphan(sigs, imp_view_local, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) == "ok"
     // Foreign trait + Option<Local> (outer head Option belongs to std) -> orphan in pkg_b.
-    assert coh_code(try check_impl_orphan(sigs, imp_opt_local, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) == "orphan_impl"
+    assert coh_code(try check_impl_orphan(sigs, imp_opt_local, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) == "orphan_impl"
     // Bare type parameter before local trait arg -> orphan; local Self before param -> ok.
-    assert coh_code(try check_impl_orphan(sigs, imp_param_before_local, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) == "orphan_impl"
-    assert coh_code(try check_impl_orphan(sigs, imp_local_before_param, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) == "ok"
+    assert coh_code(try check_impl_orphan(sigs, imp_param_before_local, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) == "orphan_impl"
+    assert coh_code(try check_impl_orphan(sigs, imp_local_before_param, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) == "ok"
     // Foreign trait + foreign Self with the local type only in a trait argument -> orphan in pkg_b,
     // allowed only where the trait itself is local (pkg_a).
-    assert coh_code(try check_impl_orphan(sigs, imp_foreign_local_arg, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) == "orphan_impl"
-    assert coh_code(try check_impl_orphan(sigs, imp_foreign_local_arg, pkg_a, row_pkgs, pkg_std, blood.Site.Whole)) == "ok"
+    assert coh_code(try check_impl_orphan(sigs, imp_foreign_local_arg, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) == "orphan_impl"
+    assert coh_code(try check_impl_orphan(sigs, imp_foreign_local_arg, pkg_a, row_pkgs, pkg_std, luce.Site.Whole)) == "ok"
 }
 
 test "trait coherence fails closed: an unplaceable Self head or a non-trait target is refused" {
-    let pkg_a = blood.PackageId.of_root("a")
-    let pkg_b = blood.PackageId.of_root("b")
-    let pkg_std = blood.PackageId.of_root("std")
+    let pkg_a = luce.PackageId.of_root("a")
+    let pkg_b = luce.PackageId.of_root("b")
+    let pkg_std = luce.PackageId.of_root("std")
     let tr0 = coh_trait_sig(300u64, 0u64)
     let tr1 = coh_trait_sig(301u64, 1u64)
     let local = coh_struct_sig(302u64, 0u64)
     // Rows: 0=tr0 (pkg_a), 1=tr1 (pkg_a), 2=local (pkg_b). Slot 3 names row 3, past `row_pkgs`.
-    let sigs = blood.Sigs.empty()
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(31), blood.DefSubject.Definition { hi: 3, lo: 1 }, tr0, [])
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(32), blood.DefSubject.Definition { hi: 3, lo: 2 }, tr1, [])
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(33), blood.DefSubject.Definition { hi: 3, lo: 3 }, local, [])
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(34), blood.DefSubject.Definition { hi: 3, lo: 4 }, coh_struct_sig(303u64, 0u64), [])
+    let sigs = luce.Sigs.empty()
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(31), luce.DefSubject.Definition { hi: 3, lo: 1 }, tr0, [])
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(32), luce.DefSubject.Definition { hi: 3, lo: 2 }, tr1, [])
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(33), luce.DefSubject.Definition { hi: 3, lo: 3 }, local, [])
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(34), luce.DefSubject.Definition { hi: 3, lo: 4 }, coh_struct_sig(303u64, 0u64), [])
     sigs.slot = [0u32, 1u32, 2u32, 3u32]
-    let row_pkgs: Vec<blood.PackageId> = [pkg_a, pkg_a, pkg_b]
+    let row_pkgs: Vec<luce.PackageId> = [pkg_a, pkg_a, pkg_b]
     // A head slot outside the slot table, or a row outside `row_pkgs`, is never read as local.
-    let imp_bad_slot = coh_impl_sig([blood.TyNode.Named { slot: blood.SlotPath { slots: [9u16] }, args: [] }], 0u16, 0u64, [], 0u64)
-    let imp_bad_row = coh_impl_sig([blood.TyNode.Named { slot: blood.SlotPath { slots: [3u16] }, args: [] }], 0u16, 0u64, [], 0u64)
-    let imp_bad_ty = coh_impl_sig([blood.TyNode.Bool], 0u16, 7u64, [], 0u64)
-    assert coh_code(try check_impl_orphan(sigs, imp_bad_slot, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) == "orphan_impl"
-    assert coh_code(try check_impl_orphan(sigs, imp_bad_row, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) == "orphan_impl"
-    assert coh_code(try check_impl_orphan(sigs, imp_bad_ty, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) == "orphan_impl"
+    let imp_bad_slot = coh_impl_sig([luce.TyNode.Named { slot: luce.SlotPath { slots: [9u16] }, args: [] }], 0u16, 0u64, [], 0u64)
+    let imp_bad_row = coh_impl_sig([luce.TyNode.Named { slot: luce.SlotPath { slots: [3u16] }, args: [] }], 0u16, 0u64, [], 0u64)
+    let imp_bad_ty = coh_impl_sig([luce.TyNode.Bool], 0u16, 7u64, [], 0u64)
+    assert coh_code(try check_impl_orphan(sigs, imp_bad_slot, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) == "orphan_impl"
+    assert coh_code(try check_impl_orphan(sigs, imp_bad_row, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) == "orphan_impl"
+    assert coh_code(try check_impl_orphan(sigs, imp_bad_ty, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) == "orphan_impl"
     // A trait slot that names no row is refused by the orphan rule, not skipped.
-    let imp_no_trait = coh_impl_sig([blood.TyNode.Named { slot: blood.SlotPath { slots: [2u16] }, args: [] }], 9u16, 0u64, [], 0u64)
-    assert coh_code(try check_impl_orphan(sigs, imp_no_trait, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) == "orphan_impl"
+    let imp_no_trait = coh_impl_sig([luce.TyNode.Named { slot: luce.SlotPath { slots: [2u16] }, args: [] }], 9u16, 0u64, [], 0u64)
+    assert coh_code(try check_impl_orphan(sigs, imp_no_trait, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) == "orphan_impl"
     // Coherence refuses a missing trait row, a target that is not a trait, and a wrong arity.
-    let imp_local = coh_impl_sig([blood.TyNode.Named { slot: blood.SlotPath { slots: [2u16] }, args: [] }], 0u16, 0u64, [], 0u64)
-    let imp_struct_target = coh_impl_sig([blood.TyNode.Named { slot: blood.SlotPath { slots: [2u16] }, args: [] }], 2u16, 0u64, [], 0u64)
-    let imp_arity = coh_impl_sig([blood.TyNode.Named { slot: blood.SlotPath { slots: [2u16] }, args: [] }], 1u16, 0u64, [], 0u64)
-    assert coh_code(try check_impl_coherence(sigs, imp_local, Option.None, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) == "ok"
-    assert coh_code(try check_impl_coherence(sigs, imp_no_trait, Option.None, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) != "ok"
-    assert coh_code(try check_impl_coherence(sigs, imp_struct_target, Option.None, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) != "ok"
-    assert coh_code(try check_impl_coherence(sigs, imp_arity, Option.None, pkg_b, row_pkgs, pkg_std, blood.Site.Whole)) != "ok"
+    let imp_local = coh_impl_sig([luce.TyNode.Named { slot: luce.SlotPath { slots: [2u16] }, args: [] }], 0u16, 0u64, [], 0u64)
+    let imp_struct_target = coh_impl_sig([luce.TyNode.Named { slot: luce.SlotPath { slots: [2u16] }, args: [] }], 2u16, 0u64, [], 0u64)
+    let imp_arity = coh_impl_sig([luce.TyNode.Named { slot: luce.SlotPath { slots: [2u16] }, args: [] }], 1u16, 0u64, [], 0u64)
+    assert coh_code(try check_impl_coherence(sigs, imp_local, Option.None, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) == "ok"
+    assert coh_code(try check_impl_coherence(sigs, imp_no_trait, Option.None, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) != "ok"
+    assert coh_code(try check_impl_coherence(sigs, imp_struct_target, Option.None, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) != "ok"
+    assert coh_code(try check_impl_coherence(sigs, imp_arity, Option.None, pkg_b, row_pkgs, pkg_std, luce.Site.Whole)) != "ok"
 }
 
-fn coh_reject_word(res: Result<(), blood.Rejected>) -> str {
+fn coh_reject_word(res: Result<(), luce.Rejected>) -> str {
     match res {
         Result.Ok { .. } => ""
         Result.Err(error) => {
-            if error.diags.len() != 0 && error.diags[0].args.len() == 3 && error.diags[0].args[0] is blood.DiagArg.Def { .. } && error.diags[0].args[1] is blood.DiagArg.Ty { .. } && error.diags[0].args[2] is blood.DiagArg.Word { text } {
+            if error.diags.len() != 0 && error.diags[0].args.len() == 3 && error.diags[0].args[0] is luce.DiagArg.Def { .. } && error.diags[0].args[1] is luce.DiagArg.Ty { .. } && error.diags[0].args[2] is luce.DiagArg.Word { text } {
                 text.clone()
             } else {
                 ""
@@ -497,32 +497,32 @@ fn coh_reject_word(res: Result<(), blood.Rejected>) -> str {
 }
 
 test "trait coherence rejects explicit impl of the six structural marker traits" {
-    let pkg_std = blood.PackageId.of_root("std")
-    let pkg_app = blood.PackageId.of_root("pkg/app")
+    let pkg_std = luce.PackageId.of_root("std")
+    let pkg_app = luce.PackageId.of_root("pkg/app")
     // Rows 0..6 are the six pinned std structural marker origins (`compiler/ir/sig.luce:26-47`);
     // row 6 is an ordinary trait, row 7 is a local affine struct, row 8 is a `@derive(Copy)` struct.
-    let marker_origins: [blood.NominalOrigin; 6] = [
-        blood.NominalOrigin { a: 0x7f20a72d47fce18d, b: 0xc7dbd54c0a1627c0 },
-        blood.NominalOrigin { a: 0xae6c6d46535aca98, b: 0x63e49975e38d7f4e },
-        blood.STD_DISCARD_ORIGIN,
-        blood.STD_STORABLE_ORIGIN,
-        blood.NominalOrigin { a: 17078975059869235922, b: 16677194644172652852 },
-        blood.NominalOrigin { a: 2101796824860511316, b: 8224943026133272656 },
+    let marker_origins: [luce.NominalOrigin; 6] = [
+        luce.NominalOrigin { a: 0x07cec4be3d64d7d5, b: 0x4d404c4afc89fa16 },
+        luce.NominalOrigin { a: 0xa6714640b21dd3df, b: 0x6c941a42595301ea },
+        luce.STD_DISCARD_ORIGIN,
+        luce.STD_STORABLE_ORIGIN,
+        luce.NominalOrigin { a: 1182791379515935731, b: 762661152717181819 },
+        luce.NominalOrigin { a: 5632266173602246101, b: 4655327354204760131 },
     ]
-    let sigs = blood.Sigs.empty()
-    let row_pkgs: Vec<blood.PackageId> = []
+    let sigs = luce.Sigs.empty()
+    let row_pkgs: Vec<luce.PackageId> = []
     for i in 0..6 {
-        let tr = fx_sig([], blood.SigNode.Trait { origin: marker_origins[i], ops: [] })
-        assert blood.marker_trait_sig(tr) is Option.Some
-        let _ = blood.Sigs.push_row(mut sigs, fx_hash(400 + i), blood.DefSubject.Definition { hi: 4, lo: i }, tr, [])
+        let tr = fx_sig([], luce.SigNode.Trait { origin: marker_origins[i], ops: [] })
+        assert luce.marker_trait_sig(tr) is Option.Some
+        let _ = luce.Sigs.push_row(mut sigs, fx_hash(400 + i), luce.DefSubject.Definition { hi: 4, lo: i }, tr, [])
         row_pkgs.push(pkg_std)
     }
     let user_tr = coh_trait_sig(406u64, 0u64)
     let local = coh_struct_sig(407u64, 0u64)
-    let copy_local = fx_sig([], blood.SigNode.Struct { origin: blood.NominalOrigin { a: 408u64, b: 1u64 }, fields: [], ownership: blood.DeclOwnership.Copy })
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(406), blood.DefSubject.Definition { hi: 4, lo: 6 }, user_tr, [])
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(407), blood.DefSubject.Definition { hi: 4, lo: 7 }, local, [])
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(408), blood.DefSubject.Definition { hi: 4, lo: 8 }, copy_local, [])
+    let copy_local = fx_sig([], luce.SigNode.Struct { origin: luce.NominalOrigin { a: 408u64, b: 1u64 }, fields: [], ownership: luce.DeclOwnership.Copy })
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(406), luce.DefSubject.Definition { hi: 4, lo: 6 }, user_tr, [])
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(407), luce.DefSubject.Definition { hi: 4, lo: 7 }, local, [])
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(408), luce.DefSubject.Definition { hi: 4, lo: 8 }, copy_local, [])
     row_pkgs.push(pkg_app)
     row_pkgs.push(pkg_app)
     row_pkgs.push(pkg_app)
@@ -531,34 +531,34 @@ test "trait coherence rejects explicit impl of the six structural marker traits"
     let expected_names: Vec<str> = ["std.Copy", "std.Clone", "std.Discard", "std.Storable", "std.Portable", "std.Shareable"]
     let expected_hints: Vec<str> = ["@derive(Copy)", "`.clone()` is built in", "structurally", "structurally", "structurally", "structurally"]
     for i in 0..6 {
-        let imp_local = coh_impl_sig([blood.TyNode.Named { slot: blood.SlotPath { slots: [7u16] }, args: [] }], i.to_u16(), 0u64, [], 0u64)
-        let res: Result<(), blood.Rejected> = try check_impl_coherence(sigs, imp_local, Option.None, pkg_app, row_pkgs, pkg_std, blood.Site.Whole)
+        let imp_local = coh_impl_sig([luce.TyNode.Named { slot: luce.SlotPath { slots: [7u16] }, args: [] }], i.to_u16(), 0u64, [], 0u64)
+        let res: Result<(), luce.Rejected> = try check_impl_coherence(sigs, imp_local, Option.None, pkg_app, row_pkgs, pkg_std, luce.Site.Whole)
         assert coh_code(res) == "unsupported_type"
         let msg = coh_reject_word(res)
         assert msg.contains(expected_names[i]) && msg.contains(expected_hints[i]) && !msg.contains("@derive(Clone)")
         // Rejected inside `std` itself too, and before the orphan check for builtin/foreign heads.
-        let imp_u64 = coh_impl_sig([blood.TyNode.Int { signed: false, bits: 64u8 }], i.to_u16(), 0u64, [], 0u64)
-        assert coh_code(try check_impl_coherence(sigs, imp_u64, Option.None, pkg_std, row_pkgs, pkg_std, blood.Site.Whole)) == "unsupported_type"
-        assert coh_code(try check_impl_coherence(sigs, imp_u64, Option.None, pkg_app, row_pkgs, pkg_std, blood.Site.Whole)) == "unsupported_type"
+        let imp_u64 = coh_impl_sig([luce.TyNode.Int { signed: false, bits: 64u8 }], i.to_u16(), 0u64, [], 0u64)
+        assert coh_code(try check_impl_coherence(sigs, imp_u64, Option.None, pkg_std, row_pkgs, pkg_std, luce.Site.Whole)) == "unsupported_type"
+        assert coh_code(try check_impl_coherence(sigs, imp_u64, Option.None, pkg_app, row_pkgs, pkg_std, luce.Site.Whole)) == "unsupported_type"
     }
 
     // Explicit `impl std.Copy` is rejected even with bogus type args or on a `@derive(Copy)`
     // struct, while a blanket `impl<T> std.Copy for T` stays rejected as a blanket impl.
     let imp_copy_arg = coh_impl_sig([
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [7u16] }, args: [] },
-        blood.TyNode.Int { signed: false, bits: 64u8 },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [7u16] }, args: [] },
+        luce.TyNode.Int { signed: false, bits: 64u8 },
     ], 0u16, 0u64, [1u64], 0u64)
-    let imp_copy_blanket = coh_impl_sig([blood.TyNode.Param { index: 0u32 }], 0u16, 0u64, [], 1u64)
-    let imp_copy_on_copy = coh_impl_sig([blood.TyNode.Named { slot: blood.SlotPath { slots: [8u16] }, args: [] }], 0u16, 0u64, [], 0u64)
-    assert coh_code(try check_impl_coherence(sigs, imp_copy_arg, Option.None, pkg_app, row_pkgs, pkg_std, blood.Site.Whole)) == "unsupported_type"
-    assert coh_code(try check_impl_coherence(sigs, imp_copy_blanket, Option.None, pkg_app, row_pkgs, pkg_std, blood.Site.Whole)) == "blanket_impl"
-    assert coh_code(try check_impl_coherence(sigs, imp_copy_on_copy, Option.None, pkg_app, row_pkgs, pkg_std, blood.Site.Whole)) == "unsupported_type"
+    let imp_copy_blanket = coh_impl_sig([luce.TyNode.Param { index: 0u32 }], 0u16, 0u64, [], 1u64)
+    let imp_copy_on_copy = coh_impl_sig([luce.TyNode.Named { slot: luce.SlotPath { slots: [8u16] }, args: [] }], 0u16, 0u64, [], 0u64)
+    assert coh_code(try check_impl_coherence(sigs, imp_copy_arg, Option.None, pkg_app, row_pkgs, pkg_std, luce.Site.Whole)) == "unsupported_type"
+    assert coh_code(try check_impl_coherence(sigs, imp_copy_blanket, Option.None, pkg_app, row_pkgs, pkg_std, luce.Site.Whole)) == "blanket_impl"
+    assert coh_code(try check_impl_coherence(sigs, imp_copy_on_copy, Option.None, pkg_app, row_pkgs, pkg_std, luce.Site.Whole)) == "unsupported_type"
 
     // Non-marker trait impls (matched by origin, not name/shape) still pass on affine and Copy structs.
-    let imp_user_affine = coh_impl_sig([blood.TyNode.Named { slot: blood.SlotPath { slots: [7u16] }, args: [] }], 6u16, 0u64, [], 0u64)
-    let imp_user_copy = coh_impl_sig([blood.TyNode.Named { slot: blood.SlotPath { slots: [8u16] }, args: [] }], 6u16, 0u64, [], 0u64)
-    assert coh_code(try check_impl_coherence(sigs, imp_user_affine, Option.None, pkg_app, row_pkgs, pkg_std, blood.Site.Whole)) == "ok"
-    assert coh_code(try check_impl_coherence(sigs, imp_user_copy, Option.None, pkg_app, row_pkgs, pkg_std, blood.Site.Whole)) == "ok"
+    let imp_user_affine = coh_impl_sig([luce.TyNode.Named { slot: luce.SlotPath { slots: [7u16] }, args: [] }], 6u16, 0u64, [], 0u64)
+    let imp_user_copy = coh_impl_sig([luce.TyNode.Named { slot: luce.SlotPath { slots: [8u16] }, args: [] }], 6u16, 0u64, [], 0u64)
+    assert coh_code(try check_impl_coherence(sigs, imp_user_affine, Option.None, pkg_app, row_pkgs, pkg_std, luce.Site.Whole)) == "ok"
+    assert coh_code(try check_impl_coherence(sigs, imp_user_copy, Option.None, pkg_app, row_pkgs, pkg_std, luce.Site.Whole)) == "ok"
 }
 
 /// `trait E { fn find() fails { ... } }` and an impl of it whose op writes `written`. Slots: 0 the
@@ -567,46 +567,46 @@ priv fn impl_fails_case(
     names: Vec<str>,
     trait_fails: Vec<u16>,
     written: Vec<std.meta.Def>,
-) -> blood.Checked fails { blood.Rejected, blood.Unsupported } {
-    let tr = blood.Hash { a: 40, b: 0, c: 0, d: 0 }
-    let a = blood.Hash { a: 41, b: 0, c: 0, d: 0 }
-    let b = blood.Hash { a: 42, b: 0, c: 0, d: 0 }
-    let c = blood.Hash { a: 43, b: 0, c: 0, d: 0 }
-    let want_slots: Vec<blood.SlotPath> = [blood.SlotPath { slots: [k] } for k in trait_fails]
-    let op = blood.SigOp { name: "find", params: [], ret: blood.Ordinal.of(0), fails: want_slots, symbol: .None }
-    let deps = blood.Sigs {
+) -> luce.Checked fails { luce.Rejected, luce.Unsupported } {
+    let tr = luce.Hash { a: 40, b: 0, c: 0, d: 0 }
+    let a = luce.Hash { a: 41, b: 0, c: 0, d: 0 }
+    let b = luce.Hash { a: 42, b: 0, c: 0, d: 0 }
+    let c = luce.Hash { a: 43, b: 0, c: 0, d: 0 }
+    let want_slots: Vec<luce.SlotPath> = [luce.SlotPath { slots: [k] } for k in trait_fails]
+    let op = luce.SigOp { name: "find", params: [], ret: luce.Ordinal.of(0), fails: want_slots, symbol: .None }
+    let deps = luce.Sigs {
         slot: [0, 1, 2, 3],
         defs: [tr, a, b, c],
         sigs: [
-            blood.Sig {
+            luce.Sig {
                 hash: tr,
                 generics: [],
-                types: blood.Types { nodes: [.Unit] },
-                node: .Trait { origin: blood.NominalOrigin { a: 40, b: 1 }, ops: [op] },
+                types: luce.Types { nodes: [.Unit] },
+                node: .Trait { origin: luce.NominalOrigin { a: 40, b: 1 }, ops: [op] },
             },
-            blood.Sig {
+            luce.Sig {
                 hash: a,
                 generics: [],
-                types: blood.Types { nodes: [] },
-                node: .Enum { origin: blood.NominalOrigin { a: 41, b: 1 }, variants: [], ownership: .Affine },
+                types: luce.Types { nodes: [] },
+                node: .Enum { origin: luce.NominalOrigin { a: 41, b: 1 }, variants: [], ownership: .Affine },
             },
-            blood.Sig {
+            luce.Sig {
                 hash: b,
                 generics: [],
-                types: blood.Types { nodes: [] },
-                node: .Enum { origin: blood.NominalOrigin { a: 42, b: 1 }, variants: [], ownership: .Affine },
+                types: luce.Types { nodes: [] },
+                node: .Enum { origin: luce.NominalOrigin { a: 42, b: 1 }, variants: [], ownership: .Affine },
             },
-            blood.Sig {
+            luce.Sig {
                 hash: c,
                 generics: [],
-                types: blood.Types { nodes: [] },
-                node: .Enum { origin: blood.NominalOrigin { a: 43, b: 1 }, variants: [], ownership: .Affine },
+                types: luce.Types { nodes: [] },
+                node: .Enum { origin: luce.NominalOrigin { a: 43, b: 1 }, variants: [], ownership: .Affine },
             },
         ],
         edges: [[.Some(1), .Some(2), .Some(3)], [], [], []],
         names: names.clone(),
     }
-    let func = blood.DefFn {
+    let func = luce.DefFn {
         type_params: [],
         budget: .None,
         todo: .None,
@@ -621,7 +621,7 @@ priv fn impl_fails_case(
         overflow: .Default,
         always_inline: false,
     }
-    let d = blood.Def {
+    let d = luce.Def {
         stem: tr,
         iface_stem: tr,
         kind: .Impl {
@@ -629,23 +629,23 @@ priv fn impl_fails_case(
             target: std.meta.Def { id: 0 },
             args: [],
             self_type: std.meta.Ty { id: 0 },
-            ops: [blood.DefOp { name: "find", func }],
+            ops: [luce.DefOp { name: "find", func }],
             derive_site: .None,
         },
         group: .None,
         slots: [
-            blood.Slot { target: tr, iface: true, body: false, calls: false },
-            blood.Slot { target: a, iface: true, body: false, calls: false },
-            blood.Slot { target: b, iface: true, body: false, calls: false },
-            blood.Slot { target: c, iface: true, body: false, calls: false },
+            luce.Slot { target: tr, iface: true, body: false, calls: false },
+            luce.Slot { target: a, iface: true, body: false, calls: false },
+            luce.Slot { target: b, iface: true, body: false, calls: false },
+            luce.Slot { target: c, iface: true, body: false, calls: false },
         ],
         refs: [.External(0), .External(1), .External(2), .External(3)],
         types: [.Unit],
         exprs: [.Unit],
         pats: [],
     }
-    let own = fx_sig([.Unit], .Impl { target: blood.SlotPath { slots: [0] }, args: [], self_ty: blood.Ordinal.of(0), ops: [0] })
-    check_subject_with_sig_borrow(blood.Draft { def: d, open: [] }, deps, .None, own, "", "std/impl_fails.blood")?
+    let own = fx_sig([.Unit], .Impl { target: luce.SlotPath { slots: [0] }, args: [], self_ty: luce.Ordinal.of(0), ops: [0] })
+    check_subject_with_sig_borrow(luce.Draft { def: d, open: [] }, deps, .None, own, "", "std/impl_fails.luce")?
 }
 
 /// An impl op's `fails` row is a set, like a service or layer op's: `fails { B, A }` implements the
@@ -658,9 +658,9 @@ test "an impl op may write its trait op's fails row in any order" {
     assert swapped.ops[0].header.fails[0].slots.eq(in_order.ops[0].header.fails[0].slots)
     assert swapped.ops[0].header.fails[1].slots.eq(in_order.ops[0].header.fails[1].slots)
     // Still a bijection: naming one error twice, or only one of the two, is refused.
-    let twice: bool = try { impl_fails_case([], [0, 1], [std.meta.Def { id: 2 }, std.meta.Def { id: 2 }])?; false } catch { blood.Rejected { .. } => true, blood.Unsupported { .. } => false }
+    let twice: bool = try { impl_fails_case([], [0, 1], [std.meta.Def { id: 2 }, std.meta.Def { id: 2 }])?; false } catch { luce.Rejected { .. } => true, luce.Unsupported { .. } => false }
     assert twice
-    let short: bool = try { impl_fails_case([], [0, 1], [std.meta.Def { id: 2 }])?; false } catch { blood.Rejected { .. } => true, blood.Unsupported { .. } => false }
+    let short: bool = try { impl_fails_case([], [0, 1], [std.meta.Def { id: 2 }])?; false } catch { luce.Rejected { .. } => true, luce.Unsupported { .. } => false }
     assert short
 }
 
@@ -669,91 +669,91 @@ test "trait coherence: syntactic unification detects overlaps, disjoint params, 
     let opt = coh_struct_sig(201u64, 1u64)
     let vec = coh_struct_sig(202u64, 1u64)
     let color = coh_struct_sig(203u64, 0u64)
-    let sigs = blood.Sigs.empty()
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(10), blood.DefSubject.Definition { hi: 2, lo: 0 }, tr, [])
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(11), blood.DefSubject.Definition { hi: 2, lo: 1 }, opt, [])
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(12), blood.DefSubject.Definition { hi: 2, lo: 2 }, vec, [])
-    let _ = blood.Sigs.push_row(mut sigs, fx_hash(13), blood.DefSubject.Definition { hi: 2, lo: 3 }, color, [])
+    let sigs = luce.Sigs.empty()
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(10), luce.DefSubject.Definition { hi: 2, lo: 0 }, tr, [])
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(11), luce.DefSubject.Definition { hi: 2, lo: 1 }, opt, [])
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(12), luce.DefSubject.Definition { hi: 2, lo: 2 }, vec, [])
+    let _ = luce.Sigs.push_row(mut sigs, fx_hash(13), luce.DefSubject.Definition { hi: 2, lo: 3 }, color, [])
     sigs.slot = [0u32, 1u32, 2u32, 3u32]
     let base_edges: Vec<Option<u32>> = [Option.Some(0u32), Option.Some(1u32), Option.Some(2u32), Option.Some(3u32)]
 
-    let opt_str = coh_impl_sig([blood.TyNode.Str, blood.TyNode.Named { slot: blood.SlotPath { slots: [1u16] }, args: [blood.Ordinal.of(0)] }], 0u16, 1u64, [], 0u64)
-    let opt_u64 = coh_impl_sig([blood.TyNode.Int { signed: false, bits: 64u8 }, blood.TyNode.Named { slot: blood.SlotPath { slots: [1u16] }, args: [blood.Ordinal.of(0)] }], 0u16, 1u64, [], 0u64)
+    let opt_str = coh_impl_sig([luce.TyNode.Str, luce.TyNode.Named { slot: luce.SlotPath { slots: [1u16] }, args: [luce.Ordinal.of(0)] }], 0u16, 1u64, [], 0u64)
+    let opt_u64 = coh_impl_sig([luce.TyNode.Int { signed: false, bits: 64u8 }, luce.TyNode.Named { slot: luce.SlotPath { slots: [1u16] }, args: [luce.Ordinal.of(0)] }], 0u16, 1u64, [], 0u64)
     let vec_col = coh_impl_sig([
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [3u16] }, args: [] },
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [2u16] }, args: [blood.Ordinal.of(0)] },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [3u16] }, args: [] },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [2u16] }, args: [luce.Ordinal.of(0)] },
     ], 0u16, 1u64, [], 0u64)
-    let opt_t = coh_impl_sig([blood.TyNode.Param { index: 0u32 }, blood.TyNode.Named { slot: blood.SlotPath { slots: [1u16] }, args: [blood.Ordinal.of(0)] }], 0u16, 1u64, [], 1u64)
-    let blanket = coh_impl_sig([blood.TyNode.Param { index: 0u32 }], 0u16, 0u64, [], 1u64)
-    let u64_imp = coh_impl_sig([blood.TyNode.Int { signed: false, bits: 64u8 }], 0u16, 0u64, [], 0u64)
-    let view_u64 = coh_impl_sig([blood.TyNode.Int { signed: false, bits: 64u8 }, blood.TyNode.View { elem: blood.Ordinal.of(0) }], 0u16, 1u64, [], 0u64)
+    let opt_t = coh_impl_sig([luce.TyNode.Param { index: 0u32 }, luce.TyNode.Named { slot: luce.SlotPath { slots: [1u16] }, args: [luce.Ordinal.of(0)] }], 0u16, 1u64, [], 1u64)
+    let blanket = coh_impl_sig([luce.TyNode.Param { index: 0u32 }], 0u16, 0u64, [], 1u64)
+    let u64_imp = coh_impl_sig([luce.TyNode.Int { signed: false, bits: 64u8 }], 0u16, 0u64, [], 0u64)
+    let view_u64 = coh_impl_sig([luce.TyNode.Int { signed: false, bits: 64u8 }, luce.TyNode.View { elem: luce.Ordinal.of(0) }], 0u16, 1u64, [], 0u64)
     // Distinct parameterized concrete impls (cli.Value style) are disjoint.
-    assert !unify_impl_self(sigs, opt_str, std.u32.MAX, blood.Ordinal.of(1), opt_u64, std.u32.MAX, blood.Ordinal.of(1))
-    assert !unify_impl_self(sigs, opt_str, std.u32.MAX, blood.Ordinal.of(1), vec_col, std.u32.MAX, blood.Ordinal.of(1))
+    assert !unify_impl_self(sigs, opt_str, std.u32.MAX, luce.Ordinal.of(1), opt_u64, std.u32.MAX, luce.Ordinal.of(1))
+    assert !unify_impl_self(sigs, opt_str, std.u32.MAX, luce.Ordinal.of(1), vec_col, std.u32.MAX, luce.Ordinal.of(1))
     // Generic container & blanket overlap concrete impls; outer view strips at root.
-    assert unify_impl_self(sigs, opt_t, std.u32.MAX, blood.Ordinal.of(1), opt_u64, std.u32.MAX, blood.Ordinal.of(1))
-    assert unify_impl_self(sigs, blanket, std.u32.MAX, blood.Ordinal.of(0), u64_imp, std.u32.MAX, blood.Ordinal.of(0))
-    assert unify_impl_self(sigs, view_u64, std.u32.MAX, blood.Ordinal.of(1), u64_imp, std.u32.MAX, blood.Ordinal.of(0))
+    assert unify_impl_self(sigs, opt_t, std.u32.MAX, luce.Ordinal.of(1), opt_u64, std.u32.MAX, luce.Ordinal.of(1))
+    assert unify_impl_self(sigs, blanket, std.u32.MAX, luce.Ordinal.of(0), u64_imp, std.u32.MAX, luce.Ordinal.of(0))
+    assert unify_impl_self(sigs, view_u64, std.u32.MAX, luce.Ordinal.of(1), u64_imp, std.u32.MAX, luce.Ordinal.of(0))
 
     // Disjoint parameter namespaces: (T, u64) unifies with (str, T).
     let pair_a = coh_impl_sig([
-        blood.TyNode.Param { index: 0u32 },
-        blood.TyNode.Int { signed: false, bits: 64u8 },
-        blood.TyNode.Tuple { items: [blood.Ordinal.of(0), blood.Ordinal.of(1)] },
+        luce.TyNode.Param { index: 0u32 },
+        luce.TyNode.Int { signed: false, bits: 64u8 },
+        luce.TyNode.Tuple { items: [luce.Ordinal.of(0), luce.Ordinal.of(1)] },
     ], 0u16, 2u64, [], 1u64)
     let pair_b = coh_impl_sig([
-        blood.TyNode.Str,
-        blood.TyNode.Param { index: 0u32 },
-        blood.TyNode.Tuple { items: [blood.Ordinal.of(0), blood.Ordinal.of(1)] },
+        luce.TyNode.Str,
+        luce.TyNode.Param { index: 0u32 },
+        luce.TyNode.Tuple { items: [luce.Ordinal.of(0), luce.Ordinal.of(1)] },
     ], 0u16, 2u64, [], 1u64)
-    assert unify_impl_self(sigs, pair_a, std.u32.MAX, blood.Ordinal.of(2), pair_b, std.u32.MAX, blood.Ordinal.of(2))
+    assert unify_impl_self(sigs, pair_a, std.u32.MAX, luce.Ordinal.of(2), pair_b, std.u32.MAX, luce.Ordinal.of(2))
 
     // Occurs check (direct & mutual cycle): (T, Option<T>) vs (Option<U>, U) has no finite unifier.
     let cyc_a = coh_impl_sig([
-        blood.TyNode.Param { index: 0u32 },
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [1u16] }, args: [blood.Ordinal.of(0)] },
-        blood.TyNode.Tuple { items: [blood.Ordinal.of(0), blood.Ordinal.of(1)] },
+        luce.TyNode.Param { index: 0u32 },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [1u16] }, args: [luce.Ordinal.of(0)] },
+        luce.TyNode.Tuple { items: [luce.Ordinal.of(0), luce.Ordinal.of(1)] },
     ], 0u16, 2u64, [], 1u64)
     let cyc_b = coh_impl_sig([
-        blood.TyNode.Param { index: 0u32 },
-        blood.TyNode.Named { slot: blood.SlotPath { slots: [1u16] }, args: [blood.Ordinal.of(0)] },
-        blood.TyNode.Tuple { items: [blood.Ordinal.of(1), blood.Ordinal.of(0)] },
+        luce.TyNode.Param { index: 0u32 },
+        luce.TyNode.Named { slot: luce.SlotPath { slots: [1u16] }, args: [luce.Ordinal.of(0)] },
+        luce.TyNode.Tuple { items: [luce.Ordinal.of(1), luce.Ordinal.of(0)] },
     ], 0u16, 2u64, [], 1u64)
-    assert !unify_impl_self(sigs, cyc_a, std.u32.MAX, blood.Ordinal.of(2), cyc_b, std.u32.MAX, blood.Ordinal.of(2))
+    assert !unify_impl_self(sigs, cyc_a, std.u32.MAX, luce.Ordinal.of(2), cyc_b, std.u32.MAX, luce.Ordinal.of(2))
 
     // check_impl_overlap skips own lineage, accepts Option<str> beside Option<u64>/Vec<Color>, rejects Option<T>.
-    let sub_str = blood.DefSubject.Definition { hi: 3, lo: 1 }
-    let r_str = blood.Sigs.push_row(mut sigs, fx_hash(20), sub_str, opt_str.clone(), base_edges.clone())
-    let r_u64 = blood.Sigs.push_row(mut sigs, fx_hash(21), blood.DefSubject.Definition { hi: 3, lo: 2 }, opt_u64, base_edges.clone())
-    let r_vec = blood.Sigs.push_row(mut sigs, fx_hash(22), blood.DefSubject.Definition { hi: 3, lo: 3 }, vec_col, base_edges.clone())
+    let sub_str = luce.DefSubject.Definition { hi: 3, lo: 1 }
+    let r_str = luce.Sigs.push_row(mut sigs, fx_hash(20), sub_str, opt_str.clone(), base_edges.clone())
+    let r_u64 = luce.Sigs.push_row(mut sigs, fx_hash(21), luce.DefSubject.Definition { hi: 3, lo: 2 }, opt_u64, base_edges.clone())
+    let r_vec = luce.Sigs.push_row(mut sigs, fx_hash(22), luce.DefSubject.Definition { hi: 3, lo: 3 }, vec_col, base_edges.clone())
     sigs.slot.push(r_str); sigs.slot.push(r_u64); sigs.slot.push(r_vec)
-    assert coh_code(try check_impl_overlap(sigs, opt_str.clone(), Option.Some(sub_str), blood.Site.Whole)) == "ok"
-    assert coh_code(try check_impl_overlap(sigs, opt_t, Option.Some(blood.DefSubject.Definition { hi: 3, lo: 9 }), blood.Site.Whole)) == "overlapping_impl"
+    assert coh_code(try check_impl_overlap(sigs, opt_str.clone(), Option.Some(sub_str), luce.Site.Whole)) == "ok"
+    assert coh_code(try check_impl_overlap(sigs, opt_t, Option.Some(luce.DefSubject.Definition { hi: 3, lo: 9 }), luce.Site.Whole)) == "overlapping_impl"
 }
 
-priv fn tc_miss_diag(env: Env, types: blood.Types, trait_slot: u16, ty: u64) -> blood.Diag {
-    let slot = blood.SlotPath { slots: [trait_slot] }
-    trait_miss(env, types, slot, blood.Ordinal.of(ty), .Whole).diags[0].clone()
+priv fn tc_miss_diag(env: Env, types: luce.Types, trait_slot: u16, ty: u64) -> luce.Diag {
+    let slot = luce.SlotPath { slots: [trait_slot] }
+    trait_miss(env, types, slot, luce.Ordinal.of(ty), .Whole).diags[0].clone()
 }
 
 priv fn tc_miss_owner(
     env: Env,
-    types: blood.Types,
+    types: luce.Types,
     trait_slot: u16,
     ty: u64,
-) -> Option<blood.TraitImplOwner> {
-    blood.trait_impl_owner_arg(tc_miss_diag(env, types, trait_slot, ty))
+) -> Option<luce.TraitImplOwner> {
+    luce.trait_impl_owner_arg(tc_miss_diag(env, types, trait_slot, ty))
 }
 
 test "trait_miss attaches TraitImplOwner matching the orphan rule" {
-    let pkg_std = blood.PackageId.of_root("std")
-    let pkg_app = blood.PackageId.of_root("app")
-    let pkg_other = blood.PackageId.of_root("other")
+    let pkg_std = luce.PackageId.of_root("std")
+    let pkg_app = luce.PackageId.of_root("app")
+    let pkg_other = luce.PackageId.of_root("other")
     // Rows: 0=std.Show (std), 1=std.bytes.Bytes (std), 2=std.Vec<T> (std),
     //       3=app.Local (app), 4=app.Metric (app), 5=app.Spoof (other; same display namespace),
     //       6=std.Iter<T> (std, generic).
-    let sigs = blood.Sigs.empty()
-    let rows: Vec<(u64, u64, blood.Sig)> = [
+    let sigs = luce.Sigs.empty()
+    let rows: Vec<(u64, u64, luce.Sig)> = [
         (101, 1, coh_trait_sig(500, 0)),
         (102, 2, coh_struct_sig(501, 0)),
         (103, 3, coh_struct_sig(502, 1)),
@@ -763,31 +763,31 @@ test "trait_miss attaches TraitImplOwner matching the orphan rule" {
         (107, 7, coh_trait_sig(506, 1)),
     ]
     for (h, lo, sig) in rows {
-        let _ = blood.Sigs.push_row(mut sigs, fx_hash(h), .Definition { hi: 9, lo }, sig, [])
+        let _ = luce.Sigs.push_row(mut sigs, fx_hash(h), .Definition { hi: 9, lo }, sig, [])
     }
     sigs.slot = [0, 1, 2, 3, 4, 5, 6]
     sigs.names = [
         "std.Show", "std.bytes.Bytes", "std.Vec", "app.Local", "app.Metric", "app.Spoof",
         "std.Iter",
     ]
-    let row_pkgs: Vec<blood.PackageId> = [
+    let row_pkgs: Vec<luce.PackageId> = [
         pkg_std, pkg_std, pkg_std, pkg_app, pkg_app, pkg_other, pkg_std,
     ]
 
     // Types: 0=Bytes, 1=Local, 2=Vec<Local>, 3=view Local, 4=u64, 5=Param(0), 6=view Param(0),
     //        7=Infer(0), 8=Self([]), 9=Spoof
-    let types = blood.Types {
+    let types = luce.Types {
         nodes: [
-            .Named { slot: blood.SlotPath { slots: [1] }, args: [] },
-            .Named { slot: blood.SlotPath { slots: [3] }, args: [] },
-            .Named { slot: blood.SlotPath { slots: [2] }, args: [blood.Ordinal.of(1)] },
-            .View { elem: blood.Ordinal.of(1) },
+            .Named { slot: luce.SlotPath { slots: [1] }, args: [] },
+            .Named { slot: luce.SlotPath { slots: [3] }, args: [] },
+            .Named { slot: luce.SlotPath { slots: [2] }, args: [luce.Ordinal.of(1)] },
+            .View { elem: luce.Ordinal.of(1) },
             .Int { signed: false, bits: 64 },
             .Param { index: 0 },
-            .View { elem: blood.Ordinal.of(5) },
-            .Infer { var: blood.Ordinal.of(0) },
-            .Named { slot: blood.SlotPath { slots: [] }, args: [] },
-            .Named { slot: blood.SlotPath { slots: [5] }, args: [] },
+            .View { elem: luce.Ordinal.of(5) },
+            .Infer { var: luce.Ordinal.of(0) },
+            .Named { slot: luce.SlotPath { slots: [] }, args: [] },
+            .Named { slot: luce.SlotPath { slots: [5] }, args: [] },
         ],
     }
 
@@ -805,7 +805,7 @@ test "trait_miss attaches TraitImplOwner matching the orphan rule" {
 
     // Foreign trait (std.Show) vs foreign/std/local heads.
     assert tc_miss_owner(env, types, 0, 0) == .Some(.Foreign)
-    assert !blood.trait_impl_is_generic(tc_miss_diag(env, types, 0, 0))
+    assert !luce.trait_impl_is_generic(tc_miss_diag(env, types, 0, 0))
     assert tc_miss_owner(env, types, 0, 2) == .Some(.Foreign)
     assert tc_miss_owner(env, types, 0, 4) == .Some(.Foreign)
     assert tc_miss_owner(env, types, 0, 9) == .Some(.Foreign)
@@ -828,43 +828,43 @@ test "trait_miss attaches TraitImplOwner matching the orphan rule" {
     trait_op_env.self_param = .Some(0)
     assert tc_miss_owner(trait_op_env, types, 0, 5) == .Some(.TraitSelf)
     assert tc_miss_owner(trait_op_env, types, 0, 6) == .Some(.TraitSelf)
-    let bytes_ref: blood.TyNode = .Named { slot: blood.SlotPath { slots: [1] }, args: [] }
+    let bytes_ref: luce.TyNode = .Named { slot: luce.SlotPath { slots: [1] }, args: [] }
     let imp_bytes = coh_impl_sig([bytes_ref], 4, 0, [], 0)
     let impl_env = env_child_own(env.clone(), imp_bytes, SubjectKind.Type)
     assert tc_miss_owner(impl_env, types, 0, 8) == .Some(.Foreign)
 
     // Generic trait (std.Iter<T>) sets the generic flag across concrete, param, and self-refs.
     let gen_bytes = tc_miss_diag(env, types, 6, 0)
-    assert blood.trait_impl_owner_arg(gen_bytes) == .Some(.Foreign)
-        && blood.trait_impl_is_generic(gen_bytes)
+    assert luce.trait_impl_owner_arg(gen_bytes) == .Some(.Foreign)
+        && luce.trait_impl_is_generic(gen_bytes)
     let gen_param = tc_miss_diag(env, types, 6, 5)
-    assert blood.trait_impl_owner_arg(gen_param) == .Some(.TypeParam)
-        && blood.trait_impl_is_generic(gen_param)
+    assert luce.trait_impl_owner_arg(gen_param) == .Some(.TypeParam)
+        && luce.trait_impl_is_generic(gen_param)
     let gen_trait_env = env_child_own(env.clone(), coh_trait_sig(506, 1), SubjectKind.Type)
     let gen_self = trait_miss(
-        gen_trait_env, types, blood.SlotPath { slots: [] }, blood.Ordinal.of(8), .Whole,
+        gen_trait_env, types, luce.SlotPath { slots: [] }, luce.Ordinal.of(8), .Whole,
     ).diags[0]
-    assert blood.trait_impl_owner_arg(gen_self) == .Some(.TraitSelf)
-        && blood.trait_impl_is_generic(gen_self)
+    assert luce.trait_impl_owner_arg(gen_self) == .Some(.TraitSelf)
+        && luce.trait_impl_is_generic(gen_self)
 
     // Multi-hop and unresolvable trait SlotPaths resolve edges or fail closed without OOB.
     let hop_env = env.clone()
     hop_env.sigs.edges[3] = [.Some(6), .None]
     let hop_gen = trait_miss(
-        hop_env, types, blood.SlotPath { slots: [3, 0] }, blood.Ordinal.of(0), .Whole,
+        hop_env, types, luce.SlotPath { slots: [3, 0] }, luce.Ordinal.of(0), .Whole,
     ).diags[0]
-    assert blood.trait_impl_owner_arg(hop_gen) == .Some(.Foreign)
-        && blood.trait_impl_is_generic(hop_gen)
+    assert luce.trait_impl_owner_arg(hop_gen) == .Some(.Foreign)
+        && luce.trait_impl_is_generic(hop_gen)
     let hop_miss = trait_miss(
-        hop_env, types, blood.SlotPath { slots: [3, 1] }, blood.Ordinal.of(5), .Whole,
+        hop_env, types, luce.SlotPath { slots: [3, 1] }, luce.Ordinal.of(5), .Whole,
     ).diags[0]
-    assert blood.trait_impl_owner_arg(hop_miss) == .Some(.TypeParam)
-        && !blood.trait_impl_is_generic(hop_miss)
+    assert luce.trait_impl_owner_arg(hop_miss) == .Some(.TypeParam)
+        && !luce.trait_impl_is_generic(hop_miss)
     let oob_miss = trait_miss(
-        hop_env, types, blood.SlotPath { slots: [99] }, blood.Ordinal.of(5), .Whole,
+        hop_env, types, luce.SlotPath { slots: [99] }, luce.Ordinal.of(5), .Whole,
     ).diags[0]
-    assert blood.trait_impl_owner_arg(oob_miss) == .Some(.TypeParam)
-        && !blood.trait_impl_is_generic(oob_miss)
+    assert luce.trait_impl_owner_arg(oob_miss) == .Some(.TypeParam)
+        && !luce.trait_impl_is_generic(oob_miss)
 
     // Inside std itself, Bytes is a local derivable struct while primitives are local impl-only.
     let std_env = env.clone()
@@ -879,64 +879,64 @@ test "trait_miss attaches TraitImplOwner matching the orphan rule" {
     bare_env.row_pkgs = []
     bare_env.sigs.names = []
     let bare_diag = tc_miss_diag(bare_env, types, 6, 0)
-    assert blood.trait_impl_owner_arg(bare_diag) is .None && !blood.trait_impl_is_generic(bare_diag)
+    assert luce.trait_impl_owner_arg(bare_diag) is .None && !luce.trait_impl_is_generic(bare_diag)
     let bare_param = tc_miss_diag(bare_env, types, 6, 5)
-    assert blood.trait_impl_owner_arg(bare_param) == .Some(.TypeParam)
-        && blood.trait_impl_is_generic(bare_param)
+    assert luce.trait_impl_owner_arg(bare_param) == .Some(.TypeParam)
+        && luce.trait_impl_is_generic(bare_param)
     let multi_diag = bare_diag.clone()
-    multi_diag.args.push(blood.DiagArg.Def { slot: blood.SlotPath { slots: [4] } })
-    multi_diag.args.push(scalar_arg(types, blood.Ordinal.of(1)))
-    let diags: Vec<blood.Diag> = [bare_diag, multi_diag, bare_param]
+    multi_diag.args.push(luce.DiagArg.Def { slot: luce.SlotPath { slots: [4] } })
+    multi_diag.args.push(scalar_arg(types, luce.Ordinal.of(1)))
+    let diags: Vec<luce.Diag> = [bare_diag, multi_diag, bare_param]
     attach_trait_impl_owners(sigs, env.own, pkg_app, row_pkgs, mut diags)
-    assert blood.trait_impl_owner_arg(diags[0]) == .Some(.Foreign)
-        && blood.trait_impl_is_generic(diags[0])
-    assert blood.trait_impl_owner_arg(diags[1]) == .Some(.Foreign)
-        && blood.trait_impl_is_generic(diags[1])
+    assert luce.trait_impl_owner_arg(diags[0]) == .Some(.Foreign)
+        && luce.trait_impl_is_generic(diags[0])
+    assert luce.trait_impl_owner_arg(diags[1]) == .Some(.Foreign)
+        && luce.trait_impl_is_generic(diags[1])
     assert diags[0].args[1] is .Word("std.Iter")
     assert diags[2].args[1] is .Word("std.Iter")
-    assert blood.trait_impl_owner_arg(diags[2]) == .Some(.TypeParam)
+    assert luce.trait_impl_owner_arg(diags[2]) == .Some(.TypeParam)
     // A second pass finds a name and an owner everywhere, and adds nothing.
     let sizes = [d.args.len() for d in diags]
     attach_trait_impl_owners(sigs, env.own, pkg_std, row_pkgs, mut diags)
     assert [d.args.len() for d in diags] == sizes
-    assert blood.trait_impl_owner_arg(diags[0]) == .Some(.Foreign)
+    assert luce.trait_impl_owner_arg(diags[0]) == .Some(.Foreign)
 
     // Concrete generic trait call (concrete_trait_args) also threads ownership and generic flag.
     let call_env = tc_env()
     call_env.own_pkg = .Some(pkg_app)
     call_env.row_pkgs = [pkg_std, pkg_std, pkg_std]
     let call_s = fx_state(call_env)
-    let call_diag: Option<blood.Diag> = try {
+    let call_diag: Option<luce.Diag> = try {
         let _ = tc_call(call_env, mut call_s, .Bool)?
         .None
     } catch {
-        blood.Rejected { diags: cd } => .Some(cd[0].clone()),
+        luce.Rejected { diags: cd } => .Some(cd[0].clone()),
         _ => ?,
     }
     assert match call_diag {
-        .Some(d) => blood.trait_impl_owner_arg(d) == .Some(.Foreign)
-            && blood.trait_impl_is_generic(d)
+        .Some(d) => luce.trait_impl_owner_arg(d) == .Some(.Foreign)
+            && luce.trait_impl_is_generic(d)
         .None => false
     }
 }
 
 test "trait_miss classifies refined, union, linear, service, and non-nominal local heads as LocalNonDerivable" {
-    let pkg_std = blood.PackageId.of_root("std")
-    let pkg_app = blood.PackageId.of_root("app")
-    let pkg_other = blood.PackageId.of_root("other")
+    let pkg_std = luce.PackageId.of_root("std")
+    let pkg_app = luce.PackageId.of_root("app")
+    let pkg_other = luce.PackageId.of_root("other")
 
     let ref_sig = fx_sig(
         [.Int { signed: false, bits: 64 }],
         .Refined {
-            origin: blood.NominalOrigin { a: 706, b: 1 },
-            base: blood.Ordinal.of(0),
-            law: blood.SigLaw { clauses: [] },
+            origin: luce.NominalOrigin { a: 706, b: 1 },
+            base: luce.Ordinal.of(0),
+            law: luce.SigLaw { clauses: [] },
         },
     )
     let union_sig = fx_sig(
         [],
         .Struct {
-            origin: blood.NominalOrigin { a: 707, b: 1 },
+            origin: luce.NominalOrigin { a: 707, b: 1 },
             fields: [],
             ownership: .Affine,
             repr: .Union,
@@ -945,7 +945,7 @@ test "trait_miss classifies refined, union, linear, service, and non-nominal loc
     let lin_struct_sig = fx_sig(
         [],
         .Struct {
-            origin: blood.NominalOrigin { a: 708, b: 1 },
+            origin: luce.NominalOrigin { a: 708, b: 1 },
             fields: [],
             ownership: .Linear,
         },
@@ -953,7 +953,7 @@ test "trait_miss classifies refined, union, linear, service, and non-nominal loc
     let lin_enum_sig = fx_sig(
         [],
         .Enum {
-            origin: blood.NominalOrigin { a: 709, b: 1 },
+            origin: luce.NominalOrigin { a: 709, b: 1 },
             variants: [],
             ownership: .Linear,
         },
@@ -961,31 +961,31 @@ test "trait_miss classifies refined, union, linear, service, and non-nominal loc
     let ok_enum_sig = fx_sig(
         [],
         .Enum {
-            origin: blood.NominalOrigin { a: 710, b: 1 },
+            origin: luce.NominalOrigin { a: 710, b: 1 },
             variants: [],
             ownership: .Affine,
         },
     )
-    ok_enum_sig.generics = [blood.SigGeneric { bounds: [] }]
+    ok_enum_sig.generics = [luce.SigGeneric { bounds: [] }]
     let ok_gen_struct_sig = coh_struct_sig(711, 1)
     let ok_copy_struct_sig = fx_sig(
         [],
         .Struct {
-            origin: blood.NominalOrigin { a: 714, b: 1 },
+            origin: luce.NominalOrigin { a: 714, b: 1 },
             fields: [],
             ownership: .Copy,
         },
     )
     let svc_sig = fx_sig(
         [],
-        .Service { origin: blood.NominalOrigin { a: 712, b: 1 }, ops: [], foreign: false },
+        .Service { origin: luce.NominalOrigin { a: 712, b: 1 }, ops: [], foreign: false },
     )
     let other_ref_sig = fx_sig(
         [.Int { signed: false, bits: 64 }],
         .Refined {
-            origin: blood.NominalOrigin { a: 713, b: 1 },
-            base: blood.Ordinal.of(0),
-            law: blood.SigLaw { clauses: [] },
+            origin: luce.NominalOrigin { a: 713, b: 1 },
+            base: luce.Ordinal.of(0),
+            law: luce.SigLaw { clauses: [] },
         },
     )
 
@@ -994,8 +994,8 @@ test "trait_miss classifies refined, union, linear, service, and non-nominal loc
     //       5=app.Flow (app, Linear Enum), 6=app.Mode<T> (app, Enum),
     //       7=app.Box<T> (app, Struct), 8=app.Svc (app, Service),
     //       9=other.Pos (other, Refined), 10=app.Point (app, Copy Struct).
-    let sigs = blood.Sigs.empty()
-    let rows: Vec<(u64, u64, blood.Sig)> = [
+    let sigs = luce.Sigs.empty()
+    let rows: Vec<(u64, u64, luce.Sig)> = [
         (201, 1, coh_trait_sig(700, 0)),
         (202, 2, coh_trait_sig(701, 0)),
         (203, 3, ref_sig.clone()),
@@ -1009,10 +1009,10 @@ test "trait_miss classifies refined, union, linear, service, and non-nominal loc
         (211, 11, ok_copy_struct_sig),
     ]
     for (h, lo, sig) in rows {
-        let _ = blood.Sigs.push_row(mut sigs, fx_hash(h), .Definition { hi: 10, lo }, sig, [])
+        let _ = luce.Sigs.push_row(mut sigs, fx_hash(h), .Definition { hi: 10, lo }, sig, [])
     }
     sigs.slot = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    let row_pkgs: Vec<blood.PackageId> = [
+    let row_pkgs: Vec<luce.PackageId> = [
         pkg_std, pkg_app, pkg_app, pkg_app, pkg_app, pkg_app, pkg_app, pkg_app, pkg_app, pkg_other,
         pkg_app,
     ]
@@ -1021,24 +1021,24 @@ test "trait_miss classifies refined, union, linear, service, and non-nominal loc
     //        5=Mode<u64> (generic enum), 6=Box<u64> (generic struct), 7=Svc, 8=other.Pos,
     //        9=u64, 10=(u64, u64), 11=[u64], 12=Self([]), 13=Variant(row 6, 0),
     //        14=Self Variant([], 0), 15=Point (Copy struct).
-    let types = blood.Types {
+    let types = luce.Types {
         nodes: [
-            .Named { slot: blood.SlotPath { slots: [2] }, args: [] },
-            .View(blood.Ordinal.of(0)),
-            .Named { slot: blood.SlotPath { slots: [3] }, args: [] },
-            .Named { slot: blood.SlotPath { slots: [4] }, args: [] },
-            .Named { slot: blood.SlotPath { slots: [5] }, args: [] },
-            .Named { slot: blood.SlotPath { slots: [6] }, args: [blood.Ordinal.of(9)] },
-            .Named { slot: blood.SlotPath { slots: [7] }, args: [blood.Ordinal.of(9)] },
-            .Named { slot: blood.SlotPath { slots: [8] }, args: [] },
-            .Named { slot: blood.SlotPath { slots: [9] }, args: [] },
+            .Named { slot: luce.SlotPath { slots: [2] }, args: [] },
+            .View(luce.Ordinal.of(0)),
+            .Named { slot: luce.SlotPath { slots: [3] }, args: [] },
+            .Named { slot: luce.SlotPath { slots: [4] }, args: [] },
+            .Named { slot: luce.SlotPath { slots: [5] }, args: [] },
+            .Named { slot: luce.SlotPath { slots: [6] }, args: [luce.Ordinal.of(9)] },
+            .Named { slot: luce.SlotPath { slots: [7] }, args: [luce.Ordinal.of(9)] },
+            .Named { slot: luce.SlotPath { slots: [8] }, args: [] },
+            .Named { slot: luce.SlotPath { slots: [9] }, args: [] },
             .Int { signed: false, bits: 64 },
-            .Tuple([blood.Ordinal.of(9), blood.Ordinal.of(9)]),
-            .Slice(blood.Ordinal.of(9)),
-            .Named { slot: blood.SlotPath { slots: [] }, args: [] },
-            .Variant { slot: blood.SlotPath { slots: [6] }, variant: 0 },
-            .Variant { slot: blood.SlotPath { slots: [] }, variant: 0 },
-            .Named { slot: blood.SlotPath { slots: [10] }, args: [] },
+            .Tuple([luce.Ordinal.of(9), luce.Ordinal.of(9)]),
+            .Slice(luce.Ordinal.of(9)),
+            .Named { slot: luce.SlotPath { slots: [] }, args: [] },
+            .Variant { slot: luce.SlotPath { slots: [6] }, variant: 0 },
+            .Variant { slot: luce.SlotPath { slots: [] }, variant: 0 },
+            .Named { slot: luce.SlotPath { slots: [10] }, args: [] },
         ],
     }
 
@@ -1084,19 +1084,19 @@ test "trait_miss classifies refined, union, linear, service, and non-nominal loc
     let enum_own_env = env_child_own(env.clone(), ok_enum_sig, .Type)
     assert tc_miss_owner(enum_own_env, types, 0, 12) == .Some(.LocalType)
     assert tc_miss_owner(enum_own_env, types, 0, 14) == .Some(.LocalNonDerivable)
-    let pos_ref: blood.TyNode = .Named { slot: blood.SlotPath { slots: [2] }, args: [] }
+    let pos_ref: luce.TyNode = .Named { slot: luce.SlotPath { slots: [2] }, args: [] }
     let imp_pos = coh_impl_sig([pos_ref.clone()], 1, 0, [], 0)
     let imp_pos_env = env_child_own(env.clone(), imp_pos, .Type)
     assert tc_miss_owner(imp_pos_env, types, 0, 12) == .Some(.LocalNonDerivable)
-    let imp_view_pos = coh_impl_sig([pos_ref, .View(blood.Ordinal.of(0))], 1, 1, [], 0)
+    let imp_view_pos = coh_impl_sig([pos_ref, .View(luce.Ordinal.of(0))], 1, 1, [], 0)
     let imp_view_pos_env = env_child_own(env.clone(), imp_view_pos, .Type)
     assert tc_miss_owner(imp_view_pos_env, types, 0, 12) == .Some(.LocalNonDerivable)
-    let box_ref: blood.TyNode = .Named { slot: blood.SlotPath { slots: [7] }, args: [] }
+    let box_ref: luce.TyNode = .Named { slot: luce.SlotPath { slots: [7] }, args: [] }
     let imp_box = coh_impl_sig([box_ref.clone()], 1, 0, [], 0)
     let imp_box_env = env_child_own(env.clone(), imp_box, .Type)
     assert tc_miss_owner(imp_box_env, types, 0, 12) == .Some(.LocalType)
     assert tc_miss_owner(imp_box_env, types, 0, 14) == .Some(.LocalNonDerivable)
-    let imp_view_box = coh_impl_sig([box_ref, .View(blood.Ordinal.of(0))], 1, 1, [], 0)
+    let imp_view_box = coh_impl_sig([box_ref, .View(luce.Ordinal.of(0))], 1, 1, [], 0)
     let imp_view_box_env = env_child_own(env.clone(), imp_view_box, .Type)
     assert tc_miss_owner(imp_view_box_env, types, 0, 12) == .Some(.LocalType)
 
@@ -1106,31 +1106,31 @@ test "trait_miss classifies refined, union, linear, service, and non-nominal loc
     bare_env.row_pkgs = []
     let d_local_ref = tc_miss_diag(bare_env, types, 0, 0)
     let d_foreign_ref = tc_miss_diag(bare_env, types, 0, 8)
-    assert blood.trait_impl_owner_arg(d_local_ref) is .None
-    assert blood.trait_impl_owner_arg(d_foreign_ref) is .None
-    let diags: Vec<blood.Diag> = [d_local_ref, d_foreign_ref]
+    assert luce.trait_impl_owner_arg(d_local_ref) is .None
+    assert luce.trait_impl_owner_arg(d_foreign_ref) is .None
+    let diags: Vec<luce.Diag> = [d_local_ref, d_foreign_ref]
     attach_trait_impl_owners(sigs, env.own, pkg_app, row_pkgs, mut diags)
-    assert blood.trait_impl_owner_arg(diags[0]) == .Some(.LocalNonDerivable)
-    assert blood.trait_impl_owner_arg(diags[1]) == .Some(.Foreign)
+    assert luce.trait_impl_owner_arg(diags[0]) == .Some(.LocalNonDerivable)
+    assert luce.trait_impl_owner_arg(diags[1]) == .Some(.Foreign)
 }
 
-priv fn impl_op_diag_message(diags: Vec<blood.Diag>) -> str {
-    blood.drive_core.diag_row_message(
-        blood.drive_core.diag_row(.Rejected { diags: diags.clone() }, blood.drive_core.slot_names_of(.None))
+priv fn impl_op_diag_message(diags: Vec<luce.Diag>) -> str {
+    luce.drive_core.diag_row_message(
+        luce.drive_core.diag_row(.Rejected { diags: diags.clone() }, luce.drive_core.slot_names_of(.None))
     )
 }
 
-priv fn impl_op_check_diags(src: str, home: str) -> Vec<blood.Diag> fails { blood.Unsupported } {
+priv fn impl_op_check_diags(src: str, home: str) -> Vec<luce.Diag> fails { luce.Unsupported } {
     try {
-        let _ = ct_check_program_at(src, home, "src/main.blood")?
+        let _ = ct_check_program_at(src, home, "src/main.luce")?
         []
     } catch {
-        blood.Rejected { diags } => diags
+        luce.Rejected { diags } => diags
         _ => ?
     }
 }
 
-priv fn impl_op_check_verdict(src: str, home: str) -> (blood.Site, str) fails { blood.Unsupported } {
+priv fn impl_op_check_verdict(src: str, home: str) -> (luce.Site, str) fails { luce.Unsupported } {
     let diags = impl_op_check_diags(src, home)?
     if diags.len() == 0 { return (.Whole, "ok") }
     (diags[0].site, impl_op_diag_message(diags))
@@ -1140,39 +1140,39 @@ priv fn impl_fails_named_verdict(
     names: Vec<str>,
     trait_fails: Vec<u16>,
     written_fails: Vec<u64>,
-) -> (blood.Site, str) fails { blood.Unsupported } {
+) -> (luce.Site, str) fails { luce.Unsupported } {
     let errs: Vec<std.meta.Def> = [std.meta.Def { id } for id in written_fails]
     try {
         let _ = impl_fails_case(names, trait_fails, errs)?
         (.Whole, "ok")
     } catch {
-        blood.Rejected { diags } => (diags[0].site, impl_op_diag_message(diags))
+        luce.Rejected { diags } => (diags[0].site, impl_op_diag_message(diags))
         _ => ?
     }
 }
 
 priv fn impl_from_check_verdict(
-    want: blood.SigOp,
-    from: Vec<blood.SigFromRow>,
-    at: blood.Site,
-) -> (blood.Site, str) fails { blood.Unsupported } {
+    want: luce.SigOp,
+    from: Vec<luce.SigFromRow>,
+    at: luce.Site,
+) -> (luce.Site, str) fails { luce.Unsupported } {
     let env = fx_env([.Unit], coh_struct_sig(600, 0))
     let s = fx_state(env)
     try {
         op_header_equal(
-            env, env, mut s, [], blood.Ordinal.of(0), [], from,
-            blood.Types { nodes: [.Unit] }, blood.SlotPath { slots: [] }, want,
+            env, env, mut s, [], luce.Ordinal.of(0), [], from,
+            luce.Types { nodes: [.Unit] }, luce.SlotPath { slots: [] }, want,
             args_subst([]), at,
         )?
         (.Whole, "ok")
     } catch {
-        blood.Rejected { diags } => (diags[0].site, impl_op_diag_message(diags))
+        luce.Rejected { diags } => (diags[0].site, impl_op_diag_message(diags))
         _ => ?
     }
 }
 
 test "impl method fails-row mismatch names method, trait, and both rows" {
-    let op0: blood.Site = .Decl(.Op(0))
+    let op0: luce.Site = .Decl(.Op(0))
 
     // Exact #704 repro: empty trait row, impl adds `fails { E }`, including end-to-end TTY render & hint.
     let repro_src = "namespace ua;\npub struct E {}\npub trait Run { fn run(me: Self) -> u64; }\npub struct J { a: u64 }\nimpl Run for J { fn run(me: J) -> u64 fails { E } { fail E {} } }"
@@ -1180,15 +1180,15 @@ test "impl method fails-row mismatch names method, trait, and both rows" {
     assert repro_diags.len() == 1
     assert repro_diags[0].site == op0
     assert impl_op_diag_message(repro_diags) == "rejected type_mismatch: impl method `run` has `fails { ua.E }`, but trait `ua.Run` declares `run` with an empty `fails` row: an impl method's `fails` row must match its trait's"
-    assert blood.diag.fault_hint(.Rejected { diags: repro_diags.clone() }, blood.drive_core.slot_names_of(.None)) == ""
-    let repro_fault = blood.drive_core.Fault.rejected(.Check, "ua.Run_for_J", repro_diags)
-    let repro_tty = blood.diag.render_fault_with_context(
+    assert luce.diag.fault_hint(.Rejected { diags: repro_diags.clone() }, luce.drive_core.slot_names_of(.None)) == ""
+    let repro_fault = luce.drive_core.Fault.rejected(.Check, "ua.Run_for_J", repro_diags)
+    let repro_tty = luce.diag.render_fault_with_context(
         repro_fault,
-        .Some(.Text { path: "src/main.blood", source: repro_src }),
+        .Some(.Text { path: "src/main.luce", source: repro_src }),
         .Tty,
     )
     assert repro_tty.contains("impl method `run` has `fails { ua.E }`, but trait `ua.Run` declares `run` with an empty `fails` row")
-    assert repro_tty.contains("src/main.blood:5:18")
+    assert repro_tty.contains("src/main.luce:5:18")
     assert !repro_tty.contains("to_u64")
     assert !repro_tty.contains("to_owned")
 
@@ -1230,7 +1230,7 @@ test "impl method fails-row mismatch names method, trait, and both rows" {
 }
 
 test "an explicit empty fails row is reported as empty on either side" {
-    let op0: blood.Site = .Decl(.Op(0))
+    let op0: luce.Site = .Decl(.Op(0))
     let (s_empty_trait, m_empty_trait) = impl_op_check_verdict(
         "namespace ua;\npub struct E {}\npub trait Run { fn run(me: Self) -> u64 fails {}; }\npub struct J { a: u64 }\nimpl Run for J { fn run(me: J) -> u64 fails { E } { fail E {} } }",
         "ua.Run_for_J",
@@ -1247,7 +1247,7 @@ test "an explicit empty fails row is reported as empty on either side" {
 }
 
 test "a fails-row mismatch points at the offending method in a multi-method impl" {
-    let op1: blood.Site = .Decl(.Op(1))
+    let op1: luce.Site = .Decl(.Op(1))
     // Sorted ops in `impl Run for J`: `alpha` = 0, `run` = 1.
     let (s_multi, m_multi) = impl_op_check_verdict(
         "namespace ua;\npub struct E {}\npub trait Run { fn run(me: Self) -> u64; fn alpha(me: Self) -> u64; }\npub struct J { a: u64 }\nimpl Run for J {\n    fn run(me: J) -> u64 fails { E } { fail E {} }\n    fn alpha(me: J) -> u64 { me.a }\n}",
@@ -1258,7 +1258,7 @@ test "a fails-row mismatch points at the offending method in a multi-method impl
 }
 
 test "fails-row labels sort alphabetically regardless of nominal order" {
-    let op0: blood.Site = .Decl(.Op(0))
+    let op0: luce.Site = .Decl(.Op(0))
     // Nominal origins order `Z` < `M` < `A`, opposite to alphabetical display order.
     let (s_sort, m_sort) = impl_fails_named_verdict(
         ["ua.Run", "ua.Z", "ua.M", "ua.A"],
@@ -1270,7 +1270,7 @@ test "fails-row labels sort alphabetically regardless of nominal order" {
 }
 
 test "same-named distinct error types are reported as different types" {
-    let op0: blood.Site = .Decl(.Op(0))
+    let op0: luce.Site = .Decl(.Op(0))
     let (s_same_name, m_same_name) = impl_fails_named_verdict(
         ["ua.Run", "ua.E", "ua.E", "ua.Other"],
         [0],
@@ -1281,7 +1281,7 @@ test "same-named distinct error types are reported as different types" {
 }
 
 test "keyword-named error types are escaped in fails-row mismatch diagnostics" {
-    let op0: blood.Site = .Decl(.Op(0))
+    let op0: luce.Site = .Decl(.Op(0))
     let (s_kw, m_kw) = impl_op_check_verdict(
         "namespace ua;\npub struct r#mut {}\npub trait Run { fn run(me: Self) -> u64; }\npub struct J { a: u64 }\nimpl Run for J { fn run(me: J) -> u64 fails { r#mut } { fail r#mut {} } }",
         "ua.Run_for_J",
@@ -1291,7 +1291,7 @@ test "keyword-named error types are escaped in fails-row mismatch diagnostics" {
 }
 
 test "impl method taking a fails E callback is rejected with a clear trait diagnostic" {
-    let op0: blood.Site = .Decl(.Op(0))
+    let op0: luce.Site = .Decl(.Op(0))
     let expected = "rejected type_mismatch: impl method `run` takes a `fails E` callback, which a trait method cannot declare"
 
     let (s_fwd, m_fwd) = impl_op_check_verdict(
@@ -1317,7 +1317,7 @@ test "impl method taking a fails E callback is rejected with a clear trait diagn
 }
 
 test "impl method binder convention mismatch names parameter and expected convention" {
-    let op0: blood.Site = .Decl(.Op(0))
+    let op0: luce.Site = .Decl(.Op(0))
     let (s_bind_mut, m_bind_mut) = impl_op_check_verdict(
         "namespace ua;\npub trait Run { fn run(me: Self) -> u64; }\npub struct J { a: u64 }\nimpl Run for J { fn run(mut me: J) -> u64 { me.a } }",
         "ua.Run_for_J",
@@ -1341,26 +1341,26 @@ test "impl method binder convention mismatch names parameter and expected conven
 }
 
 test "impl method from-clause mismatch rejects uncovered origins and missing required roots" {
-    let op0: blood.Site = .Decl(.Op(0))
+    let op0: luce.Site = .Decl(.Op(0))
     let expected = "rejected type_mismatch: impl method `borrow` has `from` rows that do not satisfy its trait declaration"
-    let res_a = blood.SigFromRow {
+    let res_a = luce.SigFromRow {
         root: .Result,
-        origins: [blood.SigSource { param: 0, selection: .Value, steps: [.Field { name: "a" }] }],
+        origins: [luce.SigSource { param: 0, selection: .Value, steps: [.Field { name: "a" }] }],
     }
-    let res_b = blood.SigFromRow {
+    let res_b = luce.SigFromRow {
         root: .Result,
-        origins: [blood.SigSource { param: 0, selection: .Value, steps: [.Field { name: "b" }] }],
+        origins: [luce.SigSource { param: 0, selection: .Value, steps: [.Field { name: "b" }] }],
     }
-    let param_row = blood.SigFromRow {
+    let param_row = luce.SigFromRow {
         root: .Param { index: 1 },
-        origins: [blood.SigSource { param: 0, selection: .Value, steps: [] }],
+        origins: [luce.SigSource { param: 0, selection: .Value, steps: [] }],
     }
 
     // Uncovered sibling field origin on Result.
-    let want_uncovered = blood.SigOp {
+    let want_uncovered = luce.SigOp {
         name: "borrow",
         params: [],
-        ret: blood.Ordinal.of(0),
+        ret: luce.Ordinal.of(0),
         fails: [],
         from: [res_a.clone()],
         symbol: .None,
@@ -1370,10 +1370,10 @@ test "impl method from-clause mismatch rejects uncovered origins and missing req
     assert msg1 == expected
 
     // Covered Result row, but omitting a required parameter root declared by the trait.
-    let want_missing_root = blood.SigOp {
+    let want_missing_root = luce.SigOp {
         name: "borrow",
         params: [],
-        ret: blood.Ordinal.of(0),
+        ret: luce.Ordinal.of(0),
         fails: [],
         from: [res_a.clone(), param_row],
         symbol: .None,
@@ -1410,20 +1410,20 @@ test "impl methods with matching fails rows check cleanly" {
 }
 
 test "real type mismatches keep .to_u64() conversion hints on impl methods and standalone functions" {
-    let op0: blood.Site = .Decl(.Op(0))
+    let op0: luce.Site = .Decl(.Op(0))
     let ret_mm_src = "namespace ua;\npub struct E {}\npub trait Run { fn run(me: Self) -> u64 fails { E }; }\npub struct J { a: u64 }\nimpl Run for J { fn run(me: J) -> u32 fails { E } { 0u32 } }"
     let ret_mm_diags = impl_op_check_diags(ret_mm_src, "ua.Run_for_J")?
     assert ret_mm_diags.len() == 1
     assert ret_mm_diags[0].site == op0
     assert impl_op_diag_message(ret_mm_diags) == "rejected type_mismatch: expected `u64`, found `u32`: convert it with `.to_u64()`"
-    let ret_mm_fault = blood.drive_core.Fault.rejected(.Check, "ua.Run_for_J", ret_mm_diags)
-    let ret_mm_tty = blood.diag.render_fault_with_context(
+    let ret_mm_fault = luce.drive_core.Fault.rejected(.Check, "ua.Run_for_J", ret_mm_diags)
+    let ret_mm_tty = luce.diag.render_fault_with_context(
         ret_mm_fault,
-        .Some(.Text { path: "src/main.blood", source: ret_mm_src }),
+        .Some(.Text { path: "src/main.luce", source: ret_mm_src }),
         .Tty,
     )
     assert ret_mm_tty.contains("expected `u64`, found `u32`: convert it with `.to_u64()`")
-    assert ret_mm_tty.contains("src/main.blood:5:18")
+    assert ret_mm_tty.contains("src/main.luce:5:18")
 
     let (_, int_mm) = impl_op_check_verdict(
         "namespace ua;\nfn bad_int() -> u64 { let x: u64 = 1u32; x }",
@@ -1435,6 +1435,6 @@ test "real type mismatches keep .to_u64() conversion hints on impl methods and s
         "ua.bad_idx",
     )?
     assert idx_mm == "rejected invalid_index_type: expected `u64`, found `i32`"
-    assert blood.diag_fix(blood.Diag { code: .InvalidIndexType, site: .Whole, args: [] }).contains(".to_u64()")
-    assert blood.diag_fix(blood.Diag { code: .TypeMismatch, site: .Whole, args: [] }).contains(".to_u64()")
+    assert luce.diag_fix(luce.Diag { code: .InvalidIndexType, site: .Whole, args: [] }).contains(".to_u64()")
+    assert luce.diag_fix(luce.Diag { code: .TypeMismatch, site: .Whole, args: [] }).contains(".to_u64()")
 }

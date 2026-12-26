@@ -4,18 +4,18 @@
 /// 2. Record dirty singleton probes in place via `k2_dirty_choice_refusal` so `k2_execute_singleton`
 ///    does not binary-split the broken picks a second time, preserving exact diagnostic parity with
 ///    `LUCE_TEST_COHORT=0`.
-namespace blood.drive;
+namespace luce.drive;
 
-fn kdc_write_suite(dir: str, suite_src: str) -> str needs { std.sys.LuceOs, std.sys.Fs } fails { std.os.Errno, std.sys.IoError, NotFound, blood.drive_core.IoFailed, blood.drive_core.Corrupt, blood.Unsupported } {
+fn kdc_write_suite(dir: str, suite_src: str) -> str needs { std.sys.LuceOs, std.sys.Fs } fails { std.os.Errno, std.sys.IoError, NotFound, luce.drive_core.IoFailed, luce.drive_core.Corrupt, luce.Unsupported } {
     kf_seed_std(dir)?
     let root = "$dir/app"
     std.os.mkdir_all("$root/src")?
-    std.sys.Fs.write("$root/package.blood", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
-    std.sys.Fs.write("$root/src/suite_tests.blood", std.bytes.of_str(suite_src))?
+    std.sys.Fs.write("$root/package.luce", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
+    std.sys.Fs.write("$root/src/suite_tests.luce", std.bytes.of_str(suite_src))?
     root
 }
 
-fn kdc_run(mut disk: blood.drive_core.Disk, dir: str, root: str, db_tag: str, id: blood.emit.BinaryIdentity, targets: Vec<str>, filter: str, cohort: str) -> (K2Receipt, u64) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { NotFound, blood.drive_core.IoFailed, blood.drive_core.Corrupt, blood.drive_core.BackingRefused, HostRefusal } {
+fn kdc_run(mut disk: luce.drive_core.Disk, dir: str, root: str, db_tag: str, id: luce.emit.BinaryIdentity, targets: Vec<str>, filter: str, cohort: str) -> (K2Receipt, u64) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { NotFound, luce.drive_core.IoFailed, luce.drive_core.Corrupt, luce.drive_core.BackingRefused, HostRefusal } {
     kdc_run_opts(mut disk, dir, root, db_tag, id, targets, filter, false, false, cohort)?
 }
 
@@ -45,10 +45,10 @@ test "K2 dirty cohort: -k subset never probes unselected broken-helper siblings"
         let saved_cohort = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_TEST_COHORT") } ?? ""
         let saved_no_vc = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_NO_VERDICT_CACHE") } ?? ""
         defer {
-            blood.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
-            blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", saved_no_vc)
+            luce.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
+            luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", saved_no_vc)
         }
-        blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
+        luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
 
         let dir = std.os.temp_dir(sse_tmp(), "k2-dirty-subset")?
         defer { std.os.remove_all(dir) ?? () }
@@ -61,9 +61,9 @@ test "K2 dirty cohort: -k subset never probes unselected broken-helper siblings"
             src.push("test \"drop_${i}_\" { assert broken() == 1u64 }\n")
         }
         let root = kdc_write_suite(dir, src)?
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(81), "")?
-        let targets: Vec<str> = ["src/suite_tests.blood"]
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.query.cd_hash(81), "")?
+        let targets: Vec<str> = ["src/suite_tests.luce"]
 
         // Default mode skips widening for 1-2 picks (< K2_COHORT_WIDEN_MIN), finishing in 1 wave.
         let (r1_def, w1_def) = kdc_run(mut disk, dir, root, "db-k1-def", id, targets.clone(), "keep_0_", "")?
@@ -96,10 +96,10 @@ test "K2 dirty cohort: single pick with all-broken shared helper stays O(1) wave
         let saved_cohort = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_TEST_COHORT") } ?? ""
         let saved_no_vc = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_NO_VERDICT_CACHE") } ?? ""
         defer {
-            blood.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
-            blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", saved_no_vc)
+            luce.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
+            luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", saved_no_vc)
         }
-        blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
+        luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
 
         let dir = std.os.temp_dir(sse_tmp(), "k2-dirty-allbad-one")?
         defer { std.os.remove_all(dir) ?? () }
@@ -108,9 +108,9 @@ test "K2 dirty cohort: single pick with all-broken shared helper stays O(1) wave
             src.push("test \"bad_${i}_\" { assert broken() == 1u64 }\n")
         }
         let root = kdc_write_suite(dir, src)?
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(82), "")?
-        let targets: Vec<str> = ["src/suite_tests.blood"]
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.query.cd_hash(82), "")?
+        let targets: Vec<str> = ["src/suite_tests.luce"]
 
         // 1 cohort wave records the verified shared-helper refusal in place (was 2, previously 64).
         let (r_on, w_on) = kdc_run(mut disk, dir, root, "db-on", id, targets.clone(), "bad_0_", "1")?
@@ -118,7 +118,7 @@ test "K2 dirty cohort: single pick with all-broken shared helper stays O(1) wave
         assert !r_on.ok && r_on.exit_code == 2 && r_on.passed == 0 && r_on.refused == 1
         assert w_on == 1u64 && w_off == 1u64
         let why = r_on.choices[0].refusal ?? ""
-        assert why.contains("broken") && why.contains("suite_tests.blood")
+        assert why.contains("broken") && why.contains("suite_tests.luce")
         kdc_assert_parity(r_on, r_off)
     }
 }
@@ -128,16 +128,16 @@ test "K2 dirty cohort: all-broken and mixed cohorts do not double-split in singl
         let saved_cohort = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_TEST_COHORT") } ?? ""
         let saved_no_vc = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_NO_VERDICT_CACHE") } ?? ""
         defer {
-            blood.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
-            blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", saved_no_vc)
+            luce.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
+            luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", saved_no_vc)
         }
-        blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
+        luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
 
         let dir = std.os.temp_dir(sse_tmp(), "k2-dirty-nodouble")?
         defer { std.os.remove_all(dir) ?? () }
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(83), "")?
-        let targets: Vec<str> = ["src/suite_tests.blood"]
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.query.cd_hash(83), "")?
+        let targets: Vec<str> = ["src/suite_tests.luce"]
 
         // 8 all-broken-helper picks: 1 wave records all 8 verified shared-helper refusals in place (was 15).
         let dir_all = "$dir/all"
@@ -158,7 +158,7 @@ test "K2 dirty cohort: all-broken and mixed cohorts do not double-split in singl
         for c in ra_on.choices {
             if c.refusal is .Some(why) {
                 refused_all += 1u64
-                assert why.contains("broken") && why.contains("suite_tests.blood")
+                assert why.contains("broken") && why.contains("suite_tests.luce")
             }
         }
         assert refused_all == 8u64
@@ -192,10 +192,10 @@ test "K2 dirty cohort: direct broken roots alongside clean and broken-helper pic
         let saved_cohort = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_TEST_COHORT") } ?? ""
         let saved_no_vc = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_NO_VERDICT_CACHE") } ?? ""
         defer {
-            blood.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
-            blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", saved_no_vc)
+            luce.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
+            luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", saved_no_vc)
         }
-        blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
+        luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
 
         let dir = std.os.temp_dir(sse_tmp(), "k2-dirty-direct")?
         defer { std.os.remove_all(dir) ?? () }
@@ -210,9 +210,9 @@ test "K2 dirty cohort: direct broken roots alongside clean and broken-helper pic
             src.push("test \"other_${i}_\" { assert broken() == 1u64 }\n")
         }
         let root = kdc_write_suite(dir, src)?
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(84), "")?
-        let targets: Vec<str> = ["src/suite_tests.blood"]
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.query.cd_hash(84), "")?
+        let targets: Vec<str> = ["src/suite_tests.luce"]
 
         // Subset selecting clean + broken-helper + directly broken picks beside 10 unselected broken siblings.
         let (r_on, w_on) = kdc_run(mut disk, dir, root, "db-sel-on", id, targets.clone(), "sel_", "1")?
@@ -228,7 +228,7 @@ test "K2 dirty cohort: direct broken roots alongside clean and broken-helper pic
                 assert (c.refusal ?? "").contains("broken")
             } else {
                 let why = c.refusal ?? ""
-                assert why.contains("suite_tests.blood") && !why.contains("broken")
+                assert why.contains("suite_tests.luce") && !why.contains("broken")
             }
         }
         kdc_assert_parity(r_on, r_off)
@@ -248,22 +248,22 @@ test "K2 cohort widen gate and symbols cache respect selection size, env overrid
         let saved_cohort = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_TEST_COHORT") } ?? ""
         let saved_verify = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_VERIFY") } ?? ""
         defer {
-            blood.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
-            blood.drive_core.host_setenv("LUCE_VERIFY", saved_verify)
+            luce.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
+            luce.drive_core.host_setenv("LUCE_VERIFY", saved_verify)
         }
-        blood.drive_core.host_setenv("LUCE_TEST_COHORT", "")
+        luce.drive_core.host_setenv("LUCE_TEST_COHORT", "")
         assert k2_test_cohort_enabled() && !k2_test_cohort_force_widen()
-        blood.drive_core.host_setenv("LUCE_TEST_COHORT", "1")
+        luce.drive_core.host_setenv("LUCE_TEST_COHORT", "1")
         assert k2_test_cohort_enabled() && k2_test_cohort_force_widen()
-        blood.drive_core.host_setenv("LUCE_TEST_COHORT", "0")
+        luce.drive_core.host_setenv("LUCE_TEST_COHORT", "0")
         assert !k2_test_cohort_enabled() && !k2_test_cohort_force_widen()
-        blood.drive_core.host_setenv("LUCE_VERIFY", "")
-        let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(85), "")?
-        let want_stage = blood.drive_core.StageId.digest(id.stages.emit)
+        luce.drive_core.host_setenv("LUCE_VERIFY", "")
+        let id = luce.emit.BinaryIdentity.from_hash(luce.query.cd_hash(85), "")?
+        let want_stage = luce.drive_core.StageId.digest(id.stages.emit)
         let host = K2TestHost {
-            db: "/db", root: "repo", dir: "/scratch", target: blood.drive_core.host_target_triple(),
-            direct: false, identity: id, policy: blood.runner.TestPolicy {},
-            limits: blood.runner.TimeoutConfig.defaults(), sites: ImportSites {}
+            db: "/db", root: "repo", dir: "/scratch", target: luce.drive_core.host_target_triple(),
+            direct: false, identity: id, policy: luce.runner.TestPolicy {},
+            limits: luce.runner.TimeoutConfig.defaults(), sites: ImportSites {}
         }
         let .Some((cdir, cstage)) = k2_symbols_cache(host) else { assert false; return }
         assert cdir == "/db/ffi-symbols" && cstage == want_stage
@@ -276,7 +276,7 @@ test "K2 cohort widen gate and symbols cache respect selection size, env overrid
         host.db = ""
         assert k2_symbols_cache(host) is .None
         host.db = "/db"
-        blood.drive_core.host_setenv("LUCE_VERIFY", "1")
+        luce.drive_core.host_setenv("LUCE_VERIFY", "1")
         assert k2_symbols_cache(host) is .None
     }
 }
@@ -286,10 +286,10 @@ test "K2 cohort: writable multi-subdir partial selection stays one selected-only
         let saved_cohort = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_TEST_COHORT") } ?? ""
         let saved_no_vc = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_NO_VERDICT_CACHE") } ?? ""
         defer {
-            blood.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
-            blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", saved_no_vc)
+            luce.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
+            luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", saved_no_vc)
         }
-        blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
+        luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
 
         let dir = std.os.temp_dir(sse_tmp(), "k2-cohort-multi-subdir")?
         defer { std.os.remove_all(dir) ?? () }
@@ -298,7 +298,7 @@ test "K2 cohort: writable multi-subdir partial selection stays one selected-only
         std.os.mkdir_all("$root/sub_a")?
         std.os.mkdir_all("$root/sub_b")?
         std.os.mkdir_all("$root/sub_c")?
-        std.sys.Fs.write("$root/package.blood", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
+        std.sys.Fs.write("$root/package.luce", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
         let a_src = "namespace app;\nfn sa_one() -> u64 { 1u64 }\n"
         let b_src = "namespace app;\nfn sb_one() -> u64 { 1u64 }\n"
         for i in 0u64..6u64 {
@@ -313,13 +313,13 @@ test "K2 cohort: writable multi-subdir partial selection stays one selected-only
         for i in 0u64..140u64 {
             c_src.push("test \"nc_${i}_\" { assert nc_one() == 1u64 }\n")
         }
-        std.sys.Fs.write("$root/sub_a/a_tests.blood", std.bytes.of_str(a_src))?
-        std.sys.Fs.write("$root/sub_b/b_tests.blood", std.bytes.of_str(b_src))?
-        std.sys.Fs.write("$root/sub_b/unselected_broken_tests.blood", std.bytes.of_str(broken_src))?
-        std.sys.Fs.write("$root/sub_c/unselected_tests.blood", std.bytes.of_str(c_src))?
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(86), "")?
-        let targets: Vec<str> = ["sub_a/a_tests.blood", "sub_b/b_tests.blood"]
+        std.sys.Fs.write("$root/sub_a/a_tests.luce", std.bytes.of_str(a_src))?
+        std.sys.Fs.write("$root/sub_b/b_tests.luce", std.bytes.of_str(b_src))?
+        std.sys.Fs.write("$root/sub_b/unselected_broken_tests.luce", std.bytes.of_str(broken_src))?
+        std.sys.Fs.write("$root/sub_c/unselected_tests.luce", std.bytes.of_str(c_src))?
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.query.cd_hash(86), "")?
+        let targets: Vec<str> = ["sub_a/a_tests.luce", "sub_b/b_tests.luce"]
 
         // 12 picks (>= K2_COHORT_WIDEN_MIN) across two subdirs of a 153-test package: one
         // `sel:all` cohort of the picks in one wave, never `dir:sub_a` + `dir:sub_b`.
@@ -329,7 +329,7 @@ test "K2 cohort: writable multi-subdir partial selection stays one selected-only
     }
 }
 
-priv fn kdc_run_opts(mut disk: blood.drive_core.Disk, dir: str, root: str, db_tag: str, id: blood.emit.BinaryIdentity, targets: Vec<str>, filter: str, exact: bool, fail_fast: bool, cohort: str) -> (K2Receipt, u64) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { NotFound, blood.drive_core.IoFailed, blood.drive_core.Corrupt, blood.drive_core.BackingRefused, HostRefusal } {
+priv fn kdc_run_opts(mut disk: luce.drive_core.Disk, dir: str, root: str, db_tag: str, id: luce.emit.BinaryIdentity, targets: Vec<str>, filter: str, exact: bool, fail_fast: bool, cohort: str) -> (K2Receipt, u64) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { NotFound, luce.drive_core.IoFailed, luce.drive_core.Corrupt, luce.drive_core.BackingRefused, HostRefusal } {
     // The outer test binary keeps its startup allocator sanitizer state; clear inner-runner
     // sanitizer env vars so stubbed `kf_seed_std` `engine: .Vm` fixtures stay on the VM.
     // Pin `LUCE_JOBS=1` so exact wave-count assertions stay deterministic across core counts.
@@ -338,22 +338,22 @@ priv fn kdc_run_opts(mut disk: blood.drive_core.Disk, dir: str, root: str, db_ta
     ])
     defer { bp_restore_env(saved_rt) }
     for k in ["LUCE_RT_SCRUB", "LUCE_RT_NOCACHE", "LUCE_RT_GUARD", "LUCE_RT_GUARD_UNDERFLOW"] { bp_unsetenv(k) }
-    blood.drive_core.host_setenv("LUCE_TEST_COHORT", cohort)
-    blood.drive_core.host_setenv("LUCE_JOBS", "1")
+    luce.drive_core.host_setenv("LUCE_TEST_COHORT", cohort)
+    luce.drive_core.host_setenv("LUCE_JOBS", "1")
     let db = "$dir/$db_tag"
     let req = TestRequest { targets: targets.clone(), filter: if filter == "" { [] } else { [filter.clone()] }, exact, fail_fast, engine: .Vm }
     let inv = CliInvocation { db, branch: "main", format: .Compact, cmd: .Test { req: req.clone() } }
     let lib = kf_open_std(mut disk, dir, id)?
-    let prof = blood.drive_core.RunProfile.on(0u64)
+    let prof = luce.drive_core.RunProfile.on(0u64)
     let r = k2_test_checkout(mut disk, inv, req, root, root, mut lib, id, mut prof)?
-    let waves = prof.stats[blood.drive_core.ProfileStage.Check.wire_ordinal()].calls
+    let waves = prof.stats[luce.drive_core.ProfileStage.Check.wire_ordinal()].calls
     (r, waves)
 }
 
 /// Independent oracle for multi-pick direct-refusal recording: runs each named choice alone with
 /// `LUCE_TEST_COHORT=0` so `k2_execute_singleton` takes the `batch.len() == 1`
 /// `k2_dirty_choice_refusal` branch without calling `k2_record_wave_refusals`.
-priv fn kdc_assert_singleton_oracle(mut disk: blood.drive_core.Disk, dir: str, root: str, id: blood.emit.BinaryIdentity, targets: Vec<str>, receipt: K2Receipt, names: [str]) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { NotFound, blood.drive_core.IoFailed, blood.drive_core.Corrupt, blood.drive_core.BackingRefused, HostRefusal } {
+priv fn kdc_assert_singleton_oracle(mut disk: luce.drive_core.Disk, dir: str, root: str, id: luce.emit.BinaryIdentity, targets: Vec<str>, receipt: K2Receipt, names: [str]) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { NotFound, luce.drive_core.IoFailed, luce.drive_core.Corrupt, luce.drive_core.BackingRefused, HostRefusal } {
     for ni in 0..names.len() {
         let want_name = names[ni]
         let found_idx: Option<u64> = .None
@@ -378,16 +378,16 @@ test "K2 dirty cohort: directly broken test roots record refusals in place witho
         let saved_cohort = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_TEST_COHORT") } ?? ""
         let saved_no_vc = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_NO_VERDICT_CACHE") } ?? ""
         defer {
-            blood.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
-            blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", saved_no_vc)
+            luce.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
+            luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", saved_no_vc)
         }
-        blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "")
 
         let dir = std.os.temp_dir(sse_tmp(), "k2-dirty-inplace")?
         defer { std.os.remove_all(dir) ?? () }
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(87), "")?
-        let targets: Vec<str> = ["src/suite_tests.blood"]
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.query.cd_hash(87), "")?
+        let targets: Vec<str> = ["src/suite_tests.luce"]
 
         // 10 all-directly-broken picks (Check type_mismatch, Access live_view, and mutually
         // calling tests rejected with def_kind at Check): 1 wave in both cohort and singleton
@@ -408,7 +408,7 @@ test "K2 dirty cohort: directly broken test roots record refusals in place witho
         assert wa_on == 1u64 && wa_off == 1u64
         for c in ra_on.choices {
             let why = c.refusal ?? ""
-            assert why.contains("suite_tests.blood")
+            assert why.contains("suite_tests.luce")
             if c.name.contains("lv_") { assert why.contains("live_view") }
             else if c.name.contains("call_") { assert why.contains("def_kind") }
             else { assert why.contains("type_mismatch") }
@@ -468,16 +468,16 @@ test "K2 dirty cohort: contract fault, broken helper, and fail-fast preserve spl
         let saved_cohort = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_TEST_COHORT") } ?? ""
         let saved_no_vc = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_NO_VERDICT_CACHE") } ?? ""
         defer {
-            blood.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
-            blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", saved_no_vc)
+            luce.drive_core.host_setenv("LUCE_TEST_COHORT", saved_cohort)
+            luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", saved_no_vc)
         }
-        blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
+        luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
 
         let dir = std.os.temp_dir(sse_tmp(), "k2-dirty-fallback")?
         defer { std.os.remove_all(dir) ?? () }
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(88), "")?
-        let targets: Vec<str> = ["src/suite_tests.blood"]
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.query.cd_hash(88), "")?
+        let targets: Vec<str> = ["src/suite_tests.luce"]
 
         // Contract-stage fault on a prop referenced by sibling tests falls back cleanly rather than
         // dropping the contract failure or mixing diagnostics across tests.
@@ -567,14 +567,14 @@ test "K2 dirty cohort: shared broken helper stays bounded across N, depths, mode
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         let saved = bp_save_env(["LUCE_TEST_COHORT", "LUCE_NO_VERDICT_CACHE", "LUCE_QUERY_V2_COLD"])
         defer { bp_restore_env(saved) }
-        blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
-        blood.drive_core.host_setenv("LUCE_QUERY_V2_COLD", "")
+        luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
+        luce.drive_core.host_setenv("LUCE_QUERY_V2_COLD", "")
 
         let dir = std.os.temp_dir(sse_tmp(), "k2-dirty-shared")?
         defer { std.os.remove_all(dir) ?? () }
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(89), "")?
-        let targets: Vec<str> = ["src/suite_tests.blood"]
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.query.cd_hash(89), "")?
+        let targets: Vec<str> = ["src/suite_tests.luce"]
 
         // 1. 16 tests calling a broken helper through a multi-hop chain: 1 wave in both modes.
         let dir_all = "$dir/all"
@@ -597,10 +597,10 @@ test "K2 dirty cohort: shared broken helper stays bounded across N, depths, mode
         let (ra_warm, wa_warm) = kdc_run(mut disk, dir_all, root_all, "db-on", id, targets, "", "")?
         assert wa_warm == 1u64
         kdc_assert_parity(ra_warm, ra_off)
-        blood.drive_core.host_setenv("LUCE_QUERY_V2_COLD", "1")
+        luce.drive_core.host_setenv("LUCE_QUERY_V2_COLD", "1")
         let (ra_cold, wa_cold) = kdc_run(mut disk, dir_all, root_all, "db-cold", id, targets, "", "")?
         let (ra_cold0, wa_cold0) = kdc_run(mut disk, dir_all, root_all, "db-cold0", id, targets, "", "0")?
-        blood.drive_core.host_setenv("LUCE_QUERY_V2_COLD", "")
+        luce.drive_core.host_setenv("LUCE_QUERY_V2_COLD", "")
         assert wa_cold == 1u64 && wa_cold0 == 1u64
         kdc_assert_parity(ra_cold, ra_off)
         kdc_assert_parity(ra_cold0, ra_off)
@@ -657,14 +657,14 @@ test "K2 dirty cohort: shared broken helper stays bounded across N, depths, mode
         let root_w = kdc_write_suite(dir_w, warm_src("1u64"))?
         let (rw_ok, _) = kdc_run(mut disk, dir_w, root_w, "db-w", id, targets, "", "")?
         assert rw_ok.ok && rw_ok.passed == 10u64 && rw_ok.refused == 0u64
-        std.sys.Fs.write("$root_w/src/suite_tests.blood", std.bytes.of_str(warm_src("false")))?
+        std.sys.Fs.write("$root_w/src/suite_tests.luce", std.bytes.of_str(warm_src("false")))?
         let (rw_bad, ww_bad) = kdc_run(mut disk, dir_w, root_w, "db-w", id, targets, "", "")?
         let (rw_bad0, ww_bad0) = kdc_run(mut disk, dir_w, root_w, "db-w0", id, targets, "", "0")?
         assert !rw_bad.ok && rw_bad.passed == 2u64 && rw_bad.refused == 8u64
         assert ww_bad == 2u64 && ww_bad0 == 2u64
         kdc_assert_parity(rw_bad, rw_bad0)
         kdc_assert_singleton_oracle(mut disk, dir_w, root_w, id, targets, rw_bad, ["app.w_0_", "app.w_7_"])?
-        std.sys.Fs.write("$root_w/src/suite_tests.blood", std.bytes.of_str(warm_src("1u64")))?
+        std.sys.Fs.write("$root_w/src/suite_tests.luce", std.bytes.of_str(warm_src("1u64")))?
         let (rw_fix, _) = kdc_run(mut disk, dir_w, root_w, "db-w", id, targets, "", "")?
         assert rw_fix.ok && rw_fix.passed == 10u64 && rw_fix.refused == 0u64
 
@@ -675,19 +675,19 @@ test "K2 dirty cohort: shared broken helper stays bounded across N, depths, mode
         assert qv2_std_source(dir_wl, "${KF_ASSERTS_SHIM}pub fn std_one() -> u64 { 1u64 }\n")? == 0u8
         let root_wl = "$dir_wl/app"
         std.os.mkdir_all("$root_wl/src")?
-        std.sys.Fs.write("$root_wl/package.blood", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
-        std.sys.Fs.write("$root_wl/src/suite_tests.blood", std.bytes.of_str(warm_lib_src("1u64")))?
+        std.sys.Fs.write("$root_wl/package.luce", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
+        std.sys.Fs.write("$root_wl/src/suite_tests.luce", std.bytes.of_str(warm_lib_src("1u64")))?
         let (rwl_ok, _) = kdc_run(mut disk, dir_wl, root_wl, "db-wl", id, targets, "", "")?
         let (rwl_ok0, _) = kdc_run(mut disk, dir_wl, root_wl, "db-wl0", id, targets, "", "0")?
         assert rwl_ok.ok && rwl_ok.passed == 10u64 && rwl_ok0.ok && rwl_ok0.passed == 10u64
-        std.sys.Fs.write("$root_wl/src/suite_tests.blood", std.bytes.of_str(warm_lib_src("false")))?
+        std.sys.Fs.write("$root_wl/src/suite_tests.luce", std.bytes.of_str(warm_lib_src("false")))?
         let (rwl_bad, wwl_bad) = kdc_run(mut disk, dir_wl, root_wl, "db-wl", id, targets, "", "")?
         let (rwl_bad0, wwl_bad0) = kdc_run(mut disk, dir_wl, root_wl, "db-wl0", id, targets, "", "0")?
         assert !rwl_bad.ok && rwl_bad.passed == 2u64 && rwl_bad.refused == 8u64
         assert wwl_bad == 2u64 && wwl_bad0 == 2u64
         kdc_assert_parity(rwl_bad, rwl_bad0)
         kdc_assert_singleton_oracle(mut disk, dir_wl, root_wl, id, targets, rwl_bad, ["app.w_0_", "app.w_7_"])?
-        std.sys.Fs.write("$root_wl/src/suite_tests.blood", std.bytes.of_str(warm_lib_src("1u64")))?
+        std.sys.Fs.write("$root_wl/src/suite_tests.luce", std.bytes.of_str(warm_lib_src("1u64")))?
         let (rwl_fix, _) = kdc_run(mut disk, dir_wl, root_wl, "db-wl", id, targets, "", "")?
         assert rwl_fix.ok && rwl_fix.passed == 10u64 && rwl_fix.refused == 0u64
     }
@@ -697,14 +697,14 @@ test "K2 dirty cohort: multi-helper parity, depth-skewed errors, fail-fast, and 
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         let saved = bp_save_env(["LUCE_TEST_COHORT", "LUCE_NO_VERDICT_CACHE", "LUCE_QUERY_V2_COLD"])
         defer { bp_restore_env(saved) }
-        blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
-        blood.drive_core.host_setenv("LUCE_QUERY_V2_COLD", "")
+        luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
+        luce.drive_core.host_setenv("LUCE_QUERY_V2_COLD", "")
 
         let dir = std.os.temp_dir(sse_tmp(), "k2-dirty-multi")?
         defer { std.os.remove_all(dir) ?? () }
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(90), "")?
-        let targets: Vec<str> = ["src/suite_tests.blood"]
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.query.cd_hash(90), "")?
+        let targets: Vec<str> = ["src/suite_tests.luce"]
 
         // 1. Two independent broken helpers + both + direct + clean: falls back cleanly with exact parity.
         let dir_m = "$dir/multi"
@@ -910,7 +910,7 @@ test "K2 dirty cohort: multi-helper parity, depth-skewed errors, fail-fast, and 
         let (rwo1_ok, _) = kdc_run_opts(mut disk, dir_layer, root_layer, "db-warm-oracle-1", id, targets, "app.t_layer", true, false, "0")?
         assert rl_ok.ok && rl_ok.passed == 2u64 && rl_ok0.ok && rl_ok0.passed == 2u64
         assert rwo0_ok.ok && rwo0_ok.passed == 1u64 && rwo1_ok.ok && rwo1_ok.passed == 1u64
-        std.sys.Fs.write("$root_layer/src/suite_tests.blood", std.bytes.of_str(warm_layer_src("false", "true")))?
+        std.sys.Fs.write("$root_layer/src/suite_tests.luce", std.bytes.of_str(warm_layer_src("false", "true")))?
         let (rl2_on, wl2_on) = kdc_run(mut disk, dir_layer, root_layer, "db-on", id, targets, "", "")?
         let (rl2_off, wl2_off) = kdc_run(mut disk, dir_layer, root_layer, "db-off", id, targets, "", "0")?
         let (rwo0_bad, _) = kdc_run_opts(mut disk, dir_layer, root_layer, "db-warm-oracle-0", id, targets, "app.t_both", true, false, "0")?
@@ -927,7 +927,7 @@ test "K2 dirty cohort: multi-helper parity, depth-skewed errors, fail-fast, and 
         assert layer_why == (rwo1_bad.choices[0u64].refusal ?? "")
         assert both_why.contains("app.MyLayer") && both_why.contains("app.bad_b")
         assert layer_why.contains("app.MyLayer") && !layer_why.contains("app.bad_b")
-        std.sys.Fs.write("$root_layer/src/suite_tests.blood", std.bytes.of_str(warm_layer_src("1u64", "false")))?
+        std.sys.Fs.write("$root_layer/src/suite_tests.luce", std.bytes.of_str(warm_layer_src("1u64", "false")))?
         let (rl3_on, wl3_on) = kdc_run(mut disk, dir_layer, root_layer, "db-on", id, targets, "", "")?
         let (rl3_off, wl3_off) = kdc_run(mut disk, dir_layer, root_layer, "db-off", id, targets, "", "0")?
         assert !rl3_on.ok && rl3_on.passed == 1u64 && rl3_on.refused == 1u64
@@ -943,7 +943,7 @@ test "K2 dirty cohort: multi-helper parity, depth-skewed errors, fail-fast, and 
         let (rlo_ok, _) = kdc_run(mut disk, dir_lo, root_lo, "db-on", id, targets, "", "")?
         let (rlo_ok0, _) = kdc_run(mut disk, dir_lo, root_lo, "db-off", id, targets, "", "0")?
         assert rlo_ok.ok && rlo_ok.passed == 2u64 && rlo_ok0.ok && rlo_ok0.passed == 2u64
-        std.sys.Fs.write("$root_lo/src/suite_tests.blood", std.bytes.of_str(warm_layer_src("false", "1u64")))?
+        std.sys.Fs.write("$root_lo/src/suite_tests.luce", std.bytes.of_str(warm_layer_src("false", "1u64")))?
         let (rlo_on, wlo_on) = kdc_run(mut disk, dir_lo, root_lo, "db-on", id, targets, "", "")?
         let (rlo_off, wlo_off) = kdc_run(mut disk, dir_lo, root_lo, "db-off", id, targets, "", "0")?
         assert !rlo_on.ok && rlo_on.exit_code == 2u8 && rlo_on.passed == 0u64 && rlo_on.refused == 2u64
@@ -1013,13 +1013,13 @@ priv fn write_callback_workspace(
 ) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all("$root/pkg_a/src")?
     std.sys.Fs.make_dir_all("$root/pkg_b/src")?
-    std.sys.Fs.write("$root/workspace.blood", std.bytes.of_str("Workspace { members: [\"pkg_a\", \"pkg_b\"] }\n"))?
-    std.sys.Fs.write("$root/pkg_a/package.blood", std.bytes.of_str("Package { name: \"pkg_a\", version: \"0.1.0\" }\n"))?
+    std.sys.Fs.write("$root/workspace.luce", std.bytes.of_str("Workspace { members: [\"pkg_a\", \"pkg_b\"] }\n"))?
+    std.sys.Fs.write("$root/pkg_a/package.luce", std.bytes.of_str("Package { name: \"pkg_a\", version: \"0.1.0\" }\n"))?
     let pkg_b = match b_callbacks {
         .Callback => "Package { name: \"pkg_b\", version: \"0.1.0\", ffi: Ffi { symbols: [\"b_cb\"], common: Link { libs: [\"blib\"] } } }\n"
         .Bare => "Package { name: \"pkg_b\", version: \"0.1.0\" }\n"
     }
-    std.sys.Fs.write("$root/pkg_b/package.blood", std.bytes.of_str(pkg_b))?
+    std.sys.Fs.write("$root/pkg_b/package.luce", std.bytes.of_str(pkg_b))?
     for (rel, body) in a_files {
         std.sys.Fs.write("$root/pkg_a/src/$rel", std.bytes.of_str(body))?
     }
@@ -1027,15 +1027,15 @@ priv fn write_callback_workspace(
 }
 
 priv fn probe_callback_runs(
-    mut disk: blood.drive_core.Disk, root: str, id: blood.emit.BinaryIdentity, move entries: Vec<(u64, str)>,
+    mut disk: luce.drive_core.Disk, root: str, id: luce.emit.BinaryIdentity, move entries: Vec<(u64, str)>,
 ) -> Vec<K2CallbackGroup<u64>> needs { std.sys.LuceOs } {
     let h = K2TestHost {
-        db: "", root: root.clone(), dir: "", target: blood.drive_core.host_target_triple(), direct: false,
-        identity: id.clone(), policy: blood.runner.TestPolicy {},
-        limits: blood.runner.TimeoutConfig.defaults(), sites: ImportSites {},
+        db: "", root: root.clone(), dir: "", target: luce.drive_core.host_target_triple(), direct: false,
+        identity: id.clone(), policy: luce.runner.TestPolicy {},
+        limits: luce.runner.TimeoutConfig.defaults(), sites: ImportSites {},
         frozen: true,
     }
-    let native_memo = Map.new<(str, str), blood.emit.NativeLinkSpec>()
+    let native_memo = Map.new<(str, str), luce.emit.NativeLinkSpec>()
     let cb_cache = k2_native_cb_cache(h)
     k2_group_by_callbacks(mut disk, mut h, move entries, .ContiguousRuns, mut native_memo, mut cb_cache)
 }
@@ -1049,7 +1049,7 @@ priv fn assert_choice_outcome(c: K2Choice, want: ChoiceOutcome) {
     }
 }
 
-priv fn assert_cohort_seals(dir: str, tag: str, cb_key: blood_core.ContentDigest, expect: CohortSealExpect) needs { std.sys.Fs } {
+priv fn assert_cohort_seals(dir: str, tag: str, cb_key: luce_core.ContentDigest, expect: CohortSealExpect) needs { std.sys.Fs } {
     for suffix in ["on", "wide"] {
         let db = "$dir/db-$tag-$suffix"
         let cohort_dir = "${k2_exec_cache_dir(db, false)}/cohort"
@@ -1071,15 +1071,15 @@ priv fn assert_cohort_seals(dir: str, tag: str, cb_key: blood_core.ContentDigest
 }
 
 priv fn run_fail_fast_case(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     dir: str,
     root: str,
     tag: str,
-    id: blood.emit.BinaryIdentity,
+    id: luce.emit.BinaryIdentity,
     targets: Vec<str>,
     expected: [(str, ChoiceOutcome)],
 ) -> (u64, u64, u64) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails {
-    NotFound, blood.drive_core.IoFailed, blood.drive_core.Corrupt, blood.drive_core.BackingRefused, HostRefusal,
+    NotFound, luce.drive_core.IoFailed, luce.drive_core.Corrupt, luce.drive_core.BackingRefused, HostRefusal,
 } {
     let (r_on, w_on) = kdc_run_opts(mut disk, dir, root, "db-$tag-on", id, targets, "", false, true, "")?
     let (r_wide, w_wide) = kdc_run_opts(mut disk, dir, root, "db-$tag-wide", id, targets, "", false, true, "1")?
@@ -1119,16 +1119,16 @@ test "K2 dirty cohort: fail-fast preserves pick order and cohorting across bucke
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         let saved = bp_save_env(["LUCE_TEST_COHORT", "LUCE_NO_VERDICT_CACHE", "LUCE_QUERY_V2_COLD"])
         defer { bp_restore_env(saved) }
-        blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
-        blood.drive_core.host_setenv("LUCE_QUERY_V2_COLD", "")
+        luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
+        luce.drive_core.host_setenv("LUCE_QUERY_V2_COLD", "")
 
         let dir = std.os.temp_dir(sse_tmp(), "k2-ff-cb-order")?
         defer { std.os.remove_all(dir) ?? () }
         kf_seed_std(dir)?
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(91), "")?
-        let targets_ab: Vec<str> = ["pkg_a/src/a_tests.blood", "pkg_b/src/b_tests.blood"]
-        let targets_aba: Vec<str> = ["pkg_a/src/a0_tests.blood", "pkg_b/src/b1_tests.blood", "pkg_a/src/a2_tests.blood"]
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.query.cd_hash(91), "")?
+        let targets_ab: Vec<str> = ["pkg_a/src/a_tests.luce", "pkg_b/src/b_tests.luce"]
+        let targets_aba: Vec<str> = ["pkg_a/src/a0_tests.luce", "pkg_b/src/b1_tests.luce", "pkg_a/src/a2_tests.luce"]
         let src_b_fail = "namespace pkg_b;\n@c_fn(\"b_cb\") fn b_cb() -> u32 { 1u32 }\ntest \"b3_fail\" { assert false }\n"
         let src_a0 = "namespace aa;\ntest \"a0_pass\" { assert true }\n"
         let src_a_budget = "namespace pkg_a;\nfn apply(f: u64 -> u64, x: u64) -> u64 { f(x) }\n"
@@ -1142,8 +1142,8 @@ test "K2 dirty cohort: fail-fast preserves pick order and cohorting across bucke
         src_a_shared.push("test \"a0_pass\" { assert true }\n")
         src_a_shared.push("test \"a1_refused\" { assert broken() == 1u64 }\n")
         src_a_shared.push("test \"a2_fail\" { assert false }\n")
-        write_callback_workspace(root_defer, [("a_tests.blood", src_a_shared)], "b_tests.blood", src_b_fail, .Callback)?
-        let runs_ab = probe_callback_runs(mut disk, root_defer, id, [(0u64, "pkg_a/src/a_tests.blood"), (1u64, "pkg_b/src/b_tests.blood")])
+        write_callback_workspace(root_defer, [("a_tests.luce", src_a_shared)], "b_tests.luce", src_b_fail, .Callback)?
+        let runs_ab = probe_callback_runs(mut disk, root_defer, id, [(0u64, "pkg_a/src/a_tests.luce"), (1u64, "pkg_b/src/b_tests.luce")])
         assert runs_ab.len() == 2u64 && runs_ab[0u64].native_callbacks.len() == 0u64
         assert runs_ab[1u64].native_callbacks == ["b_cb"] && runs_ab[1u64].ffi_packages == ["pkg_b"]
         let cb_key = runs_ab[1u64].key
@@ -1158,7 +1158,7 @@ test "K2 dirty cohort: fail-fast preserves pick order and cohorting across bucke
         let src_a_multi = "namespace pkg_a;\nfn bad_a() -> u64 { false }\nfn bad_b() -> u64 { true }\n"
         src_a_multi.push("test \"a0_fail\" { assert false }\n")
         src_a_multi.push("test \"a1_two\" { assert bad_a() == 1u64; assert bad_b() == 1u64 }\n")
-        write_callback_workspace(root_multi, [("a_tests.blood", src_a_multi)], "b_tests.blood", src_b_fail, .Callback)?
+        write_callback_workspace(root_multi, [("a_tests.luce", src_a_multi)], "b_tests.luce", src_b_fail, .Callback)?
         let (w2_on, w2_wide, w2_off) = run_fail_fast_case(mut disk, dir, root_multi, "multi-cb", id, targets_ab, [
             ("pkg_a.a0_fail", .Fail), ("pkg_a.a1_two", .Unrun), ("pkg_b.b3_fail", .Unrun),
         ])?
@@ -1173,11 +1173,11 @@ test "K2 dirty cohort: fail-fast preserves pick order and cohorting across bucke
         let src_b1_dirty = "namespace bb;\n@c_fn(\"b_cb\") fn b_cb() -> u32 { 1u32 }\n"
         src_b1_dirty.push("fn broken_b() -> u64 { false }\n")
         src_b1_dirty.push("test \"b1_refused\" { assert broken_b() == 1u64 }\ntest \"b2_fail\" { assert false }\n")
-        write_callback_workspace(root_aba, [("a0_tests.blood", src_a0.clone()), ("a2_tests.blood", src_a2_multi)], "b1_tests.blood", src_b1_dirty, .Callback)?
+        write_callback_workspace(root_aba, [("a0_tests.luce", src_a0.clone()), ("a2_tests.luce", src_a2_multi)], "b1_tests.luce", src_b1_dirty, .Callback)?
         let runs_aba = probe_callback_runs(mut disk, root_aba, id, [
-            (0u64, "pkg_a/src/a0_tests.blood"),
-            (1u64, "pkg_b/src/b1_tests.blood"),
-            (2u64, "pkg_a/src/a2_tests.blood"),
+            (0u64, "pkg_a/src/a0_tests.luce"),
+            (1u64, "pkg_b/src/b1_tests.luce"),
+            (2u64, "pkg_a/src/a2_tests.luce"),
         ])
         assert runs_aba.len() == 3u64 && runs_aba[0u64].native_callbacks.len() == 0u64
         assert runs_aba[1u64].native_callbacks == ["b_cb"] && runs_aba[2u64].native_callbacks.len() == 0u64
@@ -1191,8 +1191,8 @@ test "K2 dirty cohort: fail-fast preserves pick order and cohorting across bucke
         let root_bare = "$dir/ws_aba_bare"
         write_callback_workspace(
             root_bare,
-            [("a0_tests.blood", src_a0), ("a2_tests.blood", "namespace cc;\ntest \"a2_pass\" { assert true }\n")],
-            "b1_tests.blood",
+            [("a0_tests.luce", src_a0), ("a2_tests.luce", "namespace cc;\ntest \"a2_pass\" { assert true }\n")],
+            "b1_tests.luce",
             "namespace bb;\ntest \"b1_pass\" { assert true }\n",
             .Bare,
         )?
@@ -1204,7 +1204,7 @@ test "K2 dirty cohort: fail-fast preserves pick order and cohorting across bucke
 
         // 5. Clean cohort deferral (`counted_group != 0`) drains remaining picks in-group and across a later callback bucket.
         let root_bcb = "$dir/ws_budget_cb"
-        write_callback_workspace(root_bcb, [("a_tests.blood", "${src_a_budget}test \"a1_fail\" { assert false }\n")], "b_tests.blood", src_b_fail, .Callback)?
+        write_callback_workspace(root_bcb, [("a_tests.luce", "${src_a_budget}test \"a1_fail\" { assert false }\n")], "b_tests.luce", src_b_fail, .Callback)?
         let (w5_on, w5_wide, w5_off) = run_fail_fast_case(mut disk, dir, root_bcb, "budget-cb", id, targets_ab, [
             ("pkg_a.a0_budget", .Pass), ("pkg_a.a1_fail", .Fail), ("pkg_b.b3_fail", .Unrun),
         ])?
@@ -1215,8 +1215,8 @@ test "K2 dirty cohort: fail-fast preserves pick order and cohorting across bucke
         let root_bsame = "$dir/ws_budget_same"
         write_callback_workspace(
             root_bsame,
-            [("a_tests.blood", src_a_budget)],
-            "b_tests.blood",
+            [("a_tests.luce", src_a_budget)],
+            "b_tests.luce",
             "namespace pkg_b;\ntest \"b1_fail\" { assert false }\ntest \"b2_fail\" { assert false }\n",
             .Bare,
         )?
@@ -1233,12 +1233,12 @@ test "K2 dirty cohort: fail-fast preserves missing selected root without queryin
         provide { std.sys.SimFs, std.sys.Process.Test } {
             let saved = bp_save_env(["LUCE_TEST_COHORT", "LUCE_NO_VERDICT_CACHE"])
             defer { bp_restore_env(saved) }
-            blood.drive_core.host_setenv("LUCE_TEST_COHORT", "")
-            blood.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
-            let disk = blood.drive_core.mem_files()
+            luce.drive_core.host_setenv("LUCE_TEST_COHORT", "")
+            luce.drive_core.host_setenv("LUCE_NO_VERDICT_CACHE", "1")
+            let disk = luce.drive_core.mem_files()
             let files: Vec<(str, str)> = [
-                ("std/asserts.blood", KF_ASSERTS_SHIM),
-                ("src/tests.blood", "namespace app;\ntest \"m_fail\" { assert false }\n"),
+                ("std/asserts.luce", KF_ASSERTS_SHIM),
+                ("src/tests.luce", "namespace app;\ntest \"m_fail\" { assert false }\n"),
             ]
             let _ = kp_accept(kp_program(files))?
             let pin = kp_prepare(kp_program(files))?
@@ -1248,15 +1248,15 @@ test "K2 dirty cohort: fail-fast preserves missing selected root without queryin
             assert s.plan.picks.len() == 1u64
             let real_pick = s.plan.picks.pop()?
             s.plan.picks = [
-                K2Pick { id: blood_core.DefId { hi: 0u64, lo: 9001u64 }, name: "app.a_missing", depth: 0u32, why: .Direct },
+                K2Pick { id: luce_core.DefId { hi: 0u64, lo: 9001u64 }, name: "app.a_missing", depth: 0u32, why: .Direct },
                 real_pick,
-                K2Pick { id: blood_core.DefId { hi: 0u64, lo: 9002u64 }, name: "app.z_missing", depth: 0u32, why: .Direct },
+                K2Pick { id: luce_core.DefId { hi: 0u64, lo: 9002u64 }, name: "app.z_missing", depth: 0u32, why: .Direct },
             ]
 
-            let prof_ff = blood.drive_core.RunProfile.on(0u64)
-            let phase_ff = blood.drive_core.ProfileSpan.Off
+            let prof_ff = luce.drive_core.RunProfile.on(0u64)
+            let phase_ff = luce.drive_core.ProfileSpan.Off
             let r_ff = k2_run_selected_with(mut disk, pin.owner, s, kp_host()?, mut prof_ff, mut phase_ff)
-            assert prof_ff.stats[blood.drive_core.ProfileStage.Check.wire_ordinal()].calls == 1u64
+            assert prof_ff.stats[luce.drive_core.ProfileStage.Check.wire_ordinal()].calls == 1u64
             assert std.sys.Fs.exists("/db/k2-tests/bundle/cohort/HEAD") ?? false
             assert !r_ff.ok && r_ff.exit_code == 1u8 && r_ff.stopped && r_ff.failed == 1u64 && r_ff.refused == 1u64
             assert r_ff.choices[0u64].refusal is .Some(_) && (r_ff.choices[0u64].refusal ?? "") == "missing selected root"
@@ -1264,10 +1264,10 @@ test "K2 dirty cohort: fail-fast preserves missing selected root without queryin
             assert_choice_outcome(r_ff.choices[2u64], .Unrun)
 
             s.request.fail_fast = false
-            let prof_all = blood.drive_core.RunProfile.on(0u64)
-            let phase_all = blood.drive_core.ProfileSpan.Off
+            let prof_all = luce.drive_core.RunProfile.on(0u64)
+            let phase_all = luce.drive_core.ProfileSpan.Off
             let r_all = k2_run_selected_with(mut disk, pin.owner, s, kp_host()?, mut prof_all, mut phase_all)
-            assert prof_all.stats[blood.drive_core.ProfileStage.Check.wire_ordinal()].calls == 1u64
+            assert prof_all.stats[luce.drive_core.ProfileStage.Check.wire_ordinal()].calls == 1u64
             assert !r_all.ok && r_all.exit_code == 1u8 && !r_all.stopped && r_all.failed == 1u64 && r_all.refused == 2u64
             assert (r_all.choices[0u64].refusal ?? "") == "missing selected root"
             assert_choice_outcome(r_all.choices[1u64], .Fail)

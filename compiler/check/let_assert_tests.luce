@@ -1,7 +1,7 @@
 /// End-to-end checks for `let assert <pat> = <expr>` (Coherence D2): matching, divergence in
 /// non-unit functions and `defer`, pure vs `Asserts`-wired trapping, preserved source span,
 /// linear payloads, typed annotations, and printed `else { assert false }` round-tripping.
-namespace blood.check;
+namespace luce.check;
 
 priv const LA_STD: str = """
 namespace std;
@@ -16,34 +16,34 @@ pub service Asserts {
 """
 
 priv fn la_run(source: str) -> str {
-    try { "ok ${check_k2_run([("core.blood", LA_STD)], source, "la.entry", 200000)?}" } catch {
-        blood.eval.Trap { kind, .. } => if kind is compiler.BirTrapKind.AssertionFailed { "trap_assert" } else { "trap_other" }
-        blood.Rejected { diags } => "rejected ${if diags.len() != 0 { blood.code_name(diags[0].code) } else { "" }}"
-        blood.Unsupported { feature, .. } => "unsupported ${blood.feature_name(feature)}"
-        blood.eval.Gap { what } => "eval_gap ${what}"
+    try { "ok ${check_k2_run([("core.luce", LA_STD)], source, "la.entry", 200000)?}" } catch {
+        luce.eval.Trap { kind, .. } => if kind is compiler.BirTrapKind.AssertionFailed { "trap_assert" } else { "trap_other" }
+        luce.Rejected { diags } => "rejected ${if diags.len() != 0 { luce.code_name(diags[0].code) } else { "" }}"
+        luce.Unsupported { feature, .. } => "unsupported ${luce.feature_name(feature)}"
+        luce.eval.Gap { what } => "eval_gap ${what}"
         NotFound { .. } => "not_found"
-        blood.drive.CloseFault.Check { fault } => match fault.why {
-            blood.drive.Why.Rejected { diags } => "check_rejected ${if diags.len() != 0 { blood.code_name(diags[0].code) } else { "" }}"
+        luce.drive.CloseFault.Check { fault } => match fault.why {
+            luce.drive.Why.Rejected { diags } => "check_rejected ${if diags.len() != 0 { luce.code_name(diags[0].code) } else { "" }}"
             _ => "check_fault"
         }
-        blood.drive.CloseFault.Unsupported { item, .. } => "close_unsupported ${item}"
-        blood.drive.CloseFault.InvalidBir { item, .. } => "close_invalid_bir ${item}"
-        blood.drive.CloseFault.BodyGap { item, .. } => "close_body_gap ${item}"
-        blood.drive.CloseFault.MissingRuntime { .. } => "close_missing_runtime"
-        blood.drive.CloseFault.Malformed { item, .. } => "close_malformed ${item}"
-        blood.drive.CloseFault.ConstEval { item, .. } => "close_const_eval ${item}"
-        blood.drive.CloseFault.SymbolCollision { symbol } => "close_symbol_collision ${symbol}"
-        blood.drive.CloseFault.InvalidTarget { target } => "close_invalid_target ${target}"
-        blood.drive.CloseFault.EmptyTests => "close_empty_tests"
+        luce.drive.CloseFault.Unsupported { item, .. } => "close_unsupported ${item}"
+        luce.drive.CloseFault.InvalidBir { item, .. } => "close_invalid_bir ${item}"
+        luce.drive.CloseFault.BodyGap { item, .. } => "close_body_gap ${item}"
+        luce.drive.CloseFault.MissingRuntime { .. } => "close_missing_runtime"
+        luce.drive.CloseFault.Malformed { item, .. } => "close_malformed ${item}"
+        luce.drive.CloseFault.ConstEval { item, .. } => "close_const_eval ${item}"
+        luce.drive.CloseFault.SymbolCollision { symbol } => "close_symbol_collision ${symbol}"
+        luce.drive.CloseFault.InvalidTarget { target } => "close_invalid_target ${target}"
+        luce.drive.CloseFault.EmptyTests => "close_empty_tests"
     }
 }
 
-priv fn la_trap_site(source: str) -> Option<u32> fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap } {
+priv fn la_trap_site(source: str) -> Option<u32> fails { luce.drive.CloseFault, NotFound, luce.Unsupported, luce.Rejected, luce.eval.Gap } {
     try {
-        let _ = check_k2_run([("core.blood", LA_STD)], source, "la.entry", 200000)?
+        let _ = check_k2_run([("core.luce", LA_STD)], source, "la.entry", 200000)?
         Option<u32>.None
     } catch {
-        blood.eval.Trap { kind, site, .. } => if kind is compiler.BirTrapKind.AssertionFailed { site } else { Option<u32>.None }
+        luce.eval.Trap { kind, site, .. } => if kind is compiler.BirTrapKind.AssertionFailed { site } else { Option<u32>.None }
         _ => ?
     }
 }
@@ -143,7 +143,7 @@ fn unpack(first: Option<u64>, second: Option<u64>) -> u64 needs { std.test.Asser
     let pass_both = "${wired_base}pub fn entry() -> u64 { provide { NoopAsserts } { unpack(.Some(4u64), .Some(6u64)) } }\n"
 
     assert la_run(pass_both) == "ok 10"
-    let m = check_k2_link([("core.blood", LA_STD)], fail_first, "la.entry")?
+    let m = check_k2_link([("core.luce", LA_STD)], fail_first, "la.entry")?
     assert la_has_test_check(m)
 
     let Option.Some(s1) = la_trap_site(fail_first)? else { assert false; return }
@@ -159,7 +159,7 @@ fn unpack_pure(opt: Option<u64>) -> u64 {
 }
 pub fn entry() -> u64 { unpack_pure(.Some(5u64)) }
 """
-    let mp = check_k2_link([("core.blood", LA_STD)], pure_src, "la.entry")?
+    let mp = check_k2_link([("core.luce", LA_STD)], pure_src, "la.entry")?
     assert !la_has_test_check(mp)
     assert la_run(pure_src) == "ok 5"
 }

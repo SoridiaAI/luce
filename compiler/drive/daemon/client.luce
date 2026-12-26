@@ -5,7 +5,7 @@
 /// (and `.alive` is never unlinked). All connect attempts use `unix_connect_nonblocking` plus
 /// client-side `same_uid_peer`, and contention on `.alive` or `.spawn.lock` drops locks before
 /// sleeping so a retiring daemon can always acquire `.spawn.lock`.
-namespace blood.drive;
+namespace luce.drive;
 
 @derive(Copy, Eq)
 priv enum DaemonConnectOutcome {
@@ -28,7 +28,7 @@ priv fn daemon_connect_once(endpoint: str) -> DaemonConnectOutcome needs { std.s
     match (try std.os.unix_connect_nonblocking(endpoint)) {
         .Ok(fd) => {
             let raw = std.os.into_raw(move fd)
-            if blood.dev.same_uid_peer(raw).is_some() {
+            if luce.dev.same_uid_peer(raw).is_some() {
                 .Connected { fd: raw }
             } else {
                 std.sys.close_raw(raw)
@@ -99,7 +99,7 @@ priv fn daemon_kill_and_reap(pid: i32) needs { std.sys.ProcSys } {
     if std.os.target_os() > 1u8 || pid <= 0i32 { return }
     let _ = std.sys.ProcSys.kill(0i32 - pid, std.sys.SIGKILL)
     let _ = std.sys.ProcSys.kill(pid, std.sys.SIGKILL)
-    let _ = blood.dev.reap_pid(pid)
+    let _ = luce.dev.reap_pid(pid)
 }
 
 /// Bounded `WNOHANG` reap for the intermediate detaching child; requires exit code `0`.
@@ -150,9 +150,9 @@ priv fn daemon_spawn_child(
     let argv: Vec<str> = [exe.clone(), DAEMON_INTERNAL_FLAG, endpoint.clone(), "$bound_ino", "$idle_ms", "$max_rss_bytes"]
     let env = daemon_filter_child_env(std.sys.inherited_env())
     let pass_fds: Vec<(i32, i32)> = [(l_src, DAEMON_LISTENER_FD), (a_src, DAEMON_ALIVE_FD), (r_src, DAEMON_READY_FD)]
-    match (try blood.dev.spawn_isolated_worker(exe, argv, env, pass_fds, DAEMON_FIRST_FREE_FD)) {
+    match (try luce.dev.spawn_isolated_worker(exe, argv, env, pass_fds, DAEMON_FIRST_FREE_FD)) {
         .Ok(pid) => .Ok(pid)
-        .Err(blood.dev.Fallback { reason }) => .Err(reason)
+        .Err(luce.dev.Fallback { reason }) => .Err(reason)
     }
 }
 
@@ -165,7 +165,7 @@ priv enum DaemonRoundtrip {
 priv fn daemon_roundtrip_raw_ex(fd: i32, req: DaemonRequest, timeout_ms: i32) -> DaemonRoundtrip needs { std.sys.LuceOs } {
     if std.os.target_os() > 1u8 { return .Err { reason: "luce daemon requires Linux or macOS" } }
     let deadline_ns: Option<u64> = if timeout_ms >= 0i32 {
-        .Some(blood.dev.deadline_after_ms(timeout_ms.to_u64()))
+        .Some(luce.dev.deadline_after_ms(timeout_ms.to_u64()))
     } else { .None }
     if daemon_send_request_until(fd, true, req, deadline_ns) is .Err(reason) {
         return .Err { reason }
@@ -175,9 +175,9 @@ priv fn daemon_roundtrip_raw_ex(fd: i32, req: DaemonRequest, timeout_ms: i32) ->
     }
     let fallback_ms: i32 = if timeout_ms < 0i32 { -1i32 } else { 0i32 }
     match daemon_recv_frame_with(fd, fallback_ms, fallback_ms, deadline_ns, DAEMON_MAX_FRAME_BYTES) {
-        .Data { bytes } => match (try blood.dev.decode<DaemonReply>(bytes.view_of())) {
+        .Data { bytes } => match (try luce.dev.decode<DaemonReply>(bytes.view_of())) {
             .Ok(reply) => .Reply { reply }
-            .Err(blood.dev.Fallback { reason }) => .Err { reason }
+            .Err(luce.dev.Fallback { reason }) => .Err { reason }
         }
         .Eof => .EofBeforeReply
         .TimedOut => .Err { reason: "daemon reply timed out" }
@@ -200,14 +200,14 @@ priv const DAEMON_NOT_RUNNING_MSG: str = "daemon is not running"
 priv fn daemon_roundtrip_endpoint(endpoint: str, req: DaemonRequest, timeout_ms: i32) -> Result<DaemonReply, str> needs { std.sys.LuceOs, std.sys.Fs } {
     if std.os.target_os() > 1u8 { return .Err("luce daemon requires Linux or macOS") }
     let total_deadline: Option<u64> = if timeout_ms >= 0i32 {
-        .Some(blood.dev.deadline_after_ms(timeout_ms.to_u64()))
+        .Some(luce.dev.deadline_after_ms(timeout_ms.to_u64()))
     } else { .None }
     let cap_ms: u64 = if timeout_ms > 0i32 {
         std.num.min<u64>(timeout_ms.to_u64(), DAEMON_READY_TIMEOUT_MS)
     } else if timeout_ms < 0i32 {
         DAEMON_READY_TIMEOUT_MS
     } else { 0u64 }
-    let conn_deadline = blood.dev.deadline_after_ms(cap_ms)
+    let conn_deadline = luce.dev.deadline_after_ms(cap_ms)
     let fd: i32 = loop {
         match daemon_connect_once(endpoint) {
             .Connected { fd } => break fd
@@ -248,7 +248,7 @@ priv fn daemon_wait_ready_until(ready_rd: i32, deadline_ns: u64) -> bool needs {
 
 priv fn daemon_wait_ready_byte(ready_rd: i32, timeout_ms: u64) -> bool needs { std.sys.LuceOs } {
     if std.os.target_os() > 1u8 || ready_rd < 0i32 { return false }
-    let clamped = blood.dev.clamp_i32_ms(timeout_ms)
+    let clamped = luce.dev.clamp_i32_ms(timeout_ms)
     if clamped == 0u64 {
         if !daemon_poll_now(ready_rd, std.os.POLLIN) { return false }
         let buf = std.bytes.Bytes.zeroed(1u64)
@@ -258,7 +258,7 @@ priv fn daemon_wait_ready_byte(ready_rd: i32, timeout_ms: u64) -> bool needs { s
             _ => false
         }
     }
-    daemon_wait_ready_until(ready_rd, blood.dev.deadline_after_ms(clamped))
+    daemon_wait_ready_until(ready_rd, luce.dev.deadline_after_ms(clamped))
 }
 
 /// Unlinks `endpoint` (iff its inode still equals `bound_ino`) when no live daemon holds
@@ -267,7 +267,7 @@ priv fn daemon_cleanup_stale_socket(endpoint: str, bound_ino: Option<u64>) -> bo
     if std.os.target_os() > 1u8 { return false }
     if !daemon_alive_unlocked(daemon_alive_path(endpoint)) { return false }
     match bound_ino {
-        .Some(ino) => blood.dev.unlink_if_inode(endpoint, ino)
+        .Some(ino) => luce.dev.unlink_if_inode(endpoint, ino)
         .None => {
             std.os.unlink_quiet(endpoint)
             true
@@ -289,8 +289,8 @@ priv fn daemon_ensure_and_connect(
     if std.os.target_os() > 1u8 { return .Err("luce daemon requires Linux or macOS") }
     if daemon_try_connect(endpoint) is .Some(fd) { return .Ok(fd) }
 
-    let clamped = blood.dev.clamp_i32_ms(ready_timeout_ms)
-    let deadline_ns = blood.dev.deadline_after_ms(clamped)
+    let clamped = luce.dev.clamp_i32_ms(ready_timeout_ms)
+    let deadline_ns = luce.dev.deadline_after_ms(clamped)
     loop {
         if daemon_try_connect(endpoint) is .Some(fd) { return .Ok(fd) }
         if std.rt.monotonic_ns() >= deadline_ns { return .Err("timed out connecting to luce daemon") }
@@ -376,10 +376,10 @@ priv fn daemon_spawn_locked(
             return .Err("daemon lstat failed: errno ${e.code}")
         }
     }
-    let ready = match (try blood.dev.open_cloexec_pipe()) {
+    let ready = match (try luce.dev.open_cloexec_pipe()) {
         .Ok(p) => p
-        .Err(blood.dev.Fallback { reason }) => {
-            let _ = blood.dev.unlink_if_inode(endpoint, bound_ino)
+        .Err(luce.dev.Fallback { reason }) => {
+            let _ = luce.dev.unlink_if_inode(endpoint, bound_ino)
             return .Err(reason)
         }
     }
@@ -443,7 +443,7 @@ priv fn daemon_spawn_locked(
     if grandchild_pid > 0i32 && !daemon_alive_unlocked(daemon_alive_path(endpoint)) {
         let _ = std.sys.ProcSys.kill(0i32 - grandchild_pid, std.sys.SIGKILL)
         let _ = std.sys.ProcSys.kill(grandchild_pid, std.sys.SIGKILL)
-        let wait_dl = blood.dev.deadline_after_ms(50u64)
+        let wait_dl = luce.dev.deadline_after_ms(50u64)
         while std.rt.monotonic_ns() < wait_dl && !daemon_alive_unlocked(daemon_alive_path(endpoint)) {
             daemon_sleep_brief(wait_dl)
         }
@@ -499,7 +499,7 @@ priv fn daemon_run_via_client(
 /// when an explicit store triggers a workspace-mismatch warning so the caller falls back
 /// in-process without duplicating the warning or misrouting the store.
 priv fn daemon_resolve_route_root(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     inv: CliInvocation,
 ) -> Option<str> needs { std.sys.LuceOs } {
     if inv.db.len() == 0u64 { return .None }
@@ -526,12 +526,12 @@ priv fn daemon_strip_process_control_env(env_entries: [str]) -> Result<(), str> 
         if daemon_split_env(entry) is .Some((k, _)) && daemon_is_control_env(k) { break true }
     } else { false }
     if !has_ctrl { return .Ok(()) }
-    let single = provide { std.sys.SystemFs } { blood.dev.single_threaded() }
+    let single = provide { std.sys.SystemFs } { luce.dev.single_threaded() }
     if !single {
         return .Err("cannot run `luce daemon serve` with LUCE_DAEMON* set in a multi-threaded process")
     }
     for i in 0u64..DAEMON_CONTROL_ENV.len() {
-        blood.drive_core.host_unsetenv(DAEMON_CONTROL_ENV[i])
+        luce.drive_core.host_unsetenv(DAEMON_CONTROL_ENV[i])
     }
     .Ok(())
 }
@@ -540,23 +540,23 @@ priv fn daemon_strip_process_control_env(env_entries: [str]) -> Result<(), str> 
 /// resident daemon. Returns `.None` to fall back cleanly to in-process execution whenever the
 /// invocation is ineligible, outside a project, or the daemon fails to respond.
 priv fn daemon_try_route_cli(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     args: Vec<str>,
     inv: CliInvocation,
     default_db: str,
-    default_format: blood.diag.RenderFormat,
-) -> Option<(blood.diag.Rendered, bool)> needs { std.sys.LuceOs } {
+    default_format: luce.diag.RenderFormat,
+) -> Option<(luce.diag.Rendered, bool)> needs { std.sys.LuceOs } {
     if std.os.target_os() > 1u8 || !disk.is_system() { return .None }
     if (provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_DAEMON") } ?? "") != "1" { return .None }
     let env_entries = provide { std.sys.ProcSys } { std.sys.inherited_env() }
     let env_digest = daemon_eligible(inv, env_entries.view_of()) ?? return .None
-    let cwd = blood.drive_core.call_cwd() ?? return .None
+    let cwd = luce.drive_core.call_cwd() ?? return .None
     if !cwd.starts_with("/") { return .None }
     let resolved_db = match cli_resolve_invocation_db(mut disk, inv, .ReadWrite, .Require, .Suppress) {
         .Ok(r) => r.db
         .Err => return .None
     }
-    let exe = blood.drive_core.self_image_path() ?? return .None
+    let exe = luce.drive_core.self_image_path() ?? return .None
     let idle_ms = daemon_parse_idle_ms(daemon_env_lookup(env_entries.view_of(), "LUCE_DAEMON_IDLE_MS") ?? "")
     let max_rss_bytes = daemon_parse_max_rss_bytes(daemon_env_lookup(env_entries.view_of(), "LUCE_DAEMON_MAX_MB") ?? "")
     let route_inv = CliInvocation { db: resolved_db.clone(), ..inv.clone() }
@@ -579,7 +579,7 @@ priv fn daemon_try_route_cli(
         match daemon_run_via_client(endpoint, exe, idle_ms, max_rss_bytes, req, DAEMON_REPLY_TIMEOUT_MS) {
             .Ok(.Ran { code, text, to_stdout, warnings, doc, compact_text }) => {
                 build_product_replay_warnings(warnings.view_of())
-                .Some((blood.diag.Rendered { text, code, doc, compact_text }, to_stdout))
+                .Some((luce.diag.Rendered { text, code, doc, compact_text }, to_stdout))
             }
             _ => .None
         }
@@ -611,26 +611,26 @@ priv struct DaemonStatusJson {
     priv cache_evicted: u64
 }
 
-priv fn daemon_render_err(msg: str, fmt: blood.diag.RenderFormat, code: u8) -> blood.diag.Rendered {
-    if fmt is blood.diag.RenderFormat.Json {
-        blood.diag.Rendered.json(DaemonMsgJson { ok: false, error: msg.clone() }, code)
+priv fn daemon_render_err(msg: str, fmt: luce.diag.RenderFormat, code: u8) -> luce.diag.Rendered {
+    if fmt is luce.diag.RenderFormat.Json {
+        luce.diag.Rendered.json(DaemonMsgJson { ok: false, error: msg.clone() }, code)
     } else {
-        blood.diag.Rendered { text: "error: $msg\n", code }
+        luce.diag.Rendered { text: "error: $msg\n", code }
     }
 }
 
-priv fn daemon_render_msg(status: str, endpoint: str, fmt: blood.diag.RenderFormat) -> blood.diag.Rendered {
-    if fmt is blood.diag.RenderFormat.Json {
-        blood.diag.Rendered.json(DaemonMsgJson { ok: true, status: status.clone(), endpoint: endpoint.clone() }, 0u8)
+priv fn daemon_render_msg(status: str, endpoint: str, fmt: luce.diag.RenderFormat) -> luce.diag.Rendered {
+    if fmt is luce.diag.RenderFormat.Json {
+        luce.diag.Rendered.json(DaemonMsgJson { ok: true, status: status.clone(), endpoint: endpoint.clone() }, 0u8)
     } else {
-        let doc: Option<blood.diag.HumanDoc> = if fmt is .Tty { .Some(.Clean { verb: "daemon", subject: status.clone() }) } else { .None }
-        blood.diag.Rendered { text: "daemon $status\n", code: 0, doc }
+        let doc: Option<luce.diag.HumanDoc> = if fmt is .Tty { .Some(.Clean { verb: "daemon", subject: status.clone() }) } else { .None }
+        luce.diag.Rendered { text: "daemon $status\n", code: 0, doc }
     }
 }
 
-priv fn daemon_render_status(status: DaemonStatus, fmt: blood.diag.RenderFormat) -> blood.diag.Rendered {
+priv fn daemon_render_status(status: DaemonStatus, fmt: luce.diag.RenderFormat) -> luce.diag.Rendered {
     if fmt is .Json {
-        blood.diag.Rendered.json(DaemonStatusJson {
+        luce.diag.Rendered.json(DaemonStatusJson {
             pid: status.pid,
             uptime_ms: status.uptime_ms,
             requests: status.requests,
@@ -646,17 +646,17 @@ priv fn daemon_render_status(status: DaemonStatus, fmt: blood.diag.RenderFormat)
         }, 0)
     } else {
         let text = "pid=${status.pid} uptime_ms=${status.uptime_ms} requests=${status.requests} slots=${status.slot_count} rss_bytes=${status.rss_bytes} sessions=${status.session_hits}/${status.session_misses} caches=${status.cache_hits}/${status.cache_misses} retained=${status.cache_retained} discarded=${status.cache_discarded} evicted=${status.cache_evicted}\n"
-        let doc: Option<blood.diag.HumanDoc> = if fmt is .Tty { .Some(build_daemon_status_doc(status)) } else { .None }
-        blood.diag.Rendered { text, code: 0, doc }
+        let doc: Option<luce.diag.HumanDoc> = if fmt is .Tty { .Some(build_daemon_status_doc(status)) } else { .None }
+        luce.diag.Rendered { text, code: 0, doc }
     }
 }
 
 /// Executes `luce daemon start|stop|status|serve [--stdio]`.
 priv fn exec_daemon(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     req: DaemonCommand,
     inv: CliInvocation,
-) -> blood.diag.Rendered needs { std.sys.LuceOs } {
+) -> luce.diag.Rendered needs { std.sys.LuceOs } {
     if std.os.target_os() > 1u8 || !disk.is_system() {
         return cli_usage_refusal("luce daemon requires Linux or macOS on a live filesystem", inv.format)
     }
@@ -667,18 +667,18 @@ priv fn exec_daemon(
         if daemon_strip_process_control_env(env_entries.view_of()) is .Err(msg) {
             return daemon_render_err(msg, inv.format, 1)
         }
-        let id = match (try blood.emit.resolve_image_identity_cached()) {
+        let id = match (try luce.emit.resolve_image_identity_cached()) {
             .Ok(v) => v
-            .Err(err) => return blood.diag.render_store_error(blood.diag.StoreError.Corrupt { store: inv.db.clone(), what: blood.emit.emit_fault_to_fault(err, "emitter").item, at: 0 }, inv.format)
+            .Err(err) => return luce.diag.render_store_error(luce.diag.StoreError.Corrupt { store: inv.db.clone(), what: luce.emit.emit_fault_to_fault(err, "emitter").item, at: 0 }, inv.format)
         }
         let code = daemon_serve_stdio(0i32, 1i32, id, idle_ms, max_rss_bytes)
-        return blood.diag.Rendered { text: "", code }
+        return luce.diag.Rendered { text: "", code }
     }
     let env_digest = match daemon_env_digest(env_entries.view_of()) {
         .Ok(d) => d
         .Err(why) => return cli_usage_refusal("luce daemon is disabled for this environment (${daemon_env_reject_reason(why)})", inv.format)
     }
-    let (access, missing): (blood.host.CacheAccess, CliStoreMissing) = match req {
+    let (access, missing): (luce.host.CacheAccess, CliStoreMissing) = match req {
         .Status | .Stop => (.ReadOnly, .AbsentEmpty)
         .Start | .Serve => (.ReadWrite, .Require)
     }
@@ -689,7 +689,7 @@ priv fn exec_daemon(
     if resolved_db == "" {
         return daemon_render_err(DAEMON_NOT_RUNNING_MSG, inv.format, 1)
     }
-    let .Some(exe) = blood.drive_core.self_image_path() else {
+    let .Some(exe) = luce.drive_core.self_image_path() else {
         return daemon_render_err("cannot locate running luce executable", inv.format, 1)
     }
     provide { std.sys.SystemFs, std.sys.ProcSys } {
@@ -717,12 +717,12 @@ priv fn exec_daemon(
                 if daemon_strip_process_control_env(env_entries.view_of()) is .Err(msg) {
                     return daemon_render_err(msg, inv.format, 1)
                 }
-                let id = match (try blood.emit.resolve_image_identity_cached()) {
+                let id = match (try luce.emit.resolve_image_identity_cached()) {
                     .Ok(v) => v
-                    .Err(err) => return blood.diag.render_store_error(blood.diag.StoreError.Corrupt { store: inv.db.clone(), what: blood.emit.emit_fault_to_fault(err, "emitter").item, at: 0 }, inv.format)
+                    .Err(err) => return luce.diag.render_store_error(luce.diag.StoreError.Corrupt { store: inv.db.clone(), what: luce.emit.emit_fault_to_fault(err, "emitter").item, at: 0 }, inv.format)
                 }
                 match daemon_serve_foreground(endpoint, id, idle_ms, max_rss_bytes) {
-                    .Ok(code) => blood.diag.Rendered { text: "", code }
+                    .Ok(code) => luce.diag.Rendered { text: "", code }
                     .Err(msg) => daemon_render_err(msg, inv.format, 1)
                 }
             }

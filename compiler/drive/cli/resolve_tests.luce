@@ -1,21 +1,21 @@
 /// Tests for `LUCE_STD_STORE` override parsing in `compiler/drive/cli/resolve.luce`.
-namespace blood.drive;
+namespace luce.drive;
 
 test "resolve_std_store_with disables mounting for blank, 0, off, and none without ENOENT or fallback" {
     provide { std.sys.LuceOs } {
-        let base = blood.drive_core.host_temp_dir()
-        let dir = std.os.temp_dir(base, "blood-cli-ctx-std-store")?
+        let base = luce.drive_core.host_temp_dir()
+        let dir = std.os.temp_dir(base, "luce-cli-ctx-std-store")?
         defer { let _ = try std.os.remove_all(dir.clone()) }
-        let sys = blood.drive_core.system_disk()
+        let sys = luce.drive_core.system_disk()
         let sibling = "$dir/inst/bin/std-store"
         let explicit = "$dir/valid-std"
-        let exe = "$dir/inst/bin/blood"
+        let exe = "$dir/inst/bin/luce"
         let local = "$dir/local-db"
         let marker = std.bytes.of_str("ok")
         std.os.mkdir_all(sibling.clone())?
         std.os.mkdir_all(explicit.clone())?
-        blood.drive_core.disk_replace(mut sys, "$sibling/$K2_MANIFEST_NAME", marker.clone())?
-        blood.drive_core.disk_replace(mut sys, "$explicit/$K2_MANIFEST_NAME", marker)?
+        luce.drive_core.disk_replace(mut sys, "$sibling/$K2_MANIFEST_NAME", marker.clone())?
+        luce.drive_core.disk_replace(mut sys, "$explicit/$K2_MANIFEST_NAME", marker)?
 
         assert (resolve_std_store_with(mut sys, local.clone(), .Some(""), .Some(exe.clone()))?) is .None
         assert (resolve_std_store_with(mut sys, local.clone(), .Some("   "), .Some(exe.clone()))?) is .None
@@ -38,7 +38,7 @@ test "resolve_std_store_with disables mounting for blank, 0, off, and none witho
             let _ = resolve_std_store_with(mut sys, local, .Some("  $dir/missing-std  "), .None)?
             (0, "")
         } catch {
-            blood.drive_core.IoFailed { path, code } => (code, path)
+            luce.drive_core.IoFailed { path, code } => (code, path)
         }
         assert missing_code == std.os.ENOENT
         assert missing_path.contains("LUCE_STD_STORE='$dir/missing-std'")
@@ -48,7 +48,7 @@ test "resolve_std_store_with disables mounting for blank, 0, off, and none witho
 test "guarded_host_obj_cache_dir rejects LUCE_OBJ_CACHE inside checkout or git worktree" {
     if std.os.target() is .Windows | .Wasm { return }
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemEnv } {
-        let root = std.os.temp_dir(blood.drive_core.host_temp_dir(), "blood-obj-cache-guard")?
+        let root = std.os.temp_dir(luce.drive_core.host_temp_dir(), "luce-obj-cache-guard")?
         defer { std.os.remove_all(root) ?? () }
         let saved_env = bp_save_env(["LUCE_OBJ_CACHE"])
         defer { bp_restore_env(saved_env) }
@@ -59,17 +59,17 @@ test "guarded_host_obj_cache_dir rejects LUCE_OBJ_CACHE inside checkout or git w
         std.sys.Fs.make_dir_all(app)?
         std.sys.Fs.make_dir_all(outside)?
 
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "$app/objs")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "$app/objs")
         assert guarded_host_obj_cache_dir(.Some(app.clone())) is .None
 
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "$wt/objs")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "$wt/objs")
         assert guarded_host_obj_cache_dir(.Some(app.clone())) is .None
 
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", outside)
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", outside)
         assert guarded_host_obj_cache_dir(.Some(app.clone())) == .Some(outside.clone())
 
         for off in ["0", "off", "none"] {
-            blood.drive_core.host_setenv("LUCE_OBJ_CACHE", off)
+            luce.drive_core.host_setenv("LUCE_OBJ_CACHE", off)
             assert guarded_host_obj_cache_dir(.Some(app.clone())) is .None
         }
     }

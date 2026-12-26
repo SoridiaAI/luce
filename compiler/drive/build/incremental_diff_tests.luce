@@ -1,7 +1,7 @@
 /// End-to-end zero-std differential tests comparing incremental builds and test runs against an
 /// isolated cold oracle, a reset-store arm carrying a pre-step snapshot of `LUCE_OBJ_CACHE`, and
 /// a separate cross-workspace arm sharing that same pre-step object-cache snapshot.
-namespace blood.drive
+namespace luce.drive
 
 priv enum DiffExpect {
     Exit(u32)
@@ -88,7 +88,7 @@ priv struct DiffHarness {
     priv mode: SwapBuildMode
     priv current_files: Vec<str> = []
     priv last_inode: u64 = 0
-    priv last_receipt: Option<(blood_core.ContentDigest, blood_core.PublishFence)> = .None
+    priv last_receipt: Option<(luce_core.ContentDigest, luce_core.PublishFence)> = .None
     priv step_index: u64 = 0
 }
 
@@ -131,7 +131,7 @@ priv fn assert_private_cache_modes(source: str, snapshot: str) needs { std.sys.L
     }
     let provider_dir = "$snapshot/dev-x64/provider"
     if std.sys.Fs.exists(provider_dir)? {
-        assert (try blood.dev.verify_private_dir(provider_dir)) is .Ok
+        assert (try luce.dev.verify_private_dir(provider_dir)) is .Ok
     }
 }
 
@@ -139,17 +139,17 @@ priv fn run_with_identity(
     arm: ArmPaths,
     command: Command,
     identity_tag: u64,
-    mut profile: blood.drive_core.RunProfile,
-) -> blood.diag.Rendered needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails {
-    blood.drive_core.IoFailed, blood.drive_core.BackingRefused, blood.emit.EmitFault
+    mut profile: luce.drive_core.RunProfile,
+) -> luce.diag.Rendered needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails {
+    luce.drive_core.IoFailed, luce.drive_core.BackingRefused, luce.emit.EmitFault
 } {
-    blood.dev_x64.enable_test_host_override()
+    luce.dev_x64.enable_test_host_override()
     let library = QueryStd {}
-    let identity = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: identity_tag, b: 2, c: 3, d: 4 }, "")?
+    let identity = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: identity_tag, b: 2, c: 3, d: 4 }, "")?
     qv2_run(tgt_inv(arm.db, command), arm.workspace, mut library, identity, mut profile)?
 }
 
-priv fn report_build_failure(label: str, arm_name: str, report: blood.diag.Rendered) needs { std.sys.LuceOs } fails { std.os.Errno } {
+priv fn report_build_failure(label: str, arm_name: str, report: luce.diag.Rendered) needs { std.sys.LuceOs } fails { std.os.Errno } {
     std.os.eprint("incremental diff [$label] arm=$arm_name code=${report.code}\n${report.text}\n")?
 }
 
@@ -159,12 +159,12 @@ priv fn check_arm_build(
     mode: SwapBuildMode,
     identity_tag: u64,
     expect: DiffExpect,
-    mut profile: blood.drive_core.RunProfile,
+    mut profile: luce.drive_core.RunProfile,
 ) -> ArmOutcome needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails {
-    blood.drive_core.IoFailed, blood.drive_core.BackingRefused, blood.emit.EmitFault, std.sys.IoError, std.os.Errno
+    luce.drive_core.IoFailed, luce.drive_core.BackingRefused, luce.emit.EmitFault, std.sys.IoError, std.os.Errno
 } {
-    blood.drive_core.host_setenv("LUCE_CACHE_DIR", arm.cache_dir)
-    blood.drive_core.host_setenv("LUCE_OBJ_CACHE", arm.object_cache)
+    luce.drive_core.host_setenv("LUCE_CACHE_DIR", arm.cache_dir)
+    luce.drive_core.host_setenv("LUCE_OBJ_CACHE", arm.object_cache)
     let report = run_with_identity(arm, incremental_build_command(mode, "app.main", arm.binary), identity_tag, mut profile)?
     match expect {
         .CompileFail(marker) => {
@@ -193,7 +193,7 @@ priv fn check_arm_build(
             }
             assert report.code == 0
             let ran = std.sys.Process.run_status(std.sys.argv_command([arm.binary.clone()]))?
-            let actual = blood.drive_core.exit_code(ran.status)
+            let actual = luce.drive_core.exit_code(ran.status)
             if actual == 0 || !ran.stderr.contains(marker) {
                 std.os.eprint("incremental diff [$label] arm=${arm.name} exit=$actual want trap `$marker`\n${ran.stderr}\n")?
             }
@@ -221,7 +221,7 @@ priv fn DiffHarness.assert_snapshot_reused(
     files: Vec<(str, str)>,
     expected_exit: u32,
 ) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails {
-    blood.drive_core.IoFailed, blood.drive_core.BackingRefused, blood.emit.EmitFault, std.sys.IoError, std.os.Errno
+    luce.drive_core.IoFailed, luce.drive_core.BackingRefused, luce.emit.EmitFault, std.sys.IoError, std.os.Errno
 } {
     let index = harness.step_index
     harness.step_index += 1
@@ -236,10 +236,10 @@ priv fn DiffHarness.assert_snapshot_reused(
     let probe_arm = ArmPaths.under(probe_dir, "snapshot-probe", snapshot_object_cache)
     std.sys.Fs.make_dir_all(probe_arm.cache_dir)?
     tgt_app(probe_arm.workspace, files)?
-    let profile = blood.drive_core.RunProfile.on(0)
+    let profile = luce.drive_core.RunProfile.on(0)
     let outcome = check_arm_build(label, probe_arm, harness.mode, 1, .Exit(expected_exit), mut profile)?
     assert outcome == .Exit(expected_exit)
-    let emit_stat = profile.stats[blood.drive_core.ProfileStage.Emit.wire_ordinal()]
+    let emit_stat = profile.stats[luce.drive_core.ProfileStage.Emit.wire_ordinal()]
     let .Some(emit_profile) = profile.emit else {
         std.os.eprint("incremental diff [$label] snapshot-probe recorded no emit profile\n")?
         assert false
@@ -287,7 +287,7 @@ priv fn DiffHarness.apply_files(mut harness: DiffHarness, files: Vec<(str, str)>
 }
 
 priv fn DiffHarness.run_step(mut harness: DiffHarness, step: DiffStep) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails {
-    blood.drive_core.IoFailed, blood.drive_core.BackingRefused, blood.emit.EmitFault, std.sys.IoError, std.os.Errno
+    luce.drive_core.IoFailed, luce.drive_core.BackingRefused, luce.emit.EmitFault, std.sys.IoError, std.os.Errno
 } {
     let index = harness.step_index
     harness.step_index += 1
@@ -315,11 +315,11 @@ priv fn DiffHarness.run_step(mut harness: DiffHarness, step: DiffStep) needs { s
 
     let previous_inode = harness.last_inode
     let previous_receipt = harness.last_receipt
-    let warm_profile = blood.drive_core.RunProfile.on(0)
+    let warm_profile = luce.drive_core.RunProfile.on(0)
     let warm_outcome = check_arm_build(tag, harness.warm, harness.mode, step.identity_tag, step.expect, mut warm_profile)?
     if !(warm_outcome is .CompileFail) {
         let current_inode = bp_ino(harness.warm.binary)
-        let current_receipt: Option<(blood_core.ContentDigest, blood_core.PublishFence)> = match bp_receipt(harness.warm.db) {
+        let current_receipt: Option<(luce_core.ContentDigest, luce_core.PublishFence)> = match bp_receipt(harness.warm.db) {
             .Some(receipt) => .Some((receipt.key, receipt.owner))
             .None => .None
         }
@@ -355,7 +355,7 @@ priv fn DiffHarness.run_step(mut harness: DiffHarness, step: DiffStep) needs { s
     let cold_arm = ArmPaths.under(step_dir, "cold", "0")
     std.sys.Fs.make_dir_all(cold_arm.cache_dir)?
     tgt_app(cold_arm.workspace, step.files)?
-    let cold_profile = blood.drive_core.RunProfile.off()
+    let cold_profile = luce.drive_core.RunProfile.off()
     let cold_outcome = check_arm_build(tag, cold_arm, harness.mode, step.identity_tag, step.expect, mut cold_profile)?
     assert warm_outcome == cold_outcome
 
@@ -363,7 +363,7 @@ priv fn DiffHarness.run_step(mut harness: DiffHarness, step: DiffStep) needs { s
         // Reset-store arm at the same workspace path with the pre-step object-cache snapshot.
         let reset_arm = ArmPaths.under(step_dir, "reset", reset_object_cache).with_workspace(harness.warm.workspace)
         std.sys.Fs.make_dir_all(reset_arm.cache_dir)?
-        let reset_profile = blood.drive_core.RunProfile.off()
+        let reset_profile = luce.drive_core.RunProfile.off()
         let reset_outcome = check_arm_build(tag, reset_arm, harness.mode, step.identity_tag, step.expect, mut reset_profile)?
         assert reset_outcome == cold_outcome
 
@@ -371,7 +371,7 @@ priv fn DiffHarness.run_step(mut harness: DiffHarness, step: DiffStep) needs { s
         let cross_arm = ArmPaths.under(step_dir, "cross", cross_object_cache)
         std.sys.Fs.make_dir_all(cross_arm.cache_dir)?
         tgt_app(cross_arm.workspace, step.files)?
-        let cross_profile = blood.drive_core.RunProfile.off()
+        let cross_profile = luce.drive_core.RunProfile.off()
         let cross_outcome = check_arm_build(tag, cross_arm, harness.mode, step.identity_tag, step.expect, mut cross_profile)?
         assert cross_outcome == cold_outcome
     }
@@ -502,7 +502,7 @@ pub fn main() -> u8 {
     $outer_fn($middle_fn($inner_fn(middle)))
 }
 """
-    [("src/ops.blood", ops_source), ("src/main.blood", main_source)]
+    [("src/ops.luce", ops_source), ("src/main.luce", main_source)]
 }
 
 priv fn ChainProgram.mutate_until_new_exit(program: ChainProgram, mut rng: std.rand.Rng) -> ChainProgram fails { std.NotFound } {
@@ -533,21 +533,21 @@ priv fn assert_same_file_lengths(before: Vec<(str, str)>, after: Vec<(str, str)>
 
 priv fn run_test_arm(
     arm: ArmPaths,
-    engine: blood.runner.TestEngine,
-    identity: blood.emit.BinaryIdentity,
-    mut profile: blood.drive_core.RunProfile,
+    engine: luce.runner.TestEngine,
+    identity: luce.emit.BinaryIdentity,
+    mut profile: luce.drive_core.RunProfile,
 ) -> K2Receipt needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails {
-    blood.drive_core.IoFailed, blood.drive_core.BackingRefused, HostRefusal
+    luce.drive_core.IoFailed, luce.drive_core.BackingRefused, HostRefusal
 } {
-    blood.drive_core.host_setenv("LUCE_CACHE_DIR", arm.cache_dir)
-    blood.drive_core.host_setenv("LUCE_OBJ_CACHE", arm.object_cache)
-    let disk = blood.drive_core.system_disk()
+    luce.drive_core.host_setenv("LUCE_CACHE_DIR", arm.cache_dir)
+    luce.drive_core.host_setenv("LUCE_OBJ_CACHE", arm.object_cache)
+    let disk = luce.drive_core.system_disk()
     let library = QueryStd {}
-    let request = TestRequest { targets: ["src/main.blood"], engine }
+    let request = TestRequest { targets: ["src/main.luce"], engine }
     k2_test_checkout(mut disk, tgt_inv(arm.db, .Test(request.clone())), request, arm.workspace, arm.workspace, mut library, identity, mut profile)?
 }
 
-priv fn choice_stop(receipt: K2Receipt, name: str) -> Option<blood.runner.TestStop> {
+priv fn choice_stop(receipt: K2Receipt, name: str) -> Option<luce.runner.TestStop> {
     for choice in receipt.choices {
         if choice.name == name {
             return match choice.observation {
@@ -559,7 +559,7 @@ priv fn choice_stop(receipt: K2Receipt, name: str) -> Option<blood.runner.TestSt
     .None
 }
 
-priv fn assert_test_outcomes(receipt: K2Receipt, expected: [(str, blood.runner.TestStop, CacheExpect)]) {
+priv fn assert_test_outcomes(receipt: K2Receipt, expected: [(str, luce.runner.TestStop, CacheExpect)]) {
     assert receipt.refused == 0
     assert receipt.choices.len() == expected.len()
     for (name, wanted_stop, wanted_cache) in expected {
@@ -635,14 +635,14 @@ pub fn main() -> u8 {
 """
         assert indirect_a.len() == indirect_b.len()
         let indirect = DiffHarness.create(dir, "indirect", .Dev)?
-        indirect.run_step(DiffStep { label: "indirect-a", files: [("src/main.blood", indirect_a.clone())], expect: .Exit(26) })?
-        indirect.run_step(DiffStep { label: "indirect-a-hit", files: [("src/main.blood", indirect_a.clone())], expect: .Exit(26), hit: .MustHit })?
-        indirect.assert_snapshot_reused("indirect-snapshot", [("src/main.blood", indirect_a.clone())], 26)?
-        indirect.run_step(DiffStep { label: "indirect-b-sneak", files: [("src/main.blood", indirect_b)], expect: .Exit(32), write: .SameMtime, arms: .AllArms, hit: .MustRebuild })?
-        indirect.run_step(DiffStep { label: "indirect-parse-err", files: [("src/main.blood", "namespace app\npub fn main( -> u8 { 1 }\n")], expect: .CompileFail("syntax_error") })?
-        indirect.run_step(DiffStep { label: "indirect-type-err", files: [("src/main.blood", "namespace app\npub fn main() -> u8 { true }\n")], expect: .CompileFail("type_mismatch") })?
-        indirect.run_step(DiffStep { label: "indirect-back-a", files: [("src/main.blood", indirect_a.clone())], expect: .Exit(26), arms: .AllArms })?
-        indirect.run_step(DiffStep { label: "indirect-new-id", files: [("src/main.blood", indirect_a)], expect: .Exit(26), hit: .MustRebuild, identity_tag: 2 })?
+        indirect.run_step(DiffStep { label: "indirect-a", files: [("src/main.luce", indirect_a.clone())], expect: .Exit(26) })?
+        indirect.run_step(DiffStep { label: "indirect-a-hit", files: [("src/main.luce", indirect_a.clone())], expect: .Exit(26), hit: .MustHit })?
+        indirect.assert_snapshot_reused("indirect-snapshot", [("src/main.luce", indirect_a.clone())], 26)?
+        indirect.run_step(DiffStep { label: "indirect-b-sneak", files: [("src/main.luce", indirect_b)], expect: .Exit(32), write: .SameMtime, arms: .AllArms, hit: .MustRebuild })?
+        indirect.run_step(DiffStep { label: "indirect-parse-err", files: [("src/main.luce", "namespace app\npub fn main( -> u8 { 1 }\n")], expect: .CompileFail("syntax_error") })?
+        indirect.run_step(DiffStep { label: "indirect-type-err", files: [("src/main.luce", "namespace app\npub fn main() -> u8 { true }\n")], expect: .CompileFail("type_mismatch") })?
+        indirect.run_step(DiffStep { label: "indirect-back-a", files: [("src/main.luce", indirect_a.clone())], expect: .Exit(26), arms: .AllArms })?
+        indirect.run_step(DiffStep { label: "indirect-new-id", files: [("src/main.luce", indirect_a)], expect: .Exit(26), hit: .MustRebuild, identity_tag: 2 })?
 
         // 2. Isolated `@repr(C)` struct field-order and enum variant-order swaps (Release) with
         //    both nominals and untouched `@inline(never)` reader free functions reachable on every
@@ -697,13 +697,13 @@ pub fn main() -> u8 { read_pair(pair_value()) + choose(pick_value()) }
 """
         assert types_a.len() == types_b.len()
         assert layout_main_a.len() == layout_main_b.len()
-        let layout_files_a: Vec<(str, str)> = [("src/types.blood", types_a.clone()), ("src/reader.blood", reader_source.clone()), ("src/main.blood", layout_main_a.clone())]
+        let layout_files_a: Vec<(str, str)> = [("src/types.luce", types_a.clone()), ("src/reader.luce", reader_source.clone()), ("src/main.luce", layout_main_a.clone())]
         let layouts = DiffHarness.create(dir, "layouts", .Release)?
         layouts.run_step(DiffStep { label: "layout-a", files: layout_files_a.clone(), expect: .Exit(29) })?
         layouts.assert_snapshot_reused("layout-snapshot", layout_files_a, 29)?
         layouts.run_step(DiffStep {
             label: "layout-reorder",
-            files: [("src/types.blood", types_b), ("src/reader.blood", reader_source.clone()), ("src/main.blood", layout_main_a)],
+            files: [("src/types.luce", types_b), ("src/reader.luce", reader_source.clone()), ("src/main.luce", layout_main_a)],
             expect: .Exit(29),
             write: .SameMtime,
             arms: .AllArms,
@@ -711,7 +711,7 @@ pub fn main() -> u8 { read_pair(pair_value()) + choose(pick_value()) }
         })?
         layouts.run_step(DiffStep {
             label: "layout-reorder-and-caller",
-            files: [("src/types.blood", types_a), ("src/reader.blood", reader_source), ("src/main.blood", layout_main_b)],
+            files: [("src/types.luce", types_a), ("src/reader.luce", reader_source), ("src/main.luce", layout_main_b)],
             expect: .Exit(32),
             write: .SameMtime,
             arms: .AllArms,
@@ -749,9 +749,9 @@ pub fn main() -> u8 { check_value(input()) - 21 }
 """
         assert requires_a.len() == requires_b.len()
         let contracts = DiffHarness.create(dir, "requires", .Dev)?
-        contracts.run_step(DiffStep { label: "requires-pass", files: [("src/main.blood", requires_a.clone())], expect: .Exit(0) })?
-        contracts.run_step(DiffStep { label: "requires-trap", files: [("src/main.blood", requires_b)], expect: .Trap("requires_violation"), arms: .AllArms, hit: .MustRebuild })?
-        contracts.run_step(DiffStep { label: "requires-restore", files: [("src/main.blood", requires_a)], expect: .Exit(0), arms: .AllArms })?
+        contracts.run_step(DiffStep { label: "requires-pass", files: [("src/main.luce", requires_a.clone())], expect: .Exit(0) })?
+        contracts.run_step(DiffStep { label: "requires-trap", files: [("src/main.luce", requires_b)], expect: .Trap("requires_violation"), arms: .AllArms, hit: .MustRebuild })?
+        contracts.run_step(DiffStep { label: "requires-restore", files: [("src/main.luce", requires_a)], expect: .Exit(0), arms: .AllArms })?
 
         // 4. Same-length trait/impl receiver swap.
         let trait_a = """
@@ -786,31 +786,31 @@ pub fn main() -> u8 { TagB {}.run(TagA {}.run(seed())) }
 """
         assert trait_a.len() == trait_b.len()
         let traits = DiffHarness.create(dir, "traits", .Dev)?
-        traits.run_step(DiffStep { label: "trait-a", files: [("src/main.blood", trait_a)], expect: .Exit(26) })?
-        traits.run_step(DiffStep { label: "trait-b", files: [("src/main.blood", trait_b)], expect: .Exit(32), write: .SameMtime, arms: .AllArms, hit: .MustRebuild })?
+        traits.run_step(DiffStep { label: "trait-a", files: [("src/main.luce", trait_a)], expect: .Exit(26) })?
+        traits.run_step(DiffStep { label: "trait-b", files: [("src/main.luce", trait_b)], expect: .Exit(32), write: .SameMtime, arms: .AllArms, hit: .MustRebuild })?
 
         // 5. Delete -> recreate and move a helper across files.
         let move_main = "namespace app\npub fn main() -> u8 { helper() }\n"
         let moves = DiffHarness.create(dir, "moves", .Dev)?
         moves.run_step(DiffStep {
             label: "in-left",
-            files: [("src/main.blood", move_main.clone()), ("src/left.blood", "namespace app\npub fn helper() -> u8 { 11 }\n")],
+            files: [("src/main.luce", move_main.clone()), ("src/left.luce", "namespace app\npub fn helper() -> u8 { 11 }\n")],
             expect: .Exit(11),
         })?
         moves.run_step(DiffStep {
             label: "deleted",
-            files: [("src/main.blood", move_main.clone())],
+            files: [("src/main.luce", move_main.clone())],
             expect: .CompileFail("unbound_name"),
         })?
         moves.run_step(DiffStep {
             label: "moved-right",
-            files: [("src/main.blood", move_main.clone()), ("src/right.blood", "namespace app\npub fn helper() -> u8 { 22 }\n")],
+            files: [("src/main.luce", move_main.clone()), ("src/right.luce", "namespace app\npub fn helper() -> u8 { 22 }\n")],
             expect: .Exit(22),
             arms: .AllArms,
         })?
         moves.run_step(DiffStep {
             label: "recreated-left",
-            files: [("src/main.blood", move_main), ("src/left.blood", "namespace app\npub fn helper() -> u8 { 33 }\n")],
+            files: [("src/main.luce", move_main), ("src/left.luce", "namespace app\npub fn helper() -> u8 { 33 }\n")],
             expect: .Exit(33),
             arms: .AllArms,
         })?
@@ -853,8 +853,8 @@ test "seeded multi-file edit chains match cold oracle and independent evaluator 
         dev_harness.run_step(DiffStep { label: "swap-const-sneak", files: swapped_const_files, expect: .Exit(current.eval()), write: .SameMtime })?
 
         let ops_source = initial_files[0].1.clone()
-        dev_harness.run_step(DiffStep { label: "broken-parse", files: [("src/ops.blood", ops_source.clone()), ("src/main.blood", "namespace app\npub fn main() -> u8 {\n")], expect: .CompileFail("unclosed_delimiter") })?
-        dev_harness.run_step(DiffStep { label: "broken-type", files: [("src/ops.blood", ops_source), ("src/main.blood", "namespace app\npub fn main() -> u8 { false }\n")], expect: .CompileFail("type_mismatch") })?
+        dev_harness.run_step(DiffStep { label: "broken-parse", files: [("src/ops.luce", ops_source.clone()), ("src/main.luce", "namespace app\npub fn main() -> u8 {\n")], expect: .CompileFail("unclosed_delimiter") })?
+        dev_harness.run_step(DiffStep { label: "broken-type", files: [("src/ops.luce", ops_source), ("src/main.luce", "namespace app\npub fn main() -> u8 { false }\n")], expect: .CompileFail("type_mismatch") })?
 
         current = initial
         dev_harness.run_step(DiffStep { label: "revert-init", files: initial_files, expect: .Exit(current.eval()) })?
@@ -905,7 +905,7 @@ test "seeded multi-file edit chains match cold oracle and independent evaluator 
         release_current = release_body
         release_harness.run_step(DiffStep { label: "edit-body", files: release_body_files.clone(), expect: .Exit(release_current.eval()) })?
 
-        release_harness.run_step(DiffStep { label: "broken-type", files: [("src/ops.blood", release_body_files[0].1.clone()), ("src/main.blood", "namespace app\npub fn main() -> u8 { true }\n")], expect: .CompileFail("type_mismatch") })?
+        release_harness.run_step(DiffStep { label: "broken-type", files: [("src/ops.luce", release_body_files[0].1.clone()), ("src/main.luce", "namespace app\npub fn main() -> u8 { true }\n")], expect: .CompileFail("type_mismatch") })?
 
         let release_final = release_current.mutate_until_new_exit(mut release_rng)?
         assert release_final.eval() != release_current.eval()
@@ -918,7 +918,7 @@ test "seeded multi-file edit chains match cold oracle and independent evaluator 
 @timeout(secs: 300)
 test "incremental test verdicts hit on unchanged tests and match cold across swaps and broken edits" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let raw_dir = std.os.temp_dir(sse_tmp(), "b2-inc-diff-test")?
         defer { std.os.remove_all(raw_dir) ?? () }
         let dir = std.sys.Fs.resolve(raw_dir)?
@@ -929,7 +929,7 @@ test "incremental test verdicts hit on unchanged tests and match cold across swa
         defer { bp_restore_env(saved_env) }
         // Select the `llvm` backend explicitly so hosts whose unset test default is a direct
         // backend (such as macOS arm64) exercise the shared object cache and record its emit profile.
-        blood.drive_core.host_setenv("LUCE_DEV_BACKEND", "llvm")
+        luce.drive_core.host_setenv("LUCE_DEV_BACKEND", "llvm")
 
         let ops_source = """
 namespace app
@@ -1018,8 +1018,8 @@ test "stable stays cached" {
         assert main_a.len() == main_b.len()
         assert main_a.len() == main_c.len()
 
-        let identity = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 1, b: 2, c: 3, d: 4 }, "")?
-        tgt_app(warm_arm.workspace, [("src/ops.blood", ops_source.clone()), ("src/main.blood", main_a.clone())])?
+        let identity = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 1, b: 2, c: 3, d: 4 }, "")?
+        tgt_app(warm_arm.workspace, [("src/ops.luce", ops_source.clone()), ("src/main.luce", main_a.clone())])?
 
         // 1. Prime the shared object cache via `.Native` (explicit engines are revoke-only for
         //    verdicts), snapshot it before any edits, and verify the snapshot is reused on an
@@ -1045,11 +1045,11 @@ test "stable stays cached" {
         copy_cache_tree(warm_arm.object_cache, probe_object_cache)?
         let probe_arm = ArmPaths.under(dir, "snap-probe", probe_object_cache).with_workspace(warm_arm.workspace)
         std.sys.Fs.make_dir_all(probe_arm.cache_dir)?
-        let probe_profile = blood.drive_core.RunProfile.on(0)
+        let probe_profile = luce.drive_core.RunProfile.on(0)
         let probe_native = run_test_arm(probe_arm, .Native, identity, mut probe_profile)?
         assert probe_native.ok
         assert probe_native.cached == 0
-        let probe_emit_stat = probe_profile.stats[blood.drive_core.ProfileStage.Emit.wire_ordinal()]
+        let probe_emit_stat = probe_profile.stats[luce.drive_core.ProfileStage.Emit.wire_ordinal()]
         let .Some(probe_emit) = probe_profile.emit else {
             assert false
             return
@@ -1080,7 +1080,7 @@ test "stable stays cached" {
         ])
 
         // 3. Same-length cross-file callee swap: `price` fails while untouched tests remain cached.
-        tgt_write("${warm_arm.workspace}/src/main.blood", main_b)?
+        tgt_write("${warm_arm.workspace}/src/main.luce", main_b)?
         let run_b = run_test_arm(warm_arm, .Auto, identity, mut tgt_profile())?
         assert !run_b.ok
         assert run_b.passed == 2
@@ -1095,7 +1095,7 @@ test "stable stays cached" {
 
         let cold_b_arm = ArmPaths.under(dir, "cold-b", "0")
         std.sys.Fs.make_dir_all(cold_b_arm.cache_dir)?
-        tgt_app(cold_b_arm.workspace, [("src/ops.blood", ops_source.clone()), ("src/main.blood", main_b)])?
+        tgt_app(cold_b_arm.workspace, [("src/ops.luce", ops_source.clone()), ("src/main.luce", main_b)])?
         let cold_b = run_test_arm(cold_b_arm, .Auto, identity, mut tgt_profile())?
         assert_same_named_outcomes(run_b, cold_b)
 
@@ -1127,7 +1127,7 @@ test "stable stays cached" {
         // 5. Broken edit refuses cleanly with zero executions, then reverting to `main_a` passes
         //    again: `k2_verdict_revoke_failed_choices` evicted `app.price matches` by name when it
         //    failed in step 3/4, so it re-executes while the 2 untouched tests stay cached.
-        tgt_write("${warm_arm.workspace}/src/main.blood", "namespace app\ntest \"broken\" { let value: u8 = true }\n")?
+        tgt_write("${warm_arm.workspace}/src/main.luce", "namespace app\ntest \"broken\" { let value: u8 = true }\n")?
         let broken = run_test_arm(warm_arm, .Auto, identity, mut tgt_profile())?
         assert !broken.ok
         assert broken.executed == 0
@@ -1139,7 +1139,7 @@ test "stable stays cached" {
         assert broken.refusals[0].name == "app.broken"
         assert broken.refusals[0].why.contains("type_mismatch")
 
-        tgt_write("${warm_arm.workspace}/src/main.blood", main_a)?
+        tgt_write("${warm_arm.workspace}/src/main.luce", main_a)?
         let restored = run_test_arm(warm_arm, .Auto, identity, mut tgt_profile())?
         assert restored.ok
         assert restored.passed == 3
@@ -1153,7 +1153,7 @@ test "stable stays cached" {
         ])
 
         // 6. Same-length const swap on a fresh store with the pre-edit `LUCE_OBJ_CACHE` snapshot.
-        tgt_write("${warm_arm.workspace}/src/main.blood", main_c)?
+        tgt_write("${warm_arm.workspace}/src/main.luce", main_c)?
         let reset_c_arm = ArmPaths.under(dir, "reset-c", snapshot_object_cache).with_workspace(warm_arm.workspace)
         std.sys.Fs.make_dir_all(reset_c_arm.cache_dir)?
         let reset_c = run_test_arm(reset_c_arm, .Native, identity, mut tgt_profile())?
@@ -1170,7 +1170,7 @@ test "stable stays cached" {
 
         let cold_c_arm = ArmPaths.under(dir, "cold-c", "0")
         std.sys.Fs.make_dir_all(cold_c_arm.cache_dir)?
-        tgt_app(cold_c_arm.workspace, [("src/ops.blood", ops_source), ("src/main.blood", main_c)])?
+        tgt_app(cold_c_arm.workspace, [("src/ops.luce", ops_source), ("src/main.luce", main_c)])?
         let cold_c = run_test_arm(cold_c_arm, .Native, identity, mut tgt_profile())?
         assert_same_named_outcomes(reset_c, cold_c)
     }

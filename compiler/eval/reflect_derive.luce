@@ -1,5 +1,5 @@
 /// Positional ABI reflection deriver for `std.meta` types.
-namespace blood.eval
+namespace luce.eval
 
 priv fn rf_pack_record(move fields: Vec<Val>, mut heap: Heap) -> Val { heap_put_move(mut heap, .Record(fields)) }
 priv fn rf_pack_enum(tag: u64, move fields: Vec<Val>, mut heap: Heap) -> Val {
@@ -8,7 +8,7 @@ priv fn rf_pack_enum(tag: u64, move fields: Vec<Val>, mut heap: Heap) -> Val {
 }
 
 /// hand: RfFields and Gap stay in uses: because a quote names neither the type of a let nor a struct (b3376).
-@deriver(blood.eval.derive_reflect, uses: [blood.eval.Gap, blood.eval.RfFields])
+@deriver(luce.eval.derive_reflect, uses: [luce.eval.Gap, luce.eval.RfFields])
 pub trait Reflect {
     fn reify(x: Self, mut heap: Heap) -> Val from {} fails { Gap }
     fn materialize(v: Val, heap: Heap) -> Self from {} fails { Gap }
@@ -58,7 +58,7 @@ priv fn rf_encode_row(mut b: std.meta.Builder, s: std.meta.Schema, fs: Vec<std.m
     if tag is .Some(t) { args.push(std.meta.read_arg(std.meta.u64_lit(mut b, t))) }
     args.push(std.meta.read_arg(fields))
     args.push(std.meta.inout_arg(std.meta.param(mut b, 1)))
-    let tail = if tag is .Some { quote { blood.eval.rf_pack_enum(..$args) } } else { quote { blood.eval.rf_pack_record(..$args) } }
+    let tail = if tag is .Some { quote { luce.eval.rf_pack_enum(..$args) } } else { quote { luce.eval.rf_pack_record(..$args) } }
     std.meta.seq(mut b, steps, tail)
 }
 
@@ -101,10 +101,10 @@ priv fn rf_decode_row(mut b: std.meta.Builder, s: std.meta.Schema, native: std.m
     let n = std.meta.u64_lit(mut b, fs.len())
     let tagged = std.meta.bool_lit(mut b, label != "")
     let args: Vec<std.meta.CallArg> = [std.meta.read_arg(p), std.meta.read_arg(h), std.meta.read_arg(n), std.meta.read_arg(tagged)]
-    let call = quote { blood.eval.rf_fields(..$args) }
+    let call = quote { luce.eval.rf_fields(..$args) }
     let fields = std.meta.push_expr(mut b, .Propagate(call))
     if fs.len() == 0 { std.meta.seq(mut b, [.Do(fields)], made) } else {
-        let def = std.meta.declared_use(s, "blood.eval.RfFields")?
+        let def = std.meta.declared_use(s, "luce.eval.RfFields")?
         let ty = std.meta.push_ty(mut b, .Named { def, args: [] })
         std.meta.let_expr(mut b, "rf_fields", ty, fields, made)
     }
@@ -124,7 +124,7 @@ priv fn rf_decode(mut b: std.meta.Builder, s: std.meta.Schema, native: std.meta.
             }
             let why = std.meta.str_lit(mut b, "reflection: unknown ${info.path} variant")
             let fields: Vec<std.meta.FieldInit> = [std.meta.FieldInit { name: "what", value: why }]
-            let err = std.meta.declared_use(s, "blood.eval.Gap")?
+            let err = std.meta.declared_use(s, "luce.eval.Gap")?
             let value = quote { $err { ..$fields } }
             let miss = std.meta.push_expr(mut b, .Fail(value))
             let wild = std.meta.wild_pat(mut b)
@@ -132,7 +132,7 @@ priv fn rf_decode(mut b: std.meta.Builder, s: std.meta.Schema, native: std.meta.
             let p = std.meta.param(mut b, 0)
             let h = std.meta.param(mut b, 1)
             let args: Vec<std.meta.CallArg> = [std.meta.read_arg(p), std.meta.read_arg(h)]
-            let call = quote { blood.eval.rf_tag(..$args) }
+            let call = quote { luce.eval.rf_tag(..$args) }
             let tag = std.meta.push_expr(mut b, .Propagate(call))
             quote { match $tag { ..$arms } }
         }
@@ -142,7 +142,7 @@ priv fn rf_decode(mut b: std.meta.Builder, s: std.meta.Schema, native: std.meta.
 
 priv fn rf_wrap_check(mut b: std.meta.Builder, body: std.meta.Expr) -> std.meta.Expr {
     let args: Vec<std.meta.CallArg> = [std.meta.read_arg(std.meta.param(mut b, 0)), std.meta.read_arg(std.meta.param(mut b, 1))]
-    let chk_call = quote { blood.eval.rf_check(..$args) }
+    let chk_call = quote { luce.eval.rf_check(..$args) }
     let chk = std.meta.push_expr(mut b, .Propagate(chk_call))
     std.meta.seq(mut b, [.Do(chk)], body)
 }

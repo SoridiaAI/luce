@@ -1,8 +1,8 @@
 /// Tests for `src/drive/cli_parse.luce` verb specifications and compiler identity flags.
-namespace blood.drive;
+namespace luce.drive;
 
 /// `parse_args` with the interactive format, the third argument every test in this file passes.
-priv fn pa(args: Vec<str>) -> CliInvocation fails { CliError } { parse_args(args, DRIVE_DEFAULT_DB, blood.diag.RenderFormat.Tty)? }
+priv fn pa(args: Vec<str>) -> CliInvocation fails { CliError } { parse_args(args, DRIVE_DEFAULT_DB, luce.diag.RenderFormat.Tty)? }
 
 /// `pa` with the failing `(verb, flag)` cell attached to the error, so a help-admission matrix
 /// failure names which advertised flag was refused instead of surfacing a bare parse error.
@@ -25,8 +25,8 @@ test "cli_parse: the retired V1 store verbs are unknown; kept verbs keep their i
     }
 }
 
-test "cli_parse: blood test parses --timeout SEC as its run default and TEST=SEC as one test's budget" {
-    let a = pa(["test", "src/a_tests.blood", "--timeout", "5"])?
+test "cli_parse: luce test parses --timeout SEC as its run default and TEST=SEC as one test's budget" {
+    let a = pa(["test", "src/a_tests.luce", "--timeout", "5"])?
     match a.cmd {
         Command.Test { req: TestRequest { timeout, .. } } => {
             assert timeout.default_ms is Option.Some(5000u64)
@@ -56,7 +56,7 @@ test "cli_parse: --timeout=-=SEC parses for a bare '-' target beside --trials an
         Command.Test { req: TestRequest { targets, trials, engine, timeout, .. } } => {
             assert targets == ["-"]
             assert trials == Option.Some(1u64)
-            assert engine is blood.runner.TestEngine.Vm
+            assert engine is luce.runner.TestEngine.Vm
             assert timeout.default_ms is Option.None
             assert timeout.per_test.len() == 1u64
             let (name, ms) = timeout.per_test[0]
@@ -156,14 +156,14 @@ test "DXW1 test's filter/list parse" {
     match ts.cmd { Command.Test { req: TestRequest { filter, list: true, all_reaching: true, .. } } => assert filter == ["seeded"], _ => assert false }
 }
 
-test "cli_parse: blood bench parses defaults, flags, targets, and requires compiler identity" {
+test "cli_parse: luce bench parses defaults, flags, targets, and requires compiler identity" {
     assert verb_identity("bench")
     let def_inv = pa(["bench"])?
     match def_inv.cmd {
         Command.Bench { req } => {
             assert req.targets.len() == 0u64
             assert req.filter == ""
-            assert req.opts.samples == blood.runner.BENCH_DEFAULT_SAMPLES
+            assert req.opts.samples == luce.runner.BENCH_DEFAULT_SAMPLES
             assert req.opts.warmup_ms is Option.None
             assert req.opts.min_ms is Option.None
             assert !req.opts.hw
@@ -172,9 +172,9 @@ test "cli_parse: blood bench parses defaults, flags, targets, and requires compi
     }
     let full = pa([
         "bench", "-k", "sum", "--samples", "7", "--warmup-ms", "0", "--min-ms", "50", "--hw", "--json",
-        "src/a.blood", "bench/", "app.bench_sum",
+        "src/a.luce", "bench/", "app.bench_sum",
     ])?
-    assert full.format is blood.diag.RenderFormat.Json
+    assert full.format is luce.diag.RenderFormat.Json
     match full.cmd {
         Command.Bench { req } => {
             assert req.filter == "sum"
@@ -183,13 +183,13 @@ test "cli_parse: blood bench parses defaults, flags, targets, and requires compi
             assert req.opts.min_ms is Option.Some(50u64)
             assert req.opts.hw
             assert req.targets.len() == 3u64
-            assert req.targets[0] == "src/a.blood" && req.targets[1] == "bench/" && req.targets[2] == "app.bench_sum"
+            assert req.targets[0] == "src/a.luce" && req.targets[1] == "bench/" && req.targets[2] == "app.bench_sum"
         }
         _ => assert false
     }
 }
 
-test "cli_parse: blood bench rejects invalid numeric bounds and unknown flags" {
+test "cli_parse: luce bench rejects invalid numeric bounds and unknown flags" {
     for bad in ["0", "abc", "-1"] {
         assert try { pa(["bench", "--samples", bad.clone()])?; false } catch { e => e is CliError.BadOperand { .. } }
     }
@@ -205,10 +205,10 @@ test "cli_parse: blood bench rejects invalid numeric bounds and unknown flags" {
     assert try { pa(["load", ".", "--hw"])?; false } catch { e => e is CliError.UnknownFlag { .. } }
 }
 
-test "cli_parse: blood bench parses --compare, --save, --sums, and --twin and rejects --against/--vs" {
+test "cli_parse: luce bench parses --compare, --save, --sums, and --twin and rejects --against/--vs" {
     let inv = pa([
         "bench", "--save", "main", "--compare", "prev.jsonl", "--sums", "bench/bvr/sums.tsv", "--twin", "/tmp/twin",
-        "bench/bvr/suite.blood",
+        "bench/bvr/suite.luce",
     ])?
     match inv.cmd {
         Command.Bench { req } => {
@@ -241,16 +241,16 @@ test "cli_parse: --self-profile-trace parses before and after verb and requires 
 }
 
 test "cli_parse: --format selects Tty, Compact or Json and follows last-flag-wins with --json" {
-    assert pa(["--format", "compact", "check"])?.format is blood.diag.RenderFormat.Compact
-    assert pa(["--format=json", "check"])?.format is blood.diag.RenderFormat.Json
-    assert pa(["--format", "tty", "check"])?.format is blood.diag.RenderFormat.Tty
-    assert pa(["check", "--format=compact"])?.format is blood.diag.RenderFormat.Compact
+    assert pa(["--format", "compact", "check"])?.format is luce.diag.RenderFormat.Compact
+    assert pa(["--format=json", "check"])?.format is luce.diag.RenderFormat.Json
+    assert pa(["--format", "tty", "check"])?.format is luce.diag.RenderFormat.Tty
+    assert pa(["check", "--format=compact"])?.format is luce.diag.RenderFormat.Compact
     // Post-verb `--json` and `--format` follow last-flag-wins, matching pre-verb behavior.
-    assert pa(["check", "--json", "--format=tty"])?.format is blood.diag.RenderFormat.Tty
-    assert pa(["check", "--format=tty", "--json"])?.format is blood.diag.RenderFormat.Json
+    assert pa(["check", "--json", "--format=tty"])?.format is luce.diag.RenderFormat.Tty
+    assert pa(["check", "--format=tty", "--json"])?.format is luce.diag.RenderFormat.Json
     assert try { pa(["--format", "pretty", "check"])?; false } catch { e => e is CliError.BadOperand { arg: "pretty", .. } }
-    let c = parse_args(["check"], DRIVE_DEFAULT_DB, blood.diag.RenderFormat.Compact)?
-    assert c.format is blood.diag.RenderFormat.Compact
+    let c = parse_args(["check"], DRIVE_DEFAULT_DB, luce.diag.RenderFormat.Compact)?
+    assert c.format is luce.diag.RenderFormat.Compact
 }
 
 test "cli_parse: retired global flag aliases are rejected and absent from help" {
@@ -276,7 +276,7 @@ test "cli_parse: check parses targets and rejects removed --why-rechecked" {
 
 priv fn assert_retired_parse(argv: Vec<str>, expected_verb: str) {
     let Option.Some(hint) = retired_verb_hint(expected_verb) else { assert false; return }
-    let expected = "`blood $expected_verb` is retired; $hint"
+    let expected = "`luce $expected_verb` is retired; $hint"
     let matched = try {
         let _ = pa(argv)?
         false
@@ -289,8 +289,8 @@ priv fn assert_retired_parse(argv: Vec<str>, expected_verb: str) {
 test "cli_parse: retired edit, status, forge, and key fail with UnknownCommand and hint before flags or -h" {
     assert_retired_parse(["edit"], "edit")
     assert_retired_parse(["edit", "-h"], "edit")
-    assert_retired_parse(["edit", "a.blood"], "edit")
-    assert_retired_parse(["edit", "--stdin", "src/a.blood"], "edit")
+    assert_retired_parse(["edit", "a.luce"], "edit")
+    assert_retired_parse(["edit", "--stdin", "src/a.luce"], "edit")
     assert_retired_parse(["status"], "status")
     assert_retired_parse(["status", "-h"], "status")
     assert_retired_parse(["forge"], "forge")
@@ -319,10 +319,10 @@ test "cli_parse: retired test flags are rejected, absent from help, and --engine
         assert !help.contains("$dead_val ") && !help.contains("${dead_val}=")
         assert try { pa(["test", dead_val.clone(), "1"])?; false } catch { e => e is CliError.UnknownFlag { flag } && flag == dead_val }
     }
-    assert pa(["test", "--engine", "vm", "app.t"])?.cmd is Command.Test { req: TestRequest { engine: blood.runner.TestEngine.Vm, .. } }
-    assert pa(["test", "--engine", "native", "app.t"])?.cmd is Command.Test { req: TestRequest { engine: blood.runner.TestEngine.Native, .. } }
-    assert pa(["test", "--release", "app.t"])?.cmd is Command.Test { req: TestRequest { engine: blood.runner.TestEngine.Release, .. } }
-    assert pa(["test", "--guard", "app.t"])?.cmd is Command.Test { req: TestRequest { engine: blood.runner.TestEngine.Guarded, .. } }
+    assert pa(["test", "--engine", "vm", "app.t"])?.cmd is Command.Test { req: TestRequest { engine: luce.runner.TestEngine.Vm, .. } }
+    assert pa(["test", "--engine", "native", "app.t"])?.cmd is Command.Test { req: TestRequest { engine: luce.runner.TestEngine.Native, .. } }
+    assert pa(["test", "--release", "app.t"])?.cmd is Command.Test { req: TestRequest { engine: luce.runner.TestEngine.Release, .. } }
+    assert pa(["test", "--guard", "app.t"])?.cmd is Command.Test { req: TestRequest { engine: luce.runner.TestEngine.Guarded, .. } }
     assert try { pa(["test", "--engine", "release", "app.t"])?; false } catch {
         e => {
             let msg = cli_error_message(e)
@@ -338,13 +338,13 @@ test "cli_parse: retired test flags are rejected, absent from help, and --engine
     assert try { pa(["test", "--engine", "bogus", "app.t"])?; false } catch {
         e => e is CliError.BadOperand { verb: "test", .. }
     }
-    let opts = pa(["test", "--all-reaching", "-k", "fast", "--show-output", "--timeout", "9", "src/a_tests.blood"])?
+    let opts = pa(["test", "--all-reaching", "-k", "fast", "--show-output", "--timeout", "9", "src/a_tests.luce"])?
     match opts.cmd {
         Command.Test { req: TestRequest { targets, all_reaching, timeout, filter, show_output, .. } } => {
             assert all_reaching && show_output
             assert filter == ["fast"]
             assert timeout.default_ms is Option.Some(9000u64)
-            assert targets.len() == 1u64 && targets[0] == "src/a_tests.blood"
+            assert targets.len() == 1u64 && targets[0] == "src/a_tests.luce"
         }
         _ => assert false
     }
@@ -389,8 +389,8 @@ test "cli_parse: VerbSpec.store_policy" {
     assert pa(["guide"])?.cmd is Command.Guide
     assert try { pa(["check", "--verbose", "app.f"])?; false } catch { e => e is CliError.UnknownFlag { flag: "--verbose" } }
     assert pa(["check", "app.f"])?.cmd is Command.Check { names } && names == ["app.f"]
-    match pa(["show", "--sig", "--all", "app.f", "src/a.blood"])?.cmd {
-        Command.Show { names, mode, all, .. } => assert all && names == ["app.f", "src/a.blood"] && mode is ShowMode.Sig
+    match pa(["show", "--sig", "--all", "app.f", "src/a.luce"])?.cmd {
+        Command.Show { names, mode, all, .. } => assert all && names == ["app.f", "src/a.luce"] && mode is ShowMode.Sig
         _ => assert false
     }
     assert try { let _ = pa(["show", "--sig"])?; false } catch { e => e is CliError.MissingOperand { verb: "show", .. } }
@@ -426,8 +426,8 @@ test "cli_parse: --version/-V, --frozen, branch_explicit, multi-glob map and mul
         }
         _ => assert false
     }
-    match pa(["map", "compiler/diag/render.blood"])?.cmd {
-        Command.Query { cmd: QueryCmd.Defs { patterns, files, .. } } => assert patterns == ["*"] && files == ["compiler/diag/render.blood"]
+    match pa(["map", "compiler/diag/render.luce"])?.cmd {
+        Command.Query { cmd: QueryCmd.Defs { patterns, files, .. } } => assert patterns == ["*"] && files == ["compiler/diag/render.luce"]
         _ => assert false
     }
     assert pa(["map"])?.cmd is Command.Query { cmd: QueryCmd.Map { .. } }
@@ -462,7 +462,7 @@ test "cli_parse: build --cdylib --emit-header, --emit-ir, --std-store and profil
     match b.cmd {
         Command.Build { entry, out, kind, emit_header, .. } => {
             assert entry == "hex_dsp" && out == "libhex_dsp.so"
-            assert kind is blood.drive_core.LinkKind.CDylib
+            assert kind is luce.drive_core.LinkKind.CDylib
             assert emit_header is Option.Some("include/hex_dsp.h")
         }
         _ => assert false
@@ -471,7 +471,7 @@ test "cli_parse: build --cdylib --emit-header, --emit-ir, --std-store and profil
     match sb.cmd {
         Command.Build { entry, out, target, kind, emit_header, .. } => {
             assert entry == "hex_dsp" && out == "libhex_dsp.a" && target == "arm64-apple-ios"
-            assert kind is blood.drive_core.LinkKind.StaticLib
+            assert kind is luce.drive_core.LinkKind.StaticLib
             assert emit_header is Option.Some("include/hex_dsp.h")
         }
         _ => assert false
@@ -537,7 +537,7 @@ test "cli_parse: build --cdylib --emit-header, --emit-ir, --std-store and profil
         _ => assert false
     }
     let callers_ok = pa(["profile", "--callers", "hot", "--json", "hex_dsp"])?
-    assert callers_ok.format is blood.diag.RenderFormat.Json
+    assert callers_ok.format is luce.diag.RenderFormat.Json
     match callers_ok.cmd {
         Command.Profile { req } => assert req.filter == "hot" && req.mode is ProfileMode.Sample { lines: true, callers: Option.Some("hot"), .. }
         _ => assert false
@@ -563,9 +563,9 @@ test "cli_parse: build --cdylib --emit-header, --emit-ir, --std-store and profil
         ["profile", "--prove", "--fn", "hot", "app.main"],
         ["profile", "--prove", "--limit", "0", "app.main"],
         ["profile", "--prove", "--runs", "6", "app.main"],
-        ["profile", "--prove", "--profdata", "a.profdata", "--release", "a.blood"],
+        ["profile", "--prove", "--profdata", "a.profdata", "--release", "a.luce"],
         ["profile", "--prove", "--profdata", "a.profdata", "--", "--arg"],
-        ["profile", "--prove", "--profdata", "a.profdata", "a.blood", "--", "--arg"],
+        ["profile", "--prove", "--profdata", "a.profdata", "a.luce", "--", "--arg"],
         ["profile", "--profdata", "a.profdata", "--sample", "a.main"],
         ["profile", "--prove", "--bytes", "0", "app.main"],
         ["profile", "--callers", "hot", "--static", "app.main"],
@@ -594,16 +594,16 @@ test "cli_parse: build --cdylib --emit-header, --emit-ir, --std-store and profil
         e => e is CliError.BadOperand { .. }
     }
     // Multi-target --prove, --prove --profdata, and --limit.
-    match (pa(["profile", "--prove", "a.blood", "b.blood", "c.blood"])?).cmd {
-        Command.Profile { req } => assert req.entry == "a.blood" && req.mode is ProfileMode.Prove { targets, profdata: Option.None } && targets == ["a.blood", "b.blood", "c.blood"] && !req.limit_explicit
+    match (pa(["profile", "--prove", "a.luce", "b.luce", "c.luce"])?).cmd {
+        Command.Profile { req } => assert req.entry == "a.luce" && req.mode is ProfileMode.Prove { targets, profdata: Option.None } && targets == ["a.luce", "b.luce", "c.luce"] && !req.limit_explicit
         _ => assert false
     }
     match (pa(["profile", "--prove", "--profdata", "app.profdata", "src/"])?).cmd {
         Command.Profile { req } => assert req.entry == "src/" && !(req.mode is ProfileMode.Profdata { .. }) && req.mode is ProfileMode.Prove { targets, profdata: Option.Some("app.profdata") } && targets == ["src/"]
         _ => assert false
     }
-    match (pa(["profile", "--prove", "--profdata", "app.profdata", "--limit", "20", "a.blood"])?).cmd {
-        Command.Profile { req } => assert req.entry == "a.blood" && req.limit == 20u64 && req.limit_explicit && req.mode is ProfileMode.Prove { profdata: Option.Some("app.profdata"), .. }
+    match (pa(["profile", "--prove", "--profdata", "app.profdata", "--limit", "20", "a.luce"])?).cmd {
+        Command.Profile { req } => assert req.entry == "a.luce" && req.limit == 20u64 && req.limit_explicit && req.mode is ProfileMode.Prove { profdata: Option.Some("app.profdata"), .. }
         _ => assert false
     }
     match (pa(["profile", "--prove", "--limit", "5", "app.main"])?).cmd {
@@ -612,10 +612,10 @@ test "cli_parse: build --cdylib --emit-header, --emit-ir, --std-store and profil
     }
     assert try { let _ = pa(["profile", "--prove"])?; false } catch { e => e is CliError.MissingOperand { .. } }
     assert try { let _ = pa(["profile", "--prove", "--profdata", "a.profdata"])?; false } catch { e => e is CliError.MissingOperand { .. } }
-    assert try { let _ = pa(["profile", "a.blood", "b.blood"])?; false } catch { e => e is CliError.ExtraOperand { .. } }
+    assert try { let _ = pa(["profile", "a.luce", "b.luce"])?; false } catch { e => e is CliError.ExtraOperand { .. } }
     assert cli_help_all().contains("--emit-header")
     assert has_flag_token(cli_help_all(), "--emit")
-    assert !has_flag_token(help_line_for_verb(cli_help_all(), "  blood build"), "--staticlib")
+    assert !has_flag_token(help_line_for_verb(cli_help_all(), "  luce build"), "--staticlib")
 }
 
 test "cli_parse: --emit-header rejects missing or flag-like next token while keeping inline, dash, and prefixed paths" {
@@ -671,7 +671,7 @@ test "cli_parse: guide accepts optional std, list, or known topic, rejects unkno
     assert pa(["guide", "overview"])?.cmd is Command.Guide { topic: "overview" }
     assert pa(["guide", "list"])?.cmd is Command.Guide { topic: "list" }
     assert pa(["guide", "ownership"])?.cmd is Command.Guide { topic: "ownership" }
-    assert cli_usage().contains("blood guide list")
+    assert cli_usage().contains("luce guide list")
     assert try { let _ = pa(["guide", "nope"])?; false } catch {
         CliError.BadOperand { verb: "guide", arg: "nope", want } => want.contains("'overview'") && want.contains("std") && want.contains("list")
         _ => ?
@@ -684,16 +684,16 @@ test "cli_parse: guide accepts optional std, list, or known topic, rejects unkno
 
 test "cli_parse: map --file outline and show --sig multi-symbol parse cleanly" {
     // map --file (single, repeatable, inline --file=PATH)
-    match pa(["map", "--file", "pkg/toml/parse.blood"])?.cmd {
+    match pa(["map", "--file", "pkg/toml/parse.luce"])?.cmd {
         Command.Query { cmd: QueryCmd.Defs { patterns, paths, files, kind, format, all, docs } } => {
-            assert patterns == ["*"] && paths.len() == 0u64 && files == ["pkg/toml/parse.blood"]
+            assert patterns == ["*"] && paths.len() == 0u64 && files == ["pkg/toml/parse.luce"]
             assert kind == "" && format is DefsFormat.Signatures && !all && !docs
         }
         _ => assert false
     }
-    match pa(["map", "--file=pkg/a.blood", "--file", "pkg/b.blood", "--kind", "fn", "--names", "*parse*"])?.cmd {
+    match pa(["map", "--file=pkg/a.luce", "--file", "pkg/b.luce", "--kind", "fn", "--names", "*parse*"])?.cmd {
         Command.Query { cmd: QueryCmd.Defs { patterns, files, kind, format, .. } } => {
-            assert patterns == ["*parse*"] && files == ["pkg/a.blood", "pkg/b.blood"]
+            assert patterns == ["*parse*"] && files == ["pkg/a.luce", "pkg/b.luce"]
             assert kind == "fn" && format is DefsFormat.NamesOnly
         }
         _ => assert false
@@ -718,9 +718,9 @@ test "cli_parse: map --file outline and show --sig multi-symbol parse cleanly" {
     assert try { let _ = pa(["callers", "app.f"])?; false } catch { e => e is CliError.UnknownCommand { verb: "callers" } }
     assert try { let _ = pa(["dead"])?; false } catch { e => e is CliError.UnknownCommand { verb: "dead" } }
     assert try { let _ = pa(["trace", "app.t"])?; false } catch { e => e is CliError.UnknownCommand { verb: "trace" } }
-    assert try { let _ = pa(["put", "a.blood"])?; false } catch { e => e is CliError.UnknownCommand { verb: "put" } }
+    assert try { let _ = pa(["put", "a.luce"])?; false } catch { e => e is CliError.UnknownCommand { verb: "put" } }
     assert try { let _ = pa(["emit-ir", "app.main"])?; false } catch { e => e is CliError.UnknownCommand { verb: "emit-ir" } }
-    assert try { let _ = pa(["hole", "a.blood:3"])?; false } catch { e => e is CliError.UnknownCommand { verb: "hole" } }
+    assert try { let _ = pa(["hole", "a.luce:3"])?; false } catch { e => e is CliError.UnknownCommand { verb: "hole" } }
     assert try { let _ = pa(["tests", "app"])?; false } catch { e => e is CliError.UnknownCommand { verb: "tests" } }
     assert try { let _ = pa(["rewrite", "f($$x)", "--to", "g($$x)"])?; false } catch {
         e => e is .UnknownFlag { flag: "--to" }
@@ -729,10 +729,10 @@ test "cli_parse: map --file outline and show --sig multi-symbol parse cleanly" {
     assert try { let _ = pa(["build-std-store", "."])?; false } catch { e => e is CliError.UnknownCommand { verb: "build-std-store" } }
 }
 
-test "cli_parse: blood <verb> -h prints that verb's synopsis, never the everyday screen" {
+test "cli_parse: luce <verb> -h prints that verb's synopsis, never the everyday screen" {
     let spec = verb_spec("show") ?? fail NotFound {}
     let help = verb_help("show")
-    assert help.starts_with("usage: blood show ")
+    assert help.starts_with("usage: luce show ")
     assert help.contains(spec.args_help)
     assert !help.contains("profile    1-screen")
     assert try { let _ = pa(["show", "-h"])?; false } catch {
@@ -744,7 +744,7 @@ test "cli_parse: blood <verb> -h prints that verb's synopsis, never the everyday
         _ => ?
     }
     let text = render_cli_error(CliError.VerbHelpRequested { verb: "test" })
-    assert text.contains("usage: blood test") && !text.contains("bench      statistical")
+    assert text.contains("usage: luce test") && !text.contains("bench      statistical")
     assert try { let _ = pa(["help", "--all"])?; false } catch { e => e is CliError.HelpAllRequested }
     assert cli_usage().split("\n").len() <= 19
 }
@@ -873,7 +873,7 @@ test "cli_parse: the --help more: footer names only real verbs" {
     }
 }
 
-test "cli_parse: blood map routes a bare relative dir and a *.blood glob to paths, and --kind scopes defs" {
+test "cli_parse: luce map routes a bare relative dir and a *.luce glob to paths, and --kind scopes defs" {
     // A bare relative directory with no trailing slash is a location, not a symbol pattern.
     match pa(["map", "compiler/drive"])?.cmd {
         Command.Query { cmd: QueryCmd.Map { req: MapRequest { paths, .. } } } => assert paths == ["compiler/drive"]
@@ -889,26 +889,26 @@ test "cli_parse: blood map routes a bare relative dir and a *.blood glob to path
         _ => assert false
     }
     // A `*.luce` glob names the directory holding the files, never a literal file row.
-    match pa(["map", "compiler/drive/*.blood"])?.cmd {
+    match pa(["map", "compiler/drive/*.luce"])?.cmd {
         Command.Query { cmd: QueryCmd.Map { req: MapRequest { paths, .. } } } => assert paths == ["compiler/drive"]
         _ => assert false
     }
-    match pa(["map", "*.blood"])?.cmd {
+    match pa(["map", "*.luce"])?.cmd {
         Command.Query { cmd: QueryCmd.Map { req: MapRequest { paths, .. } } } => assert paths == ["."]
         _ => assert false
     }
-    match pa(["map", "pkg/**/*.blood"])?.cmd {
+    match pa(["map", "pkg/**/*.luce"])?.cmd {
         Command.Query { cmd: QueryCmd.Map { req: MapRequest { paths, .. } } } => assert paths == ["pkg"]
         _ => assert false
     }
     // A `dir/*.luce` glob under `--kind` scopes the definition index to that directory too.
-    match pa(["map", "compiler/drive/*.blood", "--kind", "fn"])?.cmd {
+    match pa(["map", "compiler/drive/*.luce", "--kind", "fn"])?.cmd {
         Command.Query { cmd: QueryCmd.Defs { paths, kind, .. } } => assert paths == ["compiler/drive"] && kind == "fn"
         _ => assert false
     }
 }
 
-test "cli_parse: blood toolchain parses subcommands with StorePolicy.NoStore" {
+test "cli_parse: luce toolchain parses subcommands with StorePolicy.NoStore" {
     assert pa(["toolchain", "list"])?.cmd is Command.Toolchain { args } && args == ["list"]
     assert pa(["toolchain", "install", "0.0.16"])?.cmd is Command.Toolchain { args } && args == ["install", "0.0.16"]
     assert pa(["toolchain", "default", "0.0.16"])?.cmd is Command.Toolchain { args } && args == ["default", "0.0.16"]
@@ -916,7 +916,7 @@ test "cli_parse: blood toolchain parses subcommands with StorePolicy.NoStore" {
     assert verb_store_policy("toolchain") is StorePolicy.NoStore && !verb_identity("toolchain") && retired_verb_hint("toolchain") is Option.None
 }
 
-test "cli_parse: blood lsp is NoStore, rejects positionals and --json" {
+test "cli_parse: luce lsp is NoStore, rejects positionals and --json" {
     assert pa(["lsp"])?.cmd is Command.Lsp
     assert (try pa(["lsp", "extra"])) is Result.Err { .. }
     assert (try pa(["lsp", "--json"])) is Result.Err { .. }
@@ -924,7 +924,7 @@ test "cli_parse: blood lsp is NoStore, rejects positionals and --json" {
     assert verb_store_policy("lsp") is StorePolicy.NoStore && !verb_identity("lsp") && retired_verb_hint("lsp") is Option.None
 }
 
-test "cli_parse: blood daemon parses start|stop|status|serve [--stdio] with StorePolicy.NoStore" {
+test "cli_parse: luce daemon parses start|stop|status|serve [--stdio] with StorePolicy.NoStore" {
     assert pa(["daemon", "start"])?.cmd is Command.Daemon { req: DaemonCommand.Start }
     assert pa(["daemon", "stop"])?.cmd is Command.Daemon { req: DaemonCommand.Stop }
     assert pa(["daemon", "status"])?.cmd is Command.Daemon { req: DaemonCommand.Status }
@@ -975,8 +975,8 @@ test "cli_parse: orthogonal test flags (--release, --guard, --seed, --fuzz) and 
         Command.Test { req } => assert req.engine is .Guarded && !req.release && req.guard is .On && req.targets == ["app.t"]
         _ => assert false
     }
-    match pa(["test", "--guard", "src/foo_tests.blood"])?.cmd {
-        Command.Test { req } => assert req.guard is .On && req.targets == ["src/foo_tests.blood"]
+    match pa(["test", "--guard", "src/foo_tests.luce"])?.cmd {
+        Command.Test { req } => assert req.guard is .On && req.targets == ["src/foo_tests.luce"]
         _ => assert false
     }
     // --guard=underflow.
@@ -1183,7 +1183,7 @@ test "cli_parse: --asan, --tsan, and --ubsan on test and build with exclusions" 
             _ => assert false
         }
         match pa(["build", "app.main", "-o", "out", "--staticlib", flag.clone()])?.cmd {
-            Command.Build { sanitizer, kind, .. } => assert sanitizer == want && kind is blood.drive_core.LinkKind.StaticLib
+            Command.Build { sanitizer, kind, .. } => assert sanitizer == want && kind is luce.drive_core.LinkKind.StaticLib
             _ => assert false
         }
     }
@@ -1383,7 +1383,7 @@ priv fn sample_argv_for_flag(verb: str, flag: str) -> Vec<str> {
         if flag == "--kind" { return ["map", "--kind", "fn"] }
         if flag == "--limit" { return ["map", "--limit", "5"] }
         if flag == "--in" { return ["map", "--in", "pkg"] }
-        if flag == "--file" { return ["map", "--file", "a.blood"] }
+        if flag == "--file" { return ["map", "--file", "a.luce"] }
         return ["map", flag.clone()]
     }
     if verb == "new" {
@@ -1468,7 +1468,7 @@ test "cli_parse: removed placeholder flags are absent from help and fail with Un
     let usage = cli_usage()
     let all = cli_help_all()
     for i in 0..VERB_SPECS.len() {
-        assert help_line_for_verb(all, "  blood ${VERB_SPECS[i].verb}") != ""
+        assert help_line_for_verb(all, "  luce ${VERB_SPECS[i].verb}") != ""
     }
 
     // All 6 removed verb-local placeholder flags plus their 2 companion modifiers fail with UnknownFlag.
@@ -1483,7 +1483,7 @@ test "cli_parse: removed placeholder flags are absent from help and fail with Un
     ]
     for (verb, flag, argv) in removed_cases {
         assert !has_flag_token(verb_help(verb), flag)
-        assert !has_flag_token(help_line_for_verb(all, "  blood $verb"), flag)
+        assert !has_flag_token(help_line_for_verb(all, "  luce $verb"), flag)
         assert !has_flag_token(help_line_for_verb(usage, "  $verb"), flag)
         assert try { let _ = pa(argv)?; false } catch { e => e is CliError.UnknownFlag { flag: got } && got == flag }
     }
@@ -1592,10 +1592,10 @@ test "cli_parse: build --lto, --pgo, and --opt parse, validate, reject missing/f
     }
 
     // --lto modes (separate and inline).
-    let lto_cases: [(Vec<str>, blood.drive_core.LtoMode); 3] = [
-        (["build", "app.main", "-o", "out", "--lto", "off"], blood.drive_core.LtoMode.Off),
-        (["build", "app.main", "-o", "out", "--lto", "thin"], blood.drive_core.LtoMode.Thin),
-        (["build", "app.main", "-o", "out", "--lto=full"], blood.drive_core.LtoMode.Full),
+    let lto_cases: [(Vec<str>, luce.drive_core.LtoMode); 3] = [
+        (["build", "app.main", "-o", "out", "--lto", "off"], luce.drive_core.LtoMode.Off),
+        (["build", "app.main", "-o", "out", "--lto", "thin"], luce.drive_core.LtoMode.Thin),
+        (["build", "app.main", "-o", "out", "--lto=full"], luce.drive_core.LtoMode.Full),
     ]
     for (argv, want) in lto_cases {
         match pa(argv)?.cmd {
@@ -1605,13 +1605,13 @@ test "cli_parse: build --lto, --pgo, and --opt parse, validate, reject missing/f
     }
 
     // --pgo modes (off, bare generate, generate=DIR, use=PATH, inline, dash-prefixed path).
-    let pgo_cases: [(Vec<str>, blood.drive_core.PgoMode); 6] = [
-        (["build", "app.main", "-o", "out", "--pgo", "off"], blood.drive_core.PgoMode.Off),
-        (["build", "app.main", "-o", "out", "--pgo", "generate"], blood.drive_core.PgoMode.Generate { dir: "" }),
-        (["build", "app.main", "-o", "out", "--pgo", "generate=/tmp/pgo"], blood.drive_core.PgoMode.Generate { dir: "/tmp/pgo" }),
-        (["build", "app.main", "-o", "out", "--pgo=generate=rel/dir"], blood.drive_core.PgoMode.Generate { dir: "rel/dir" }),
-        (["build", "app.main", "-o", "out", "--pgo", "use=/tmp/merged.profdata"], blood.drive_core.PgoMode.Use { profdata: "/tmp/merged.profdata" }),
-        (["build", "app.main", "-o", "out", "--pgo=use=-weird.profdata"], blood.drive_core.PgoMode.Use { profdata: "-weird.profdata" }),
+    let pgo_cases: [(Vec<str>, luce.drive_core.PgoMode); 6] = [
+        (["build", "app.main", "-o", "out", "--pgo", "off"], luce.drive_core.PgoMode.Off),
+        (["build", "app.main", "-o", "out", "--pgo", "generate"], luce.drive_core.PgoMode.Generate { dir: "" }),
+        (["build", "app.main", "-o", "out", "--pgo", "generate=/tmp/pgo"], luce.drive_core.PgoMode.Generate { dir: "/tmp/pgo" }),
+        (["build", "app.main", "-o", "out", "--pgo=generate=rel/dir"], luce.drive_core.PgoMode.Generate { dir: "rel/dir" }),
+        (["build", "app.main", "-o", "out", "--pgo", "use=/tmp/merged.profdata"], luce.drive_core.PgoMode.Use { profdata: "/tmp/merged.profdata" }),
+        (["build", "app.main", "-o", "out", "--pgo=use=-weird.profdata"], luce.drive_core.PgoMode.Use { profdata: "-weird.profdata" }),
     ]
     for (argv, want) in pgo_cases {
         match pa(argv)?.cmd {
@@ -1621,16 +1621,16 @@ test "cli_parse: build --lto, --pgo, and --opt parse, validate, reject missing/f
     }
 
     // --opt levels 0..=3, s, z (separate and inline, release and --dev).
-    let opt_cases: [(Vec<str>, blood.drive_core.OptLevel, bool); 9] = [
-        (["build", "app.main", "-o", "out", "--opt", "0"], blood.drive_core.OptLevel.O0, false),
-        (["build", "app.main", "-o", "out", "--opt=1"], blood.drive_core.OptLevel.O1, false),
-        (["build", "--release", "app.main", "-o", "out", "--opt", "2"], blood.drive_core.OptLevel.O2, false),
-        (["build", "app.main", "-o", "out", "--opt", "3"], blood.drive_core.OptLevel.O3, false),
-        (["build", "app.main", "-o", "out", "--opt", "s"], blood.drive_core.OptLevel.Os, false),
-        (["build", "app.main", "-o", "out", "--opt=s"], blood.drive_core.OptLevel.Os, false),
-        (["build", "app.main", "-o", "out", "--opt", "z"], blood.drive_core.OptLevel.Oz, false),
-        (["build", "--dev", "app.main", "-o", "out", "--opt", "2"], blood.drive_core.OptLevel.O2, true),
-        (["build", "--dev", "app.main", "-o", "out", "--opt=z"], blood.drive_core.OptLevel.Oz, true),
+    let opt_cases: [(Vec<str>, luce.drive_core.OptLevel, bool); 9] = [
+        (["build", "app.main", "-o", "out", "--opt", "0"], luce.drive_core.OptLevel.O0, false),
+        (["build", "app.main", "-o", "out", "--opt=1"], luce.drive_core.OptLevel.O1, false),
+        (["build", "--release", "app.main", "-o", "out", "--opt", "2"], luce.drive_core.OptLevel.O2, false),
+        (["build", "app.main", "-o", "out", "--opt", "3"], luce.drive_core.OptLevel.O3, false),
+        (["build", "app.main", "-o", "out", "--opt", "s"], luce.drive_core.OptLevel.Os, false),
+        (["build", "app.main", "-o", "out", "--opt=s"], luce.drive_core.OptLevel.Os, false),
+        (["build", "app.main", "-o", "out", "--opt", "z"], luce.drive_core.OptLevel.Oz, false),
+        (["build", "--dev", "app.main", "-o", "out", "--opt", "2"], luce.drive_core.OptLevel.O2, true),
+        (["build", "--dev", "app.main", "-o", "out", "--opt=z"], luce.drive_core.OptLevel.Oz, true),
     ]
     for (argv, want, want_dev) in opt_cases {
         match pa(argv)?.cmd {
@@ -1641,11 +1641,11 @@ test "cli_parse: build --lto, --pgo, and --opt parse, validate, reject missing/f
 
     // Explicit --lto off / --pgo off remain allowed on --dev and --staticlib.
     match pa(["build", "--dev", "app.main", "-o", "out", "--lto", "off", "--pgo", "off"])?.cmd {
-        Command.Build { dev, lto, pgo, .. } => assert dev && lto == Option.Some(blood.drive_core.LtoMode.Off) && pgo == Option.Some(blood.drive_core.PgoMode.Off)
+        Command.Build { dev, lto, pgo, .. } => assert dev && lto == Option.Some(luce.drive_core.LtoMode.Off) && pgo == Option.Some(luce.drive_core.PgoMode.Off)
         _ => assert false
     }
     match pa(["build", "--staticlib", "app", "-o", "libapp.a", "--pgo", "off", "--lto", "thin"])?.cmd {
-        Command.Build { kind, lto, pgo, .. } => assert kind is blood.drive_core.LinkKind.StaticLib && lto == Option.Some(blood.drive_core.LtoMode.Thin) && pgo == Option.Some(blood.drive_core.PgoMode.Off)
+        Command.Build { kind, lto, pgo, .. } => assert kind is luce.drive_core.LinkKind.StaticLib && lto == Option.Some(luce.drive_core.LtoMode.Thin) && pgo == Option.Some(luce.drive_core.PgoMode.Off)
         _ => assert false
     }
 
@@ -1812,10 +1812,10 @@ test "cli_parse: build rejects unsupported explicit --lto and --pgo overrides on
 test "cli_parse: lint -h is lint's own synopsis, and a refusal that names its flag reads as itself" {
     for flag in ["--help", "-h"] {
         assert try { let _ = pa(["lint", flag.clone()])?; false } catch { e => e is CliError.VerbHelpRequested { verb } && verb == "lint" }
-        assert try { let _ = pa(["lint", "--fix", flag.clone(), "src/a.blood"])?; false } catch { e => e is CliError.VerbHelpRequested { verb } && verb == "lint" }
+        assert try { let _ = pa(["lint", "--fix", flag.clone(), "src/a.luce"])?; false } catch { e => e is CliError.VerbHelpRequested { verb } && verb == "lint" }
     }
     let help = render_cli_error(CliError.VerbHelpRequested { verb: "lint" })
-    assert help.starts_with("usage: blood lint ") && help.contains("--dry-run")
+    assert help.starts_with("usage: luce lint ") && help.contains("--dry-run")
 
     let dry = try { let _ = pa(["lint", "--dry-run"])?; "" } catch { e => render_cli_error(e) }
     assert dry.starts_with("lint: --dry-run requires --fix\n")
@@ -1851,7 +1851,7 @@ test "cli_parse: a rejected value that looks like a flag still reads 'wants ...,
     assert try { let _ = pa(["lint", "--dry-run"])?; false } catch { e => e is CliError.BadOperand { arg: "--dry-run", refusal: true, .. } }
 }
 
-test "cli_parse: blood test --slowest requires a positive integer and rejects --list and --last" {
+test "cli_parse: luce test --slowest requires a positive integer and rejects --list and --last" {
     match pa(["test"])?.cmd {
         Command.Test { req } => assert req.slowest == 0u64
         _ => assert false
@@ -1860,8 +1860,8 @@ test "cli_parse: blood test --slowest requires a positive integer and rejects --
         Command.Test { req } => assert req.slowest == 5u64
         _ => assert false
     }
-    match pa(["test", "--slowest=1", "src/a_tests.blood"])?.cmd {
-        Command.Test { req } => assert req.slowest == 1u64 && req.targets == ["src/a_tests.blood"]
+    match pa(["test", "--slowest=1", "src/a_tests.luce"])?.cmd {
+        Command.Test { req } => assert req.slowest == 1u64 && req.targets == ["src/a_tests.luce"]
         _ => assert false
     }
     match pa(["test", "--failed", "--slowest", "3"])?.cmd {
@@ -1929,7 +1929,7 @@ test "cli_parse: build accepts optional ENTRY and -o, keeps --std-store, and rej
 
     match pa(["build"])?.cmd {
         Command.Build { entry, out, dev, target, kind, .. } => {
-            assert entry == "" && out == "" && !dev && target == "" && kind is blood.drive_core.LinkKind.Executable
+            assert entry == "" && out == "" && !dev && target == "" && kind is luce.drive_core.LinkKind.Executable
         }
         _ => assert false
     }
@@ -1976,7 +1976,7 @@ test "cli_parse: build accepts optional ENTRY and -o, keeps --std-store, and rej
     }
     // Library builds with omitted ENTRY parse cleanly and resolve Package.entry (or refuse) at dispatch.
     match pa(["build", "--cdylib"])?.cmd {
-        Command.Build { entry, out, kind, .. } => assert entry == "" && out == "" && kind is blood.drive_core.LinkKind.CDylib
+        Command.Build { entry, out, kind, .. } => assert entry == "" && out == "" && kind is luce.drive_core.LinkKind.CDylib
         _ => assert false
     }
     match pa(["build", "--std-store", "dir"])?.cmd {
@@ -2019,7 +2019,7 @@ test "cli_parse: build, run, and profile refuse a blank --target instead of read
     assert pa(["profile", "my.main", "--", "--target", ""])?.cmd is .Profile { req } && req.target == ""
 }
 
-test "cli_parse: blood test supports repeatable -k, --exact, bare --seeds N, and -x/--fail-fast" {
+test "cli_parse: luce test supports repeatable -k, --exact, bare --seeds N, and -x/--fail-fast" {
     let help = verb_help("test")
     assert help.contains("--exact") && help.contains("-x") && help.contains("--fail-fast") && help.contains("--seeds N|START:COUNT")
 
@@ -2105,20 +2105,20 @@ test "cli_parse: blood test supports repeatable -k, --exact, bare --seeds N, and
     }
 }
 
-test "cli_parse: blood test accepts repeated post-verb global flags with last wins" {
+test "cli_parse: luce test accepts repeated post-verb global flags with last wins" {
     // Globals follow FlagArity.LastWins on `test`, matching pre-verb parsing and every other verb.
-    assert pa(["test", "--format=json", "--format=tty"])?.format is blood.diag.RenderFormat.Tty
-    assert pa(["test", "--format", "json", "--format", "compact"])?.format is blood.diag.RenderFormat.Compact
-    assert pa(["test", "--json", "--json"])?.format is blood.diag.RenderFormat.Json
-    assert pa(["test", "--json", "--format=tty"])?.format is blood.diag.RenderFormat.Tty
-    assert pa(["test", "--format=tty", "--json"])?.format is blood.diag.RenderFormat.Json
-    assert pa(["--format=json", "test", "--format=tty"])?.format is blood.diag.RenderFormat.Tty
+    assert pa(["test", "--format=json", "--format=tty"])?.format is luce.diag.RenderFormat.Tty
+    assert pa(["test", "--format", "json", "--format", "compact"])?.format is luce.diag.RenderFormat.Compact
+    assert pa(["test", "--json", "--json"])?.format is luce.diag.RenderFormat.Json
+    assert pa(["test", "--json", "--format=tty"])?.format is luce.diag.RenderFormat.Tty
+    assert pa(["test", "--format=tty", "--json"])?.format is luce.diag.RenderFormat.Json
+    assert pa(["--format=json", "test", "--format=tty"])?.format is luce.diag.RenderFormat.Tty
     assert pa(["test", "--color=always", "--color=never"])?.color == std.sys.ColorMode.Never
     assert pa(["test", "--color", "always", "--no-color"])?.color == std.sys.ColorMode.Never
     assert pa(["test", "--db", "a.db", "--db", "b.db"])?.db == "b.db"
     assert pa(["test", "--store-branch", "one", "--store-branch", "two"])?.branch == "two"
     assert pa(["test", "--frozen", "--frozen"])?.frozen
-    assert pa(["test", "--all-errors", "--all-errors"])?.errors is blood.diag.ErrorLimit.All
+    assert pa(["test", "--all-errors", "--all-errors"])?.errors is luce.diag.ErrorLimit.All
     assert pa(["test", "--self-profile-json", "--self-profile-json"])?.profile is ProfileOutput.Json
 
     // Repeatable test flags still accumulate; repeated Once flags and mode groups still fail.
@@ -2162,32 +2162,32 @@ test "cli_parse: map --sig forwards --in and --file filters in any order and rej
     }
     // Single `--file` before and after `--sig` and inline `--file=`.
     let file_cases: Vec<Vec<str>> = [
-        ["map", "--sig", "--file", "pkg/a/core.blood"],
-        ["map", "--file", "pkg/a/core.blood", "--sig"],
-        ["map", "--sig", "--file=pkg/a/core.blood"],
-        ["map", "--file=pkg/a/core.blood", "--sig"],
+        ["map", "--sig", "--file", "pkg/a/core.luce"],
+        ["map", "--file", "pkg/a/core.luce", "--sig"],
+        ["map", "--sig", "--file=pkg/a/core.luce"],
+        ["map", "--file=pkg/a/core.luce", "--sig"],
     ]
     for argv in file_cases {
         match pa(argv)?.cmd {
             Command.Query { cmd: QueryCmd.Map { req } } => {
-                assert req.sig && req.paths.len() == 0u64 && req.files == ["pkg/a/core.blood"] && req.patterns.len() == 0u64
+                assert req.sig && req.paths.len() == 0u64 && req.files == ["pkg/a/core.luce"] && req.patterns.len() == 0u64
             }
             _ => assert false
         }
     }
     // Repeatable `--in` / `--file` preserve order, keep `--in` and `--file` separate, and keep positionals/patterns.
-    match pa(["map", "--sig", "--in", "pkg/a", "--in=./pkg/b/", "--file=pkg/a/x.blood", "--file", "y.blood", "pkg/c/", "app.*"])?.cmd {
+    match pa(["map", "--sig", "--in", "pkg/a", "--in=./pkg/b/", "--file=pkg/a/x.luce", "--file", "y.luce", "pkg/c/", "app.*"])?.cmd {
         Command.Query { cmd: QueryCmd.Map { req } } => {
             assert req.sig
             assert req.paths == ["pkg/a", "pkg/b", "pkg/c"]
-            assert req.files == ["pkg/a/x.blood", "y.blood"]
+            assert req.files == ["pkg/a/x.luce", "y.luce"]
             assert req.patterns == ["app.*"]
         }
         _ => assert false
     }
     // `--in ./std/` normalizes so `q_hides_std_store` recognizes it, and `--json` / `--outline` compose cleanly.
     let std_inv = pa(["map", "--sig", "--in", "./std/", "--outline", "--json"])?
-    assert std_inv.format is blood.diag.RenderFormat.Json
+    assert std_inv.format is luce.diag.RenderFormat.Json
     match std_inv.cmd {
         Command.Query { cmd: QueryCmd.Map { req } } => {
             assert req.sig && req.outline && req.paths == ["std"] && !q_hides_std_store(true, req.paths)
@@ -2198,7 +2198,7 @@ test "cli_parse: map --sig forwards --in and --file filters in any order and rej
     assert try { let _ = pa(["map", "--sig", "--in"])?; false } catch { e => e is CliError.MissingValue { flag: "--in" } }
     assert try { let _ = pa(["map", "--sig", "--file"])?; false } catch { e => e is CliError.MissingValue { flag: "--file" } }
 }
-test "cli_parse: pkg Phase 0.5 subcommands, flags, --frozen refusal, and blood add hint" {
+test "cli_parse: pkg Phase 0.5 subcommands, flags, --frozen refusal, and luce add hint" {
     let spec = verb_spec("pkg") ?? fail NotFound {}
     assert spec.args_help == "add|remove|update|lock|fetch|why|info"
     assert verb_spec("add") is Option.None
@@ -2206,7 +2206,7 @@ test "cli_parse: pkg Phase 0.5 subcommands, flags, --frozen refusal, and blood a
     assert retired_verb_hint("add") is Option.None
 
     let add_err = try { let _ = pa(["add", "http"])?; "" } catch { e => render_cli_error(e) }
-    assert add_err.contains("unknown command 'add'") && add_err.contains("did you mean 'blood pkg add'?")
+    assert add_err.contains("unknown command 'add'") && add_err.contains("did you mean 'luce pkg add'?")
     let upg_err = try { let _ = pa(["upgrade"])?; false } catch { e => e is CliError.UnknownCommand { verb: "upgrade" } }
     assert upg_err
 
@@ -2323,7 +2323,7 @@ test "cli_parse: pkg Phase 0.5 subcommands, flags, --frozen refusal, and blood a
     assert try { let _ = pa(["pkg", "publish"])?; false } catch { e => e is CliError.BadOperand { verb: "pkg", arg: "publish", .. } }
 }
 
-test "cli_parse: blood test --tag and --skip-tag parse groups and reject invalid values or conflicts" {
+test "cli_parse: luce test --tag and --skip-tag parse groups and reject invalid values or conflicts" {
     match pa(["test", "--tag", "smoke,fast", "--tag=net_1", "--skip-tag", "slow,flaky", "--skip-tag=wip", "-k", "foo"])?.cmd {
         Command.Test { req } => {
             assert req.tags == [["smoke", "fast"], ["net_1"]]
@@ -2431,7 +2431,7 @@ test "cli_parse: build --std-store rejects all other build-local flags and keeps
     }
 }
 
-test "cli_parse: blood help <verb> resolves VerbHelpRequested, rejects mixes/extras, and unknown verbs give hints" {
+test "cli_parse: luce help <verb> resolves VerbHelpRequested, rejects mixes/extras, and unknown verbs give hints" {
     assert try { let _ = pa(["help", "build"])?; false } catch { e => e is CliError.VerbHelpRequested { verb } && verb == "build" }
     assert try { let _ = pa(["help", "run"])?; false } catch { e => e is CliError.VerbHelpRequested { verb } && verb == "run" }
     assert try { let _ = pa(["--json", "help", "test", "--no-color"])?; false } catch { e => e is CliError.VerbHelpRequested { verb } && verb == "test" }
@@ -2447,10 +2447,10 @@ test "cli_parse: blood help <verb> resolves VerbHelpRequested, rejects mixes/ext
     assert edit_msg.contains("is retired;")
 
     for row in [
-        ("init", "did you mean 'blood new'?"),
-        ("doc", "did you mean 'blood show --docs'?"),
+        ("init", "did you mean 'luce new'?"),
+        ("doc", "did you mean 'luce show --docs'?"),
         ("fmt", "formatting is not implemented yet"),
-        ("add", "did you mean 'blood pkg add'?"),
+        ("add", "did you mean 'luce pkg add'?"),
     ] {
         assert verb_spec(row.0) is Option.None && retired_verb_hint(row.0) is Option.None
         let msg = try { let _ = pa([row.0.clone()])?; "" } catch { e => render_cli_error(e) }
@@ -2458,7 +2458,7 @@ test "cli_parse: blood help <verb> resolves VerbHelpRequested, rejects mixes/ext
     }
 }
 
-test "cli_parse: blood build --strip-blame parses on release builds and refuses --symbols, --dev, and --emit-ir" {
+test "cli_parse: luce build --strip-blame parses on release builds and refuses --symbols, --dev, and --emit-ir" {
     assert !has_flag_token(verb_help("build"), "--strip-blame")
     assert !has_flag_token(cli_help_all(), "--strip-blame")
     assert pa(["build", "app.main"])?.cmd is Command.Build { strip_blame: false, symbols: false, dev: false, .. }
@@ -2478,7 +2478,7 @@ test "cli_parse: blood build --strip-blame parses on release builds and refuses 
     }
 }
 
-test "cli_parse: blood build --no-fallback parses on dev builds and refuses default, --release, and --emit-ir" {
+test "cli_parse: luce build --no-fallback parses on dev builds and refuses default, --release, and --emit-ir" {
     assert !has_flag_token(verb_help("build"), "--no-fallback")
     assert !has_flag_token(cli_help_all(), "--no-fallback")
     assert pa(["build", "--dev", "app.main"])?.cmd is Command.Build { no_fallback: false, dev: true, .. }
@@ -2504,26 +2504,26 @@ test "cli_parse: build --emit selects output kind, conflicts with legacy flags, 
     ]
     for argv in exe_argv {
         match pa(argv)?.cmd {
-            Command.Build { kind, emit_ir, .. } => assert kind is blood.drive_core.LinkKind.Executable && !emit_ir
+            Command.Build { kind, emit_ir, .. } => assert kind is luce.drive_core.LinkKind.Executable && !emit_ir
             _ => assert false
         }
     }
     match pa(["build", "app.main", "-o", "out", "--emit", "dylib"])?.cmd {
-        Command.Build { kind, emit_ir, .. } => assert kind is blood.drive_core.LinkKind.Dylib && !emit_ir
+        Command.Build { kind, emit_ir, .. } => assert kind is luce.drive_core.LinkKind.Dylib && !emit_ir
         _ => assert false
     }
     match pa(["build", "app.main", "-o", "out", "--emit=cdylib"])?.cmd {
-        Command.Build { kind, emit_ir, .. } => assert kind is blood.drive_core.LinkKind.CDylib && !emit_ir
+        Command.Build { kind, emit_ir, .. } => assert kind is luce.drive_core.LinkKind.CDylib && !emit_ir
         _ => assert false
     }
     match pa(["build", "app.main", "-o", "out", "--emit", "staticlib"])?.cmd {
-        Command.Build { kind, emit_ir, .. } => assert kind is blood.drive_core.LinkKind.StaticLib && !emit_ir
+        Command.Build { kind, emit_ir, .. } => assert kind is luce.drive_core.LinkKind.StaticLib && !emit_ir
         _ => assert false
     }
 
     // `--emit=ir` writes an IR directory like `--emit-ir`: requires `-o DIR`, leaves the link kind alone.
     match pa(["build", "app.main", "--emit=ir", "-o", "ir-out"])?.cmd {
-        Command.Build { kind, emit_ir, out, .. } => assert kind is blood.drive_core.LinkKind.Executable && emit_ir && out == "ir-out"
+        Command.Build { kind, emit_ir, out, .. } => assert kind is luce.drive_core.LinkKind.Executable && emit_ir && out == "ir-out"
         _ => assert false
     }
     let bad_emit_ir: Vec<Vec<str>> = [["build", "app.main", "--emit=ir"], ["build", "--emit", "ir"]]
@@ -2534,17 +2534,17 @@ test "cli_parse: build --emit selects output kind, conflicts with legacy flags, 
         }
     }
     match pa(["build", "app.main", "--emit=cdylib", "--emit-ir", "-o", "ir-out"])?.cmd {
-        Command.Build { kind, emit_ir, .. } => assert kind is blood.drive_core.LinkKind.CDylib && emit_ir
+        Command.Build { kind, emit_ir, .. } => assert kind is luce.drive_core.LinkKind.CDylib && emit_ir
         _ => assert false
     }
 
     // Downstream `--emit-header`, `--rt-prefix` and `--pgo` checks apply identically to `--emit`.
     match pa(["build", "app.main", "-o", "out", "--emit=cdylib", "--emit-header", "a.h"])?.cmd {
-        Command.Build { kind, emit_header, .. } => assert kind is blood.drive_core.LinkKind.CDylib && emit_header == Option.Some("a.h")
+        Command.Build { kind, emit_header, .. } => assert kind is luce.drive_core.LinkKind.CDylib && emit_header == Option.Some("a.h")
         _ => assert false
     }
     match pa(["build", "app.main", "-o", "out", "--emit=staticlib", "--rt-prefix", "app"])?.cmd {
-        Command.Build { kind, rt_prefix, .. } => assert kind is blood.drive_core.LinkKind.StaticLib && rt_prefix == "app"
+        Command.Build { kind, rt_prefix, .. } => assert kind is luce.drive_core.LinkKind.StaticLib && rt_prefix == "app"
         _ => assert false
     }
     assert try { let _ = pa(["build", "app.main", "-o", "out", "--emit=dylib", "--emit-header", "a.h"])?; false } catch {
@@ -2588,7 +2588,7 @@ test "cli_parse: build --emit selects output kind, conflicts with legacy flags, 
     // `--emit` is advertised; internal/legacy flags stay parsed but are hidden from build's help.
     let bh = verb_help("build")
     let all = cli_help_all()
-    let build_line = help_line_for_verb(all, "  blood build")
+    let build_line = help_line_for_verb(all, "  luce build")
     assert has_flag_token(bh, "--emit") && has_flag_token(all, "--emit")
     assert bh.contains("--emit exe|dylib|cdylib|staticlib|ir") && all.contains("--emit exe|dylib|cdylib|staticlib|ir")
     let hidden: Vec<str> = ["--strip-blame", "--no-fallback", "--export-rt", "--dylib", "--cdylib", "--staticlib", "--emit-ir", "--std-store"]
@@ -2598,9 +2598,9 @@ test "cli_parse: build --emit selects output kind, conflicts with legacy flags, 
         // `--cdylib` remains `profile`'s public flag, so only build's help drops it.
         if flag != "--cdylib" { assert !has_flag_token(all, flag) }
     }
-    assert pa(["build", "--dylib", "app.main", "-o", "out"])?.cmd is Command.Build { kind: blood.drive_core.LinkKind.Dylib, .. }
-    assert pa(["build", "--staticlib", "app.main", "-o", "out"])?.cmd is Command.Build { kind: blood.drive_core.LinkKind.StaticLib, .. }
-    assert pa(["build", "--export-rt", "app.main", "-o", "out"])?.cmd is Command.Build { kind: blood.drive_core.LinkKind.HostExport, .. }
+    assert pa(["build", "--dylib", "app.main", "-o", "out"])?.cmd is Command.Build { kind: luce.drive_core.LinkKind.Dylib, .. }
+    assert pa(["build", "--staticlib", "app.main", "-o", "out"])?.cmd is Command.Build { kind: luce.drive_core.LinkKind.StaticLib, .. }
+    assert pa(["build", "--export-rt", "app.main", "-o", "out"])?.cmd is Command.Build { kind: luce.drive_core.LinkKind.HostExport, .. }
     assert pa(["build", "--std-store", "ss"])?.cmd is Command.BuildStdStore { dir: "ss" }
     assert pa(["build", "--strip-blame", "app.main", "-o", "out"])?.cmd is Command.Build { strip_blame: true, .. }
     assert pa(["build", "--dev", "--no-fallback", "app.main", "-o", "out"])?.cmd is Command.Build { no_fallback: true, .. }
@@ -2610,7 +2610,7 @@ test "cli_parse: build --emit selects output kind, conflicts with legacy flags, 
     }
 }
 
-test "cli_parse: blood test --update parses and refuses incompatible flags" {
+test "cli_parse: luce test --update parses and refuses incompatible flags" {
     assert verb_help("test").contains("--update")
     assert pa(["test", "app.t"])?.cmd is Command.Test { req: TestRequest { update: false, .. } }
     assert pa(["test", "--update", "app.t"])?.cmd is Command.Test { req: TestRequest { update: true, .. } }
@@ -2767,15 +2767,15 @@ test "cli_parse: --slot accepts valid names and refuses invalid names or incompa
     assert (try pa(["--slot", "a", "pkg", "lock"])) is .Err(.BadOperand)
     assert (try pa(["pkg", "lock", "--slot", "a"])) is .Err(.BadOperand)
     assert (try pa(["--slot", "a", "daemon", "serve", "--stdio"])) is .Err(.BadOperand)
-    assert blood.diag.perf_flag_takes_value("check", "--slot")
+    assert luce.diag.perf_flag_takes_value("check", "--slot")
 }
 
 test "cli_parse: load help explains workspace root and keeps stage-only flag" {
     let help = verb_help("load")
-    assert help.starts_with("usage: blood load [--stage-only] DIR")
+    assert help.starts_with("usage: luce load [--stage-only] DIR")
     assert help.contains("flags: --stage-only")
     assert help.contains("package or workspace root, not a workspace member directory")
-    assert help.contains("blood load .")
+    assert help.contains("luce load .")
     assert !verb_help("check").contains("workspace root")
     assert !verb_help("check").contains("workspace member")
 }
@@ -2826,15 +2826,15 @@ test "cli_parse: --self-profile-trace=, --format=json scan, post-verb format ord
     assert scan_format_choice(["--color"], .Compact) is .Compact
 
     let f_tty = pa(["check", "--json", "--format=tty"])?
-    assert f_tty.format is blood.diag.RenderFormat.Tty
+    assert f_tty.format is luce.diag.RenderFormat.Tty
     let f_json = pa(["check", "--format=tty", "--json"])?
-    assert f_json.format is blood.diag.RenderFormat.Json
+    assert f_json.format is luce.diag.RenderFormat.Json
     assert try { let _ = pa(["help", "--format=json"])?; false } catch { e => e is CliError.HelpRequested }
 
     let pub_msg = try { let _ = pa(["publish"])?; "" } catch { e => render_cli_error(e) }
     assert pub_msg.contains("no central registry")
     let pkg_pub = try { let _ = pa(["pkg", "publish"])?; "" } catch { e => render_cli_error(e) }
-    assert pkg_pub.contains("no central registry") && pkg_pub.contains("usage: blood pkg")
+    assert pkg_pub.contains("no central registry") && pkg_pub.contains("usage: luce pkg")
 
     assert HELP_MORE_VERBS.contains("update") && HELP_MORE_VERBS.contains("daemon") && HELP_MORE_VERBS.contains("lsp")
 }
@@ -2953,10 +2953,10 @@ test "cli_parse: verbs without JSON output refuse --json/--format=json and omit 
     // `toolchain` and `update` now wrap their output in JSON, so they advertise `--json`.
     assert verb_help("update").contains("--json") && has_flag_token(help_global_line(verb_help("update")), "--json")
     assert verb_help("toolchain").contains("--json") && has_flag_token(help_global_line(verb_help("toolchain")), "--json")
-    assert pa(["update", "--json"])?.format is blood.diag.RenderFormat.Json
-    assert pa(["update", "--format=json"])?.format is blood.diag.RenderFormat.Json
-    assert pa(["toolchain", "--json"])?.format is blood.diag.RenderFormat.Json
-    assert pa(["toolchain", "--format=json"])?.format is blood.diag.RenderFormat.Json
+    assert pa(["update", "--json"])?.format is luce.diag.RenderFormat.Json
+    assert pa(["update", "--format=json"])?.format is luce.diag.RenderFormat.Json
+    assert pa(["toolchain", "--json"])?.format is luce.diag.RenderFormat.Json
+    assert pa(["toolchain", "--format=json"])?.format is luce.diag.RenderFormat.Json
     let run_json = try {
         let _ = pa(["run", "--json"])?
         Option.None<CliError>
@@ -2987,9 +2987,9 @@ test "cli_parse: verbs without JSON output refuse --json/--format=json and omit 
         Command.Update { check, offline } => assert check && offline
         _ => assert false
     }
-    assert pa(["update", "--format=tty"])?.format is blood.diag.RenderFormat.Tty
-    assert pa(["update", "--json", "--format=compact"])?.format is blood.diag.RenderFormat.Compact
-    assert pa(["toolchain", "--format=tty"])?.format is blood.diag.RenderFormat.Tty
+    assert pa(["update", "--format=tty"])?.format is luce.diag.RenderFormat.Tty
+    assert pa(["update", "--json", "--format=compact"])?.format is luce.diag.RenderFormat.Compact
+    assert pa(["toolchain", "--format=tty"])?.format is luce.diag.RenderFormat.Tty
     assert try { let _ = pa(["update", "extra"])?; false } catch {
         e => e is CliError.BadOperand { verb: "update", arg: "extra", .. }
     }
@@ -3088,8 +3088,8 @@ test "cli_parse: daemon serve --stdio refuses JSON output while other daemon ver
             e => e is CliError.BadOperand { verb: "daemon", arg: got, want, refusal: true, .. } && got == jflag && want == "$jflag cannot be used with `daemon serve --stdio` because the stdio server owns stdout"
         }
     }
-    assert pa(["daemon", "serve", "--json"])?.format is blood.diag.RenderFormat.Json
-    assert pa(["daemon", "status", "--json"])?.format is blood.diag.RenderFormat.Json
+    assert pa(["daemon", "serve", "--json"])?.format is luce.diag.RenderFormat.Json
+    assert pa(["daemon", "status", "--json"])?.format is luce.diag.RenderFormat.Json
     let stdio_store_bad: Vec<(Vec<str>, str)> = [
         (["daemon", "serve", "--stdio", "--db", "x"], "--db"),
         (["--db", "x", "daemon", "serve", "--stdio"], "--db"),
@@ -3103,7 +3103,7 @@ test "cli_parse: daemon serve --stdio refuses JSON output while other daemon ver
     }
 }
 
-test "cli_parse: blood test --trials and --shrink-probes parse and refuse bad values or conflicts" {
+test "cli_parse: luce test --trials and --shrink-probes parse and refuse bad values or conflicts" {
     let help = verb_help("test")
     assert help.contains("--trials") && help.contains("--shrink-probes")
     match pa(["test", "--trials", "1"])?.cmd {
@@ -3187,31 +3187,31 @@ test "cli_parse: blood test --trials and --shrink-probes parse and refuse bad va
     }
 }
 
-priv fn cp_prop_selected(prop: Option<blood.PropMeta>) -> blood.runner.SelectedTest {
+priv fn cp_prop_selected(prop: Option<luce.PropMeta>) -> luce.runner.SelectedTest {
     let target = "x86_64-unknown-linux-gnu"
-    let lin = blood.query.cd_lin(22)
-    let cone = blood.query.TestConeSpec.of(.Pure, target, lin, blood.query.cd_hash(77))
-    blood.runner.SelectedTest {
+    let lin = luce.query.cd_lin(22)
+    let cone = luce.query.TestConeSpec.of(.Pure, target, lin, luce.query.cd_hash(77))
+    luce.runner.SelectedTest {
         name: "sim.case", target: target.clone(), cone,
-        abi: blood.query.TestCasePlan.seeded([], true),
+        abi: luce.query.TestCasePlan.seeded([], true),
         limit_ms: 1000u64,
-        engine: blood.runner.TestEngine.Vm,
-        span: blood.runner.SimSpan { start: 0x1234u64, count: 100u64 },
+        engine: luce.runner.TestEngine.Vm,
+        span: luce.runner.SimSpan { start: 0x1234u64, count: 100u64 },
         process: false,
         prop,
     }
 }
 
 test "prop runner policy, verdict keys, witness proto ver, and picked prop metadata" {
-    let p0 = k2_apply_request_policy(blood.runner.TestPolicy { shrink_probes: SIM_SHRINK_MAX_PROBES }, TestRequest {}, .Default)
+    let p0 = k2_apply_request_policy(luce.runner.TestPolicy { shrink_probes: SIM_SHRINK_MAX_PROBES }, TestRequest {}, .Default)
     assert p0.shrink_probes == SIM_SHRINK_MAX_PROBES && p0.prop_shrink_probes == Option.Some(256u64) && p0.prop_trials is Option.None
-    let p_base = k2_apply_request_policy(blood.runner.TestPolicy {}, TestRequest {}, .Default)
+    let p_base = k2_apply_request_policy(luce.runner.TestPolicy {}, TestRequest {}, .Default)
     assert p_base.shrink_probes == 0u64 && p_base.prop_shrink_probes is Option.None && p_base.prop_trials is Option.None
-    let p_zero = k2_apply_request_policy(blood.runner.TestPolicy { shrink_probes: SIM_SHRINK_MAX_PROBES }, TestRequest { shrink_probes: Option.Some(0u64) }, .Default)
+    let p_zero = k2_apply_request_policy(luce.runner.TestPolicy { shrink_probes: SIM_SHRINK_MAX_PROBES }, TestRequest { shrink_probes: Option.Some(0u64) }, .Default)
     assert p_zero.shrink_probes == 0u64 && p_zero.prop_shrink_probes == Option.Some(0u64)
-    let p_42 = k2_apply_request_policy(blood.runner.TestPolicy { shrink_probes: SIM_SHRINK_MAX_PROBES }, TestRequest { shrink_probes: Option.Some(42u64) }, .Default)
+    let p_42 = k2_apply_request_policy(luce.runner.TestPolicy { shrink_probes: SIM_SHRINK_MAX_PROBES }, TestRequest { shrink_probes: Option.Some(42u64) }, .Default)
     assert p_42.shrink_probes == 42u64 && p_42.prop_shrink_probes == Option.Some(42u64)
-    let p_trials = k2_apply_request_policy(blood.runner.TestPolicy {}, TestRequest { trials: Option.Some(50u64) }, .Default)
+    let p_trials = k2_apply_request_policy(luce.runner.TestPolicy {}, TestRequest { trials: Option.Some(50u64) }, .Default)
     assert p_trials.prop_trials == Option.Some(50u64)
 
     assert !k2_verdict_request(TestRequest { trials: Option.Some(50u64) })
@@ -3219,44 +3219,44 @@ test "prop runner policy, verdict keys, witness proto ver, and picked prop metad
     assert k2_verdict_revoke_request(TestRequest { trials: Option.Some(50u64) })
     assert k2_verdict_revoke_request(TestRequest { shrink_probes: Option.Some(10u64) })
 
-    let id = blood_core.DefId { hi: 11, lo: 5 }
-    let pctx = blood.zero_hash()
+    let id = luce_core.DefId { hi: 11, lo: 5 }
+    let pctx = luce.zero_hash()
     let k_none = k2_verdict_key_pure(pctx, id, cp_prop_selected(Option.None))
-    let k_default = k2_verdict_key_pure(pctx, id, cp_prop_selected(Option.Some(blood.PropMeta {})))
-    let k_trials = k2_verdict_key_pure(pctx, id, cp_prop_selected(Option.Some(blood.PropMeta { trials: Option.Some(100u64) })))
-    let k_seed = k2_verdict_key_pure(pctx, id, cp_prop_selected(Option.Some(blood.PropMeta { seed: Option.Some(0u64) })))
+    let k_default = k2_verdict_key_pure(pctx, id, cp_prop_selected(Option.Some(luce.PropMeta {})))
+    let k_trials = k2_verdict_key_pure(pctx, id, cp_prop_selected(Option.Some(luce.PropMeta { trials: Option.Some(100u64) })))
+    let k_seed = k2_verdict_key_pure(pctx, id, cp_prop_selected(Option.Some(luce.PropMeta { seed: Option.Some(0u64) })))
     assert k_none != k_default && k_none != k_trials && k_none != k_seed
     assert k_default != k_trials && k_default != k_seed && k_trials != k_seed
 
     assert TEST_WITNESS_GEN_PROTO_VER == 2u32
 
-    let obs_rej = blood.runner.TestObservation { engine: .Vm, stop: .Failed, stop_note: blood.runner.TestStopNote.AllRejected }
+    let obs_rej = luce.runner.TestObservation { engine: .Vm, stop: .Failed, stop_note: luce.runner.TestStopNote.AllRejected }
     assert k2_implicit_replay_should_fallback(obs_rej, .Auto, true)
-    let obs_fail = blood.runner.TestObservation { engine: .Vm, stop: .Failed }
+    let obs_fail = luce.runner.TestObservation { engine: .Vm, stop: .Failed }
     assert !k2_implicit_replay_should_fallback(obs_fail, .Auto, true)
-    let obs_crash = blood.runner.TestObservation { engine: .Vm, stop: .Crash }
+    let obs_crash = luce.runner.TestObservation { engine: .Vm, stop: .Crash }
     assert !k2_implicit_replay_should_fallback(obs_crash, .Auto, true)
 
-    let id_a = blood.query.as_id(blood.query.cd_lin(3))
-    let id_b = blood.query.as_id(blood.query.cd_lin(4))
+    let id_a = luce.query.as_id(luce.query.cd_lin(3))
+    let id_b = luce.query.as_id(luce.query.cd_lin(4))
     let picks: Vec<K2Pick> = [K2Pick { id: id_a, name: "app.a", depth: 0u32, why: K2Reason.Direct }]
     let roots: Vec<K2TestRoot> = [
-        K2TestRoot { id: id_a, name: "app.a", path: "src/app_tests.blood", kind: .Seed, meta: Option.Some(blood.TestMeta { prop: Option.Some(blood.PropMeta { trials: Option.Some(7u64) }) }) },
-        K2TestRoot { id: id_b, name: "app.b", path: "src/app_tests.blood", kind: .Seed, meta: Option.Some(blood.TestMeta { prop: Option.Some(blood.PropMeta { trials: Option.Some(9u64) }) }) },
+        K2TestRoot { id: id_a, name: "app.a", path: "src/app_tests.luce", kind: .Seed, meta: Option.Some(luce.TestMeta { prop: Option.Some(luce.PropMeta { trials: Option.Some(7u64) }) }) },
+        K2TestRoot { id: id_b, name: "app.b", path: "src/app_tests.luce", kind: .Seed, meta: Option.Some(luce.TestMeta { prop: Option.Some(luce.PropMeta { trials: Option.Some(9u64) }) }) },
     ]
     let props = k2_picked_test_props(picks, roots)
-    let want_prop = blood.PropMeta { trials: Option.Some(7u64) }
+    let want_prop = luce.PropMeta { trials: Option.Some(7u64) }
     assert props.len() == 1u64
     assert props.get_cloned(id_a) == Option.Some(want_prop)
     assert props.get_cloned(id_b) is Option.None
 }
 
 test "prop observation ran equals accepted trials for k2_reduce and k2_default_pass" {
-    let obs_ok = blood.runner.TestObservation { engine: .Vm, stop: .Complete, ran: 2u64 }
+    let obs_ok = luce.runner.TestObservation { engine: .Vm, stop: .Complete, ran: 2u64 }
     let c_ok = K2Choice {
         name: "app.p", id: "app.p", depth: 0u32, reason: K2Reason.Direct,
-        tier: Option.Some(blood.query.TestTier.Pure),
-        engine: Option.Some(blood.runner.TestEngine.Vm),
+        tier: Option.Some(luce.query.TestTier.Pure),
+        engine: Option.Some(luce.runner.TestEngine.Vm),
         cases: 2u64, tape: true, observation: Option.Some(obs_ok.clone()),
     }
     assert k2_default_pass(c_ok.clone(), obs_ok)
@@ -3264,7 +3264,7 @@ test "prop observation ran equals accepted trials for k2_reduce and k2_default_p
     assert r_ok.passed == 1u64 && r_ok.refused == 0u64 && r_ok.ok && r_ok.exit_code == 0u8
     assert r_ok.refusals.len() == 0u64
 
-    let obs_bad = blood.runner.TestObservation { engine: .Vm, stop: .Complete, ran: 3u64 }
+    let obs_bad = luce.runner.TestObservation { engine: .Vm, stop: .Complete, ran: 3u64 }
     assert !k2_default_pass(c_ok.clone(), obs_bad.clone())
     let r_bad = k2_reduce(K2Receipt { choices: [K2Choice { observation: Option.Some(obs_bad), ..c_ok.clone() }] })
     assert r_bad.passed == 0u64 && r_bad.refused == 1u64 && !r_bad.ok && r_bad.exit_code == 2u8
@@ -3272,22 +3272,22 @@ test "prop observation ran equals accepted trials for k2_reduce and k2_default_p
 }
 
 test "prop verdict keys stay injective across sanitizer and prop metadata" {
-    let id = blood_core.DefId { hi: 11, lo: 5 }
-    let pctx = blood.zero_hash()
-    let sa = cp_prop_selected(Option.Some(blood.PropMeta { trials: Option.Some(1u64), seed: Option<u64>.None }))
+    let id = luce_core.DefId { hi: 11, lo: 5 }
+    let pctx = luce.zero_hash()
+    let sa = cp_prop_selected(Option.Some(luce.PropMeta { trials: Option.Some(1u64), seed: Option<u64>.None }))
     sa.sanitizer = compiler.Sanitizer.Address
-    let sb = cp_prop_selected(Option.Some(blood.PropMeta { trials: Option.Some(1u64), seed: Option.Some(0u64) }))
+    let sb = cp_prop_selected(Option.Some(luce.PropMeta { trials: Option.Some(1u64), seed: Option.Some(0u64) }))
     assert k2_verdict_key_pure(pctx, id, sa) != k2_verdict_key_pure(pctx, id, sb)
-    let sc = cp_prop_selected(Option.Some(blood.PropMeta { trials: Option<u64>.None, seed: Option<u64>.None }))
+    let sc = cp_prop_selected(Option.Some(luce.PropMeta { trials: Option<u64>.None, seed: Option<u64>.None }))
     sc.sanitizer = compiler.Sanitizer.Address
-    let sd = cp_prop_selected(Option.Some(blood.PropMeta { trials: Option.Some(0u64), seed: Option<u64>.None }))
+    let sd = cp_prop_selected(Option.Some(luce.PropMeta { trials: Option.Some(0u64), seed: Option<u64>.None }))
     assert k2_verdict_key_pure(pctx, id, sc) != k2_verdict_key_pure(pctx, id, sd)
 }
 
 test "prop request policy preserves pre-populated prop trials when --trials is absent" {
-    let kept = k2_apply_request_policy(blood.runner.TestPolicy { prop_trials: Option.Some(77u64) }, TestRequest {}, .Default)
+    let kept = k2_apply_request_policy(luce.runner.TestPolicy { prop_trials: Option.Some(77u64) }, TestRequest {}, .Default)
     assert kept.prop_trials == Option.Some(77u64)
-    let overridden = k2_apply_request_policy(blood.runner.TestPolicy { prop_trials: Option.Some(77u64) }, TestRequest { trials: Option.Some(50u64) }, .Default)
+    let overridden = k2_apply_request_policy(luce.runner.TestPolicy { prop_trials: Option.Some(77u64) }, TestRequest { trials: Option.Some(50u64) }, .Default)
     assert overridden.prop_trials == Option.Some(50u64)
 }
 
@@ -3319,7 +3319,7 @@ test "cli_parse: perf_flag_takes_value matches GLOBAL_FLAGS and VERB_SPECS" {
         let is_value = tok.ends_with("=") || tok.ends_with("=+")
         for si in 0..VERB_SPECS.len() {
             let spec = VERB_SPECS[si]
-            assert blood.diag.perf_flag_takes_value(spec.verb, name) == is_value
+            assert luce.diag.perf_flag_takes_value(spec.verb, name) == is_value
         }
         if is_value { global_value_flags.push(name) }
     }
@@ -3335,7 +3335,7 @@ test "cli_parse: perf_flag_takes_value matches GLOBAL_FLAGS and VERB_SPECS" {
             let name = flag_base_name(w)
             let is_value = w.ends_with("=") || w.ends_with("=+")
             let is_global_value = perf_flag_vec_has(global_value_flags, name)
-            assert blood.diag.perf_flag_takes_value(spec.verb, name) == (is_value || is_global_value)
+            assert luce.diag.perf_flag_takes_value(spec.verb, name) == (is_value || is_global_value)
             if is_value && !is_global_value && !perf_flag_vec_has(verb_value_flags, name) { verb_value_flags.push(name) }
         }
         for w in spec.hidden_flags.split(" ") {
@@ -3343,7 +3343,7 @@ test "cli_parse: perf_flag_takes_value matches GLOBAL_FLAGS and VERB_SPECS" {
             let name = flag_base_name(w)
             let is_value = w.ends_with("=") || w.ends_with("=+")
             let is_global_value = perf_flag_vec_has(global_value_flags, name)
-            assert blood.diag.perf_flag_takes_value(spec.verb, name) == (is_value || is_global_value)
+            assert luce.diag.perf_flag_takes_value(spec.verb, name) == (is_value || is_global_value)
             if is_value && !is_global_value && !perf_flag_vec_has(verb_value_flags, name) { verb_value_flags.push(name) }
         }
     }
@@ -3355,29 +3355,29 @@ test "cli_parse: perf_flag_takes_value matches GLOBAL_FLAGS and VERB_SPECS" {
         let spec = VERB_SPECS[si]
         for fi in 0..verb_value_flags.len() {
             let name = verb_value_flags[fi]
-            assert blood.diag.perf_flag_takes_value(spec.verb, name) == perf_spec_declares_value_flag(spec, name)
+            assert luce.diag.perf_flag_takes_value(spec.verb, name) == perf_spec_declares_value_flag(spec, name)
         }
     }
 
-    assert blood.diag.perf_flag_takes_value("test", "--trials")
-    assert blood.diag.perf_flag_takes_value("test", "--shrink-probes")
-    assert !blood.diag.perf_flag_takes_value("build", "--trials")
-    assert !blood.diag.perf_flag_takes_value("build", "--shrink-probes")
-    assert !blood.diag.perf_flag_takes_value("test", "--guard")
+    assert luce.diag.perf_flag_takes_value("test", "--trials")
+    assert luce.diag.perf_flag_takes_value("test", "--shrink-probes")
+    assert !luce.diag.perf_flag_takes_value("build", "--trials")
+    assert !luce.diag.perf_flag_takes_value("build", "--shrink-probes")
+    assert !luce.diag.perf_flag_takes_value("test", "--guard")
     for si in 0..VERB_SPECS.len() {
         let spec = VERB_SPECS[si]
-        assert !blood.diag.perf_flag_takes_value(spec.verb, "--nonexistent")
+        assert !luce.diag.perf_flag_takes_value(spec.verb, "--nonexistent")
     }
 }
 
-test "cli_parse: blood test --trace help documents TEST|TOKEN and switch requirement" {
+test "cli_parse: luce test --trace help documents TEST|TOKEN and switch requirement" {
     let help = verb_help("test")
     let all = cli_help_all()
     assert help.contains("[--trace TEST|TOKEN]") && !help.contains("[--trace]")
     assert all.contains("[--trace TEST|TOKEN]") && !all.contains("[--trace]")
     assert help.contains("--trace is a switch (not --trace=VAL)")
     assert help.contains("one positional TEST, bt1_ TOKEN, or --replay TOKEN")
-    assert !blood.diag.perf_flag_takes_value("test", "--trace")
+    assert !luce.diag.perf_flag_takes_value("test", "--trace")
 
     match (try pa(["test", "--trace"])) {
         .Err(err) => {

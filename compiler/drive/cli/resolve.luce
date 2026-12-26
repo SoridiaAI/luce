@@ -1,18 +1,18 @@
 /// What every `luce` verb shares once the store is open: the `CliEnv` it runs under, the one
 /// name-lookup ladder, the branch's load marks and provenance line, and the path and UTF-8 helpers
 /// that read a checkout through `luce.drive_core.Disk`.
-namespace blood.drive;
+namespace luce.drive;
 
 /// User cache directory root; defined in `luce.drive_core.resolve_cache_root` so package
 /// loading and the CLI share one spelling.
 pub fn cli_user_cache_dir() -> str needs { std.sys.LuceOs } {
-    blood.drive_core.resolve_cache_root()
+    luce.drive_core.resolve_cache_root()
 }
 
-priv struct CliEnv { priv branch: str, priv fmt: blood.diag.RenderFormat, priv identity: blood.emit.BinaryIdentity, priv errors: blood.diag.ErrorLimit = blood.diag.ErrorLimit.Default, priv frozen: bool = false, priv branch_explicit: bool = false }
+priv struct CliEnv { priv branch: str, priv fmt: luce.diag.RenderFormat, priv identity: luce.emit.BinaryIdentity, priv errors: luce.diag.ErrorLimit = luce.diag.ErrorLimit.Default, priv frozen: bool = false, priv branch_explicit: bool = false }
 
 /// A local side file for `branch` beside the store, one path segment and never part of a head.
-priv fn branch_state_path_in(dir: str, branch: str, leaf: str) -> str fails { blood.drive_core.Corrupt } {
+priv fn branch_state_path_in(dir: str, branch: str, leaf: str) -> str fails { luce.drive_core.Corrupt } {
     let safe: Vec<u8> = [if branch.byte(i) == '/' { 95u8 } else { branch.byte(i) } for i in 0..branch.len()]
     "${dir}/$leaf.${bytes_to_utf8(safe)?}"
 }
@@ -24,21 +24,21 @@ priv fn branch_state_path_in(dir: str, branch: str, leaf: str) -> str fails { bl
 /// name among the targets (`app.inc`) is no path and is passed over. On a `System` disk `\` is a
 /// separator only on Windows, so POSIX literal `\` operands stay literal (a `Mem` disk keeps
 /// `cli_dir_of`'s backslash folding).
-priv fn cli_find_manifest_root(mut disk: blood.drive_core.Disk, files: Vec<str>) -> Option<str> needs { std.sys.LuceOs } {
+priv fn cli_find_manifest_root(mut disk: luce.drive_core.Disk, files: Vec<str>) -> Option<str> needs { std.sys.LuceOs } {
     let flavor = if disk.is_system() { std.path.host_flavor() } else { std.path.PathFlavor.Windows }
     cli_find_manifest_root_in(mut disk, flavor, files)
 }
 
-priv fn cli_find_manifest_root_in(mut disk: blood.drive_core.Disk, flavor: std.path.PathFlavor, files: Vec<str>) -> Option<str> needs { std.sys.LuceOs } {
+priv fn cli_find_manifest_root_in(mut disk: luce.drive_core.Disk, flavor: std.path.PathFlavor, files: Vec<str>) -> Option<str> needs { std.sys.LuceOs } {
     let allow_backslash = flavor is std.path.PathFlavor.Windows
     for p in files {
         let has_sep = p.contains("/") || (allow_backslash && p.contains("\\"))
-        if (!p.ends_with(".luce") && !p.ends_with(".blood")) && !has_sep { continue }
-        if blood.drive_core.pkg_root_above(mut disk, cli_dir_of_in(flavor, p)) is Option.Some(value) {
+        if (!p.ends_with(".luce")) && !has_sep { continue }
+        if luce.drive_core.pkg_root_above(mut disk, cli_dir_of_in(flavor, p)) is Option.Some(value) {
             return Option<str>.Some(value)
         }
     }
-    blood.drive_core.pkg_root_above(mut disk, ".")
+    luce.drive_core.pkg_root_above(mut disk, ".")
 }
 
 /// `path`, named from the working directory, as a store key under `root` when `root` climbs above
@@ -46,10 +46,10 @@ priv fn cli_find_manifest_root_in(mut disk: blood.drive_core.Disk, flavor: std.p
 /// the working directory's last segments, one per `..`, lead back down. None when `root` is no
 /// such climb, `path` is absolute, or the key would leave the root.
 pub fn cli_climbed_rel(root: str, path: str) -> Option<str> {
-    let ups = blood.drive_core.pkg_climb_count(root)
-    if ups == 0 || blood.drive_core.path_is_abs(path) || blood.drive_core.path_is_drive_prefix(path) { return Option<str>.None }
-    let cwd = blood.drive_core.call_cwd() ?? return Option<str>.None
-    let segs = blood.drive_core.path_rel_segments(cwd)
+    let ups = luce.drive_core.pkg_climb_count(root)
+    if ups == 0 || luce.drive_core.path_is_abs(path) || luce.drive_core.path_is_drive_prefix(path) { return Option<str>.None }
+    let cwd = luce.drive_core.call_cwd() ?? return Option<str>.None
+    let segs = luce.drive_core.path_rel_segments(cwd)
     let n = segs.len()
     if n < ups { return Option<str>.None }
     let tail = ""
@@ -57,7 +57,7 @@ pub fn cli_climbed_rel(root: str, path: str) -> Option<str> {
         if tail.len() > 0 { tail.push("/") }
         tail.push(segs[k].clone())
     }
-    let norm_path = blood.drive_core.path_to_slashes(path)
+    let norm_path = luce.drive_core.path_to_slashes(path)
     try { Option<str>.Some(std.sys.canon_rel_path("$tail/$norm_path")?) } catch { std.sys.PathEscape {} => Option<str>.None }
 }
 
@@ -76,22 +76,22 @@ priv fn cli_disk_for_rel(root: str, rel: str) -> str {
 /// Split `path` into its root prefix and relative tail, treating slash-form UNC prefixes
 /// (`//server/share`) as UNC roots only on Windows so POSIX `//` paths stay plain roots and
 /// literal `\` bytes never act as separators on POSIX.
-priv fn cli_split_root_in(flavor: std.path.PathFlavor, path: str) -> blood.drive_core.PathRoot {
+priv fn cli_split_root_in(flavor: std.path.PathFlavor, path: str) -> luce.drive_core.PathRoot {
     if !(flavor is .Windows) {
         if path.len() > 0u64 && path.byte(0u64) == '/' {
-            return blood.drive_core.PathRoot { root: "/", rest: path[1u64..path.len()].clone(), is_abs: true }
+            return luce.drive_core.PathRoot { root: "/", rest: path[1u64..path.len()].clone(), is_abs: true }
         }
-        return blood.drive_core.PathRoot { root: "", rest: path.clone(), is_abs: false }
+        return luce.drive_core.PathRoot { root: "", rest: path.clone(), is_abs: false }
     }
     let pp = std.path.parse_win_prefix(path)
     if pp.kind is .Unc && std.path.win_prefix_is_complete(path, pp) {
-        return blood.drive_core.PathRoot {
+        return luce.drive_core.PathRoot {
             root: path[0u64..pp.prefix_end].clone(),
             rest: path[pp.root_end..path.len()].clone(),
             is_abs: true,
         }
     }
-    blood.drive_core.path_split_root(path)
+    luce.drive_core.path_split_root(path)
 }
 
 priv fn cli_path_key_in(flavor: std.path.PathFlavor, path: str) -> str {
@@ -107,7 +107,7 @@ priv fn cli_path_key_in(flavor: std.path.PathFlavor, path: str) -> str {
 }
 
 priv fn cli_join_rel_in(flavor: std.path.PathFlavor, base: str, rel: str) -> str {
-    if flavor is .Windows { return blood.drive_core.path_join_sep(base, rel) }
+    if flavor is .Windows { return luce.drive_core.path_join_sep(base, rel) }
     if base == "" { return rel.clone() }
     if base.ends_with("/") { "$base$rel" } else { "$base/$rel" }
 }
@@ -133,8 +133,8 @@ priv fn cli_dir_of_in(flavor: std.path.PathFlavor, path: str) -> str {
 priv fn cli_collapse_path_key_for(flavor: std.path.PathFlavor, path: str) -> str {
     let win = flavor is .Windows
     let pr = cli_split_root_in(flavor, path)
-    let root_norm = if win { blood.drive_core.path_to_slashes(pr.root) } else { pr.root.clone() }
-    let segs: Vec<str> = if win { blood.drive_core.path_split_seps(pr.rest) } else { [s.clone() for s in pr.rest.split("/")] }
+    let root_norm = if win { luce.drive_core.path_to_slashes(pr.root) } else { pr.root.clone() }
+    let segs: Vec<str> = if win { luce.drive_core.path_split_seps(pr.rest) } else { [s.clone() for s in pr.rest.split("/")] }
     let body = ""
     for seg in segs {
         if seg == "" || (!pr.is_abs && body.len() == 0 && seg == ".") { continue }
@@ -170,28 +170,28 @@ priv fn cli_win_strip_trailing_dots_spaces(seg: str) -> str {
 
 /// Whether `seg` names the `.luce` store directory (ASCII case-insensitive, stripping trailing
 /// ASCII `.` and `' '` first on Windows to match Win32 path normalization; excludes `.` and `..`).
-priv fn cli_is_dot_blood_segment(flavor: std.path.PathFlavor, seg: str) -> bool {
+priv fn cli_is_dot_luce_segment(flavor: std.path.PathFlavor, seg: str) -> bool {
     if flavor is .Windows {
         let stripped = cli_win_strip_trailing_dots_spaces(seg)
         if stripped == "" { return false }
-        return stripped.eq_ignore_ascii_case(".blood")
+        return stripped.eq_ignore_ascii_case(".luce")
     }
-    seg.eq_ignore_ascii_case(".blood")
+    seg.eq_ignore_ascii_case(".luce")
 }
 
 /// Split `db` at its first `.luce` component (matched via `cli_is_dot_luce_segment`), returning
 /// `(project_root, tail_segs)` where `tail_segs` starts with the matched segment and omits empty or
 /// harmless `"."` segments inside `.luce/`.
-priv fn cli_dot_blood_split_for(flavor: std.path.PathFlavor, db: str) -> Option<(str, Vec<str>)> {
+priv fn cli_dot_luce_split_for(flavor: std.path.PathFlavor, db: str) -> Option<(str, Vec<str>)> {
     let win = flavor is .Windows
     let pr = cli_split_root_in(flavor, db)
     let end = db.len()
-    while end > 1 && (if win { blood.drive_core.path_is_sep(db.byte(end - 1)) } else { db.byte(end - 1) == '/' }) {
+    while end > 1 && (if win { luce.drive_core.path_is_sep(db.byte(end - 1)) } else { db.byte(end - 1) == '/' }) {
         end = end - 1
     }
     let trimmed: view str = db[0..end]
     let sep = if win && trimmed.contains("\\") && !trimmed.contains("/") { "\\" } else { "/" }
-    let segs: Vec<str> = if win { blood.drive_core.path_split_seps(pr.rest) } else { [s.clone() for s in pr.rest.split("/")] }
+    let segs: Vec<str> = if win { luce.drive_core.path_split_seps(pr.rest) } else { [s.clone() for s in pr.rest.split("/")] }
     let prefix = ""
     let count: u64 = 0
     let root_opt: Option<str> = .None
@@ -203,11 +203,11 @@ priv fn cli_dot_blood_split_for(flavor: std.path.PathFlavor, db: str) -> Option<
             continue
         }
         if seg == "" || (count == 0 && !pr.is_abs && seg == ".") { continue }
-        if cli_is_dot_blood_segment(flavor, seg) {
+        if cli_is_dot_luce_segment(flavor, seg) {
             let root = if count == 0 {
                 if pr.is_abs { pr.root.clone() } else { "." }
             } else if pr.is_abs {
-                let root_has_sep = pr.root.len() > 0 && (if win { blood.drive_core.path_is_sep(pr.root.byte(pr.root.len() - 1)) } else { pr.root.byte(pr.root.len() - 1) == '/' })
+                let root_has_sep = pr.root.len() > 0 && (if win { luce.drive_core.path_is_sep(pr.root.byte(pr.root.len() - 1)) } else { pr.root.byte(pr.root.len() - 1) == '/' })
                 if root_has_sep { "${pr.root}$prefix" } else { "${pr.root}${sep}$prefix" }
             } else {
                 prefix.clone()
@@ -223,25 +223,25 @@ priv fn cli_dot_blood_split_for(flavor: std.path.PathFlavor, db: str) -> Option<
     if root_opt is .Some(root) { .Some((root, tail)) } else { .None }
 }
 
-priv fn cli_dot_blood_root_for(flavor: std.path.PathFlavor, db: str) -> Option<str> {
-    if cli_dot_blood_split_for(flavor, db) is .Some((root, _)) { .Some(root) } else { .None }
+priv fn cli_dot_luce_root_for(flavor: std.path.PathFlavor, db: str) -> Option<str> {
+    if cli_dot_luce_split_for(flavor, db) is .Some((root, _)) { .Some(root) } else { .None }
 }
 
 /// The directory whose `.luce/` store `db` names: `.` for `.luce/store-main` beside the working
 /// directory, a project root read off an absolute path, and None for a store that is not under a
 /// `.luce/` directory (an explicit `--db out/store` is never the implicit store this check guards).
-priv fn cli_dot_blood_root(db: str) -> Option<str> {
-    cli_dot_blood_root_for(std.path.host_flavor(), db)
+priv fn cli_dot_luce_root(db: str) -> Option<str> {
+    cli_dot_luce_root_for(std.path.host_flavor(), db)
 }
 
 /// Whether a store is already at `db`: a real directory on a system checkout, or a Mem tree's keys
 /// below it. A store that is there keeps its own verdict; this check only guards first use.
-priv fn cli_store_dir_exists(mut disk: blood.drive_core.Disk, db: str) -> bool needs { std.sys.LuceOs } {
+priv fn cli_store_dir_exists(mut disk: luce.drive_core.Disk, db: str) -> bool needs { std.sys.LuceOs } {
     if disk.is_system() {
         let here: bool = try { std.os.exists(db)? } catch { std.os.Errno { .. } => false }
         return here
     }
-    blood.drive_core.disk_entries(mut disk, db).len() > 0
+    luce.drive_core.disk_entries(mut disk, db).len() > 0
 }
 
 /// Whether the invocation names its store with `--db` (either spelling), which is a deliberate
@@ -260,20 +260,20 @@ priv struct NoProjectJson { priv ok: bool, priv error: str, priv message: str }
 /// `workspace.luce` or `package.luce` at or above it, and no store at `db` yet — instead of
 /// opening a fresh store and leaving an empty `.luce/` behind. None once the store exists, once the
 /// invocation names `--db` itself, and for `load`, which creates the store from the tree it names.
-pub fn cli_no_project_refusal(mut disk: blood.drive_core.Disk, db: str, argv: Vec<str>, fmt: blood.diag.RenderFormat, creates_store: bool) -> Option<blood.diag.Rendered> needs { std.sys.LuceOs } {
-    if creates_store || cli_argv_names_db(argv) { return Option<blood.diag.Rendered>.None }
-    let Option.Some(root) = cli_dot_blood_root(db) else { return Option<blood.diag.Rendered>.None }
-    if cli_store_dir_exists(mut disk, db) { return Option<blood.diag.Rendered>.None }
-    if blood.drive_core.pkg_root_above(mut disk, root) is Option.Some { return Option<blood.diag.Rendered>.None }
+pub fn cli_no_project_refusal(mut disk: luce.drive_core.Disk, db: str, argv: Vec<str>, fmt: luce.diag.RenderFormat, creates_store: bool) -> Option<luce.diag.Rendered> needs { std.sys.LuceOs } {
+    if creates_store || cli_argv_names_db(argv) { return Option<luce.diag.Rendered>.None }
+    let Option.Some(root) = cli_dot_luce_root(db) else { return Option<luce.diag.Rendered>.None }
+    if cli_store_dir_exists(mut disk, db) { return Option<luce.diag.Rendered>.None }
+    if luce.drive_core.pkg_root_above(mut disk, root) is Option.Some { return Option<luce.diag.Rendered>.None }
     Option.Some(render_no_project(root, fmt))
 }
 
-priv fn render_no_project(root: str, fmt: blood.diag.RenderFormat) -> blood.diag.Rendered needs { std.sys.LuceOs } {
-    let where: str = if root == "." { blood.drive_core.call_cwd() ?? "." } else { root.clone() }
+priv fn render_no_project(root: str, fmt: luce.diag.RenderFormat) -> luce.diag.Rendered needs { std.sys.LuceOs } {
+    let where: str = if root == "." { luce.drive_core.call_cwd() ?? "." } else { root.clone() }
     let message = "no Luce workspace or package found in $where (no workspace.luce or package.luce); pass --db DIR to read a stored branch"
     match fmt {
-        blood.diag.RenderFormat.Tty | blood.diag.RenderFormat.Compact => blood.diag.Rendered { text: "error: $message\n", code: 2u8 }
-        blood.diag.RenderFormat.Json => blood.diag.Rendered.json(NoProjectJson { ok: false, error: "no_project", message }, 2)
+        luce.diag.RenderFormat.Tty | luce.diag.RenderFormat.Compact => luce.diag.Rendered { text: "error: $message\n", code: 2u8 }
+        luce.diag.RenderFormat.Json => luce.diag.Rendered.json(NoProjectJson { ok: false, error: "no_project", message }, 2)
     }
 }
 
@@ -281,25 +281,25 @@ priv fn render_no_project(root: str, fmt: blood.diag.RenderFormat) -> blood.diag
 /// when the resolved store escapes that lexical parent, or when an uncreated path under `.luce/`
 /// crosses a symlink. Parent-directory symlinks above `.luce` (such as `alias_a -> a`) still match
 /// because both sides canonicalize that parent identically.
-priv fn cli_symlinked_store_refusal(disk: blood.drive_core.Disk, db: str, fmt: blood.diag.RenderFormat) -> Option<blood.diag.Rendered> needs { std.sys.LuceOs } {
-    if !disk.is_system() { return Option<blood.diag.Rendered>.None }
+priv fn cli_symlinked_store_refusal(disk: luce.drive_core.Disk, db: str, fmt: luce.diag.RenderFormat) -> Option<luce.diag.Rendered> needs { std.sys.LuceOs } {
+    if !disk.is_system() { return Option<luce.diag.Rendered>.None }
     let flavor = std.path.host_flavor()
-    let .Some((lex_raw, tail_segs)) = cli_dot_blood_split_for(flavor, db) else { return .None }
-    let dot_blood_seg = if tail_segs.len() > 0 { tail_segs[0].clone() } else { ".blood" }
-    let dot_blood = cli_join_rel_in(flavor, lex_raw, dot_blood_seg)
+    let .Some((lex_raw, tail_segs)) = cli_dot_luce_split_for(flavor, db) else { return .None }
+    let dot_luce_seg = if tail_segs.len() > 0 { tail_segs[0].clone() } else { ".luce" }
+    let dot_luce = cli_join_rel_in(flavor, lex_raw, dot_luce_seg)
     let escaped = false
-    if ws_kind_at(dot_blood) is .Some(std.sys.FileKind.Symlink) {
+    if ws_kind_at(dot_luce) is .Some(std.sys.FileKind.Symlink) {
         escaped = true
     } else if checkout_resolve(db) is .Some(real_db) {
         let lex_owner = checkout_dir_key(disk, lex_raw)
-        let real_owner = cli_dot_blood_root_for(flavor, real_db)
+        let real_owner = cli_dot_luce_root_for(flavor, real_db)
         let same = match lex_owner {
             Option.Some(lo) => cli_same_owner_in(flavor, lo, real_owner)
             Option.None => false
         }
         if !same { escaped = true }
     } else {
-        let dot_key = cli_collapse_path_key_for(flavor, dot_blood)
+        let dot_key = cli_collapse_path_key_for(flavor, dot_luce)
         let cur = cli_collapse_path_key_for(flavor, db)
         loop {
             if ws_kind_at(cur) is .Some(std.sys.FileKind.Symlink) { escaped = true; break }
@@ -308,28 +308,28 @@ priv fn cli_symlinked_store_refusal(disk: blood.drive_core.Disk, db: str, fmt: b
             cur = next
         }
     }
-    if !escaped { return Option<blood.diag.Rendered>.None }
+    if !escaped { return Option<luce.diag.Rendered>.None }
     let message = "refusing symlinked .luce/ store at $db; pass the target store path with --db DIR instead"
     let rendered = match fmt {
-        blood.diag.RenderFormat.Tty | blood.diag.RenderFormat.Compact => blood.diag.Rendered { text: "error: $message\n", code: 2u8 }
-        blood.diag.RenderFormat.Json => blood.diag.Rendered.json(NoProjectJson { ok: false, error: "symlinked_store", message }, 2)
+        luce.diag.RenderFormat.Tty | luce.diag.RenderFormat.Compact => luce.diag.Rendered { text: "error: $message\n", code: 2u8 }
+        luce.diag.RenderFormat.Json => luce.diag.Rendered.json(NoProjectJson { ok: false, error: "symlinked_store", message }, 2)
     }
-    Option<blood.diag.Rendered>.Some(rendered)
+    Option<luce.diag.Rendered>.Some(rendered)
 }
 
 priv const SLOT_DB_CONFLICT_MSG: str = "--slot cannot be used with --db or LUCE_DB"
 
-priv fn cli_slot_db_conflict_refusal(fmt: blood.diag.RenderFormat) -> blood.diag.Rendered {
+priv fn cli_slot_db_conflict_refusal(fmt: luce.diag.RenderFormat) -> luce.diag.Rendered {
     cli_usage_refusal(SLOT_DB_CONFLICT_MSG, fmt)
 }
 
 /// Validates a `--slot NAME` value against [[luce.host.is_valid_slot_name]].
 priv fn parse_slot_value(verb: str, raw: str) -> str fails { CliError } {
-    if blood.host.is_valid_slot_name(raw) { return raw.clone() }
+    if luce.host.is_valid_slot_name(raw) { return raw.clone() }
     fail .BadOperand {
         verb: verb.clone(),
         arg: raw.clone(),
-        want: "a --slot name (${blood.host.INVALID_SLOT_NAME_REASON})",
+        want: "a --slot name (${luce.host.INVALID_SLOT_NAME_REASON})",
     }
 }
 
@@ -347,7 +347,7 @@ priv enum CliStoreMissing {
 
 /// How [[cli_resolve_invocation_db]] reports an existing `<root>/.luce` entry.
 @derive(Copy)
-priv enum DotBloodWarn {
+priv enum DotLuceWarn {
     EmitStderr
     Collect
     Suppress
@@ -359,7 +359,7 @@ priv struct CliResolvedDb {
     priv warning: Option<str> = .None
 }
 
-priv fn workspace_store_error_code(err: blood.drive_core.WorkspaceStore.Error) -> str {
+priv fn workspace_store_error_code(err: luce.drive_core.WorkspaceStore.Error) -> str {
     match err {
         .CacheInsideCheckout => "cache_inside_checkout"
         .InvalidSlot => "invalid_slot"
@@ -370,25 +370,25 @@ priv fn workspace_store_error_code(err: blood.drive_core.WorkspaceStore.Error) -
 }
 
 priv fn render_workspace_store_error(
-    err: blood.drive_core.WorkspaceStore.Error,
-    fmt: blood.diag.RenderFormat,
-) -> blood.diag.Rendered {
+    err: luce.drive_core.WorkspaceStore.Error,
+    fmt: luce.diag.RenderFormat,
+) -> luce.diag.Rendered {
     let error = workspace_store_error_code(err)
     let message = err.message()
     match fmt {
-        .Tty | .Compact => blood.diag.Rendered { text: "error: $message\n", code: 2 }
-        .Json => blood.diag.Rendered.json(NoProjectJson { ok: false, error, message }, 2)
+        .Tty | .Compact => luce.diag.Rendered { text: "error: $message\n", code: 2 }
+        .Json => luce.diag.Rendered.json(NoProjectJson { ok: false, error, message }, 2)
     }
 }
 
-priv fn dot_blood_warning_text(root: str, fmt: blood.diag.RenderFormat) -> Option<str> needs { std.sys.LuceOs } {
-    if fmt is .Json || !blood.drive_core.has_dot_blood_entry(root) { return .None }
-    let dot_blood = std.path.join_in(std.path.host_flavor(), root, ".blood")
-    .Some("warning: ignoring ${std.text.fmt_quoted(dot_blood)} for the workspace store; default stores live in the user cache")
+priv fn dot_luce_warning_text(root: str, fmt: luce.diag.RenderFormat) -> Option<str> needs { std.sys.LuceOs } {
+    if fmt is .Json || !luce.drive_core.has_dot_luce_entry(root) { return .None }
+    let dot_luce = std.path.join_in(std.path.host_flavor(), root, ".luce")
+    .Some("warning: ignoring ${std.text.fmt_quoted(dot_luce)} for the workspace store; default stores live in the user cache")
 }
 
 priv fn cli_invocation_checkout_root(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     inv: CliInvocation,
     root_override: Option<str>,
     launch_dir: str,
@@ -401,7 +401,7 @@ priv fn cli_invocation_checkout_root(
 }
 
 priv fn cli_invocation_boundary_root(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     project_root: Option<str>,
     launch_dir: str,
 ) -> Option<str> needs { std.sys.LuceOs } {
@@ -409,14 +409,14 @@ priv fn cli_invocation_boundary_root(
         return match (try std.os.physical_path(root)) {
             .Ok(phys) => .Some(
                 query_v2_cwd_root_from(mut disk, phys)
-                    ?? blood.drive_core.pkg_nearest_git_root(mut disk, phys)
+                    ?? luce.drive_core.pkg_nearest_git_root(mut disk, phys)
                     ?? phys
             )
             .Err(_) => .Some(root.clone())
         }
     }
     if (try std.os.physical_path(launch_dir)) is .Ok(phys_cwd) {
-        return blood.drive_core.pkg_nearest_git_root(mut disk, phys_cwd)
+        return luce.drive_core.pkg_nearest_git_root(mut disk, phys_cwd)
     }
     .None
 }
@@ -424,28 +424,28 @@ priv fn cli_invocation_boundary_root(
 priv fn cli_check_cache_path_outside(
     dir: str,
     root: Option<str>,
-    scope: blood.drive_core.CheckoutScope,
-    fmt: blood.diag.RenderFormat,
-) -> Option<blood.diag.Rendered> needs { std.sys.LuceOs } {
+    scope: luce.drive_core.CheckoutScope,
+    fmt: luce.diag.RenderFormat,
+) -> Option<luce.diag.Rendered> needs { std.sys.LuceOs } {
     if root is .Some(boundary) {
-        if (try blood.drive_core.check_cache_outside_checkout(dir, boundary, scope)) is .Err(err) {
+        if (try luce.drive_core.check_cache_outside_checkout(dir, boundary, scope)) is .Err(err) {
             return .Some(render_workspace_store_error(err, fmt))
         }
     }
     .None
 }
 
-priv fn cli_invalid_cache_path_refusal(raw: str, fmt: blood.diag.RenderFormat) -> blood.diag.Rendered {
-    render_workspace_store_error(.Unusable { path: raw.clone(), reason: blood.host.INVALID_CACHE_PATH_REASON }, fmt)
+priv fn cli_invalid_cache_path_refusal(raw: str, fmt: luce.diag.RenderFormat) -> luce.diag.Rendered {
+    render_workspace_store_error(.Unusable { path: raw.clone(), reason: luce.host.INVALID_CACHE_PATH_REASON }, fmt)
 }
 
 priv fn cli_check_one_cache_override(
     flavor: std.path.PathFlavor,
     raw: str,
     root: Option<str>,
-    fmt: blood.diag.RenderFormat,
-) -> Option<blood.diag.Rendered> needs { std.sys.LuceOs } {
-    let .Some(clean) = blood.host.cache_override_dir(flavor, raw) else {
+    fmt: luce.diag.RenderFormat,
+) -> Option<luce.diag.Rendered> needs { std.sys.LuceOs } {
+    let .Some(clean) = luce.host.cache_override_dir(flavor, raw) else {
         return .Some(cli_invalid_cache_path_refusal(raw, fmt))
     }
     cli_check_cache_path_outside(clean, root, .GitWorktree, fmt)
@@ -453,17 +453,17 @@ priv fn cli_check_one_cache_override(
 
 /// Whether `LUCE_OBJ_CACHE` holds a non-blank value, including `0`/`off`/`none` opt-outs.
 priv fn obj_cache_explicit() -> bool needs { std.sys.LuceOs } {
-    blood.drive_core.env_text("LUCE_OBJ_CACHE").trim() != ""
+    luce.drive_core.env_text("LUCE_OBJ_CACHE").trim() != ""
 }
 
 priv fn obj_cache_outside_boundary(
     dir: str,
     boundary: str,
-    scope: blood.drive_core.CheckoutScope,
+    scope: luce.drive_core.CheckoutScope,
     label: str,
 ) -> bool needs { std.sys.LuceOs } {
     try {
-        blood.drive_core.check_cache_outside_checkout(dir, boundary, scope)?
+        luce.drive_core.check_cache_outside_checkout(dir, boundary, scope)?
         true
     } catch {
         err => {
@@ -477,18 +477,18 @@ priv fn obj_cache_outside_boundary(
 /// lies inside `checkout_root` or the current working directory's enclosing checkout (or enclosing
 /// git work tree for explicit `LUCE_OBJ_CACHE` and `LUCE_CACHE_DIR` overrides).
 priv fn guarded_host_obj_cache_dir(checkout_root: Option<str>) -> Option<str> {
-    let .Some(dir) = blood.emit.emit_host_obj_cache_dir() else { return .None }
+    let .Some(dir) = luce.emit.emit_host_obj_cache_dir() else { return .None }
     provide { std.sys.LuceOs } {
-        let env = provide { std.sys.SystemEnv } { blood.host.CacheEnv.from_env() }
-        let is_obj_override = blood.emit.emit_host_obj_cache_select(blood.drive_core.env_text("LUCE_OBJ_CACHE"), env) is .Override
-        let scope: blood.drive_core.CheckoutScope = if is_obj_override || env.cache_dir != "" { .GitWorktree } else { .Project }
+        let env = provide { std.sys.SystemEnv } { luce.host.CacheEnv.from_env() }
+        let is_obj_override = luce.emit.emit_host_obj_cache_select(luce.drive_core.env_text("LUCE_OBJ_CACHE"), env) is .Override
+        let scope: luce.drive_core.CheckoutScope = if is_obj_override || env.cache_dir != "" { .GitWorktree } else { .Project }
         let label = if is_obj_override { "LUCE_OBJ_CACHE" } else { "object cache" }
         if checkout_root is .Some(root) && !obj_cache_outside_boundary(dir, root, scope, label) { return .None }
-        if blood.drive_core.call_cwd() is .Some(cwd) && cwd != "" {
-            let disk = blood.drive_core.system_disk()
-            let boundary: Option<str> = match blood.drive_core.pkg_root_above(mut disk, cwd) {
+        if luce.drive_core.call_cwd() is .Some(cwd) && cwd != "" {
+            let disk = luce.drive_core.system_disk()
+            let boundary: Option<str> = match luce.drive_core.pkg_root_above(mut disk, cwd) {
                 .Some(root) => .Some(root)
-                .None => if scope is .GitWorktree { blood.drive_core.pkg_nearest_git_root(mut disk, cwd) } else { .None }
+                .None => if scope is .GitWorktree { luce.drive_core.pkg_nearest_git_root(mut disk, cwd) } else { .None }
             }
             if boundary is .Some(root) && !obj_cache_outside_boundary(dir, root, scope, label) { return .None }
         }
@@ -498,26 +498,26 @@ priv fn guarded_host_obj_cache_dir(checkout_root: Option<str>) -> Option<str> {
 
 priv fn cli_check_cache_dir_override(
     root: Option<str>,
-    fmt: blood.diag.RenderFormat,
-) -> Option<blood.diag.Rendered> needs { std.sys.LuceOs } {
-    let env = provide { std.sys.SystemEnv } { blood.host.CacheEnv.from_env() }
+    fmt: luce.diag.RenderFormat,
+) -> Option<luce.diag.Rendered> needs { std.sys.LuceOs } {
+    let env = provide { std.sys.SystemEnv } { luce.host.CacheEnv.from_env() }
     if env.cache_dir != "" {
         if cli_check_one_cache_override(env.flavor, env.cache_dir, root, fmt) is .Some(refusal) {
             return .Some(refusal)
         }
     }
-    let pkg_raw = blood.drive_core.env_text("LUCE_PKG_CACHE")
+    let pkg_raw = luce.drive_core.env_text("LUCE_PKG_CACHE")
     if pkg_raw != "" {
         if cli_check_one_cache_override(env.flavor, pkg_raw, root, fmt) is .Some(refusal) {
             return .Some(refusal)
         }
     }
-    let obj_raw = blood.drive_core.env_text("LUCE_OBJ_CACHE")
-    match blood.emit.emit_host_obj_cache_select(obj_raw, env) {
+    let obj_raw = luce.drive_core.env_text("LUCE_OBJ_CACHE")
+    match luce.emit.emit_host_obj_cache_select(obj_raw, env) {
         .Invalid => .Some(cli_invalid_cache_path_refusal(obj_raw, fmt))
         .Override(dir) => cli_check_cache_path_outside(dir, root, .GitWorktree, fmt)
         .Default { dir, .. } => {
-            let scope: blood.drive_core.CheckoutScope = if env.cache_dir != "" { .GitWorktree } else { .Project }
+            let scope: luce.drive_core.CheckoutScope = if env.cache_dir != "" { .GitWorktree } else { .Project }
             cli_check_cache_path_outside(dir, root, scope, fmt)
         }
         .Disabled => .None
@@ -528,10 +528,10 @@ priv fn cli_check_env_db_boundary(
     db: str,
     db_from_env: bool,
     boundary: str,
-    fmt: blood.diag.RenderFormat,
-) -> Option<blood.diag.Rendered> needs { std.sys.LuceOs } {
+    fmt: luce.diag.RenderFormat,
+) -> Option<luce.diag.Rendered> needs { std.sys.LuceOs } {
     if db_from_env {
-        if (try blood.drive_core.check_cache_outside_checkout(db, boundary, .GitWorktree)) is .Err(err) {
+        if (try luce.drive_core.check_cache_outside_checkout(db, boundary, .GitWorktree)) is .Err(err) {
             return .Some(render_workspace_store_error(err, fmt))
         }
     }
@@ -542,8 +542,8 @@ priv fn cli_check_explicit_db_boundary(
     db: str,
     db_from_env: bool,
     boundary: str,
-    fmt: blood.diag.RenderFormat,
-) -> Option<blood.diag.Rendered> needs { std.sys.LuceOs } {
+    fmt: luce.diag.RenderFormat,
+) -> Option<luce.diag.Rendered> needs { std.sys.LuceOs } {
     if cli_check_env_db_boundary(db, db_from_env, boundary, fmt) is .Some(refusal) {
         return .Some(refusal)
     }
@@ -554,17 +554,17 @@ priv fn cli_check_explicit_db_boundary(
 /// the implicit user-cache workspace store (`inv.db == ""`), and in-process test callers that pass
 /// a non-empty `default_db` with `db_explicit: false`.
 priv fn cli_resolve_invocation_db(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     inv: CliInvocation,
-    access: blood.host.CacheAccess,
+    access: luce.host.CacheAccess,
     missing: CliStoreMissing,
-    warn: DotBloodWarn,
+    warn: DotLuceWarn,
     root_override: Option<str> = .None,
-) -> Result<CliResolvedDb, blood.diag.Rendered> needs { std.sys.LuceOs } {
+) -> Result<CliResolvedDb, luce.diag.Rendered> needs { std.sys.LuceOs } {
     if inv.slot is .Some && (inv.db_explicit || inv.db != "") {
         return .Err(cli_slot_db_conflict_refusal(inv.format))
     }
-    let launch_dir = blood.drive_core.call_cwd() ?? "."
+    let launch_dir = luce.drive_core.call_cwd() ?? "."
     let project_root = cli_invocation_checkout_root(mut disk, inv, root_override, launch_dir)
     let (boundary_root, extra_project_root): (Option<str>, Option<str>) = if disk.is_system() {
         let br = cli_invocation_boundary_root(mut disk, project_root, launch_dir)
@@ -627,7 +627,7 @@ priv fn cli_resolve_invocation_db(
                 .Require | .AbsentEmpty => .Err(render_no_project(launch_dir, inv.format))
             }
         }
-        let store = match (try blood.drive_core.WorkspaceStore.resolve(root, inv.slot, access, .None, boundary_root)) {
+        let store = match (try luce.drive_core.WorkspaceStore.resolve(root, inv.slot, access, .None, boundary_root)) {
             .Ok(ws) => ws
             .Err(err) => return .Err(render_workspace_store_error(err, inv.format))
         }
@@ -637,8 +637,8 @@ priv fn cli_resolve_invocation_db(
                 .Require => {
                     let message = "no workspace store found for ${std.text.fmt_quoted(root)} (run without --frozen to initialize)"
                     let rendered = match inv.format {
-                        .Tty | .Compact => blood.diag.Rendered { text: "error: $message\n", code: 2 }
-                        .Json => blood.diag.Rendered.json(NoProjectJson { ok: false, error: "no_store", message }, 2)
+                        .Tty | .Compact => luce.diag.Rendered { text: "error: $message\n", code: 2 }
+                        .Json => luce.diag.Rendered.json(NoProjectJson { ok: false, error: "no_store", message }, 2)
                     }
                     .Err(rendered)
                 }
@@ -647,12 +647,12 @@ priv fn cli_resolve_invocation_db(
         let warning: Option<str> = match warn {
             .Suppress => .None
             .EmitStderr => {
-                if dot_blood_warning_text(root, inv.format) is .Some(msg) {
+                if dot_luce_warning_text(root, inv.format) is .Some(msg) {
                     std.os.write_stderr("$msg\n")
                 }
                 .None
             }
-            .Collect => dot_blood_warning_text(root, inv.format)
+            .Collect => dot_luce_warning_text(root, inv.format)
         }
         return .Ok(CliResolvedDb { db: store.store_dir, warning })
     }
@@ -672,7 +672,7 @@ priv fn lsp_resolve_default_db(
     slot: Option<str>,
     cache_root: Option<str>,
 ) -> str needs { std.sys.LuceOs } {
-    match (try blood.drive_core.WorkspaceStore.resolve(root, slot, .ReadOnly, cache_root)) {
+    match (try luce.drive_core.WorkspaceStore.resolve(root, slot, .ReadOnly, cache_root)) {
         .Ok(ws) => if ws.state is .Existing { ws.store_dir } else { "" }
         .Err(err) => {
             std.os.write_stderr("luce lsp: ${err.message()}; using scratch store\n")
@@ -682,7 +682,7 @@ priv fn lsp_resolve_default_db(
 }
 
 priv fn lsp_check_env_db(root: str, db: str) -> str needs { std.sys.LuceOs } {
-    match (try blood.drive_core.check_cache_outside_checkout(db, root, .GitWorktree)) {
+    match (try luce.drive_core.check_cache_outside_checkout(db, root, .GitWorktree)) {
         .Ok(_) => db.clone()
         .Err(err) => {
             std.os.write_stderr("luce lsp: ${err.message()}; using scratch store\n")
@@ -697,7 +697,7 @@ priv fn lsp_check_env_db(root: str, db: str) -> str needs { std.sys.LuceOs } {
 priv fn std_store_exe_suffix(exe_path: str) -> Option<str> {
     let slash: Option<u64> = Option<u64>.None
     for i in 0..exe_path.len() {
-        if blood.drive_core.path_is_sep(exe_path.byte(i)) { slash = Option<u64>.Some(i) }
+        if luce.drive_core.path_is_sep(exe_path.byte(i)) { slash = Option<u64>.Some(i) }
     }
     let base: str = match slash {
         Option.Some(at) => exe_path[at + 1u64..exe_path.len()].clone()
@@ -710,19 +710,19 @@ priv fn std_store_exe_suffix(exe_path: str) -> Option<str> {
             base = base[0u64..base.len() - win_ext.len()].clone()
         }
     }
-    if base.len() <= 6u64 || !base.starts_with("blood-") { return Option<str>.None }
-    Option<str>.Some { value: base[6u64..base.len()].clone() }
+    if base.len() <= 5u64 || !base.starts_with("luce-") { return Option<str>.None }
+    Option<str>.Some { value: base[5u64..base.len()].clone() }
 }
 
 priv struct StdStorePrefixes { priv bin_prefix: str, priv share_prefix: str }
 
 priv fn std_store_prefixes(exe_path: str) -> StdStorePrefixes {
     let dir = cli_dir_of(exe_path)
-    let is_root = dir == "/" || dir == "\\" || blood.drive_core.path_is_drive_root(dir) || blood.drive_core.path_is_unc_root(dir)
+    let is_root = dir == "/" || dir == "\\" || luce.drive_core.path_is_drive_root(dir) || luce.drive_core.path_is_unc_root(dir)
     let sep = if dir.contains("\\") && !dir.contains("/") { "\\" } else { "/" }
-    let glue = if dir.len() > 0 && blood.drive_core.path_is_sep(dir.byte(dir.len() - 1)) { "" } else { sep.clone() }
+    let glue = if dir.len() > 0 && luce.drive_core.path_is_sep(dir.byte(dir.len() - 1)) { "" } else { sep.clone() }
     let bin_prefix = "${dir}${glue}"
-    let share_prefix = if is_root { "${dir}${glue}share${sep}blood${sep}" } else { "${dir}${sep}..${sep}share${sep}blood${sep}" }
+    let share_prefix = if is_root { "${dir}${glue}share${sep}luce${sep}" } else { "${dir}${sep}..${sep}share${sep}luce${sep}" }
     StdStorePrefixes { bin_prefix, share_prefix }
 }
 
@@ -801,13 +801,13 @@ priv fn std_store_is_transient_sharing(target_os: u8, code: i32) -> bool {
     target_os == 2u8 && (code == std.os.EACCES || code == std.os.EBUSY || code == std.os.EPERM)
 }
 
-priv fn probe_std_store_dir(mut disk: blood.drive_core.Disk, local: str, path: str) -> StdStoreProbe needs { std.sys.LuceOs } {
+priv fn probe_std_store_dir(mut disk: luce.drive_core.Disk, local: str, path: str) -> StdStoreProbe needs { std.sys.LuceOs } {
     // A K2 sysroot is identified solely by its manifest.
     let _: () = try {
-        let _ = blood.drive_core.disk_size(mut disk, "$path/$K2_MANIFEST_NAME")?
+        let _ = luce.drive_core.disk_size(mut disk, "$path/$K2_MANIFEST_NAME")?
     } catch {
         NotFound {} => return StdStoreProbe.Absent
-        blood.drive_core.IoFailed { path: err_path, code } => {
+        luce.drive_core.IoFailed { path: err_path, code } => {
             if std_store_is_absent_errno(code) { return StdStoreProbe.Absent }
             return StdStoreProbe.Failed { path: err_path, code }
         }
@@ -818,27 +818,27 @@ priv fn probe_std_store_dir(mut disk: blood.drive_core.Disk, local: str, path: s
     if canon != local { StdStoreProbe.Found { path: canon } } else { StdStoreProbe.SameAsLocal }
 }
 
-priv fn read_std_store_current_once(mut disk: blood.drive_core.Disk, ptr_path: str) -> CurrentPtrRead {
+priv fn read_std_store_current_once(mut disk: luce.drive_core.Disk, ptr_path: str) -> CurrentPtrRead {
     let size: u64 = try {
-        blood.drive_core.disk_size(mut disk, ptr_path)?
+        luce.drive_core.disk_size(mut disk, ptr_path)?
     } catch {
         NotFound {} => return CurrentPtrRead.Absent
-        blood.drive_core.IoFailed { path: err_path, code } => {
+        luce.drive_core.IoFailed { path: err_path, code } => {
             if std_store_is_absent_errno(code) { return CurrentPtrRead.Absent }
             return CurrentPtrRead.Failed { path: err_path, code }
         }
     }
     if size == 0u64 || size > 512u64 { return CurrentPtrRead.Absent }
     let raw: Vec<u8> = try {
-        blood.drive_core.disk_read(mut disk, ptr_path)?
+        luce.drive_core.disk_read(mut disk, ptr_path)?
     } catch {
         NotFound {} => return CurrentPtrRead.Absent
-        blood.drive_core.IoFailed { path: err_path, code } => {
+        luce.drive_core.IoFailed { path: err_path, code } => {
             if std_store_is_absent_errno(code) { return CurrentPtrRead.Absent }
             return CurrentPtrRead.Failed { path: err_path, code }
         }
     }
-    let decoded = try { bytes_to_utf8(raw)? } catch { blood.drive_core.Corrupt { .. } => return CurrentPtrRead.Absent }
+    let decoded = try { bytes_to_utf8(raw)? } catch { luce.drive_core.Corrupt { .. } => return CurrentPtrRead.Absent }
     CurrentPtrRead.Text { value: decoded }
 }
 
@@ -864,7 +864,7 @@ priv fn read_std_store_current_with(
     CurrentPtrRead.Absent
 }
 
-priv fn read_std_store_current_text(mut disk: blood.drive_core.Disk, ptr_path: str) -> CurrentPtrRead needs { std.sys.LuceOs } {
+priv fn read_std_store_current_text(mut disk: luce.drive_core.Disk, ptr_path: str) -> CurrentPtrRead needs { std.sys.LuceOs } {
     read_std_store_current_with(
         std.os.target_os(),
         |_attempt: u64| -> CurrentPtrRead { read_std_store_current_once(mut disk, ptr_path) },
@@ -872,7 +872,7 @@ priv fn read_std_store_current_text(mut disk: blood.drive_core.Disk, ptr_path: s
     )
 }
 
-priv fn probe_std_store_current(mut disk: blood.drive_core.Disk, local: str, base_prefix: str) -> StdStoreProbe needs { std.sys.LuceOs } {
+priv fn probe_std_store_current(mut disk: luce.drive_core.Disk, local: str, base_prefix: str) -> StdStoreProbe needs { std.sys.LuceOs } {
     let ptr_path = "${base_prefix}std-store.current"
     let raw = match read_std_store_current_text(mut disk, ptr_path) {
         CurrentPtrRead.Text { value } => value
@@ -890,7 +890,7 @@ priv fn probe_std_store_current(mut disk: blood.drive_core.Disk, local: str, bas
 /// 3. `{<bin>,<share>}/std-store`
 /// Fails closed with `IoFailed` when any probed pointer or store exists with permission/I/O errors
 /// instead of silently falling back. (`LUCE_STD_STORE` is checked ahead of this in `resolve_std_store`.)
-pub fn resolve_std_store_for(mut disk: blood.drive_core.Disk, local_db: str, exe_path: str) -> Option<str> needs { std.sys.LuceOs } fails { blood.drive_core.IoFailed } {
+pub fn resolve_std_store_for(mut disk: luce.drive_core.Disk, local_db: str, exe_path: str) -> Option<str> needs { std.sys.LuceOs } fails { luce.drive_core.IoFailed } {
     let resolved = provide { std.sys.SystemFs } { std.sys.Fs.resolve(exe_path) ?? exe_path.clone() }
     let exes: Vec<str> = [resolved.clone()]
     if resolved != exe_path { exes.push(exe_path.clone()) }
@@ -902,12 +902,12 @@ pub fn resolve_std_store_for(mut disk: blood.drive_core.Disk, local_db: str, exe
             let pref = std_store_prefixes(ep)
             match probe_std_store_dir(mut disk, local, "${pref.bin_prefix}std-store-$suffix") {
                 StdStoreProbe.Found { path } => return Option.Some(path)
-                StdStoreProbe.Failed { path, code } => fail blood.drive_core.IoFailed { path, code }
+                StdStoreProbe.Failed { path, code } => fail luce.drive_core.IoFailed { path, code }
                 StdStoreProbe.Absent | StdStoreProbe.SameAsLocal => ()
             }
             match probe_std_store_dir(mut disk, local, "${pref.share_prefix}std-store-$suffix") {
                 StdStoreProbe.Found { path } => return Option.Some(path)
-                StdStoreProbe.Failed { path, code } => fail blood.drive_core.IoFailed { path, code }
+                StdStoreProbe.Failed { path, code } => fail luce.drive_core.IoFailed { path, code }
                 StdStoreProbe.Absent | StdStoreProbe.SameAsLocal => ()
             }
         }
@@ -918,12 +918,12 @@ pub fn resolve_std_store_for(mut disk: blood.drive_core.Disk, local_db: str, exe
         let pref = std_store_prefixes(ep)
         match probe_std_store_current(mut disk, local, pref.bin_prefix) {
             StdStoreProbe.Found { path } => return Option.Some(path)
-            StdStoreProbe.Failed { path, code } => fail blood.drive_core.IoFailed { path, code }
+            StdStoreProbe.Failed { path, code } => fail luce.drive_core.IoFailed { path, code }
             StdStoreProbe.Absent | StdStoreProbe.SameAsLocal => ()
         }
         match probe_std_store_current(mut disk, local, pref.share_prefix) {
             StdStoreProbe.Found { path } => return Option.Some(path)
-            StdStoreProbe.Failed { path, code } => fail blood.drive_core.IoFailed { path, code }
+            StdStoreProbe.Failed { path, code } => fail luce.drive_core.IoFailed { path, code }
             StdStoreProbe.Absent | StdStoreProbe.SameAsLocal => ()
         }
     }
@@ -933,12 +933,12 @@ pub fn resolve_std_store_for(mut disk: blood.drive_core.Disk, local_db: str, exe
         let pref = std_store_prefixes(ep)
         match probe_std_store_dir(mut disk, local, "${pref.bin_prefix}std-store") {
             StdStoreProbe.Found { path } => return Option.Some(path)
-            StdStoreProbe.Failed { path, code } => fail blood.drive_core.IoFailed { path, code }
+            StdStoreProbe.Failed { path, code } => fail luce.drive_core.IoFailed { path, code }
             StdStoreProbe.Absent | StdStoreProbe.SameAsLocal => ()
         }
         match probe_std_store_dir(mut disk, local, "${pref.share_prefix}std-store") {
             StdStoreProbe.Found { path } => return Option.Some(path)
-            StdStoreProbe.Failed { path, code } => fail blood.drive_core.IoFailed { path, code }
+            StdStoreProbe.Failed { path, code } => fail luce.drive_core.IoFailed { path, code }
             StdStoreProbe.Absent | StdStoreProbe.SameAsLocal => ()
         }
     }
@@ -950,17 +950,17 @@ pub fn resolve_std_store_for(mut disk: blood.drive_core.Disk, local_db: str, exe
 /// [[luce.drive_core.env_value_disabled]] disables mounting. Any other override is probed using
 /// the trimmed path and fails closed if absent or unreadable instead of silently falling back to
 /// an unrelated store.
-pub fn resolve_std_store_with(mut disk: blood.drive_core.Disk, local_db: str, env_override: Option<str>, exe_path: Option<str>) -> Option<str> needs { std.sys.LuceOs } fails { blood.drive_core.IoFailed } {
+pub fn resolve_std_store_with(mut disk: luce.drive_core.Disk, local_db: str, env_override: Option<str>, exe_path: Option<str>) -> Option<str> needs { std.sys.LuceOs } fails { luce.drive_core.IoFailed } {
     match env_override {
         Option.Some(value) => {
             let trimmed = value.trim()
-            if trimmed == "" || blood.drive_core.env_value_disabled(trimmed) { return Option.None }
+            if trimmed == "" || luce.drive_core.env_value_disabled(trimmed) { return Option.None }
             let local = provide { std.sys.SystemFs } { std.sys.Fs.resolve(local_db) ?? local_db.clone() }
             match probe_std_store_dir(mut disk, local, trimmed) {
                 StdStoreProbe.Found { path } => Option.Some(path)
                 StdStoreProbe.SameAsLocal => Option.None
-                StdStoreProbe.Absent => fail blood.drive_core.IoFailed { path: "LUCE_STD_STORE='$trimmed' (missing K2 manifest $K2_MANIFEST_NAME)", code: std.os.ENOENT }
-                StdStoreProbe.Failed { path, code } => fail blood.drive_core.IoFailed { path: "LUCE_STD_STORE ($path)", code }
+                StdStoreProbe.Absent => fail luce.drive_core.IoFailed { path: "LUCE_STD_STORE='$trimmed' (missing K2 manifest $K2_MANIFEST_NAME)", code: std.os.ENOENT }
+                StdStoreProbe.Failed { path, code } => fail luce.drive_core.IoFailed { path: "LUCE_STD_STORE ($path)", code }
             }
         }
         Option.None => {
@@ -978,17 +978,17 @@ pub fn std_store_env_override() -> Option<str> needs { std.sys.LuceOs } {
     provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_STD_STORE") }
 }
 
-pub fn resolve_std_store(mut disk: blood.drive_core.Disk, local_db: str) -> Option<str> needs { std.sys.LuceOs } fails { blood.drive_core.IoFailed } {
+pub fn resolve_std_store(mut disk: luce.drive_core.Disk, local_db: str) -> Option<str> needs { std.sys.LuceOs } fails { luce.drive_core.IoFailed } {
     if !disk.is_system() { return Option.None }
-    if blood.drive_core.pkg_root_above(mut disk, ".") is Option.Some(root)
-        && (cli_read_text_opt(mut disk, "$root/std/package.luce") is Option.Some || cli_read_text_opt(mut disk, "$root/std/package.blood") is Option.Some) { return Option.None }
+    if luce.drive_core.pkg_root_above(mut disk, ".") is Option.Some(root)
+        && (cli_read_text_opt(mut disk, "$root/std/package.luce") is Option.Some || cli_read_text_opt(mut disk, "$root/std/package.luce") is Option.Some) { return Option.None }
     let env_override = std_store_env_override()
-    let exe = if env_override is Option.Some { Option<str>.None } else { blood.drive_core.self_image_path() }
+    let exe = if env_override is Option.Some { Option<str>.None } else { luce.drive_core.self_image_path() }
     resolve_std_store_with(mut disk, local_db, env_override, exe)?
 }
 
 @derive(Copy, Eq)
-priv enum OutStemMode { Plain, StripRaw, BloodFile }
+priv enum OutStemMode { Plain, StripRaw, LuceFile }
 
 /// Base filename stem derived from a build `entry` when `-o` is omitted:
 /// - `LuceFile`: strips the trailing `.luce` from a single-segment filename (`r#foo.luce` ->
@@ -1002,14 +1002,14 @@ priv enum OutStemMode { Plain, StripRaw, BloodFile }
 /// path-separator strings so a malformed entry can never direct output outside the working directory.
 priv fn cli_build_default_out_stem(entry: str, mode: OutStemMode = .StripRaw) -> Option<str> {
     let trimmed = entry.trim()
-    if trimmed == "" || trimmed == ".blood" || trimmed.contains("/") || trimmed.contains("\\")
-        || blood.drive_core.path_is_drive_prefix(trimmed)
+    if trimmed == "" || trimmed == ".luce" || trimmed.contains("/") || trimmed.contains("\\")
+        || luce.drive_core.path_is_drive_prefix(trimmed)
     {
         return .None
     }
-    if mode is .BloodFile {
-        if (trimmed.ends_with(".luce") && trimmed.len() <= 5) || (trimmed.ends_with(".blood") && trimmed.len() <= 6) || (!trimmed.ends_with(".luce") && !trimmed.ends_with(".blood")) { return .None }
-        let stem = trimmed[0..trimmed.len() - 6].trim()
+    if mode is .LuceFile {
+        if !trimmed.ends_with(".luce") || trimmed.len() <= 5 { return .None }
+        let stem = trimmed[0..trimmed.len() - 5].trim()
         return if stem != "" && !stem.contains(".") && new_reserved_win_device(stem) is .None { .Some(stem) } else { .None }
     }
     let stem_src = if mode is .Plain { trimmed } else { normalize_raw_ident_path(trimmed) }
@@ -1033,19 +1033,19 @@ priv fn cli_build_default_out_stem(entry: str, mode: OutStemMode = .StripRaw) ->
 /// Default `-o` output path for `luce build` when omitted, reusing `TargetProfile` extensions.
 /// `--emit-ir` exports a directory (removing stale shards and `native/`) and requires an explicit
 /// `-o DIR`, so it never gets an implicit path here.
-priv fn cli_build_default_out(entry: str, kind: blood.drive_core.LinkKind, target: str, mode: OutStemMode = .StripRaw) -> Option<str> {
+priv fn cli_build_default_out(entry: str, kind: luce.drive_core.LinkKind, target: str, mode: OutStemMode = .StripRaw) -> Option<str> {
     let stem = cli_build_default_out_stem(entry, mode) ?? return .None
-    let prof: compiler.TargetProfile = match (try blood.drive_core.Target.parse_or_host(target)).ok() {
+    let prof: compiler.TargetProfile = match (try luce.drive_core.Target.parse_or_host(target)).ok() {
         Option.Some(t) => t.profile()
-        Option.None => blood.drive_core.host_target().profile()
+        Option.None => luce.drive_core.host_target().profile()
     }
     let name: str = match kind {
-        blood.drive_core.LinkKind.Executable | blood.drive_core.LinkKind.HostExport => "$stem${prof.exe_ext()}"
-        blood.drive_core.LinkKind.Dylib | blood.drive_core.LinkKind.CDylib => match prof.obj_format {
+        luce.drive_core.LinkKind.Executable | luce.drive_core.LinkKind.HostExport => "$stem${prof.exe_ext()}"
+        luce.drive_core.LinkKind.Dylib | luce.drive_core.LinkKind.CDylib => match prof.obj_format {
             compiler.ObjFormat.Wasm | compiler.ObjFormat.Coff => "$stem${prof.dylib_ext()}"
             compiler.ObjFormat.MachO | compiler.ObjFormat.Elf => "lib$stem${prof.dylib_ext()}"
         }
-        blood.drive_core.LinkKind.StaticLib => match prof.obj_format {
+        luce.drive_core.LinkKind.StaticLib => match prof.obj_format {
             compiler.ObjFormat.Coff => "$stem.lib"
             compiler.ObjFormat.MachO | compiler.ObjFormat.Elf | compiler.ObjFormat.Wasm => "lib$stem.a"
         }
@@ -1061,7 +1061,7 @@ priv fn cli_manifest_display_path(dir: str, file: str) -> str {
 /// Starting directory for resolving an omitted `luce build` entry: `.` when the working directory
 /// sits inside the selected checkout `root` (so a workspace member or its subdirectory reads its
 /// own nearest `package.luce`), else `root` (e.g. an explicit `--db` pointing at another checkout).
-priv fn cli_build_launch_dir(mut disk: blood.drive_core.Disk, root: str) -> str needs { std.sys.LuceOs } {
+priv fn cli_build_launch_dir(mut disk: luce.drive_core.Disk, root: str) -> str needs { std.sys.LuceOs } {
     match query_v2_cwd_root_from(mut disk, ".") {
         Option.Some(here) => {
             let root_key = checkout_dir_key(disk, root) ?? root.clone()
@@ -1073,7 +1073,7 @@ priv fn cli_build_launch_dir(mut disk: blood.drive_core.Disk, root: str) -> str 
 
 /// Whether `path` resolves to an existing regular file (following symlinks on system disks;
 /// rejecting directories and dangling symlinks).
-priv fn cli_disk_is_regular_file(disk: blood.drive_core.Disk, path: str) -> bool needs { std.sys.LuceOs } {
+priv fn cli_disk_is_regular_file(disk: luce.drive_core.Disk, path: str) -> bool needs { std.sys.LuceOs } {
     if disk.is_system() { return provide { std.sys.SystemFs } { qv2_fs_is_regular_file(path) } }
     qv2_mem_has_file(disk, path)
 }
@@ -1081,13 +1081,13 @@ priv fn cli_disk_is_regular_file(disk: blood.drive_core.Disk, path: str) -> bool
 /// Whether single-segment `rel` is an active, non-symlink `workspace.luce` member directory
 /// holding a regular (non-symlink) `package.luce` under `base_dir`, matching workspace
 /// discovery's own rules.
-priv fn cli_is_workspace_member_dir(mut disk: blood.drive_core.Disk, base_dir: str, rel: str) -> bool needs { std.sys.LuceOs } {
-    let ws_path = blood.drive_core.pkg_ws_manifest_path(mut disk, base_dir)
-    let .Ok(ws) = try blood.drive_core.pkg_read_workspace(mut disk, ws_path) else { return false }
+priv fn cli_is_workspace_member_dir(mut disk: luce.drive_core.Disk, base_dir: str, rel: str) -> bool needs { std.sys.LuceOs } {
+    let ws_path = luce.drive_core.pkg_ws_manifest_path(mut disk, base_dir)
+    let .Ok(ws) = try luce.drive_core.pkg_read_workspace(mut disk, ws_path) else { return false }
     let key = qv2_path_key(rel)
-    if key == "" || key == "." || key.contains("/") || !blood.drive_core.pkg_workspace_member_covers(ws.members, key) { return false }
+    if key == "" || key == "." || key.contains("/") || !luce.drive_core.pkg_workspace_member_covers(ws.members, key) { return false }
     let member_dir = cli_manifest_display_path(base_dir, key)
-    let mf_path = blood.drive_core.pkg_pkg_manifest_path(mut disk, member_dir)
+    let mf_path = luce.drive_core.pkg_pkg_manifest_path(mut disk, member_dir)
     if !disk.is_system() { return qv2_mem_has_file(disk, mf_path) }
     let is_real_dir = provide { std.sys.SystemFs } {
         (try std.sys.Fs.lstat(member_dir)).ok() is .Some(st) && st.kind is .Dir
@@ -1101,13 +1101,13 @@ priv fn cli_is_workspace_member_dir(mut disk: blood.drive_core.Disk, base_dir: s
 /// Paths that already have an extension (`hello.exe`, `hello.EXE`, `hello.bin`), trailing
 /// directory separators, bare roots or dot segments, non-executable kinds, non-Windows targets,
 /// and unrecognized targets stay unchanged.
-priv fn cli_build_explicit_out(out: str, kind: blood.drive_core.LinkKind, target: str) -> str {
-    if blood.drive_core.link_is_embedded_library(kind) { return out.clone() }
-    let .Some(parsed) = (try blood.drive_core.Target.parse_or_host(target)).ok() else {
+priv fn cli_build_explicit_out(out: str, kind: luce.drive_core.LinkKind, target: str) -> str {
+    if luce.drive_core.link_is_embedded_library(kind) { return out.clone() }
+    let .Some(parsed) = (try luce.drive_core.Target.parse_or_host(target)).ok() else {
         return out.clone()
     }
     if !parsed.is_windows() { return out.clone() }
-    if out.len() == 0 || blood.drive_core.path_is_sep(out.byte(out.len() - 1)) {
+    if out.len() == 0 || luce.drive_core.path_is_sep(out.byte(out.len() - 1)) {
         return out.clone()
     }
     if std.path.file_name_view_in(.Windows, out) is .None { return out.clone() }
@@ -1122,7 +1122,7 @@ priv fn cli_build_explicit_out(out: str, kind: blood.drive_core.LinkKind, target
 /// executable builds (not `--emit-ir`), appends `.exe` to an explicit `-o` filename that has no
 /// extension; leaves paths with an extension, other targets/kinds, and non-build commands
 /// untouched.
-priv fn cli_resolve_build_cmd(mut disk: blood.drive_core.Disk, cmd: Command, launch_dir: str, root: str = "") -> Result<Command, str> needs { std.sys.LuceOs } {
+priv fn cli_resolve_build_cmd(mut disk: luce.drive_core.Disk, cmd: Command, launch_dir: str, root: str = "") -> Result<Command, str> needs { std.sys.LuceOs } {
     let owned = cmd.clone()
     let Command.Build { entry, out, target, dev, symbols, strip_blame, no_fallback, kind, state_type, emit_header, emit_ir, rt_prefix, sanitizer, lto, pgo, opt } = owned else {
         return Result<Command, str>.Ok { value: cmd.clone() }
@@ -1133,15 +1133,15 @@ priv fn cli_resolve_build_cmd(mut disk: blood.drive_core.Disk, cmd: Command, lau
     let resolved_entry: str = if entry.trim() != "" {
         entry.trim()
     } else {
-        match blood.drive_core.pkg_enclosing_package(mut disk, launch_dir) {
-            blood.drive_core.EnclosingPkg.Package { dir } => {
-                let mf_path = blood.drive_core.pkg_pkg_manifest_path(mut disk, dir)
-                let mf_res: Result<blood.drive_core.PackageManifest, str> = try {
-                    Result<blood.drive_core.PackageManifest, str>.Ok { value: blood.drive_core.pkg_read_package(mut disk, mf_path)? }
+        match luce.drive_core.pkg_enclosing_package(mut disk, launch_dir) {
+            luce.drive_core.EnclosingPkg.Package { dir } => {
+                let mf_path = luce.drive_core.pkg_pkg_manifest_path(mut disk, dir)
+                let mf_res: Result<luce.drive_core.PackageManifest, str> = try {
+                    Result<luce.drive_core.PackageManifest, str>.Ok { value: luce.drive_core.pkg_read_package(mut disk, mf_path)? }
                 } catch {
-                    blood.drive_core.WorkspaceFault.Missing { path } => Result<blood.drive_core.PackageManifest, str>.Err { error: "no package.luce found at $path; pass an entry (`luce build <entry>`) or add `entry: \"<name>.main\"` to package.luce" }
-                    blood.drive_core.WorkspaceFault.Unreadable { path } => Result<blood.drive_core.PackageManifest, str>.Err { error: "cannot read $path" }
-                    blood.drive_core.WorkspaceFault.Malformed { path, at } => Result<blood.drive_core.PackageManifest, str>.Err { error: "$path: $at" }
+                    luce.drive_core.WorkspaceFault.Missing { path } => Result<luce.drive_core.PackageManifest, str>.Err { error: "no package.luce found at $path; pass an entry (`luce build <entry>`) or add `entry: \"<name>.main\"` to package.luce" }
+                    luce.drive_core.WorkspaceFault.Unreadable { path } => Result<luce.drive_core.PackageManifest, str>.Err { error: "cannot read $path" }
+                    luce.drive_core.WorkspaceFault.Malformed { path, at } => Result<luce.drive_core.PackageManifest, str>.Err { error: "$path: $at" }
                 }
                 let mf = match mf_res {
                     Result.Ok { value } => value
@@ -1154,11 +1154,11 @@ priv fn cli_resolve_build_cmd(mut disk: blood.drive_core.Disk, cmd: Command, lau
                 }
                 trimmed
             }
-            blood.drive_core.EnclosingPkg.WorkspaceOnly { dir } => {
-                let ws_path = blood.drive_core.pkg_ws_manifest_path(mut disk, dir)
+            luce.drive_core.EnclosingPkg.WorkspaceOnly { dir } => {
+                let ws_path = luce.drive_core.pkg_ws_manifest_path(mut disk, dir)
                 return Result<Command, str>.Err { error: "$ws_path is a workspace root without a package.luce; run `luce build` inside a member package or pass an entry (`luce build <entry>`)" }
             }
-            blood.drive_core.EnclosingPkg.None => {
+            luce.drive_core.EnclosingPkg.None => {
                 return Result<Command, str>.Err { error: "no package.luce found; pass an entry (`luce build <entry>`) or add `entry: \"<name>.main\"` to package.luce" }
             }
         }
@@ -1168,18 +1168,18 @@ priv fn cli_resolve_build_cmd(mut disk: blood.drive_core.Disk, cmd: Command, lau
     } else if out.trim() != "" {
         cli_build_explicit_out(out, kind, target)
     } else {
-        let single_seg = !resolved_entry.contains("/") && !resolved_entry.contains("\\") && !blood.drive_core.path_is_drive_prefix(resolved_entry)
+        let single_seg = !resolved_entry.contains("/") && !resolved_entry.contains("\\") && !luce.drive_core.path_is_drive_prefix(resolved_entry)
         let base_dir = if root != "" { root } else { launch_dir }
-        let is_blood_file = single_seg
-            && !blood.drive_core.link_is_library(kind)
-            && resolved_entry != ".blood"
-            && (resolved_entry.ends_with(".luce") || resolved_entry.ends_with(".blood"))
+        let is_luce_file = single_seg
+            && !luce.drive_core.link_is_library(kind)
+            && resolved_entry != ".luce"
+            && (resolved_entry.ends_with(".luce"))
             && cli_disk_is_regular_file(disk, cli_disk_for_rel(base_dir, resolved_entry))
         let is_member_dir = single_seg
-            && blood.drive_core.link_is_library(kind)
+            && luce.drive_core.link_is_library(kind)
             && resolved_entry.contains("r#")
             && cli_is_workspace_member_dir(mut disk, base_dir, resolved_entry)
-        let stem_mode: OutStemMode = if is_blood_file { .BloodFile } else if is_member_dir { .Plain } else { .StripRaw }
+        let stem_mode: OutStemMode = if is_luce_file { .LuceFile } else if is_member_dir { .Plain } else { .StripRaw }
         match cli_build_default_out(resolved_entry, kind, target, stem_mode) {
             .Some(name) => name
             .None => return .Err("cannot derive a default output filename from entry '$resolved_entry'; pass `-o OUT`")

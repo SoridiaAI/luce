@@ -1,23 +1,23 @@
-namespace blood.query
+namespace luce.query
 
-priv fn se_id(lo: u64) -> blood_core.DefId { blood_core.DefId { hi: 91, lo } }
+priv fn se_id(lo: u64) -> luce_core.DefId { luce_core.DefId { hi: 91, lo } }
 
-priv fn se_fn(move params: Vec<blood.Param>, ret: std.meta.Ty, body: std.meta.Expr, move pre: Vec<std.meta.Expr>, move post: Vec<std.meta.Expr>) -> blood.DefFn {
-    blood.DefFn {
+priv fn se_fn(move params: Vec<luce.Param>, ret: std.meta.Ty, body: std.meta.Expr, move pre: Vec<std.meta.Expr>, move post: Vec<std.meta.Expr>) -> luce.DefFn {
+    luce.DefFn {
         type_params: [], budget: .None, todo: .None, params, ret
         from_clause: std.meta.FromClause { rows: [] }, errors: [], services: []
         pre, post, body, overflow: .Default, always_inline: false
     }
 }
 
-priv fn se_param(ty: std.meta.Ty) -> blood.Param {
-    blood.Param { binder: std.meta.Binder.View { ty }, attrs: [] }
+priv fn se_param(ty: std.meta.Ty) -> luce.Param {
+    luce.Param { binder: std.meta.Binder.View { ty }, attrs: [] }
 }
 
 priv fn se_member(label: str, owner: ImplOwnership, move op_params: Vec<Vec<str>>) -> MemberInput {
     MemberInput {
-        name: blood.store_v2.named("app", "app", label)
-        form: blood.ingest.SlotForm { stem: blood.zero_hash(), iface_stem: blood.zero_hash(), canon: [], slots: [], uses: [], dots: [] }
+        name: luce.store_v2.named("app", "app", label)
+        form: luce.ingest.SlotForm { stem: luce.zero_hash(), iface_stem: luce.zero_hash(), canon: [], slots: [], uses: [], dots: [] }
         visibility: .Public
         trust: .User
         sidecar: FormSidecar { owner, kinds: [], op_params }
@@ -25,43 +25,43 @@ priv fn se_member(label: str, owner: ImplOwnership, move op_params: Vec<Vec<str>
     }
 }
 
-priv fn se_slot_for(id: blood_core.DefId, iface: bool) -> blood.Slot {
-    blood.Slot { target: sig_identity(id), iface, body: !iface, calls: false }
+priv fn se_slot_for(id: luce_core.DefId, iface: bool) -> luce.Slot {
+    luce.Slot { target: sig_identity(id), iface, body: !iface, calls: false }
 }
 
-priv fn se_import_derive(std_src: str, app_src: str) -> (Map<str, blood_core.DefId>, Vec<RuntimeRoot>) needs { std.sys.Fs, std.sys.Process } fails { QueryFault, blood.store_v2.DiskFault, std.sys.IoError, blood.drive.ImportFault } {
-    let owner = blood.store_v2.recover_tip("/store")?
-    let std_pkg = blood.PkgMeta { id: blood.PackageId.of_root("std"), root: "std", entry: "", trust: .Std, allow_ffi: false }
-    let app_pkg = blood.PkgMeta { id: blood.PackageId.of_root("app"), root: "app", entry: "", trust: .User, allow_ffi: false }
-    let names = Map.new<blood.PackageId, str>()
+priv fn se_import_derive(std_src: str, app_src: str) -> (Map<str, luce_core.DefId>, Vec<RuntimeRoot>) needs { std.sys.Fs, std.sys.Process } fails { QueryFault, luce.store_v2.DiskFault, std.sys.IoError, luce.drive.ImportFault } {
+    let owner = luce.store_v2.recover_tip("/store")?
+    let std_pkg = luce.PkgMeta { id: luce.PackageId.of_root("std"), root: "std", entry: "", trust: .Std, allow_ffi: false }
+    let app_pkg = luce.PkgMeta { id: luce.PackageId.of_root("app"), root: "app", entry: "", trust: .User, allow_ffi: false }
+    let names = Map.new<luce.PackageId, str>()
     names.insert(std_pkg.id, "std")
     names.insert(app_pkg.id, "app")
-    let delta = blood.ingest.IngestDelta {
+    let delta = luce.ingest.IngestDelta {
         pkgs: [std_pkg, app_pkg]
         ops: [
-            .Upsert { unit: blood.ingest.SourceUnit { path: "std/probe.blood", batch: "std", text: std_src.clone() } }
-            .Upsert { unit: blood.ingest.SourceUnit { path: "app/main.blood", batch: "app", text: app_src.clone() } }
+            .Upsert { unit: luce.ingest.SourceUnit { path: "std/probe.luce", batch: "std", text: std_src.clone() } }
+            .Upsert { unit: luce.ingest.SourceUnit { path: "app/main.luce", batch: "app", text: app_src.clone() } }
         ]
     }
-    let registry: Vec<blood.drive.V2Decl> = []
-    let sites = blood.drive.ImportSites {}
-    let edits = blood.drive.import_query_edits(mut owner, blood.drive.QueryStd {}, delta, .WhenClean, [], 1, names, mut registry, mut sites)?
+    let registry: Vec<luce.drive.V2Decl> = []
+    let sites = luce.drive.ImportSites {}
+    let edits = luce.drive.import_query_edits(mut owner, luce.drive.QueryStd {}, delta, .WhenClean, [], 1, names, mut registry, mut sites)?
     let _ = ingest_k2(mut owner, move edits)?
-    let ids = Map.new<str, blood_core.DefId>()
+    let ids = Map.new<str, luce_core.DefId>()
     let runtime: Vec<RuntimeRoot> = []
     for e in owner.admit_catalog()? {
         ids.insert(e.name.label.clone(), e.id)
         if e.name.ns == "std.rt" {
             let full = "std.rt.${e.name.label}"
-            if blood.link.rt_known_helper(full) { runtime.push(RuntimeRoot { name: full, id: e.id }) }
+            if luce.link.rt_known_helper(full) { runtime.push(RuntimeRoot { name: full, id: e.id }) }
         }
     }
-    let cuts = blood.store_v2.Cuts {}
+    let cuts = luce.store_v2.Cuts {}
     owner.publish(mut cuts)?
     (ids, runtime)
 }
 
-priv fn se_issue_bytes(issues: Vec<QueryIssue>, member: blood_core.DefId) -> Vec<u8> fails { NotFound } {
+priv fn se_issue_bytes(issues: Vec<QueryIssue>, member: luce_core.DefId) -> Vec<u8> fails { NotFound } {
     for issue in issues {
         if !issue.blocked && issue.member == member { return issue.fault.clone() }
     }
@@ -73,35 +73,35 @@ test "stage_expand preserves structured Refused field/reason and Trap.kind match
     let step_out = expand_refuse_why("Probe_for_Item", .DeriverTrapped { kind: .StepBudgetExceeded, func: 7, steps: 99 })
     assert step_out.len() == 1 && step_out[0].facet is .Diagnostics
     let .Rejected(step_bytes) = step_out[0].answer else { assert false; return }
-    assert step_bytes == blood_core.packed(expand_fault_to_fault(ExpandFault {
+    assert step_bytes == luce_core.packed(expand_fault_to_fault(ExpandFault {
         item: "Probe_for_Item", why: .DeriverTrapped { kind: .StepBudgetExceeded, func: 7, steps: 99 }
     }))
-    let step_fault = blood_core.unpacked<blood.drive_core.Fault>(step_bytes.view_of())?
+    let step_fault = luce_core.unpacked<luce.drive_core.Fault>(step_bytes.view_of())?
     let .Rejected { diags: step_diags } = step_fault.why else { assert false; return }
     assert step_diags.len() == 1 && step_diags[0].args.len() == 2
     assert step_diags[0].args[0] is .Word { text } && text == compiler.trap_name(.StepBudgetExceeded)
     assert step_diags[0].args[1] is .Word { text } && text.contains("after 99 steps") && text.contains("@budget(max_steps: ..)")
-    let step_rendered = blood.drive_core.render_why_human(step_fault.why)
+    let step_rendered = luce.drive_core.render_why_human(step_fault.why)
     assert step_rendered.starts_with("rejected derive_attr: ${compiler.trap_name(.StepBudgetExceeded)}: ")
     assert step_rendered.contains("after 99 steps")
     let native_out = expand_refuse_why("Probe_for_Item", .DeriverTrapped { kind: .StepBudgetExceeded, func: 2, steps: 0, detail: "worker hit step cap" })
     let .Rejected(native_bytes) = native_out[0].answer else { assert false; return }
-    let native_fault = blood_core.unpacked<blood.drive_core.Fault>(native_bytes.view_of())?
+    let native_fault = luce_core.unpacked<luce.drive_core.Fault>(native_bytes.view_of())?
     let .Rejected { diags: native_diags } = native_fault.why else { assert false; return }
     assert native_diags.len() == 1 && native_diags[0].args.len() == 2
     assert native_diags[0].args[1] is .Word { text } && text.contains("worker hit step cap") && !text.contains("after 0 steps") && text.contains("@budget(max_steps: ..)")
-    let native_rendered = blood.drive_core.render_why_human(native_fault.why)
+    let native_rendered = luce.drive_core.render_why_human(native_fault.why)
     assert native_rendered.starts_with("rejected derive_attr: ${compiler.trap_name(.StepBudgetExceeded)}: ")
     assert native_rendered.contains("worker hit step cap")
     let det_out = expand_refuse_why("Probe_for_Item", .DeriverTrapped { kind: .AssertionFailed, func: 3, steps: 12, detail: "bad variant count" })
     let .Rejected(det_bytes) = det_out[0].answer else { assert false; return }
-    let det_fault = blood_core.unpacked<blood.drive_core.Fault>(det_bytes.view_of())?
+    let det_fault = luce_core.unpacked<luce.drive_core.Fault>(det_bytes.view_of())?
     let .Rejected { diags: det_diags } = det_fault.why else { assert false; return }
     assert det_diags.len() == 1 && det_diags[0].args.len() == 2
     assert det_diags[0].args[1] is .Word { text } && text == "bad variant count"
     let gap_out = expand_refuse("Probe_for_Item", "missing helper")
     let .Rejected(gap_bytes) = gap_out[0].answer else { assert false; return }
-    assert gap_bytes == blood_core.packed(expand_fault_to_fault(ExpandFault {
+    assert gap_bytes == luce_core.packed(expand_fault_to_fault(ExpandFault {
         item: "Probe_for_Item", why: .EvalGap { what: "missing helper" }
     }))
     let const_trap = const_fault_to_fault(ExpandFault {
@@ -109,16 +109,16 @@ test "stage_expand preserves structured Refused field/reason and Trap.kind match
     })
     assert const_trap.stage is .Expand && const_trap.item == "app.BAD"
     let .Rejected { diags: ct_diags } = const_trap.why else { assert false; return }
-    assert ct_diags.len() == 1 && ct_diags[0].code is blood.Code.InvalidConstExpression
-    let ct_rendered = blood.drive_core.render_why_human(const_trap.why)
+    assert ct_diags.len() == 1 && ct_diags[0].code is luce.Code.InvalidConstExpression
+    let ct_rendered = luce.drive_core.render_why_human(const_trap.why)
     assert ct_rendered.starts_with("rejected invalid_const_expression: ${compiler.trap_name(.StepBudgetExceeded)}: ")
     assert ct_rendered.contains("after 9 steps")
 
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", 7, "app", mut cuts)?
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", 7, "app", mut cuts)?
             let hook = "if n == 1 { return Plan.Refuse { field: \"age\", reason: \"must be non-negative\" } }\n    if n == 2 { return Plan.Refuse { field: \"\", reason: \"bad permit\" } }\n    if n == 3 { let z: u64 = n - n; let q: u64 = 1u64 / z; if q == 0 { return Plan.Refuse { field: \"\", reason: \"unreachable\" } } }\n    if n == 4 { let u: u64 = n - 10u64; if u == 0 { return Plan.Refuse { field: \"\", reason: \"unreachable\" } } }\n    let es: buf<ENode>"
             let src = std.text.replace(LIVE_DERIVER_SRC, "let es: buf<ENode>", hook)
             let app_src = "${src}\n@derive(FieldCount) struct One { a: u64 }\n@derive(FieldCount) struct Two { a: u64, b: u64 }\n@derive(FieldCount) struct Three { a: u64, b: u64, c: u64 }\n@derive(FieldCount) struct Four { a: u64, b: u64, c: u64, d: u64 }\n"
@@ -130,42 +130,42 @@ test "stage_expand preserves structured Refused field/reason and Trap.kind match
 
             let q = cutoff_request()
             q.scope = .Roots([member_product(s1, .Expand), member_product(s2, .Expand), member_product(s3, .Expand), member_product(s4, .Expand)])
-            q.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
-            let cs = QuerySession.inspect(blood.store_v2.recover_tip("/store")?, q)?
+            q.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
+            let cs = QuerySession.inspect(luce.store_v2.recover_tip("/store")?, q)?
 
             let b1 = se_issue_bytes(cs.result.issues, s1)?
             let want1 = expand_fault_to_fault(ExpandFault {
                 item: "FieldCount_for_One", why: .DeriverRefused { field: "age", reason: "must be non-negative" }
             })
-            assert b1 == blood_core.packed(want1)
-            let f1 = blood_core.unpacked<blood.drive_core.Fault>(b1.view_of())?
+            assert b1 == luce_core.packed(want1)
+            let f1 = luce_core.unpacked<luce.drive_core.Fault>(b1.view_of())?
             assert f1.stage is .Expand && f1.item == "FieldCount_for_One"
             let .Rejected { diags: d1 } = f1.why else { assert false; return }
             assert d1.len() == 1 && d1[0].code is .DeriveAttr && d1[0].site is .Whole && d1[0].args.len() == 2
             assert d1[0].args[0] is .Word { text } && text == "age"
             assert d1[0].args[1] is .Word { text } && text == "must be non-negative"
-            let rendered1 = blood.drive_core.render_why_human(f1.why)
+            let rendered1 = luce.drive_core.render_why_human(f1.why)
             assert rendered1 == "rejected derive_attr: age: must be non-negative"
 
             let b2 = se_issue_bytes(cs.result.issues, s2)?
-            let f2 = blood_core.unpacked<blood.drive_core.Fault>(b2.view_of())?
+            let f2 = luce_core.unpacked<luce.drive_core.Fault>(b2.view_of())?
             let .Rejected { diags: d2 } = f2.why else { assert false; return }
             assert d2.len() == 1 && d2[0].args.len() == 2
             assert d2[0].args[0] is .Word { text } && text == ""
             assert d2[0].args[1] is .Word { text } && text == "bad permit"
-            let rendered2 = blood.drive_core.render_why_human(f2.why)
+            let rendered2 = luce.drive_core.render_why_human(f2.why)
             assert rendered2.contains("derive_attr") && rendered2.contains("bad permit") && !rendered2.contains(": : ")
 
             let b3 = se_issue_bytes(cs.result.issues, s3)?
-            let f3 = blood_core.unpacked<blood.drive_core.Fault>(b3.view_of())?
+            let f3 = luce_core.unpacked<luce.drive_core.Fault>(b3.view_of())?
             let .Rejected { diags: d3 } = f3.why else { assert false; return }
             assert d3.len() == 1 && d3[0].code is .DeriveAttr && d3[0].site is .Whole && d3[0].args.len() == 1
             assert d3[0].args[0] is .Word { text } && text == compiler.trap_name(.DivisionByZero)
-            let rendered3 = blood.drive_core.render_why_human(f3.why)
+            let rendered3 = luce.drive_core.render_why_human(f3.why)
             assert rendered3 == "rejected derive_attr: ${compiler.trap_name(.DivisionByZero)}" && !rendered3.ends_with(": ")
 
             let b4 = se_issue_bytes(cs.result.issues, s4)?
-            let f4 = blood_core.unpacked<blood.drive_core.Fault>(b4.view_of())?
+            let f4 = luce_core.unpacked<luce.drive_core.Fault>(b4.view_of())?
             let .Rejected { diags: d4 } = f4.why else { assert false; return }
             assert d4.len() == 1 && d4[0].code is .DeriveAttr && d4[0].site is .Whole && d4[0].args.len() == 1
             assert d4[0].args[0] is .Word { text } && text == compiler.trap_name(.IntegerOverflow)
@@ -176,12 +176,12 @@ test "stage_expand preserves structured Refused field/reason and Trap.kind match
 test "generated_content preserves stub owner and pinned refined-rule slots" {
     let trait_id = se_id(10)
     let target_id = se_id(11)
-    let rule_hash = blood.eval.derived_def_hash_str(sig_identity(target_id), "refine", "rule")
-    let def = blood.codec.empty_def()
+    let rule_hash = luce.eval.derived_def_hash_str(sig_identity(target_id), "refine", "rule")
+    let def = luce.codec.empty_def()
     def.slots = [
         se_slot_for(trait_id, true)
         se_slot_for(target_id, true)
-        blood.Slot { target: rule_hash, iface: false, body: true, calls: true }
+        luce.Slot { target: rule_hash, iface: false, body: true, calls: true }
     ]
     def.refs = [.External { slot: 0 }, .External { slot: 1 }, .External { slot: 2 }]
     def.types = [
@@ -193,7 +193,7 @@ test "generated_content preserves stub owner and pinned refined-rule slots" {
         .Param { index: 0 }
         .Call { callee: std.meta.Def { id: 2 }, has_member: false, member: "", type_args: [], args: [std.meta.CallArg { convention: std.meta.Convention.Read, value: std.meta.Expr { id: 1 } }] }
     ]
-    let op = blood.DefOp {
+    let op = luce.DefOp {
         name: "check"
         func: se_fn([se_param(std.meta.Ty { id: 0 })], std.meta.Ty { id: 1 }, std.meta.Expr { id: 2 }, [], [])
     }
@@ -201,20 +201,20 @@ test "generated_content preserves stub owner and pinned refined-rule slots" {
         type_params: [], target: std.meta.Def { id: 0 }, args: []
         self_type: std.meta.Ty { id: 0 }, ops: [op], derive_site: .None
     }
-    let encoded_def = blood.eval.encoded(def.clone())?
-    let decoded_def = blood.codec.decode(encoded_def.view_of())?
-    let (names, _) = blood.eval.names_encode_keep(move def.clone(), .Some("Probe_for_Pos"), [["item"]])?
+    let encoded_def = luce.eval.encoded(def.clone())?
+    let decoded_def = luce.codec.decode(encoded_def.view_of())?
+    let (names, _) = luce.eval.names_encode_keep(move def.clone(), .Some("Probe_for_Pos"), [["item"]])?
 
-    let claim = blood_core.digest("b2.test.claim", b"Probe_for_Pos")
+    let claim = luce_core.digest("b2.test.claim", b"Probe_for_Pos")
     for owner in [ImplOwnership.Marker, ImplOwnership.WrittenHead(claim)] {
         for batch in [FormBatch.Ordinary, FormBatch.Test] {
             let stub = MemberInput { batch, ..se_member("Probe_for_Pos", owner, []) }
-            let derived = blood.eval.Derived {
-                kind: .Impl, hash: blood.zero_hash(), def: decoded_def.clone(), bytes: encoded_def.clone(), names: names.clone()
+            let derived = luce.eval.Derived {
+                kind: .Impl, hash: luce.zero_hash(), def: decoded_def.clone(), bytes: encoded_def.clone(), names: names.clone()
             }
             let packed = generated_content(stub, move derived, [])?
-            let content = blood_core.unpacked<blood_core.DefContent>(packed.view_of())?
-            let out = decode_form(blood.store_v2.named("app", "app", "Probe_for_Pos"), content.clone())?
+            let content = luce_core.unpacked<luce_core.DefContent>(packed.view_of())?
+            let out = decode_form(luce.store_v2.named("app", "app", "Probe_for_Pos"), content.clone())?
             assert out.sidecar.owner == owner && out.batch == batch
             assert attached_target(out) is .None
             assert out.sidecar.op_params == [["item"]]
@@ -238,7 +238,7 @@ test "derive expansion preserves FormBatch.Test across generated primary and com
     let primary_id = se_id(80)
     let trait_id = se_id(81)
     let target_id = se_id(82)
-    let body = blood.codec.empty_def()
+    let body = luce.codec.empty_def()
     body.kind = .Impl {
         type_params: [], target: std.meta.Def { id: 0 }, args: []
         self_type: std.meta.Ty { id: 0 }, ops: [], derive_site: .None
@@ -246,16 +246,16 @@ test "derive expansion preserves FormBatch.Test across generated primary and com
     body.slots = [se_slot_for(trait_id, true), se_slot_for(target_id, true)]
     body.refs = [.External { slot: 0 }, .External { slot: 1 }]
     body.types = [.Named { def: std.meta.Def { id: 1 }, args: [] }]
-    let encoded_def = blood.eval.encoded(body)?
-    let decoded_def = blood.codec.decode(encoded_def.view_of())?
-    let (names, _) = blood.eval.names_encode_keep(body, .Some("Probe_for_Pos"), [])?
-    let d_test = blood.eval.Derived { kind: .Impl, hash: blood.zero_hash(), def: decoded_def.clone(), bytes: encoded_def.clone(), names: names.clone() }
+    let encoded_def = luce.eval.encoded(body)?
+    let decoded_def = luce.codec.decode(encoded_def.view_of())?
+    let (names, _) = luce.eval.names_encode_keep(body, .Some("Probe_for_Pos"), [])?
+    let d_test = luce.eval.Derived { kind: .Impl, hash: luce.zero_hash(), def: decoded_def.clone(), bytes: encoded_def.clone(), names: names.clone() }
     let gen_test = generated_def_content(.Public, .User, .Test, .Marker, move d_test, [])?
-    let dec_test = decode_form(blood.store_v2.named("app", "app", "Probe_for_Pos"), gen_test)?
+    let dec_test = decode_form(luce.store_v2.named("app", "app", "Probe_for_Pos"), gen_test)?
     assert dec_test.batch == .Test
     // Even when a stored generated payload was encoded as `.Ordinary`, both `front_expand_own`
     // and `resolve_companion_member` carry forward the stub's `FormBatch.Test`.
-    let d_ord = blood.eval.Derived { kind: .Impl, hash: blood.zero_hash(), def: decoded_def, bytes: encoded_def, names }
+    let d_ord = luce.eval.Derived { kind: .Impl, hash: luce.zero_hash(), def: decoded_def, bytes: encoded_def, names }
     let gen_ord = generated_def_content(.Public, .User, .Ordinary, .Marker, move d_ord, [])?
     let packed_batch = encode_generated_batch(GeneratedBatch {
         primary: .Some(gen_ord.clone())
@@ -266,7 +266,7 @@ test "derive expansion preserves FormBatch.Test across generated primary and com
     let comp_stub = MemberInput { batch: .Test, ..se_member("Probe_for_Pos.op", .Marker, []) }
     let resolved = resolve_companion_member(mut r, move comp_stub, primary_id, 0)?
     assert resolved.batch == .Test
-    let stub_def = blood.codec.empty_def()
+    let stub_def = luce.codec.empty_def()
     stub_def.slots = [se_slot_for(trait_id, true), se_slot_for(target_id, true)]
     stub_def.refs = [.External { slot: 0 }, .External { slot: 1 }]
     stub_def.types = [.Named { def: std.meta.Def { id: 1 }, args: [] }]
@@ -274,27 +274,27 @@ test "derive expansion preserves FormBatch.Test across generated primary and com
         type_params: [], target: std.meta.Def { id: 0 }, args: []
         self_type: std.meta.Ty { id: 0 }, ops: [], derive_site: .Some("Pos")
     }
-    let sealed_stub = blood.ingest.seal_bound_draft(blood.Draft { def: stub_def, open: [] }) ?? fail QueryFault.Invalid
+    let sealed_stub = luce.ingest.seal_bound_draft(luce.Draft { def: stub_def, open: [] }) ?? fail QueryFault.Invalid
     let enc_stub = encode_form(.Public, .User, .Test, sealed_stub.slot_form, FormSidecar { owner: .Marker, kinds: [.Follow, .Follow] })?
-    let idx_stub = blood.store_v2.indexed_form(move enc_stub, []) ?? fail QueryFault.Invalid
-    let prim_stub = decode_form(blood.store_v2.named("app", "app", "Probe_for_Pos"), blood_core.DefContent { form: idx_stub, slots: [trait_id, target_id] })?
-    spine_publish(mut r, trait_id, spine_row(as_lineage(trait_id), .Trait { origin: blood.NominalOrigin { a: 91, b: 81 }, ops: [] }))
+    let idx_stub = luce.store_v2.indexed_form(move enc_stub, []) ?? fail QueryFault.Invalid
+    let prim_stub = decode_form(luce.store_v2.named("app", "app", "Probe_for_Pos"), luce_core.DefContent { form: idx_stub, slots: [trait_id, target_id] })?
+    spine_publish(mut r, trait_id, spine_row(as_lineage(trait_id), .Trait { origin: luce.NominalOrigin { a: 91, b: 81 }, ops: [] }))
     let (expanded_prim, was_expanded) = front_expand_own(mut r, primary_id, move prim_stub)?
     assert was_expanded && expanded_prim.batch == .Test
 }
 
-priv fn se_impl_def(with_ops: bool) -> blood.Def {
+priv fn se_impl_def(with_ops: bool) -> luce.Def {
     let trait_id = se_id(20)
-    let def = blood.codec.empty_def()
+    let def = luce.codec.empty_def()
     def.slots = [se_slot_for(trait_id, true)]
     def.refs = [.External { slot: 0 }]
     def.types = [.Scalar { kind: .U64 }]
     let u64_ty = std.meta.Ty { id: 0 }
     def.exprs = [.Lit { lit: .U64 { value: 1 } }, .Lit { lit: .U64 { value: 2 } }, .Lit { lit: .Bool { value: true } }]
-    let ops: Vec<blood.DefOp> = if with_ops {
+    let ops: Vec<luce.DefOp> = if with_ops {
         [
-            blood.DefOp { name: "zeta", func: se_fn([se_param(u64_ty)], u64_ty, std.meta.Expr { id: 0 }, [std.meta.Expr { id: 2 }], [std.meta.Expr { id: 2 }]) }
-            blood.DefOp { name: "alpha", func: se_fn([se_param(u64_ty), se_param(u64_ty)], u64_ty, std.meta.Expr { id: 1 }, [], []) }
+            luce.DefOp { name: "zeta", func: se_fn([se_param(u64_ty)], u64_ty, std.meta.Expr { id: 0 }, [std.meta.Expr { id: 2 }], [std.meta.Expr { id: 2 }]) }
+            luce.DefOp { name: "alpha", func: se_fn([se_param(u64_ty), se_param(u64_ty)], u64_ty, std.meta.Expr { id: 1 }, [], []) }
         ]
     } else { [] }
     def.kind = .Impl {
@@ -306,36 +306,36 @@ priv fn se_impl_def(with_ops: bool) -> blood.Def {
 
 test "reflect_declaration on Impl avoids doubling op_params and fills missing or mismatched slots" {
     let populated = reflect_declaration(se_member("I", .Ordinary, [["self_z"], ["first", "second"]]), move se_impl_def(true))?
-    let dec = blood.codec.decode_patched(populated.declaration)?
+    let dec = luce.codec.decode_patched(populated.declaration)?
     let .Impl { ops, .. } = dec.kind else { assert false; return }
     assert ops.len() == 2 && ops[0].name == "alpha" && ops[1].name == "zeta"
     assert ops[1].func.pre.len() == 0 && ops[1].func.post.len() == 0
     assert dec.exprs[ops[0].func.body.id] is .Lit { lit: .Unit }
     assert dec.exprs[ops[1].func.body.id] is .Lit { lit: .Unit }
-    let shown = blood.eval.names_decode(dec, populated.names.view_of())?
+    let shown = luce.eval.names_decode(dec, populated.names.view_of())?
     assert shown.params == [["first", "second"], ["self_z"]]
 
     let empty = reflect_declaration(se_member("I", .Ordinary, []), move se_impl_def(true))?
-    let empty_shown = blood.eval.names_decode(blood.codec.decode_patched(empty.declaration)?, empty.names.view_of())?
+    let empty_shown = luce.eval.names_decode(luce.codec.decode_patched(empty.declaration)?, empty.names.view_of())?
     assert empty_shown.params == [["p0", "p1"], ["p0"]]
 
     let partial = reflect_declaration(se_member("I", .Ordinary, [["self_z"]]), move se_impl_def(true))?
-    let partial_shown = blood.eval.names_decode(blood.codec.decode_patched(partial.declaration)?, partial.names.view_of())?
+    let partial_shown = luce.eval.names_decode(luce.codec.decode_patched(partial.declaration)?, partial.names.view_of())?
     assert partial_shown.params == [["p0", "p1"], ["self_z"]]
 
     let mismatch = reflect_declaration(se_member("I", .Ordinary, [["a", "b", "c"], ["first", "second"], ["extra"]]), move se_impl_def(true))?
-    let mismatch_shown = blood.eval.names_decode(blood.codec.decode_patched(mismatch.declaration)?, mismatch.names.view_of())?
+    let mismatch_shown = luce.eval.names_decode(luce.codec.decode_patched(mismatch.declaration)?, mismatch.names.view_of())?
     assert mismatch_shown.params == [["first", "second"], ["p0"]]
 
     let stub = reflect_declaration(se_member("I", .Marker, []), move se_impl_def(false))?
-    let stub_shown = blood.eval.names_decode(blood.codec.decode_patched(stub.declaration)?, stub.names.view_of())?
+    let stub_shown = luce.eval.names_decode(luce.codec.decode_patched(stub.declaration)?, stub.names.view_of())?
     assert stub_shown.params.len() == 0
 }
 
-priv fn se_layer_def(init_val: u64, cleanup_val: u64, op_val: u64) -> blood.Def {
+priv fn se_layer_def(init_val: u64, cleanup_val: u64, op_val: u64) -> luce.Def {
     let svc_a = se_id(30)
     let svc_b = se_id(31)
-    let def = blood.codec.empty_def()
+    let def = luce.codec.empty_def()
     def.slots = [se_slot_for(svc_a, true), se_slot_for(svc_b, true)]
     def.refs = [.External { slot: 0 }, .External { slot: 1 }]
     def.types = [.Scalar { kind: .U64 }]
@@ -351,12 +351,12 @@ priv fn se_layer_def(init_val: u64, cleanup_val: u64, op_val: u64) -> blood.Def 
         self_type: .Some(u64_ty)
         params: [se_param(u64_ty)]
         steps: [
-            .Let { state: blood.StateLet { name: "count", ty: u64_ty, value: std.meta.Expr { id: 0 } } }
+            .Let { state: luce.StateLet { name: "count", ty: u64_ty, value: std.meta.Expr { id: 0 } } }
             .Cleanup { kind: .OnFail, action: std.meta.Expr { id: 1 } }
         ]
         services: [std.meta.Def { id: 0 }, std.meta.Def { id: 1 }]
         ops: [
-            blood.DefOp { name: "run", func: se_fn([se_param(u64_ty)], u64_ty, std.meta.Expr { id: 2 }, [std.meta.Expr { id: 3 }], []) }
+            luce.DefOp { name: "run", func: se_fn([se_param(u64_ty)], u64_ty, std.meta.Expr { id: 2 }, [std.meta.Expr { id: 3 }], []) }
         ]
         fails: [std.meta.Def { id: 1 }]
         rest: .Forward
@@ -366,7 +366,7 @@ priv fn se_layer_def(init_val: u64, cleanup_val: u64, op_val: u64) -> blood.Def 
 
 test "reflect_declaration on Layer preserves interface fields and strips executable bodies" {
     let refl = reflect_declaration(se_member("L", .Ordinary, []), move se_layer_def(1, 2, 3))?
-    let dec = blood.codec.decode_patched(refl.declaration)?
+    let dec = luce.codec.decode_patched(refl.declaration)?
     let .Layer { targets, self_type, params, steps, services, ops, fails, rest } = dec.kind else { assert false; return }
     assert targets.len() == 1
     assert self_type is .Some
@@ -379,17 +379,17 @@ test "reflect_declaration on Layer preserves interface fields and strips executa
     assert rest is .Forward
     assert ops.len() == 1 && ops[0].name == "run" && ops[0].func.params.len() == 1
     assert ops[0].func.pre.len() == 0 && dec.exprs[ops[0].func.body.id] is .Lit { lit: .Unit }
-    let shown = blood.eval.names_decode(dec, refl.names.view_of())?
+    let shown = luce.eval.names_decode(dec, refl.names.view_of())?
     assert shown.params == [["p0"], ["p0"]]
 
     let named = reflect_declaration(se_member("L", .Ordinary, [["cfg"], ["req"]]), move se_layer_def(1, 2, 3))?
-    let named_shown = blood.eval.names_decode(blood.codec.decode_patched(named.declaration)?, named.names.view_of())?
+    let named_shown = luce.eval.names_decode(luce.codec.decode_patched(named.declaration)?, named.names.view_of())?
     assert named_shown.params == [["cfg"], ["req"]]
 
     let edited = reflect_declaration(se_member("L", .Ordinary, []), move se_layer_def(10, 20, 30))?
     assert edited.declaration == refl.declaration && edited.names == refl.names
 }
-priv fn se_ref_hash(def: blood.Def, r: std.meta.Def) -> Option<blood.Hash> {
+priv fn se_ref_hash(def: luce.Def, r: std.meta.Def) -> Option<luce.Hash> {
     if r.id >= def.refs.len() { return .None }
     let .External { slot } = def.refs[r.id] else { return .None }
     let s = slot.to_u64()
@@ -397,11 +397,11 @@ priv fn se_ref_hash(def: blood.Def, r: std.meta.Def) -> Option<blood.Hash> {
     .Some(def.slots[s].target)
 }
 
-priv fn se_bundle_def(reverse: bool, extra_lit: u64) -> blood.Def {
+priv fn se_bundle_def(reverse: bool, extra_lit: u64) -> luce.Def {
     let layer_a = se_id(40)
     let layer_b = se_id(41)
     let svc_c = se_id(42)
-    let def = blood.codec.empty_def()
+    let def = luce.codec.empty_def()
     def.slots = [se_slot_for(layer_a, true), se_slot_for(layer_b, true), se_slot_for(svc_c, true)]
     def.refs = [.External { slot: 0 }, .External { slot: 1 }, .External { slot: 2 }]
     def.exprs = [
@@ -417,12 +417,12 @@ priv fn se_bundle_def(reverse: bool, extra_lit: u64) -> blood.Def {
 }
 
 test "reflect_declaration on Bundle preserves items, canonicalizes order, and rejects malformed entries" {
-    let empty_def = blood.codec.empty_def()
+    let empty_def = luce.codec.empty_def()
     empty_def.kind = .Bundle { items: [] }
     let empty_refl = reflect_declaration(se_member("Empty", .Ordinary, []), move empty_def)?
-    let empty_dec = blood.codec.decode_patched(empty_refl.declaration)?
+    let empty_dec = luce.codec.decode_patched(empty_refl.declaration)?
     assert empty_dec.kind is .Bundle { items } && items.len() == 0
-    assert blood.eval.names_decode(empty_dec, empty_refl.names.view_of())?.params.len() == 0
+    assert luce.eval.names_decode(empty_dec, empty_refl.names.view_of())?.params.len() == 0
 
     let h_a = sig_identity(se_id(40))
     let h_b = sig_identity(se_id(41))
@@ -430,7 +430,7 @@ test "reflect_declaration on Bundle preserves items, canonicalizes order, and re
     let fwd = reflect_declaration(se_member("B", .Ordinary, []), move se_bundle_def(false, 1))?
     let rev = reflect_declaration(se_member("B", .Ordinary, []), move se_bundle_def(true, 99))?
     assert fwd.declaration == rev.declaration && fwd.names == rev.names
-    let dec = blood.codec.decode_patched(fwd.declaration)?
+    let dec = luce.codec.decode_patched(fwd.declaration)?
     let .Bundle { items } = dec.kind else { assert false; return }
     assert items.len() == 3
     let .Wiring { item: i0 } = items[0] else { assert false; return }
@@ -446,28 +446,28 @@ test "reflect_declaration on Bundle preserves items, canonicalizes order, and re
     assert (w0 == h_a && w1 == h_b) || (w0 == h_b && w1 == h_a)
     assert se_ref_hash(dec, s2) == .Some(h_c)
     assert se_ref_hash(dec, t2) == .Some(h_a)
-    assert blood.eval.names_decode(dec, fwd.names.view_of())?.params.len() == 0
+    assert luce.eval.names_decode(dec, fwd.names.view_of())?.params.len() == 0
 
-    let bad_lit = blood.codec.empty_def()
+    let bad_lit = luce.codec.empty_def()
     bad_lit.exprs = [.Lit { lit: .U64 { value: 7 } }]
     bad_lit.kind = .Bundle { items: [.Wiring { item: std.meta.CallArg { convention: .Read, value: std.meta.Expr { id: 0 } } }] }
-    assert try { let _ = reflect_declaration(se_member("BadLit", .Ordinary, []), move bad_lit)?; false } catch { blood.eval.Gap { .. } => true }
+    assert try { let _ = reflect_declaration(se_member("BadLit", .Ordinary, []), move bad_lit)?; false } catch { luce.eval.Gap { .. } => true }
 
-    let bad_targs = blood.codec.empty_def()
+    let bad_targs = luce.codec.empty_def()
     bad_targs.slots = [se_slot_for(se_id(43), true)]
     bad_targs.refs = [.External { slot: 0 }]
     bad_targs.types = [.Scalar { kind: .U64 }]
     bad_targs.exprs = [.Def { target: std.meta.Def { id: 0 }, type_args: [std.meta.Ty { id: 0 }] }]
     bad_targs.kind = .Bundle { items: [.Wiring { item: std.meta.CallArg { convention: .Read, value: std.meta.Expr { id: 0 } } }] }
-    assert try { let _ = reflect_declaration(se_member("BadArgs", .Ordinary, []), move bad_targs)?; false } catch { blood.eval.Gap { .. } => true }
+    assert try { let _ = reflect_declaration(se_member("BadArgs", .Ordinary, []), move bad_targs)?; false } catch { luce.eval.Gap { .. } => true }
 }
 
 test "stage_expand reflects nested Bundle declarations and masks provided services in generated impls" {
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", 12, "app", mut cuts)?
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", 12, "app", mut cuts)?
             let app_src = """
 namespace d;
 struct V<T> { items: buf<T> }
@@ -532,13 +532,13 @@ bundle Outer = { Inner }
             let use_chk = member_product(use_stub, .Check)
             let q = cutoff_request()
             q.scope = .Roots([read_p, use_chk])
-            q.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
-            let ran = run_query(blood.store_v2.recover_tip("/store")?, QueryStage<WaveRecorder> {}, q.clone(), .WhenClean)?
+            q.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
+            let ran = run_query(luce.store_v2.recover_tip("/store")?, QueryStage<WaveRecorder> {}, q.clone(), .WhenClean)?
             defer ran.reader.close()
             assert ran.result.issues.len() == 0
 
             // `ReadOuter` lists only `Outer`; `Inner`, `LeafLayer`, and `LeafSvc` enter strictly transitively.
-            let read_outer_memo = read_memo(mut ran.reader.cache, blood_core.Probe { domain: q.domains.at(.Expand), product: read_p })? ?? fail NotFound {}
+            let read_outer_memo = read_memo(mut ran.reader.cache, luce_core.Probe { domain: q.domains.at(.Expand), product: read_p })? ?? fail NotFound {}
             for dep_id in [outer_id, inner_id, layer_id, svc_id] {
                 let emit_p = member_product(dep_id, .Emit)
                 let emit_task = ran.reader.cache.ordinals.task(emit_p)?
@@ -546,7 +546,7 @@ bundle Outer = { Inner }
                     if ran.reader.cache.ordinals.observation(read)? is .Output { task, .. } &&
                         task_ordinal(task.to_u64()) == task_ordinal(emit_task) { break true }
                 } else { false })
-                let memo = read_memo(mut ran.reader.cache, blood_core.Probe { domain: q.domains.at(.Emit), product: emit_p })? ?? fail NotFound {}
+                let memo = read_memo(mut ran.reader.cache, luce_core.Probe { domain: q.domains.at(.Emit), product: emit_p })? ?? fail NotFound {}
                 let out = read_blob(mut ran.reader.cache, output_key(emit_p, .Behavior), memo.outputs[0].blob)?
                 let .Ready(raw) = out.answer else { assert false; return }
                 let (_, dec, _) = reflect_decode_bytes(raw.view_of())?
@@ -571,11 +571,11 @@ bundle Outer = { Inner }
 
             // `UseOuter` emits `provide { Outer } { LeafSvc.ping() }`; effect planning resolves
             // `Outer -> Inner -> LeafLayer -> LeafSvc` from `World` and masks `LeafSvc`.
-            let use_memo = read_memo(mut ran.reader.cache, blood_core.Probe { domain: q.domains.at(.Expand), product: use_exp })? ?? fail NotFound {}
+            let use_memo = read_memo(mut ran.reader.cache, luce_core.Probe { domain: q.domains.at(.Expand), product: use_exp })? ?? fail NotFound {}
             let gen_out = read_blob(mut ran.reader.cache, output_key(use_exp, .Generated), use_memo.outputs[0].blob)?
             let .Ready(gen_raw) = gen_out.answer else { assert false; return }
-            let gen_content = blood_core.unpacked<blood_core.DefContent>(gen_raw.view_of())?
-            let gen_member = decode_form(blood.store_v2.named("app", "d", "UseOuter_for_UsesBundle"), gen_content)?
+            let gen_content = luce_core.unpacked<luce_core.DefContent>(gen_raw.view_of())?
+            let gen_member = decode_form(luce.store_v2.named("app", "d", "UseOuter_for_UsesBundle"), gen_content)?
             let gen_def = expand_hydrate(gen_member) ?? fail NotFound {}
             let .Impl { ops, .. } = gen_def.kind else { assert false; return }
             assert ops.len() == 1 && ops[0].func.services.len() == 0
@@ -586,21 +586,21 @@ bundle Outer = { Inner }
 /// The VM runs an unbaked staged const dependency under the loader's own countdown, so a
 /// tight-budget loader traps when requested first and succeeds once a pure dependency is baked.
 test "a tight-budget const loading a later staged const traps on the VM" {
-    let heavy: Vec<compiler.BirOp> = [blood.eval.interp_u(0, k) for k in 0..40]
-    let b_init = blood.eval.interp_function(1, [blood.eval.interp_block(0, heavy, blood.eval.interp_ret(0))], [0], [], [])
-    let a_init = blood.eval.interp_function(0, [blood.eval.interp_block(0, [compiler.BirOp.LoadConstDef { dst: 0, def_hash: 1 }], blood.eval.interp_ret(0))], [0], [], [])
+    let heavy: Vec<compiler.BirOp> = [luce.eval.interp_u(0, k) for k in 0..40]
+    let b_init = luce.eval.interp_function(1, [luce.eval.interp_block(0, heavy, luce.eval.interp_ret(0))], [0], [], [])
+    let a_init = luce.eval.interp_function(0, [luce.eval.interp_block(0, [compiler.BirOp.LoadConstDef { dst: 0, def_hash: 1 }], luce.eval.interp_ret(0))], [0], [], [])
     a_init.function.budget = Option.Some(compiler.BirBudget { max_steps: Option.Some(8), max_heap_allocs: Option.None, max_buffer_copies: Option.None })
-    let m = blood.eval.interp_module([])
-    m.refs = [blood.eval.interp_callee("demo.A"), blood.eval.interp_callee("demo.B")]
+    let m = luce.eval.interp_module([])
+    m.refs = [luce.eval.interp_callee("demo.A"), luce.eval.interp_callee("demo.B")]
     m.names = [compiler.BirName { def: 0, name: "demo.A" }, compiler.BirName { def: 1, name: "demo.B" }]
     m.consts = [
         compiler.BirConstDef { def: 0, ty: 0, init_fn: a_init.function, value: Option<u32>.None, blob: Option<compiler.DefHash>.None, baked: Option<compiler.BirConstValue>.None },
         compiler.BirConstDef { def: 1, ty: 0, init_fn: b_init.function, value: Option<u32>.None, blob: Option<compiler.DefHash>.None, baked: Option<compiler.BirConstValue>.None },
     ]
-    let w = blood.eval.World { defs: Map.new(), names: blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: Map.new() }, docs: Map.new(), blobs: Map.new() }
-    let ty = blood.TyTree { types: blood.Types { nodes: [blood.TyNode.Int { signed: false, bits: 64 }] }, root: blood.Ordinal.of(0) }
-    let a = ConstEvalRequest { def: blood.Hash { a: 81, b: 1, c: 2, d: 3 }, name: "demo.A", ty: ty.clone() }
-    let b = ConstEvalRequest { def: blood.Hash { a: 82, b: 1, c: 2, d: 3 }, name: "demo.B", ty }
+    let w = luce.eval.World { defs: Map.new(), names: luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: Map.new() }, docs: Map.new(), blobs: Map.new() }
+    let ty = luce.TyTree { types: luce.Types { nodes: [luce.TyNode.Int { signed: false, bits: 64 }] }, root: luce.Ordinal.of(0) }
+    let a = ConstEvalRequest { def: luce.Hash { a: 81, b: 1, c: 2, d: 3 }, name: "demo.A", ty: ty.clone() }
+    let b = ConstEvalRequest { def: luce.Hash { a: 82, b: 1, c: 2, d: 3 }, name: "demo.B", ty }
     let ab: Vec<ConstEvalRequest> = [a.clone(), b.clone()]
     let ba: Vec<ConstEvalRequest> = [b.clone(), a.clone()]
     assert try { eval_staged_consts(w, m, ab)?; false } catch {
@@ -611,19 +611,19 @@ test "a tight-budget const loading a later staged const traps on the VM" {
     assert baked.len() == 2 && match baked[1].nodes[baked[1].root.to_u64()].clone() { compiler.BirConstNode.Scalar { bits, .. } => bits == 39, _ => false }
     // A B that writes a cell in place is not memoized even as a scalar (`const_batch_value`): A
     // reruns it under its own 8 steps and traps.
-    let at = compiler.AtomTarget.Place { place: blood.eval.interp_root(0) }
-    let writes: Vec<compiler.BirOp> = [blood.eval.interp_u(0, 1), compiler.BirOp.MakeStruct { dst: 1, struct_hash: 0, fields: [0] }, compiler.BirOp.StorePlace { place: blood.eval.interp_root(0), src: 1 }, blood.eval.interp_u(1, 5), compiler.BirOp.AtomicStore { target: at.clone(), val: 1, width: compiler.AtomWidth.U64, order: 0 }]
+    let at = compiler.AtomTarget.Place { place: luce.eval.interp_root(0) }
+    let writes: Vec<compiler.BirOp> = [luce.eval.interp_u(0, 1), compiler.BirOp.MakeStruct { dst: 1, struct_hash: 0, fields: [0] }, compiler.BirOp.StorePlace { place: luce.eval.interp_root(0), src: 1 }, luce.eval.interp_u(1, 5), compiler.BirOp.AtomicStore { target: at.clone(), val: 1, width: compiler.AtomWidth.U64, order: 0 }]
     writes.append_cloned(heavy)
     writes.push(compiler.BirOp.AtomicLoad { dst: 2, target: at, width: compiler.AtomWidth.U64, order: 0 })
     let wm = m.clone()
-    wm.consts[1].init_fn = blood.eval.interp_function(1, [blood.eval.interp_block(0, writes, blood.eval.interp_ret(2))], [0, 0, 0], [blood.eval.interp_slot(0, 0)], []).function
+    wm.consts[1].init_fn = luce.eval.interp_function(1, [luce.eval.interp_block(0, writes, luce.eval.interp_ret(2))], [0, 0, 0], [luce.eval.interp_slot(0, 0)], []).function
     assert try { eval_staged_consts(w, wm, ba)?; false } catch {
         ExpandFault { why, .. } => why is ExpandWhy.DeriverTrapped { kind, .. } && kind is compiler.BirTrapKind.StepBudgetExceeded
     }
 }
 
 /// The bits of the one scalar `baked` holds.
-priv fn se_scalar(baked: Vec<blood.Baked>) -> Option<u64> {
+priv fn se_scalar(baked: Vec<luce.Baked>) -> Option<u64> {
     if baked.len() != 1 { return .None }
     match baked[0].nodes[baked[0].root.to_u64()].clone() { compiler.BirConstNode.Scalar { bits, .. } => .Some(bits), _ => .None }
 }
@@ -631,97 +631,97 @@ priv fn se_scalar(baked: Vec<blood.Baked>) -> Option<u64> {
 /// A `SiteHere` token encodes `functions.len()` plus the const row, so adding a runtime body
 /// shifts it.
 test "a bare-cone SiteHere const bakes its module-relative token" {
-    let init = blood.eval.interp_function(0, [blood.eval.interp_block(0, [compiler.BirOp.SiteHere { dst: 0 }], blood.eval.interp_ret(0))], [0], [], [])
-    let m = blood.eval.interp_module([])
-    m.refs = [blood.eval.interp_callee("demo.S")]
+    let init = luce.eval.interp_function(0, [luce.eval.interp_block(0, [compiler.BirOp.SiteHere { dst: 0 }], luce.eval.interp_ret(0))], [0], [], [])
+    let m = luce.eval.interp_module([])
+    m.refs = [luce.eval.interp_callee("demo.S")]
     m.names = [compiler.BirName { def: 0, name: "demo.S" }]
     m.consts = [compiler.BirConstDef { def: 0, ty: 0, init_fn: init.function, value: Option<u32>.None, blob: Option<compiler.DefHash>.None, baked: Option<compiler.BirConstValue>.None }]
-    let w = blood.eval.World { defs: Map.new(), names: blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: Map.new() }, docs: Map.new(), blobs: Map.new() }
-    let ty = blood.TyTree { types: blood.Types { nodes: [blood.TyNode.Int { signed: false, bits: 64 }] }, root: blood.Ordinal.of(0) }
-    let s = ConstEvalRequest { def: blood.Hash { a: 83, b: 1, c: 2, d: 3 }, name: "demo.S", ty }
+    let w = luce.eval.World { defs: Map.new(), names: luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: Map.new() }, docs: Map.new(), blobs: Map.new() }
+    let ty = luce.TyTree { types: luce.Types { nodes: [luce.TyNode.Int { signed: false, bits: 64 }] }, root: luce.Ordinal.of(0) }
+    let s = ConstEvalRequest { def: luce.Hash { a: 83, b: 1, c: 2, d: 3 }, name: "demo.S", ty }
     let one: Vec<ConstEvalRequest> = [s]
     let token = se_scalar(eval_staged_consts(w, m, one)?)
     assert token == .Some((1u64 << 32) | std.u32.MAX.to_u64())
     let full = m.clone()
-    full.functions = [blood.eval.interp_function(1, [blood.eval.interp_block(0, [blood.eval.interp_u(0, 0)], blood.eval.interp_ret(0))], [0], [], [])]
+    full.functions = [luce.eval.interp_function(1, [luce.eval.interp_block(0, [luce.eval.interp_u(0, 0)], luce.eval.interp_ret(0))], [0], [], [])]
     assert se_scalar(eval_staged_consts(w, full, one)?) != token
 }
 
 test "staged consts reject std.tasks.fiber_now with an EvalGap" {
-    let world = blood.eval.World {
+    let world = luce.eval.World {
         defs: Map.new(),
-        names: blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: Map.new() },
+        names: luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: Map.new() },
         docs: Map.new(),
         blobs: Map.new(),
     }
-    let u64_ty = blood.TyTree { types: blood.Types { nodes: [.Int { signed: false, bits: 64 }] }, root: blood.Ordinal.of(0) }
-    let fiber_stub = blood.eval.interp_function(1, [blood.eval.interp_block(0, [blood.eval.interp_u(0, 0)], blood.eval.interp_ret(0))], [0], [], [])
-    let fiber_init = blood.eval.interp_function(0, [blood.eval.interp_block(0, [.Call { dst: 0, callee: 1, args: [] }], blood.eval.interp_ret(0))], [0], [], [])
-    let m_now = blood.eval.interp_module([fiber_stub])
-    m_now.refs = [blood.eval.interp_callee("demo.NOW"), blood.eval.interp_callee("std.tasks.fiber_now")]
+    let u64_ty = luce.TyTree { types: luce.Types { nodes: [.Int { signed: false, bits: 64 }] }, root: luce.Ordinal.of(0) }
+    let fiber_stub = luce.eval.interp_function(1, [luce.eval.interp_block(0, [luce.eval.interp_u(0, 0)], luce.eval.interp_ret(0))], [0], [], [])
+    let fiber_init = luce.eval.interp_function(0, [luce.eval.interp_block(0, [.Call { dst: 0, callee: 1, args: [] }], luce.eval.interp_ret(0))], [0], [], [])
+    let m_now = luce.eval.interp_module([fiber_stub])
+    m_now.refs = [luce.eval.interp_callee("demo.NOW"), luce.eval.interp_callee("std.tasks.fiber_now")]
     m_now.names = [compiler.BirName { def: 0, name: "demo.NOW" }, compiler.BirName { def: 1, name: "std.tasks.fiber_now" }]
     m_now.consts = [compiler.BirConstDef { def: 0, ty: 0, init_fn: fiber_init.function, value: .None, blob: .None, baked: .None }]
-    let req = ConstEvalRequest { def: blood.Hash { a: 91, b: 1, c: 2, d: 3 }, name: "demo.NOW", ty: u64_ty }
+    let req = ConstEvalRequest { def: luce.Hash { a: 91, b: 1, c: 2, d: 3 }, name: "demo.NOW", ty: u64_ty }
     let .Err(fault) = (try eval_staged_consts(world, m_now, [req])) else { assert false; return }
     assert fault.item == "demo.NOW" && fault.why is .EvalGap(what) && what.contains("std.tasks.fiber_now")
 }
 
-priv fn assert_staged_nondet_rejected(world: blood.eval.World, module: compiler.BirModule, req: ConstEvalRequest, needle: str) {
+priv fn assert_staged_nondet_rejected(world: luce.eval.World, module: compiler.BirModule, req: ConstEvalRequest, needle: str) {
     let one: Vec<ConstEvalRequest> = [req.clone()]
     let .Err(direct) = (try eval_staged_consts(world, module, one)) else { assert false; return }
     assert direct.item == req.name && direct.why is .EvalGap(what) && what.contains(needle)
 }
 
 test "staged consts reject direct and indirect BufPushWithinCap and CpuHas" {
-    let world = blood.eval.World { defs: Map.new(), names: blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: Map.new() }, docs: Map.new(), blobs: Map.new() }
-    let u64_ty = blood.TyTree { types: blood.Types { nodes: [blood.TyNode.Int { signed: false, bits: 64 }] }, root: blood.Ordinal.of(0) }
-    let cpu_helper = blood.eval.interp_function(
+    let world = luce.eval.World { defs: Map.new(), names: luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: Map.new() }, docs: Map.new(), blobs: Map.new() }
+    let u64_ty = luce.TyTree { types: luce.Types { nodes: [luce.TyNode.Int { signed: false, bits: 64 }] }, root: luce.Ordinal.of(0) }
+    let cpu_helper = luce.eval.interp_function(
         10,
-        [blood.eval.interp_block(0, [compiler.BirOp.CpuHas { dst: 0, mask: 0 }, blood.eval.interp_u(0, 1u64)], blood.eval.interp_ret(0))],
+        [luce.eval.interp_block(0, [compiler.BirOp.CpuHas { dst: 0, mask: 0 }, luce.eval.interp_u(0, 1u64)], luce.eval.interp_ret(0))],
         [0],
         [],
         [],
     )
-    let push_helper = blood.eval.interp_function(
+    let push_helper = luce.eval.interp_function(
         11,
-        [blood.eval.interp_block(0, [compiler.BirOp.BufPushWithinCap { dst: 0, enum_hash: 0, place: compiler.BirPlace { root: 0, projections: [] }, elem: 0 }, blood.eval.interp_u(0, 2u64)], blood.eval.interp_ret(0))],
+        [luce.eval.interp_block(0, [compiler.BirOp.BufPushWithinCap { dst: 0, enum_hash: 0, place: compiler.BirPlace { root: 0, projections: [] }, elem: 0 }, luce.eval.interp_u(0, 2u64)], luce.eval.interp_ret(0))],
         [0],
         [],
         [],
     )
-    let good_init = blood.eval.interp_function(0, [blood.eval.interp_block(0, [blood.eval.interp_u(0, 7u64)], blood.eval.interp_ret(0))], [0], [], [])
-    let direct_cpu = blood.eval.interp_function(1, [blood.eval.interp_block(0, [compiler.BirOp.CpuHas { dst: 0, mask: 0 }, blood.eval.interp_u(0, 1u64)], blood.eval.interp_ret(0))], [0], [], [])
-    let direct_push = blood.eval.interp_function(6, [blood.eval.interp_block(0, [compiler.BirOp.BufPushWithinCap { dst: 0, enum_hash: 0, place: compiler.BirPlace { root: 0, projections: [] }, elem: 0 }, blood.eval.interp_u(0, 2u64)], blood.eval.interp_ret(0))], [0], [], [])
-    let indirect_cpu = blood.eval.interp_function(2, [blood.eval.interp_block(0, [compiler.BirOp.Call { dst: 0, callee: 10, args: [] }], blood.eval.interp_ret(0))], [0], [], [])
-    let indirect_push = blood.eval.interp_function(3, [blood.eval.interp_block(0, [compiler.BirOp.Call { dst: 0, callee: 11, args: [] }], blood.eval.interp_ret(0))], [0], [], [])
-    let loader_init = blood.eval.interp_function(4, [blood.eval.interp_block(0, [compiler.BirOp.LoadConstDef { dst: 0, def_hash: 2 }], blood.eval.interp_ret(0))], [0], [], [])
+    let good_init = luce.eval.interp_function(0, [luce.eval.interp_block(0, [luce.eval.interp_u(0, 7u64)], luce.eval.interp_ret(0))], [0], [], [])
+    let direct_cpu = luce.eval.interp_function(1, [luce.eval.interp_block(0, [compiler.BirOp.CpuHas { dst: 0, mask: 0 }, luce.eval.interp_u(0, 1u64)], luce.eval.interp_ret(0))], [0], [], [])
+    let direct_push = luce.eval.interp_function(6, [luce.eval.interp_block(0, [compiler.BirOp.BufPushWithinCap { dst: 0, enum_hash: 0, place: compiler.BirPlace { root: 0, projections: [] }, elem: 0 }, luce.eval.interp_u(0, 2u64)], luce.eval.interp_ret(0))], [0], [], [])
+    let indirect_cpu = luce.eval.interp_function(2, [luce.eval.interp_block(0, [compiler.BirOp.Call { dst: 0, callee: 10, args: [] }], luce.eval.interp_ret(0))], [0], [], [])
+    let indirect_push = luce.eval.interp_function(3, [luce.eval.interp_block(0, [compiler.BirOp.Call { dst: 0, callee: 11, args: [] }], luce.eval.interp_ret(0))], [0], [], [])
+    let loader_init = luce.eval.interp_function(4, [luce.eval.interp_block(0, [compiler.BirOp.LoadConstDef { dst: 0, def_hash: 2 }], luce.eval.interp_ret(0))], [0], [], [])
     // Dead-branch call is still rejected by static preflight.
-    let dead_cpu = blood.eval.interp_function(
+    let dead_cpu = luce.eval.interp_function(
         5,
         [
-            blood.eval.interp_block(0, [compiler.BirOp.Const { dst: 0, value: .Bool { value: false } }], compiler.BirTerminator.Branch { cond: 0, then_bb: 1, else_bb: 2, weights: .None }),
-            blood.eval.interp_block(1, [compiler.BirOp.Call { dst: 1, callee: 10, args: [] }], blood.eval.interp_ret(1)),
-            blood.eval.interp_block(2, [blood.eval.interp_u(1, 9u64)], blood.eval.interp_ret(1)),
+            luce.eval.interp_block(0, [compiler.BirOp.Const { dst: 0, value: .Bool { value: false } }], compiler.BirTerminator.Branch { cond: 0, then_bb: 1, else_bb: 2, weights: .None }),
+            luce.eval.interp_block(1, [compiler.BirOp.Call { dst: 1, callee: 10, args: [] }], luce.eval.interp_ret(1)),
+            luce.eval.interp_block(2, [luce.eval.interp_u(1, 9u64)], luce.eval.interp_ret(1)),
         ],
         [1, 0],
         [],
         [],
     )
-    let m = blood.eval.interp_module([cpu_helper, push_helper])
+    let m = luce.eval.interp_module([cpu_helper, push_helper])
     m.types.push(.Bool)
     m.refs = [
-        blood.eval.interp_callee("demo.Good"),
-        blood.eval.interp_callee("demo.DirectCpu"),
-        blood.eval.interp_callee("demo.IndirectCpu"),
-        blood.eval.interp_callee("demo.IndirectPush"),
-        blood.eval.interp_callee("demo.Loader"),
-        blood.eval.interp_callee("demo.DeadCpu"),
-        blood.eval.interp_callee("demo.pad6"),
-        blood.eval.interp_callee("demo.pad7"),
-        blood.eval.interp_callee("demo.pad8"),
-        blood.eval.interp_callee("demo.pad9"),
-        blood.eval.interp_callee("demo.cpu_helper"),
-        blood.eval.interp_callee("demo.push_helper"),
+        luce.eval.interp_callee("demo.Good"),
+        luce.eval.interp_callee("demo.DirectCpu"),
+        luce.eval.interp_callee("demo.IndirectCpu"),
+        luce.eval.interp_callee("demo.IndirectPush"),
+        luce.eval.interp_callee("demo.Loader"),
+        luce.eval.interp_callee("demo.DeadCpu"),
+        luce.eval.interp_callee("demo.pad6"),
+        luce.eval.interp_callee("demo.pad7"),
+        luce.eval.interp_callee("demo.pad8"),
+        luce.eval.interp_callee("demo.pad9"),
+        luce.eval.interp_callee("demo.cpu_helper"),
+        luce.eval.interp_callee("demo.push_helper"),
     ]
     m.names = [
         compiler.BirName { def: 0, name: "demo.Good" },
@@ -745,15 +745,15 @@ test "staged consts reject direct and indirect BufPushWithinCap and CpuHas" {
         compiler.BirConstDef { def: 6, ty: 0, init_fn: direct_push.function, value: .None, blob: .None, baked: .None },
         compiler.BirConstDef { def: 99, ty: 0, init_fn: good_init.function, value: .None, blob: .None, baked: .None },
     ]
-    let good_req = ConstEvalRequest { def: blood.Hash { a: 100, b: 1, c: 2, d: 3 }, name: "demo.Good", ty: u64_ty.clone() }
-    let direct_req = ConstEvalRequest { def: blood.Hash { a: 101, b: 1, c: 2, d: 3 }, name: "demo.DirectCpu", ty: u64_ty.clone() }
-    let cpu_req = ConstEvalRequest { def: blood.Hash { a: 102, b: 1, c: 2, d: 3 }, name: "demo.IndirectCpu", ty: u64_ty.clone() }
-    let push_req = ConstEvalRequest { def: blood.Hash { a: 103, b: 1, c: 2, d: 3 }, name: "demo.IndirectPush", ty: u64_ty.clone() }
-    let loader_req = ConstEvalRequest { def: blood.Hash { a: 104, b: 1, c: 2, d: 3 }, name: "demo.Loader", ty: u64_ty.clone() }
-    let dead_req = ConstEvalRequest { def: blood.Hash { a: 105, b: 1, c: 2, d: 3 }, name: "demo.DeadCpu", ty: u64_ty.clone() }
-    let direct_push_req = ConstEvalRequest { def: blood.Hash { a: 107, b: 1, c: 2, d: 3 }, name: "demo.DirectPush", ty: u64_ty.clone() }
-    let shadow_req = ConstEvalRequest { def: blood.Hash { a: 108, b: 1, c: 2, d: 3 }, name: "demo.Shadow", ty: u64_ty.clone() }
-    let missing_req = ConstEvalRequest { def: blood.Hash { a: 106, b: 1, c: 2, d: 3 }, name: "demo.Missing", ty: u64_ty }
+    let good_req = ConstEvalRequest { def: luce.Hash { a: 100, b: 1, c: 2, d: 3 }, name: "demo.Good", ty: u64_ty.clone() }
+    let direct_req = ConstEvalRequest { def: luce.Hash { a: 101, b: 1, c: 2, d: 3 }, name: "demo.DirectCpu", ty: u64_ty.clone() }
+    let cpu_req = ConstEvalRequest { def: luce.Hash { a: 102, b: 1, c: 2, d: 3 }, name: "demo.IndirectCpu", ty: u64_ty.clone() }
+    let push_req = ConstEvalRequest { def: luce.Hash { a: 103, b: 1, c: 2, d: 3 }, name: "demo.IndirectPush", ty: u64_ty.clone() }
+    let loader_req = ConstEvalRequest { def: luce.Hash { a: 104, b: 1, c: 2, d: 3 }, name: "demo.Loader", ty: u64_ty.clone() }
+    let dead_req = ConstEvalRequest { def: luce.Hash { a: 105, b: 1, c: 2, d: 3 }, name: "demo.DeadCpu", ty: u64_ty.clone() }
+    let direct_push_req = ConstEvalRequest { def: luce.Hash { a: 107, b: 1, c: 2, d: 3 }, name: "demo.DirectPush", ty: u64_ty.clone() }
+    let shadow_req = ConstEvalRequest { def: luce.Hash { a: 108, b: 1, c: 2, d: 3 }, name: "demo.Shadow", ty: u64_ty.clone() }
+    let missing_req = ConstEvalRequest { def: luce.Hash { a: 106, b: 1, c: 2, d: 3 }, name: "demo.Missing", ty: u64_ty }
 
     assert_staged_nondet_rejected(world, m, direct_req, "CpuHas")
     assert_staged_nondet_rejected(world, m, direct_push_req, "BufPushWithinCap")
@@ -788,41 +788,41 @@ test "staged consts reject direct and indirect BufPushWithinCap and CpuHas" {
     let fault = const_fault_to_fault(cpu_err)
     assert fault.stage is .Expand && fault.item == "demo.IndirectCpu"
     let .Rejected { diags: f_diags } = fault.why else { assert false; return }
-    assert f_diags.len() == 1 && f_diags[0].code is blood.Code.InvalidConstExpression
+    assert f_diags.len() == 1 && f_diags[0].code is luce.Code.InvalidConstExpression
 }
 
 priv fn derive_vm_nondet_gap(move op: compiler.BirOp) -> Option<str> {
     // Block 0 traps immediately; the disallowed op sits in a callee referenced only from block 1,
     // proving `run_derive_vm` rejects before executing the entry on the VM.
-    let entry = blood.eval.interp_function(
+    let entry = luce.eval.interp_function(
         0,
         [
-            blood.eval.interp_block(0, [], .Trap { kind: .AssertionFailed, origin: .None }),
-            blood.eval.interp_block(1, [.Call { dst: 0, callee: 1, args: [] }], blood.eval.interp_ret(0)),
+            luce.eval.interp_block(0, [], .Trap { kind: .AssertionFailed, origin: .None }),
+            luce.eval.interp_block(1, [.Call { dst: 0, callee: 1, args: [] }], luce.eval.interp_ret(0)),
         ],
         [0],
         [],
         [],
     )
-    let helper = blood.eval.interp_function(
+    let helper = luce.eval.interp_function(
         1,
-        [blood.eval.interp_block(0, [move op, blood.eval.interp_u(0, 1)], blood.eval.interp_ret(0))],
+        [luce.eval.interp_block(0, [move op, luce.eval.interp_u(0, 1)], luce.eval.interp_ret(0))],
         [0],
         [],
         [],
     )
-    let m = blood.eval.interp_module([entry, helper])
-    m.refs = [blood.eval.interp_callee("demo.derive"), blood.eval.interp_callee("demo.helper")]
+    let m = luce.eval.interp_module([entry, helper])
+    m.refs = [luce.eval.interp_callee("demo.derive"), luce.eval.interp_callee("demo.helper")]
     let world = eval_world("x86_64-unknown-linux-gnu")
-    let callees = blood.eval.eval_callees(m)
-    let hosts = blood.eval.meta_host_table(m)
-    let quotes = blood.eval.quote_handles(m)
+    let callees = luce.eval.eval_callees(m)
+    let hosts = luce.eval.meta_host_table(m)
+    let quotes = luce.eval.quote_handles(m)
     try {
-        let _ = run_derive_vm(world, blood.eval.plan_draft_seal(), m, callees, hosts, .None, quotes)?
+        let _ = run_derive_vm(world, luce.eval.plan_draft_seal(), m, callees, hosts, .None, quotes)?
         .None
     } catch {
-        blood.eval.Gap { what } => .Some(what)
-        blood.eval.Trap { .. } | blood.eval.Refused { .. } => .None
+        luce.eval.Gap { what } => .Some(what)
+        luce.eval.Trap { .. } | luce.eval.Refused { .. } => .None
     }
 }
 
@@ -839,28 +839,28 @@ test "run_derive_vm rejects reachable CpuHas and BufPushWithinCap before VM exec
     assert push_gap == .Some("comptime purity: op BufPushWithinCap: capacity-dependent push is not deterministic at comptime")
 }
 
-priv fn se_const_sig(seed: u64, move types: Vec<blood.TyNode>, move node: blood.SigNode) -> blood.Sig {
-    blood.Sig { hash: blood.Hash { a: seed, b: 0u64, c: 0u64, d: 0u64 }, generics: [], types: blood.Types { nodes: types }, node }
+priv fn se_const_sig(seed: u64, move types: Vec<luce.TyNode>, move node: luce.SigNode) -> luce.Sig {
+    luce.Sig { hash: luce.Hash { a: seed, b: 0u64, c: 0u64, d: 0u64 }, generics: [], types: luce.Types { nodes: types }, node }
 }
 
 test "const_reject_linear_thunks short-circuits plain scalars and str while keeping rejection and last-row precedence" {
-    let origin = blood.NominalOrigin { a: 1u64, b: 2u64 }
-    let plain_tys: Vec<blood.TyNode> = [
+    let origin = luce.NominalOrigin { a: 1u64, b: 2u64 }
+    let plain_tys: Vec<luce.TyNode> = [
         .Unit, .Never, .Bool, .Int { signed: true, bits: 64u8 }, .Float { bits: 64u8 }, .Str
     ]
-    let lineages: Vec<blood.DefSubject> = []
-    let defs: Vec<blood.Hash> = []
-    let sigs: Vec<blood.Sig> = []
+    let lineages: Vec<luce.DefSubject> = []
+    let defs: Vec<luce.Hash> = []
+    let sigs: Vec<luce.Sig> = []
     let edges: Vec<Vec<Option<u32>>> = []
-    let thunks: Vec<blood.Hash> = []
+    let thunks: Vec<luce.Hash> = []
     let reqs: Vec<ConstEvalRequest> = []
     for i in 0..plain_tys.len() {
-        let h = blood.Hash { a: 100u64 + i, b: 0u64, c: 0u64, d: 0u64 }
-        let lin = blood.DefSubject.Definition { hi: 91u64, lo: 100u64 + i }
+        let h = luce.Hash { a: 100u64 + i, b: 0u64, c: 0u64, d: 0u64 }
+        let lin = luce.DefSubject.Definition { hi: 91u64, lo: 100u64 + i }
         let node = if i % 2 == 0 {
-            blood.SigNode.Const { origin, ty: blood.TY_ZERO }
+            luce.SigNode.Const { origin, ty: luce.TY_ZERO }
         } else {
-            blood.SigNode.Fn { params: [], ret: blood.TY_ZERO, needs: [], fails: [], has_requires: false, intrinsic: .None, inline: false, budget: .None, from: [] }
+            luce.SigNode.Fn { params: [], ret: luce.TY_ZERO, needs: [], fails: [], has_requires: false, intrinsic: .None, inline: false, budget: .None, from: [] }
         }
         let ty_node = plain_tys[i].clone()
         let s = se_const_sig(100u64 + i, [ty_node.clone()], move node)
@@ -868,42 +868,42 @@ test "const_reject_linear_thunks short-circuits plain scalars and str while keep
         defs.push(h)
         sigs.push(s.clone())
         edges.push([])
-        let req = ConstEvalRequest { def: h, name: "demo.P$i", ty: blood.TyTree { types: blood.Types { nodes: [ty_node] }, root: blood.TY_ZERO } }
-        let one_all = blood.Sigs { lineages: [lin], slot: [], defs: [h], sigs: [s], edges: [[]] }
+        let req = ConstEvalRequest { def: h, name: "demo.P$i", ty: luce.TyTree { types: luce.Types { nodes: [ty_node] }, root: luce.TY_ZERO } }
+        let one_all = luce.Sigs { lineages: [lin], slot: [], defs: [h], sigs: [s], edges: [[]] }
         const_reject_linear_thunks(one_all, [h], [req.clone()])?
         thunks.push(h)
         reqs.push(req)
     }
-    let plain_all = blood.Sigs { lineages, slot: [], defs, sigs, edges }
+    let plain_all = luce.Sigs { lineages, slot: [], defs, sigs, edges }
     const_reject_linear_thunks(plain_all, thunks, reqs)?
-    let l0 = blood.DefSubject.Definition { hi: 91u64, lo: 200u64 }
-    let l1 = blood.DefSubject.Definition { hi: 91u64, lo: 201u64 }
-    let l2 = blood.DefSubject.Definition { hi: 91u64, lo: 202u64 }
-    let lin_h = blood.Hash { a: 200u64, b: 0u64, c: 0u64, d: 0u64 }
-    let cell_h = blood.Hash { a: 201u64, b: 0u64, c: 0u64, d: 0u64 }
-    let c_lin = blood.Hash { a: 202u64, b: 0u64, c: 0u64, d: 0u64 }
-    let c_cell = blood.Hash { a: 203u64, b: 0u64, c: 0u64, d: 0u64 }
+    let l0 = luce.DefSubject.Definition { hi: 91u64, lo: 200u64 }
+    let l1 = luce.DefSubject.Definition { hi: 91u64, lo: 201u64 }
+    let l2 = luce.DefSubject.Definition { hi: 91u64, lo: 202u64 }
+    let lin_h = luce.Hash { a: 200u64, b: 0u64, c: 0u64, d: 0u64 }
+    let cell_h = luce.Hash { a: 201u64, b: 0u64, c: 0u64, d: 0u64 }
+    let c_lin = luce.Hash { a: 202u64, b: 0u64, c: 0u64, d: 0u64 }
+    let c_cell = luce.Hash { a: 203u64, b: 0u64, c: 0u64, d: 0u64 }
     let lin_struct = se_const_sig(200u64, [], .Struct { origin, fields: [], ownership: .Linear })
-    let cell_struct = se_const_sig(201u64, [], .Struct { origin: blood.NominalOrigin { a: 1u64, b: 3u64 }, fields: [], ownership: .Affine, interior_mut: true })
-    let named0 = blood.TyNode.Named { slot: blood.SlotPath { slots: [0u16] }, args: [] }
-    let const_named = se_const_sig(202u64, [named0], .Const { origin, ty: blood.TY_ZERO })
-    let const_u64 = se_const_sig(203u64, [.Int { signed: false, bits: 64u8 }], .Const { origin, ty: blood.TY_ZERO })
-    let req_lin = ConstEvalRequest { def: c_lin, name: "demo.LIN", ty: blood.TyTree { types: blood.Types { nodes: [.Unit] }, root: blood.TY_ZERO } }
-    let req_cell = ConstEvalRequest { def: c_cell, name: "demo.CELL", ty: blood.TyTree { types: blood.Types { nodes: [.Unit] }, root: blood.TY_ZERO } }
-    let bad_lin = blood.Sigs { lineages: [l0, l1], slot: [], defs: [lin_h, c_lin], sigs: [lin_struct.clone(), const_named.clone()], edges: [[], [.Some(0u32)]] }
+    let cell_struct = se_const_sig(201u64, [], .Struct { origin: luce.NominalOrigin { a: 1u64, b: 3u64 }, fields: [], ownership: .Affine, interior_mut: true })
+    let named0 = luce.TyNode.Named { slot: luce.SlotPath { slots: [0u16] }, args: [] }
+    let const_named = se_const_sig(202u64, [named0], .Const { origin, ty: luce.TY_ZERO })
+    let const_u64 = se_const_sig(203u64, [.Int { signed: false, bits: 64u8 }], .Const { origin, ty: luce.TY_ZERO })
+    let req_lin = ConstEvalRequest { def: c_lin, name: "demo.LIN", ty: luce.TyTree { types: luce.Types { nodes: [.Unit] }, root: luce.TY_ZERO } }
+    let req_cell = ConstEvalRequest { def: c_cell, name: "demo.CELL", ty: luce.TyTree { types: luce.Types { nodes: [.Unit] }, root: luce.TY_ZERO } }
+    let bad_lin = luce.Sigs { lineages: [l0, l1], slot: [], defs: [lin_h, c_lin], sigs: [lin_struct.clone(), const_named.clone()], edges: [[], [.Some(0u32)]] }
     let .Err(e_lin) = (try const_reject_linear_thunks(bad_lin, [c_lin], [req_lin.clone()])) else { assert false; return }
     assert e_lin.why is ExpandWhy.EvalGap { what } && what.contains("linear value")
-    let bad_cell = blood.Sigs { lineages: [l0, l1], slot: [], defs: [cell_h, c_cell], sigs: [cell_struct, const_named.clone()], edges: [[], [.Some(0u32)]] }
+    let bad_cell = luce.Sigs { lineages: [l0, l1], slot: [], defs: [cell_h, c_cell], sigs: [cell_struct, const_named.clone()], edges: [[], [.Some(0u32)]] }
     let .Err(e_cell) = (try const_reject_linear_thunks(bad_cell, [c_cell], [req_cell])) else { assert false; return }
     assert e_cell.why is ExpandWhy.EvalGap { what } && what.contains("interior mutability")
-    let shadowed = blood.Sigs { lineages: [l0, l1, l2], slot: [], defs: [lin_h, c_lin, c_lin], sigs: [lin_struct, const_named, const_u64], edges: [[], [.Some(0u32)], []] }
+    let shadowed = luce.Sigs { lineages: [l0, l1, l2], slot: [], defs: [lin_h, c_lin, c_lin], sigs: [lin_struct, const_named, const_u64], edges: [[], [.Some(0u32)], []] }
     const_reject_linear_thunks(shadowed, [c_lin], [req_lin])?
 }
 
 test "decode_form_with_buckets and attached_target_of match decode_form, form_buckets and attached_target" {
     let trait_id = se_id(30)
     let target_id = se_id(31)
-    let def = blood.codec.empty_def()
+    let def = luce.codec.empty_def()
     def.slots = [se_slot_for(trait_id, true), se_slot_for(target_id, true)]
     def.refs = [.External { slot: 0 }, .External { slot: 1 }]
     def.types = [.Named { def: std.meta.Def { id: 1 }, args: [] }]
@@ -911,18 +911,18 @@ test "decode_form_with_buckets and attached_target_of match decode_form, form_bu
         type_params: [], target: std.meta.Def { id: 0 }, args: []
         self_type: std.meta.Ty { id: 0 }, ops: [], derive_site: .Some("Pos")
     }
-    let sealed = blood.ingest.seal_bound_draft(blood.Draft { def, open: [] })?
-    let b1 = blood_core.digest("b2.test.bucket", b"a")
-    let b2 = blood_core.digest("b2.test.bucket", b"b")
-    let raw_buckets_in: Vec<blood_core.ContentDigest> = if b1 < b2 { [b1, b2] } else { [b2, b1] }
+    let sealed = luce.ingest.seal_bound_draft(luce.Draft { def, open: [] })?
+    let b1 = luce_core.digest("b2.test.bucket", b"a")
+    let b2 = luce_core.digest("b2.test.bucket", b"b")
+    let raw_buckets_in: Vec<luce_core.ContentDigest> = if b1 < b2 { [b1, b2] } else { [b2, b1] }
     let sidecar = FormSidecar { owner: .Marker, kinds: [.Follow, .Follow] }
     let encoded = encode_form(.Public, .User, .Ordinary, sealed.slot_form, sidecar)?
-    let indexed = blood.store_v2.indexed_form(move encoded, move raw_buckets_in)?
-    let content = blood_core.DefContent { form: indexed, slots: [trait_id, target_id] }
-    let name = blood.store_v2.named("app", "app", "Probe_for_Pos")
+    let indexed = luce.store_v2.indexed_form(move encoded, move raw_buckets_in)?
+    let content = luce_core.DefContent { form: indexed, slots: [trait_id, target_id] }
+    let name = luce.store_v2.named("app", "app", "Probe_for_Pos")
     let (m, buckets) = decode_form_with_buckets(name.clone(), content.clone())?
     let plain = decode_form(name.clone(), content.clone())?
-    let (_, raw_buckets) = blood.store_v2.form_buckets(content.form.view_of())?
+    let (_, raw_buckets) = luce.store_v2.form_buckets(content.form.view_of())?
     assert buckets == raw_buckets && m.targets.len() == plain.targets.len() && m.sidecar.owner == plain.sidecar.owner
     let hydrated = expand_hydrate(m) ?? fail NotFound {}
     assert attached_target_of(m, hydrated) == attached_target(m) && attached_target_of(m, hydrated) == .Some(target_id)
@@ -934,31 +934,31 @@ test "decode_form_with_buckets and attached_target_of match decode_form, form_bu
     assert (try decode_form_with_buckets(name, extra)) is .Err(.Inconsistent)
 }
 
-priv fn se_refl_raw(label: str, field_name: str, tag: u8) -> (Vec<u8>, Reflection) fails { blood.eval.Gap } {
-    let def = blood.codec.empty_def()
+priv fn se_refl_raw(label: str, field_name: str, tag: u8) -> (Vec<u8>, Reflection) fails { luce.eval.Gap } {
+    let def = luce.codec.empty_def()
     def.types = [.Scalar { kind: .U64 }]
     let origin: [u8; 16] = [tag, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    let field = blood.DefField { name: field_name.clone(), ty: std.meta.Ty { id: 0 }, born: .None, attrs: [], private: false, default: .None }
+    let field = luce.DefField { name: field_name.clone(), ty: std.meta.Ty { id: 0 }, born: .None, attrs: [], private: false, default: .None }
     def.kind = .Struct {
         origin, type_params: [], ownership: .Affine, fields: [field]
         repr: .Default, align: 0, interior_mut: false
     }
     let header = reflect_declaration(se_member(label, .Ordinary, []), move def)?
-    let raw = blood_core.packed(header.clone())
+    let raw = luce_core.packed(header.clone())
     (move raw, move header)
 }
 
-priv fn se_refl_publish(mut r: WaveRecorder, id: blood_core.DefId, raw: [u8]) -> (blood_core.OutputKey, blood_core.ContentDigest) {
+priv fn se_refl_publish(mut r: WaveRecorder, id: luce_core.DefId, raw: [u8]) -> (luce_core.OutputKey, luce_core.ContentDigest) {
     let p = member_product(id, .Emit)
     let key = output_key(p, .Behavior)
-    let out = blood_core.Output { facet: .Behavior, answer: .Ready(raw.to_vec()) }
-    let digest = blood_core.projection(out).digest
+    let out = luce_core.Output { facet: .Behavior, answer: .Ready(raw.to_vec()) }
+    let digest = luce_core.projection(out).digest
     r.memo.digests.insert(key, digest)
     r.settled.insert(p, [move out])
     (key, digest)
 }
 
-priv fn se_refl_plant(mut r: WaveRecorder, id: blood_core.DefId, label: str) {
+priv fn se_refl_plant(mut r: WaveRecorder, id: luce_core.DefId, label: str) {
     let .Some(old) = r.memo.reflections.remove(id) else { assert false; return }
     r.memo.reflections.insert(id, HotReflection {
         at: old.at, read: old.read, raw: move old.raw
@@ -966,48 +966,48 @@ priv fn se_refl_plant(mut r: WaveRecorder, id: blood_core.DefId, label: str) {
     })
 }
 
-priv fn se_refl_run_cached(mut r: WaveRecorder, id: blood_core.DefId) fails { blood_core.ReadFault } {
+priv fn se_refl_run_cached(mut r: WaveRecorder, id: luce_core.DefId) fails { luce_core.ReadFault } {
     let w = eval_world("x86_64-unknown-linux-gnu")
     reflect_member_cached(mut r, mut w, id)?
 }
 
-priv fn se_refl_try_cached(mut r: WaveRecorder, id: blood_core.DefId) -> std.Result<(), blood_core.ReadFault> {
+priv fn se_refl_try_cached(mut r: WaveRecorder, id: luce_core.DefId) -> std.Result<(), luce_core.ReadFault> {
     let w = eval_world("x86_64-unknown-linux-gnu")
     try reflect_member_cached(mut r, mut w, id)
 }
 
-priv fn se_refl_try_raw(mut r: WaveRecorder, id: blood_core.DefId) -> std.Result<(), blood_core.ReadFault> {
+priv fn se_refl_try_raw(mut r: WaveRecorder, id: luce_core.DefId) -> std.Result<(), luce_core.ReadFault> {
     let w = eval_world("x86_64-unknown-linux-gnu")
     try reflect_member(mut r, mut w, id)
 }
 
-priv fn se_refl_name(w: blood.eval.World, h: blood.Hash) -> str {
+priv fn se_refl_name(w: luce.eval.World, h: luce.Hash) -> str {
     match w.names.by_hash.get_view(h) {
         .Some(xs) if xs.len() > 0 => xs[0].clone()
         _ => ""
     }
 }
 
-priv fn se_refl_worlds_match(a: blood.eval.World, b: blood.eval.World, h: blood.Hash) -> bool fails { blood.eval.Gap } {
+priv fn se_refl_worlds_match(a: luce.eval.World, b: luce.eval.World, h: luce.Hash) -> bool fails { luce.eval.Gap } {
     let .Some(da) = a.defs.get_view(h) else { return false }
     let .Some(db) = b.defs.get_view(h) else { return false }
-    let ea = blood.eval.encoded(da)?
-    let eb = blood.eval.encoded(db)?
+    let ea = luce.eval.encoded(da)?
+    let eb = luce.eval.encoded(db)?
     std.bytes.eq(ea.view_of(), eb.view_of())
         && a.blobs.get_cloned(h) == b.blobs.get_cloned(h)
         && a.names.by_hash.get_cloned(h) == b.names.by_hash.get_cloned(h)
 }
 
-priv fn se_refl_fill_memo(mut memo: FrontMemo, count: u64, at: blood_core.SnapshotId, raw: [u8]) {
-    let dummy_read = blood_core.Read {
+priv fn se_refl_fill_memo(mut memo: FrontMemo, count: u64, at: luce_core.SnapshotId, raw: [u8]) {
+    let dummy_read = luce_core.Read {
         selector: .Output(output_key(member_product(se_id(1), .Emit), .Behavior))
-        seen: .Present(blood_core.input_digest(raw))
+        seen: .Present(luce_core.input_digest(raw))
     }
     for i in 0..count {
         let id = se_id(10_000 + i)
         memo.reflections.insert(id, HotReflection {
             at, read: dummy_read, raw: raw.to_vec()
-            name: "app.Fill", def: blood.codec.empty_def(), names: []
+            name: "app.Fill", def: luce.codec.empty_def(), names: []
         })
     }
 }
@@ -1025,7 +1025,7 @@ test "reflection cache reuses validated decodes, invalidates on byte digest and 
     let cold = WaveRecorder { at: fence.head, product: probe.product }
     let (key, dig_v1) = se_refl_publish(mut warm, id, raw_v1.view_of())
     let _ = se_refl_publish(mut cold, id, raw_v1.view_of())
-    let want_v1 = blood_core.Read { selector: .Output(key), seen: .Present(dig_v1) }
+    let want_v1 = luce_core.Read { selector: .Output(key), seen: .Present(dig_v1) }
 
     // Cold decode matches uncached `reflect_member` and populates the lane cache.
     let w_warm = eval_world("x86_64-unknown-linux-gnu")
@@ -1052,7 +1052,7 @@ test "reflection cache reuses validated decodes, invalidates on byte digest and 
     // Payload change with updated digest invalidates and re-decodes.
     let (_, dig_v2) = se_refl_publish(mut warm, id, raw_v2.view_of())
     assert dig_v2 != dig_v1
-    let want_v2 = blood_core.Read { selector: .Output(key), seen: .Present(dig_v2) }
+    let want_v2 = luce_core.Read { selector: .Output(key), seen: .Present(dig_v2) }
     WaveRecorder.retry(mut warm)
     let w_v2 = eval_world("x86_64-unknown-linux-gnu")
     reflect_member_cached(mut warm, mut w_v2, id)?
@@ -1060,7 +1060,7 @@ test "reflection cache reuses validated decodes, invalidates on byte digest and 
 
     // Payload change even with a stale digest still invalidates because raw bytes are checked.
     se_refl_plant(mut warm, id, "stale.digest.sentinel")
-    warm.settled.insert(p, [blood_core.Output { facet: .Behavior, answer: .Ready(raw_v1.clone()) }])
+    warm.settled.insert(p, [luce_core.Output { facet: .Behavior, answer: .Ready(raw_v1.clone()) }])
     WaveRecorder.retry(mut warm)
     let w_stale = eval_world("x86_64-unknown-linux-gnu")
     reflect_member_cached(mut warm, mut w_stale, id)?
@@ -1075,7 +1075,7 @@ test "reflection cache reuses validated decodes, invalidates on byte digest and 
     assert se_refl_name(w_dig, h) == hdr_v1.name && warm.reads == [want_v1]
 
     // Cross-pin read with identical bytes never reuses the prior pin's cached entry.
-    let other_pin = blood_core.SnapshotId { root: blood_core.input_digest(b"other-pin") }
+    let other_pin = luce_core.SnapshotId { root: luce_core.input_digest(b"other-pin") }
     assert other_pin != fence.head
     se_refl_plant(mut warm, id, "cross.pin.sentinel")
     warm.at = other_pin
@@ -1106,7 +1106,7 @@ test "reflection cache reuses validated decodes, invalidates on byte digest and 
     assert se_refl_try_cached(mut warm, id) is .Err(.Inconsistent)
     assert warm.reads.len() == 1 && !warm.memo.reflections.contains(id) && !warm.invalid
 
-    let bad_inner = blood_core.packed(Reflection { name: hdr_v1.name.clone(), declaration: [0xffu8], names: [] })
+    let bad_inner = luce_core.packed(Reflection { name: hdr_v1.name.clone(), declaration: [0xffu8], names: [] })
     let _ = se_refl_publish(mut warm, id, bad_inner.view_of())
     WaveRecorder.retry(mut warm)
     assert se_refl_try_cached(mut warm, id) is .Err(.Inconsistent)
@@ -1119,13 +1119,13 @@ test "reflection cache reuses validated decodes, invalidates on byte digest and 
     warm.settled.insert(p, [])
     WaveRecorder.retry(mut warm)
     assert se_refl_try_cached(mut warm, id) is .Err(.Inconsistent)
-    assert warm.reads == [blood_core.Read { selector: .Output(key), seen: .Absent }] && !warm.memo.reflections.contains(id) && !warm.invalid
+    assert warm.reads == [luce_core.Read { selector: .Output(key), seen: .Absent }] && !warm.memo.reflections.contains(id) && !warm.invalid
 
     let _ = se_refl_publish(mut warm, id, raw_v1.view_of())
     WaveRecorder.retry(mut warm)
     se_refl_run_cached(mut warm, id)?
-    let passed = blood_core.Output { facet: .Behavior, answer: .Passed([]) }
-    warm.memo.digests.insert(key, blood_core.projection(passed).digest)
+    let passed = luce_core.Output { facet: .Behavior, answer: .Passed([]) }
+    warm.memo.digests.insert(key, luce_core.projection(passed).digest)
     warm.settled.insert(p, [move passed])
     WaveRecorder.retry(mut warm)
     assert se_refl_try_cached(mut warm, id) is .Err(.Inconsistent)
@@ -1135,8 +1135,8 @@ test "reflection cache reuses validated decodes, invalidates on byte digest and 
     WaveRecorder.retry(mut warm)
     se_refl_run_cached(mut warm, id)?
     warm.settled.insert(p, [
-        blood_core.Output { facet: .Behavior, answer: .Ready(raw_v1.clone()) }
-        blood_core.Output { facet: .Diagnostics, answer: .Rejected([]) }
+        luce_core.Output { facet: .Behavior, answer: .Ready(raw_v1.clone()) }
+        luce_core.Output { facet: .Diagnostics, answer: .Rejected([]) }
     ])
     WaveRecorder.retry(mut warm)
     assert se_refl_try_cached(mut warm, id) is .Err(.Need(rp)) && rp == p
@@ -1147,7 +1147,7 @@ test "reflection cache reuses validated decodes, invalidates on byte digest and 
     WaveRecorder.retry(mut warm)
     se_refl_run_cached(mut warm, id)?
     se_refl_plant(mut warm, id, "ring.sentinel")
-    warm.ring.insert(p, [blood_core.Output { facet: .Behavior, answer: .Ready(raw_v1.clone()) }])
+    warm.ring.insert(p, [luce_core.Output { facet: .Behavior, answer: .Ready(raw_v1.clone()) }])
     WaveRecorder.retry(mut warm)
     let w_ring = eval_world("x86_64-unknown-linux-gnu")
     reflect_member_cached(mut warm, mut w_ring, id)?
@@ -1181,37 +1181,37 @@ test "reflection cache on shared Horizon reuses decodes, revalidates witness and
     let id_dig = se_id(515)
     let h_ok = sig_identity(id_ok)
 
-    let hz = Horizon { store: blood.store_v2.Store.new(7, "hz"), parameters: Map.new(), computed: Map.new(), digests: Map.new() }
-    let ok_out = blood_core.Output { facet: .Behavior, answer: .Ready(raw_v1.clone()) }
+    let hz = Horizon { store: luce.store_v2.Store.new(7, "hz"), parameters: Map.new(), computed: Map.new(), digests: Map.new() }
+    let ok_out = luce_core.Output { facet: .Behavior, answer: .Ready(raw_v1.clone()) }
     let ok_key = output_key(member_product(id_ok, .Emit), .Behavior)
-    let ok_dig = blood_core.projection(ok_out).digest
+    let ok_dig = luce_core.projection(ok_out).digest
     hz.digests.insert(ok_key, ok_dig)
     hz.computed.insert(ok_key.provider, [move ok_out])
 
     let blk_p = member_product(id_blk, .Emit)
-    hz.computed.insert(blk_p, [blood_core.Output { facet: .Diagnostics, answer: .Rejected(b"no-schema".to_vec()) }])
+    hz.computed.insert(blk_p, [luce_core.Output { facet: .Diagnostics, answer: .Rejected(b"no-schema".to_vec()) }])
 
     let abs_key = output_key(member_product(id_abs, .Emit), .Behavior)
     hz.computed.insert(abs_key.provider, [])
 
     let nr_key = output_key(member_product(id_nr, .Emit), .Behavior)
-    let nr_out = blood_core.Output { facet: .Behavior, answer: .Passed([]) }
-    let nr_dig = blood_core.projection(nr_out).digest
+    let nr_out = luce_core.Output { facet: .Behavior, answer: .Passed([]) }
+    let nr_dig = luce_core.projection(nr_out).digest
     hz.digests.insert(nr_key, nr_dig)
     hz.computed.insert(nr_key.provider, [move nr_out])
 
     let bad_key = output_key(member_product(id_bad, .Emit), .Behavior)
-    let bad_out = blood_core.Output { facet: .Behavior, answer: .Ready(b"\xff\xfe".to_vec()) }
-    hz.digests.insert(bad_key, blood_core.projection(bad_out).digest)
+    let bad_out = luce_core.Output { facet: .Behavior, answer: .Ready(b"\xff\xfe".to_vec()) }
+    hz.digests.insert(bad_key, luce_core.projection(bad_out).digest)
     hz.computed.insert(bad_key.provider, [move bad_out])
 
     let dig_key = output_key(member_product(id_dig, .Emit), .Behavior)
-    hz.digests.insert(dig_key, blood_core.input_digest(raw_v2.view_of()))
+    hz.digests.insert(dig_key, luce_core.input_digest(raw_v2.view_of()))
 
     let sh = std.sync.Shared.new<Horizon>(move hz)
     defer std.sync.Shared.release<Horizon>(move sh)
     let raw_h = std.rt.shared_raw_ptr<Horizon>(sh)
-    let want_ok = blood_core.Read { selector: .Output(ok_key), seen: .Present(ok_dig) }
+    let want_ok = luce_core.Read { selector: .Output(ok_key), seen: .Present(ok_dig) }
 
     let warm = WaveRecorder { horizon: raw_h, at: fence.head, product: probe.product }
     let cold = WaveRecorder { horizon: raw_h, at: fence.head, product: probe.product }
@@ -1230,11 +1230,11 @@ test "reflection cache on shared Horizon reuses decodes, revalidates witness and
     assert se_refl_name(w_hit, h_ok) == "hz.sentinel" && warm.reads == [want_ok]
 
     // Matching bytes but stale stored witness digest: re-decodes without pushing a duplicate read.
-    let fake_dig = blood_core.input_digest(b"stale-hz-dig")
+    let fake_dig = luce_core.input_digest(b"stale-hz-dig")
     let .Some(saved) = warm.memo.reflections.remove(id_ok) else { assert false; return }
     warm.memo.reflections.insert(id_ok, HotReflection {
         at: saved.at
-        read: blood_core.Read { selector: .Output(ok_key), seen: .Present(fake_dig) }
+        read: luce_core.Read { selector: .Output(ok_key), seen: .Present(fake_dig) }
         raw: move saved.raw, name: "hz.dig.sentinel", def: move saved.def, names: move saved.names
     })
     WaveRecorder.retry(mut warm)
@@ -1244,7 +1244,7 @@ test "reflection cache on shared Horizon reuses decodes, revalidates witness and
     assert warm.memo.reflections.get_view(id_ok) is .Some(e) && e.read == want_ok
 
     // Different pin with identical bytes: misses and refreshes pin.
-    let other_pin = blood_core.SnapshotId { root: blood_core.input_digest(b"hz-other-pin") }
+    let other_pin = luce_core.SnapshotId { root: luce_core.input_digest(b"hz-other-pin") }
     se_refl_plant(mut warm, id_ok, "hz.pin.sentinel")
     warm.at = other_pin
     WaveRecorder.retry(mut warm)
@@ -1257,7 +1257,7 @@ test "reflection cache on shared Horizon reuses decodes, revalidates witness and
     // Blocked sibling, missing digest-only, absent, non-ready, corrupt: match uncached and evict prior entry.
     let stale = HotReflection {
         at: fence.head, read: want_ok, raw: []
-        name: "stale", def: blood.codec.empty_def(), names: []
+        name: "stale", def: luce.codec.empty_def(), names: []
     }
     warm.memo.reflections.insert(id_blk, stale.clone())
     warm.memo.reflections.insert(id_abs, stale.clone())
@@ -1341,8 +1341,8 @@ test "stage_expand preserves byte-identical outputs, read sets, diagnostics, and
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", 7, "app", mut cuts)?
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", 7, "app", mut cuts)?
             let hook = "if n == 1 { return Plan.Refuse { field: \"a\", reason: \"too small\" } }\n    let es: buf<ENode>"
             let src = std.text.replace(LIVE_DERIVER_SRC, "let es: buf<ENode>", hook)
             let app_src = "${src}\nstruct Shared { x: u64 }\n@derive(FieldCount) struct Pair { s: Shared, y: u64 }\n@derive(FieldCount) struct Triple { s: Shared, y: u64, z: u64 }\n@derive(FieldCount) struct One { a: u64 }\n@derive(FieldCount) struct NodeA { b: V<NodeB>, tag: u64 }\nstruct NodeB { a: NodeA }\n@derive(FieldCount) struct InfA { b: InfB, tag: u64 }\nstruct InfB { a: InfA }\n"
@@ -1363,19 +1363,19 @@ test "stage_expand preserves byte-identical outputs, read sets, diagnostics, and
                 member_product(node_s, .Expand)
                 member_product(inf_s, .Expand)
             ])
-            q.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime: runtime.clone() }))
-            let cs = QuerySession.inspect(blood.store_v2.recover_tip("/store")?, q)?
+            q.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime: runtime.clone() }))
+            let cs = QuerySession.inspect(luce.store_v2.recover_tip("/store")?, q)?
             let computed = cs.reader.wave.computed.clone()
             let parameters = cs.reader.wave.parameters.clone()
             let digests = cs.reader.wave.memo.digests.clone()
-            let admitted = Map.new<blood_core.InputKey, AdmittedInput>()
+            let admitted = Map.new<luce_core.InputKey, AdmittedInput>()
             for k in cs.reader.wave.memo.inputs.keys_view() {
                 if cs.reader.wave.memo.inputs.get_view(k) is .Some(hit) {
-                    admitted.insert(k, AdmittedInput.of(blood.store_v2.InputValue { bytes: hit.bytes.clone(), stability: .Sealed }))
+                    admitted.insert(k, AdmittedInput.of(luce.store_v2.InputValue { bytes: hit.bytes.clone(), stability: .Sealed }))
                 }
             }
             let at = cs.reader.owner.view().fence().head
-            let store = cs.reader.owner.swap_view(blood.store_v2.Store.new(0, ""))
+            let store = cs.reader.owner.swap_view(luce.store_v2.Store.new(0, ""))
             let hz = Horizon { store, parameters, computed, digests, admitted }
             let sh = std.sync.Shared.new<Horizon>(move hz)
             defer {
@@ -1392,8 +1392,8 @@ test "stage_expand preserves byte-identical outputs, read sets, diagnostics, and
                 .Err(.Need(_)) => { std.test.assert_msg(false, "triple need demands=${r_triple.demands.len()}"); return }
                 .Err(.Unavailable) => {
                     let why = match r_triple.blocked {
-                        .Some(b) => match (try decode_answer<blood.drive_core.Fault>(b.view_of())).ok() {
-                            .Some(f) => "blocked:${f.item}:${blood.drive_core.render_why_human(f.why)}"
+                        .Some(b) => match (try decode_answer<luce.drive_core.Fault>(b.view_of())).ok() {
+                            .Some(f) => "blocked:${f.item}:${luce.drive_core.render_why_human(f.why)}"
                             .None => "blocked:raw"
                         }
                         .None => "demands=${r_triple.demands.len()} reads=${r_triple.reads.len()}"
@@ -1408,7 +1408,7 @@ test "stage_expand preserves byte-identical outputs, read sets, diagnostics, and
             assert warm_memo.reflections.contains(shared_id) && warm_memo.reflections.contains(trait_id)
 
             // Compare cold vs warm expansion across clean (`Pair`), refused (`One`), and cyclic (`NodeA`, `InfA`).
-            let stubs: Vec<(str, blood_core.DefId, u64)> = [
+            let stubs: Vec<(str, luce_core.DefId, u64)> = [
                 ("pair", pair_s, 1u64)
                 ("one", one_s, 2u64)
                 ("node", node_s, 1u64)
@@ -1457,18 +1457,18 @@ test "stage_expand preserves byte-identical outputs, read sets, diagnostics, and
     }
 }
 
-priv fn se_put_sealed(mut r: WaveRecorder, key: blood_core.InputKey, move bytes: Vec<u8>) {
-    r.inputs.insert(key, blood.store_v2.InputValue { bytes: .Some(move bytes), stability: .Sealed })
+priv fn se_put_sealed(mut r: WaveRecorder, key: luce_core.InputKey, move bytes: Vec<u8>) {
+    r.inputs.insert(key, luce.store_v2.InputValue { bytes: .Some(move bytes), stability: .Sealed })
 }
 
 priv fn se_fault_rec(
-    at: blood_core.SnapshotId,
-    stub_id: blood_core.DefId,
-    trait_id: blood_core.DefId,
-    target_id: blood_core.DefId,
-    move edges: Vec<Option<blood.ingest.Lineage>>,
-) -> WaveRecorder fails { QueryFault, blood.eval.Gap } {
-    let stub_def = blood.codec.empty_def()
+    at: luce_core.SnapshotId,
+    stub_id: luce_core.DefId,
+    trait_id: luce_core.DefId,
+    target_id: luce_core.DefId,
+    move edges: Vec<Option<luce.ingest.Lineage>>,
+) -> WaveRecorder fails { QueryFault, luce.eval.Gap } {
+    let stub_def = luce.codec.empty_def()
     stub_def.slots = [se_slot_for(trait_id, true), se_slot_for(target_id, true)]
     stub_def.refs = [.External { slot: 0 }, .External { slot: 1 }]
     stub_def.types = [.Named { def: std.meta.Def { id: 1 }, args: [] }]
@@ -1476,34 +1476,34 @@ priv fn se_fault_rec(
         type_params: [], target: std.meta.Def { id: 0 }, args: []
         self_type: std.meta.Ty { id: 0 }, ops: [], derive_site: .Some("Pos")
     }
-    let sealed_stub = blood.ingest.seal_bound_draft(blood.Draft { def: stub_def, open: [] }) ?? fail QueryFault.Invalid
+    let sealed_stub = luce.ingest.seal_bound_draft(luce.Draft { def: stub_def, open: [] }) ?? fail QueryFault.Invalid
     let enc_stub = encode_form(.Public, .User, .Ordinary, sealed_stub.slot_form, FormSidecar { owner: .Marker, kinds: [.Follow, .Follow] })?
-    let idx_stub = blood.store_v2.indexed_form(move enc_stub, []) ?? fail QueryFault.Invalid
-    let stub_content = blood_core.DefContent { form: idx_stub, slots: [trait_id, target_id] }
+    let idx_stub = luce.store_v2.indexed_form(move enc_stub, []) ?? fail QueryFault.Invalid
+    let stub_content = luce_core.DefContent { form: idx_stub, slots: [trait_id, target_id] }
 
     let target_origin_bytes: [u8; 16] = [1u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    let target_def = blood.codec.empty_def()
+    let target_def = luce.codec.empty_def()
     target_def.kind = .Struct {
         origin: target_origin_bytes, type_params: [], ownership: .Copy, fields: []
         repr: .Default, align: 0, interior_mut: false
     }
-    let sealed_target = blood.ingest.seal_bound_draft(blood.Draft { def: target_def, open: [] }) ?? fail QueryFault.Invalid
+    let sealed_target = luce.ingest.seal_bound_draft(luce.Draft { def: target_def, open: [] }) ?? fail QueryFault.Invalid
     let enc_target = encode_form(.Public, .User, .Ordinary, sealed_target.slot_form, FormSidecar { owner: .Ordinary, kinds: [] })?
-    let idx_target = blood.store_v2.indexed_form(move enc_target, []) ?? fail QueryFault.Invalid
-    let target_content = blood_core.DefContent { form: idx_target, slots: [] }
+    let idx_target = luce.store_v2.indexed_form(move enc_target, []) ?? fail QueryFault.Invalid
+    let target_content = luce_core.DefContent { form: idx_target, slots: [] }
 
     let host = HostTriple.from_triple("x86_64-unknown-linux-gnu") ?? fail QueryFault.Invalid
     let tr_contract = member_product(trait_id, .Contract)
     let r = WaveRecorder { at, product: member_product(stub_id, .Expand) }
-    se_put_sealed(mut r, blood.store_v2.member(stub_id, .Binding), blood_core.packed(blood.store_v2.named("app", "app", "Probe_for_Pos")))
-    se_put_sealed(mut r, blood.store_v2.member(stub_id, .Form), blood_core.packed(stub_content))
-    se_put_sealed(mut r, blood.store_v2.member(target_id, .Binding), blood_core.packed(blood.store_v2.named("app", "app", "Pos")))
-    se_put_sealed(mut r, blood.store_v2.member(target_id, .Form), blood_core.packed(target_content))
-    se_put_sealed(mut r, host_triple_key(), blood_core.packed(host))
-    spine_publish(mut r, trait_id, spine_row(as_lineage(trait_id), .Trait { origin: blood.NominalOrigin { a: 91, b: 1 }, ops: [] }))
+    se_put_sealed(mut r, luce.store_v2.member(stub_id, .Binding), luce_core.packed(luce.store_v2.named("app", "app", "Probe_for_Pos")))
+    se_put_sealed(mut r, luce.store_v2.member(stub_id, .Form), luce_core.packed(stub_content))
+    se_put_sealed(mut r, luce.store_v2.member(target_id, .Binding), luce_core.packed(luce.store_v2.named("app", "app", "Pos")))
+    se_put_sealed(mut r, luce.store_v2.member(target_id, .Form), luce_core.packed(target_content))
+    se_put_sealed(mut r, host_triple_key(), luce_core.packed(host))
+    spine_publish(mut r, trait_id, spine_row(as_lineage(trait_id), .Trait { origin: luce.NominalOrigin { a: 91, b: 1 }, ops: [] }))
     r.outputs.insert(output_key(tr_contract, .Effects), .Some(.Ready([])))
     if edges.len() > 0 {
-        let target_row = spine_row(as_lineage(target_id), .Struct { origin: blood.NominalOrigin { a: 91, b: 2 }, fields: [], ownership: .Copy })
+        let target_row = spine_row(as_lineage(target_id), .Struct { origin: luce.NominalOrigin { a: 91, b: 2 }, fields: [], ownership: .Copy })
         target_row.edges = move edges
         spine_publish(mut r, target_id, target_row)
         let (tr_raw, _) = se_refl_raw("Probe", "p", 11u8)?
@@ -1537,7 +1537,7 @@ test "stage_expand propagates Inconsistent and blocked Unavailable and keeps fir
     let r2 = se_fault_rec(fence.head, stub_id, trait_id, target_id, [])?
     let _ = r2.outputs.remove(tr_sig)
     se_put_sealed(mut r2, host_triple_key(), [0u8])
-    let _ = r2.inputs.remove(blood.store_v2.member(target_id, .Binding))
+    let _ = r2.inputs.remove(luce.store_v2.member(target_id, .Binding))
     assert (try stage_expand(mut r2, prod)) is .Err(.Inconsistent)
     assert r2.demands == [.Output(tr_sig)]
 
@@ -1553,7 +1553,7 @@ test "stage_expand propagates Inconsistent and blocked Unavailable and keeps fir
     r4.blocked = .Some([7u8])
     let _ = r4.outputs.remove(tr_sig)
     let _ = r4.inputs.remove(host_triple_key())
-    let _ = r4.inputs.remove(blood.store_v2.member(target_id, .Binding))
+    let _ = r4.inputs.remove(luce.store_v2.member(target_id, .Binding))
     assert (try stage_expand(mut r4, prod)) is .Err(.Unavailable)
     assert r4.demands == [.Output(tr_sig), .Input(host_triple_key())]
 }
@@ -1591,53 +1591,53 @@ test "stage_expand propagates Inconsistent and preserves the first Need across n
 }
 
 test "expand_set_nominal_origin preserves header attrs on emitted Struct and Enum" {
-    let attr = blood.DefAttr {
+    let attr = luce.DefAttr {
         owner: std.meta.Def { id: 0 },
         args: [std.meta.AttrArg { key: "rename_all", value: std.meta.AttrValue.Str { value: "camelCase" } }],
     }
     let next_origin: [u8; 16] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-    let ds = blood.codec.empty_def()
-    ds.kind = blood.DefKind.Struct { origin: [0; 16], type_params: [], ownership: blood.DeclOwnership.Affine, fields: [], attrs: [attr.clone()] }
+    let ds = luce.codec.empty_def()
+    ds.kind = luce.DefKind.Struct { origin: [0; 16], type_params: [], ownership: luce.DeclOwnership.Affine, fields: [], attrs: [attr.clone()] }
     expand_set_nominal_origin(mut ds, next_origin)
     assert match ds.kind {
-        blood.DefKind.Struct { origin, attrs, .. } => origin == next_origin && attrs.len() == 1 && attrs[0].args.len() == 1 && attrs[0].args[0].key == "rename_all",
+        luce.DefKind.Struct { origin, attrs, .. } => origin == next_origin && attrs.len() == 1 && attrs[0].args.len() == 1 && attrs[0].args[0].key == "rename_all",
         _ => false,
     }
-    let de = blood.codec.empty_def()
-    de.kind = blood.DefKind.Enum { origin: [0; 16], type_params: [], ownership: blood.DeclOwnership.Affine, variants: [], attrs: [attr] }
+    let de = luce.codec.empty_def()
+    de.kind = luce.DefKind.Enum { origin: [0; 16], type_params: [], ownership: luce.DeclOwnership.Affine, variants: [], attrs: [attr] }
     expand_set_nominal_origin(mut de, next_origin)
     assert match de.kind {
-        blood.DefKind.Enum { origin, attrs, .. } => origin == next_origin && attrs.len() == 1 && attrs[0].args.len() == 1 && attrs[0].args[0].key == "rename_all",
+        luce.DefKind.Enum { origin, attrs, .. } => origin == next_origin && attrs.len() == 1 && attrs[0].args.len() == 1 && attrs[0].args[0].key == "rename_all",
         _ => false,
     }
 }
 
 test "reflect_declaration preserves header attrs on Service with and without defaults" {
-    let api_h = blood.Hash { a: 88, b: 1, c: 2, d: 3 }
-    let svc_h = blood.Hash { a: 88, b: 4, c: 5, d: 6 }
-    let d = blood.codec.empty_def()
+    let api_h = luce.Hash { a: 88, b: 1, c: 2, d: 3 }
+    let svc_h = luce.Hash { a: 88, b: 4, c: 5, d: 6 }
+    let d = luce.codec.empty_def()
     d.slots = [
-        blood.Slot { target: api_h, iface: true, body: false, calls: false },
-        blood.Slot { target: svc_h, iface: false, body: true, calls: false },
+        luce.Slot { target: api_h, iface: true, body: false, calls: false },
+        luce.Slot { target: svc_h, iface: false, body: true, calls: false },
     ]
-    d.refs = [blood.DefRef.External { slot: 0 }, blood.DefRef.External { slot: 1 }]
+    d.refs = [luce.DefRef.External { slot: 0 }, luce.DefRef.External { slot: 1 }]
     d.types = [std.meta.TyNode.Unit]
     d.exprs = [std.meta.ExprNode.Lit { lit: std.meta.Literal.Unit }]
-    let attr = blood.DefAttr {
+    let attr = luce.DefAttr {
         owner: std.meta.Def { id: 0 },
         args: [std.meta.AttrArg { key: "base", value: std.meta.AttrValue.Str { value: "/v1" } }],
     }
-    let op = blood.DefOpSig { name: "ping", params: [], ret: std.meta.Ty { id: 0 }, errors: [], symbol: .None, variadic_from: .None, private: false }
+    let op = luce.DefOpSig { name: "ping", params: [], ret: std.meta.Ty { id: 0 }, errors: [], symbol: .None, variadic_from: .None, private: false }
     let d_plain = d.clone()
-    d_plain.slots = [blood.Slot { target: api_h, iface: true, body: false, calls: false }]
-    d_plain.refs = [blood.DefRef.External { slot: 0 }]
+    d_plain.slots = [luce.Slot { target: api_h, iface: true, body: false, calls: false }]
+    d_plain.refs = [luce.DefRef.External { slot: 0 }]
     d_plain.exprs = []
-    d_plain.kind = blood.DefKind.Service { origin: [1u8; 16], ops: [op.clone()], attrs: [attr.clone()] }
+    d_plain.kind = luce.DefKind.Service { origin: [1u8; 16], ops: [op.clone()], attrs: [attr.clone()] }
     let d_dflt = d
-    d_dflt.kind = blood.DefKind.Service {
+    d_dflt.kind = luce.DefKind.Service {
         origin: [2u8; 16],
         ops: [op],
-        defaults: .Some(blood.ServiceDefaults { receiver: std.meta.Def { id: 1 }, bodies: [blood.ServiceBody { op: 0u32, body: std.meta.Expr { id: 0 } }] }),
+        defaults: .Some(luce.ServiceDefaults { receiver: std.meta.Def { id: 1 }, bodies: [luce.ServiceBody { op: 0u32, body: std.meta.Expr { id: 0 } }] }),
         attrs: [attr],
     }
     let refls = [
@@ -1646,27 +1646,27 @@ test "reflect_declaration preserves header attrs on Service with and without def
     ]
     for refl in refls {
         let dec = reflect_decode_def(refl.declaration.view_of())?
-        let blood.DefKind.Service { defaults, attrs, .. } = dec.kind else { assert false; return }
+        let luce.DefKind.Service { defaults, attrs, .. } = dec.kind else { assert false; return }
         assert defaults is .None && attrs.len() == 1 && attrs[0].args.len() == 1 && attrs[0].args[0].key == "base"
     }
 }
 
 test "reflect_declaration strips trait default method bodies" {
-    let recv_h = blood.Hash { a: 42, b: 0, c: 0, d: 0 }
-    let d = blood.codec.empty_def()
-    d.slots = [blood.Slot { target: recv_h, iface: false, body: true, calls: false }]
-    d.refs = [blood.DefRef.External { slot: 0 }]
+    let recv_h = luce.Hash { a: 42, b: 0, c: 0, d: 0 }
+    let d = luce.codec.empty_def()
+    d.slots = [luce.Slot { target: recv_h, iface: false, body: true, calls: false }]
+    d.refs = [luce.DefRef.External { slot: 0 }]
     d.types = [std.meta.TyNode.Unit]
     d.exprs = [std.meta.ExprNode.Unit]
-    d.kind = blood.DefKind.Trait {
+    d.kind = luce.DefKind.Trait {
         origin: [3u8; 16], type_params: [],
-        ops: [blood.DefOpSig { name: "ping", params: [], ret: std.meta.Ty { id: 0 }, errors: [], symbol: .None, variadic_from: .None, private: false }],
+        ops: [luce.DefOpSig { name: "ping", params: [], ret: std.meta.Ty { id: 0 }, errors: [], symbol: .None, variadic_from: .None, private: false }],
         deriver_fn: .None, attrs: .None, uses: [],
-        defaults: .Some(blood.ServiceDefaults { receiver: std.meta.Def { id: 0 }, bodies: [blood.ServiceBody { op: 0u32, body: std.meta.Expr { id: 0 } }] }),
+        defaults: .Some(luce.ServiceDefaults { receiver: std.meta.Def { id: 0 }, bodies: [luce.ServiceBody { op: 0u32, body: std.meta.Expr { id: 0 } }] }),
     }
     let refl = reflect_declaration(se_member("WithTraitDflt", .Ordinary, [[]]), move d)?
     let dec = reflect_decode_def(refl.declaration.view_of())?
-    let blood.DefKind.Trait { defaults, ops, .. } = dec.kind else { assert false; return }
+    let luce.DefKind.Trait { defaults, ops, .. } = dec.kind else { assert false; return }
     assert defaults is .None && ops.len() == 1 && ops[0].name == "ping"
 }
 
@@ -1674,8 +1674,8 @@ test "stage_expand deriver close with RowNames.None stamps std.meta.Schema and s
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", 11, "app", mut cuts)?
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", 11, "app", mut cuts)?
             let std_meta_src = """
 namespace std;
 pub struct std.meta.Schema { x: u64 }
@@ -1703,11 +1703,11 @@ pub trait StubStamp {}
             let stub_p = member_product(stub_t, .Behavior)
             let q = cutoff_request()
             q.scope = .Roots([real_p, stub_p])
-            q.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
-            let ran = run_query(blood.store_v2.recover_tip("/store")?, QueryStage<WaveRecorder> {}, q.clone(), .WhenClean)?
+            q.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
+            let ran = run_query(luce.store_v2.recover_tip("/store")?, QueryStage<WaveRecorder> {}, q.clone(), .WhenClean)?
             assert ran.result.issues.len() == 0
 
-            let real_memo = read_memo(mut ran.reader.cache, blood_core.Probe { domain: q.domains.at(.Behavior), product: real_p })? ?? fail NotFound {}
+            let real_memo = read_memo(mut ran.reader.cache, luce_core.Probe { domain: q.domains.at(.Behavior), product: real_p })? ?? fail NotFound {}
             let real_out = read_blob(mut ran.reader.cache, output_key(real_p, .Behavior), real_memo.outputs[0].blob)?
             let .Ready(real_bytes) = real_out.answer else { assert false; return }
             let real_prog = decode_answer<DeriverProgram>(real_bytes.view_of())?
@@ -1725,7 +1725,7 @@ pub trait StubStamp {}
             let real_has_plan = for row in real_m.names { if row.name == compiler.STD_META_PLAN_NAME && real_plan_def == .Some(row.def) { break true } } else { false }
             assert real_has_sch && real_has_plan
 
-            let stub_memo = read_memo(mut ran.reader.cache, blood_core.Probe { domain: q.domains.at(.Behavior), product: stub_p })? ?? fail NotFound {}
+            let stub_memo = read_memo(mut ran.reader.cache, luce_core.Probe { domain: q.domains.at(.Behavior), product: stub_p })? ?? fail NotFound {}
             let stub_out = read_blob(mut ran.reader.cache, output_key(stub_p, .Behavior), stub_memo.outputs[0].blob)?
             let .Ready(stub_bytes) = stub_out.answer else { assert false; return }
             let stub_prog = decode_answer<DeriverProgram>(stub_bytes.view_of())?

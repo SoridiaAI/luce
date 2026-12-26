@@ -1,8 +1,8 @@
 /// End-to-end tests for cohort `stage_link` on `Subject.Group`, eager `.TestManifest`,
 /// lazy `.LinkInputs`, counted-group isolation, dirty-sibling refusal, and worker determinism.
-namespace blood.query;
+namespace luce.query;
 
-priv fn cohort_req(ids: Vec<blood_core.DefId>, dev_image: bool, workers: u64) -> (blood_core.Product, QueryRequest) {
+priv fn cohort_req(ids: Vec<luce_core.DefId>, dev_image: bool, workers: u64) -> (luce_core.Product, QueryRequest) {
     let (_, d, raw) = test_cohort_roster(ids)
     let prod = test_cohort_product(d)
     let req = cutoff_request()
@@ -10,34 +10,34 @@ priv fn cohort_req(ids: Vec<blood_core.DefId>, dev_image: bool, workers: u64) ->
     req.index = .Selection
     req.workers = workers
     req.copy_answers = false
-    req.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "aarch64-apple-darwin", dev_image }))
+    req.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "aarch64-apple-darwin", dev_image }))
     req.parameters.insert(test_cohort_param_key(d), move raw)
     (prod, req)
 }
 
-priv fn cohort_singleton_req(id: blood_core.DefId, dev_image: bool) -> (blood_core.Product, QueryRequest) {
+priv fn cohort_singleton_req(id: luce_core.DefId, dev_image: bool) -> (luce_core.Product, QueryRequest) {
     let prod = member_product(id, .Test)
     let req = cutoff_request()
     req.cache_dir = "/cache-single"
     req.scope = .Roots([prod])
     req.index = .Selection
     req.copy_answers = false
-    req.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "aarch64-apple-darwin", dev_image }))
+    req.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "aarch64-apple-darwin", dev_image }))
     (prod, req)
 }
 
-priv fn cohort_setup() needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, blood.store_v2.DiskFault } {
+priv fn cohort_setup() needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, luce.store_v2.DiskFault } {
     std.sys.Fs.make_dir_all("/cache")?
     std.sys.Fs.make_dir_all("/cache-single")?
-    let cuts = blood.store_v2.Cuts {}
-    blood.store_v2.initialize("/store", IMAGE_WRITER, IMAGE_BRANCH, mut cuts)?
+    let cuts = luce.store_v2.Cuts {}
+    luce.store_v2.initialize("/store", IMAGE_WRITER, IMAGE_BRANCH, mut cuts)?
 }
 
 test "cohort link: TestManifest matches singletons, keeps LinkInputs lazy on replay, and is deterministic across workers" {
     let src = "fn shared(x: u64) -> u64 { x + 1 }\nfn only_b(x: u64) -> u64 { x * 3 }\ntest \"a\" { let _ = shared(1); () }\ntest \"b\" { let _ = shared(2) + only_b(4); () }\n"
     // Lineages are assigned in alphabetical name order: "a"(1), "b"(2), only_b(3), shared(4).
-    let id_a = blood_core.DefId { hi: IMAGE_WRITER, lo: 1 }
-    let id_b = blood_core.DefId { hi: IMAGE_WRITER, lo: 2 }
+    let id_a = luce_core.DefId { hi: IMAGE_WRITER, lo: 1 }
+    let id_b = luce_core.DefId { hi: IMAGE_WRITER, lo: 2 }
     let manifests: Vec<Vec<u8>> = []
     let links: Vec<Vec<u8>> = []
     for workers in [1u64, 8u64] {
@@ -50,16 +50,16 @@ test "cohort link: TestManifest matches singletons, keeps LinkInputs lazy on rep
                 assert cold.result.stats.passes[phase_code(.Link)] <= 5
                 let m = cold.test_manifest(prod)?
                 assert m.all_in_link && m.rows.len() == 2 && m.target == "aarch64-apple-darwin"
-                manifests.push(blood_core.packed(m.clone()))
+                manifests.push(luce_core.packed(m.clone()))
                 let link = cold.selected_link(prod)?
-                links.push(blood_core.packed(link))
+                links.push(luce_core.packed(link))
                 // Singleton parity for both tests (cones, tiers, case plans, counted_group == 0).
                 for idx in 0..2 {
                     let id = as_id(m.rows[idx].test_def)
                     let (sp, sreq) = cohort_singleton_req(id, false)
                     sreq.cache_dir = "/cache-single-$idx"
                     std.sys.Fs.make_dir_all(sreq.cache_dir.clone())?
-                    let sc = QuerySession.check(blood.store_v2.recover_tip("/store")?, sreq)?
+                    let sc = QuerySession.check(luce.store_v2.recover_tip("/store")?, sreq)?
                     let sl = sc.selected_link(sp)?
                     assert m.rows[idx].cone == sl.cones[0]
                     assert m.rows[idx].plan == sl.cases[0].plan
@@ -97,8 +97,8 @@ test "cohort link: counted budget with CallFn never leaks into sibling MakeFn te
             cohort_setup()?
             let src = "fn apply(f: |u64| -> u64, x: u64) -> u64 { f(x) }\nfn keep(f: |u64| -> u64) -> u64 { 7 }\nfn helper(x: u64) -> u64 { x + 1 }\n@budget(max_steps: 128)\nfn bounded() -> u64 { apply(|x: u64| -> u64 { helper(x) }, 1) }\ntest \"budgeted\" { let _ = bounded(); () }\ntest \"plain\" { let _ = keep(|x: u64| -> u64 { helper(x) }); () }\n"
             // Alphabetical: apply(1), bounded(2), "budgeted"(3), helper(4), keep(5), "plain"(6).
-            let id_a = blood_core.DefId { hi: IMAGE_WRITER, lo: 3 }
-            let id_b = blood_core.DefId { hi: IMAGE_WRITER, lo: 6 }
+            let id_a = luce_core.DefId { hi: IMAGE_WRITER, lo: 3 }
+            let id_b = luce_core.DefId { hi: IMAGE_WRITER, lo: 6 }
             let (prod, req) = cohort_req([id_a, id_b], true, 1)
             let cs = real_check(src, req)?
             assert cs.is_clean()
@@ -112,7 +112,7 @@ test "cohort link: counted budget with CallFn never leaks into sibling MakeFn te
                 let (sp, sreq) = cohort_singleton_req(id, true)
                 sreq.cache_dir = "/cache-single-$idx"
                 std.sys.Fs.make_dir_all(sreq.cache_dir.clone())?
-                let sc = QuerySession.check(blood.store_v2.recover_tip("/store")?, sreq)?
+                let sc = QuerySession.check(luce.store_v2.recover_tip("/store")?, sreq)?
                 let sl = sc.selected_link(sp)?
                 assert m.rows[idx].cone == sl.cones[0]
             }
@@ -134,8 +134,8 @@ test "cohort link: counted budget with CallFn stays isolated when dev_image is f
             cohort_setup()?
             let src = "fn apply(f: |u64| -> u64, x: u64) -> u64 { f(x) }\nfn keep(f: |u64| -> u64) -> u64 { 7 }\nfn helper(x: u64) -> u64 { x + 1 }\n@budget(max_steps: 128)\nfn bounded() -> u64 { apply(|x: u64| -> u64 { helper(x) }, 1) }\ntest \"budgeted\" { let _ = bounded(); () }\ntest \"plain\" { let _ = keep(|x: u64| -> u64 { helper(x) }); () }\n"
             // Alphabetical: apply(1), bounded(2), "budgeted"(3), helper(4), keep(5), "plain"(6).
-            let id_a = blood_core.DefId { hi: IMAGE_WRITER, lo: 3 }
-            let id_b = blood_core.DefId { hi: IMAGE_WRITER, lo: 6 }
+            let id_a = luce_core.DefId { hi: IMAGE_WRITER, lo: 3 }
+            let id_b = luce_core.DefId { hi: IMAGE_WRITER, lo: 6 }
             let (prod, req) = cohort_req([id_a, id_b], false, 1)
             let cs = real_check(src, req)?
             assert cs.is_clean()
@@ -149,7 +149,7 @@ test "cohort link: counted budget with CallFn stays isolated when dev_image is f
                 let (sp, sreq) = cohort_singleton_req(id, false)
                 sreq.cache_dir = "/cache-single-$idx"
                 std.sys.Fs.make_dir_all(sreq.cache_dir.clone())?
-                let sc = QuerySession.check(blood.store_v2.recover_tip("/store")?, sreq)?
+                let sc = QuerySession.check(luce.store_v2.recover_tip("/store")?, sreq)?
                 let sl = sc.selected_link(sp)?
                 assert m.rows[idx].cone == sl.cones[0]
             }
@@ -170,8 +170,8 @@ test "cohort link: dirty sibling records root cause without sealing and retries 
             cohort_setup()?
             let src = "fn ok() -> u64 { 2 }\ntest \"good\" { let _ = ok(); () }\ntest \"bad\" { let x: u64 = false; let _ = x; () }\n"
             // Alphabetical: "bad"(1), "good"(2), ok(3).
-            let id_bad = blood_core.DefId { hi: IMAGE_WRITER, lo: 1 }
-            let id_good = blood_core.DefId { hi: IMAGE_WRITER, lo: 2 }
+            let id_bad = luce_core.DefId { hi: IMAGE_WRITER, lo: 1 }
+            let id_good = luce_core.DefId { hi: IMAGE_WRITER, lo: 2 }
             let (_, dirty_req) = cohort_req([id_good, id_bad], false, 1)
             let dirty = real_check(src, dirty_req)?
             assert !dirty.is_clean()
@@ -195,9 +195,9 @@ test "cohort link: close_test_process isolates process-reading siblings from pur
     let lin_a = cd_lin(1)
     let lin_b = cd_lin(2)
     let lin_h = cd_lin(3)
-    let uid_a = blood.link.UnitId.Content { hash: cd_hash(11) }
-    let uid_b = blood.link.UnitId.Content { hash: cd_hash(12) }
-    let uid_h = blood.link.UnitId.Content { hash: cd_hash(13) }
+    let uid_a = luce.link.UnitId.Content { hash: cd_hash(11) }
+    let uid_b = luce.link.UnitId.Content { hash: cd_hash(12) }
+    let uid_h = luce.link.UnitId.Content { hash: cd_hash(13) }
     let flags = UnitFlags { bits: 0u8 }
     let sa = summary_with_digest(uid_a, cd_hash(21), .None, .None, flags, [.Concrete { def: lin_h }], [], [])
     let sb = summary_with_digest(uid_b, cd_hash(22), .None, .None, flags, [], [], [])
@@ -207,17 +207,17 @@ test "cohort link: close_test_process isolates process-reading siblings from pur
         ClosedNodeEntry { node: .Member { def: lin_b }, summary: sb }
         ClosedNodeEntry { node: .Member { def: lin_h }, summary: sh }
     ]
-    let proc = Set.new<blood.link.UnitId>()
+    let proc = Set.new<luce.link.UnitId>()
     let _ = proc.insert(uid_h)
     let got = close_test_process(graph, proc, [lin_a, lin_b])
     assert got == [true, false]
 }
 
-priv fn cohort_pub_uid(name: str) -> blood.link.UnitId {
-    blood.link.UnitId.Symbol { sym: compiler.symbol_hash(compiler.public_symbol(name)) }
+priv fn cohort_pub_uid(name: str) -> luce.link.UnitId {
+    luce.link.UnitId.Symbol { sym: compiler.symbol_hash(compiler.public_symbol(name)) }
 }
 
-priv fn cohort_proc_summary(uid: blood.link.UnitId, seed: u64, callees: Vec<blood.ingest.Lineage>) -> UnitSummary {
+priv fn cohort_proc_summary(uid: luce.link.UnitId, seed: u64, callees: Vec<luce.ingest.Lineage>) -> UnitSummary {
     summary_with_digest(uid, cd_hash(seed), .None, .None, UnitFlags { bits: 0u8 }, [.Concrete { def: c } for c in callees], [], [])
 }
 
@@ -232,7 +232,7 @@ test "cohort link: close_test_process and link_reads_process stop at trusted rt 
     let uid_san = cohort_pub_uid("std.rt.rt_sanitize_init")
     assert is_rt_process_boundary(uid_alloc) && is_rt_process_boundary(uid_free) && is_rt_process_boundary(uid_hint) && is_rt_process_boundary(uid_yield) && is_rt_process_boundary(uid_swc)
     assert !is_rt_process_boundary(uid_spoof) && !is_rt_process_boundary(uid_spoof_swc) && !is_rt_process_boundary(cohort_pub_uid("std.rt.env_at"))
-    assert !is_rt_process_boundary(blood.link.UnitId.Content { hash: cd_hash(99) })
+    assert !is_rt_process_boundary(luce.link.UnitId.Content { hash: cd_hash(99) })
 
     let l_alloc = cd_lin(10); let l_free = cd_lin(11); let l_hint = cd_lin(12); let l_yield = cd_lin(17)
     let l_spoof = cd_lin(13); let l_san = cd_lin(14); let l_swc = cd_lin(15); let l_spoof_swc = cd_lin(16)
@@ -247,25 +247,25 @@ test "cohort link: close_test_process and link_reads_process stop at trusted rt 
         ClosedNodeEntry { node: .Member { def: l_spoof }, summary: cohort_proc_summary(uid_spoof, 5, [l_san]) }
         ClosedNodeEntry { node: .Member { def: l_swc }, summary: cohort_proc_summary(uid_swc, 11, [l_san]) }
         ClosedNodeEntry { node: .Member { def: l_spoof_swc }, summary: cohort_proc_summary(uid_spoof_swc, 12, [l_san]) }
-        ClosedNodeEntry { node: .Member { def: t_alloc }, summary: cohort_proc_summary(blood.link.UnitId.Content { hash: cd_hash(30) }, 6, [l_alloc]) }
-        ClosedNodeEntry { node: .Member { def: t_free }, summary: cohort_proc_summary(blood.link.UnitId.Content { hash: cd_hash(31) }, 7, [l_free]) }
-        ClosedNodeEntry { node: .Member { def: t_hint }, summary: cohort_proc_summary(blood.link.UnitId.Content { hash: cd_hash(32) }, 8, [l_hint]) }
-        ClosedNodeEntry { node: .Member { def: t_yield }, summary: cohort_proc_summary(blood.link.UnitId.Content { hash: cd_hash(37) }, 16, [l_yield]) }
-        ClosedNodeEntry { node: .Member { def: t_spoof }, summary: cohort_proc_summary(blood.link.UnitId.Content { hash: cd_hash(33) }, 9, [l_spoof]) }
-        ClosedNodeEntry { node: .Member { def: t_direct }, summary: cohort_proc_summary(blood.link.UnitId.Content { hash: cd_hash(34) }, 10, [l_san]) }
-        ClosedNodeEntry { node: .Member { def: t_swc }, summary: cohort_proc_summary(blood.link.UnitId.Content { hash: cd_hash(35) }, 13, [l_swc]) }
-        ClosedNodeEntry { node: .Member { def: t_spoof_swc }, summary: cohort_proc_summary(blood.link.UnitId.Content { hash: cd_hash(36) }, 14, [l_spoof_swc]) }
+        ClosedNodeEntry { node: .Member { def: t_alloc }, summary: cohort_proc_summary(luce.link.UnitId.Content { hash: cd_hash(30) }, 6, [l_alloc]) }
+        ClosedNodeEntry { node: .Member { def: t_free }, summary: cohort_proc_summary(luce.link.UnitId.Content { hash: cd_hash(31) }, 7, [l_free]) }
+        ClosedNodeEntry { node: .Member { def: t_hint }, summary: cohort_proc_summary(luce.link.UnitId.Content { hash: cd_hash(32) }, 8, [l_hint]) }
+        ClosedNodeEntry { node: .Member { def: t_yield }, summary: cohort_proc_summary(luce.link.UnitId.Content { hash: cd_hash(37) }, 16, [l_yield]) }
+        ClosedNodeEntry { node: .Member { def: t_spoof }, summary: cohort_proc_summary(luce.link.UnitId.Content { hash: cd_hash(33) }, 9, [l_spoof]) }
+        ClosedNodeEntry { node: .Member { def: t_direct }, summary: cohort_proc_summary(luce.link.UnitId.Content { hash: cd_hash(34) }, 10, [l_san]) }
+        ClosedNodeEntry { node: .Member { def: t_swc }, summary: cohort_proc_summary(luce.link.UnitId.Content { hash: cd_hash(35) }, 13, [l_swc]) }
+        ClosedNodeEntry { node: .Member { def: t_spoof_swc }, summary: cohort_proc_summary(luce.link.UnitId.Content { hash: cd_hash(36) }, 14, [l_spoof_swc]) }
     ]
-    let proc = Set.new<blood.link.UnitId>()
+    let proc = Set.new<luce.link.UnitId>()
     let _ = proc.insert(uid_san)
-    let roots: Vec<(blood.ingest.Lineage, bool)> = [
+    let roots: Vec<(luce.ingest.Lineage, bool)> = [
         (t_alloc, false), (t_free, false), (t_hint, false), (t_yield, false), (t_swc, false), (t_spoof, true), (t_spoof_swc, true), (t_direct, true),
     ]
     assert close_test_process(graph.clone(), proc, [r.0 for r in roots]) == [r.1 for r in roots]
     // Singleton `link_reads_process` matches cohort `close_test_process`.
     let row_san = DevRow {
         id: uid_san, key: DevKey { id: as_id(l_san) },
-        name: blood_core.DefName { pkg: "std", ns: "std.rt", label: "rt_sanitize_init" },
+        name: luce_core.DefName { pkg: "std", ns: "std.rt", label: "rt_sanitize_init" },
         owner: "std.rt.rt_sanitize_init", memo: cd_hash(40), stamp: cd_hash(41), signature: cd_hash(42),
         process: true, counted: false,
     }
@@ -280,19 +280,19 @@ test "cohort link: close_test_process and link_reads_process stop at trusted rt 
     // The fiber walk has no signature proof for str_with_capacity.
     let h_spawn = cd_hash(50); let h_ccall = cd_hash(51); let h_alloc = cd_hash(52); let h_swc = cd_hash(53)
     let h_r_alloc = cd_hash(54); let h_r_swc = cd_hash(55)
-    let nodes = Map.new<blood.Hash, FiberNode>()
+    let nodes = Map.new<luce.Hash, FiberNode>()
     nodes.insert(h_spawn, FiberNode { id: cohort_pub_uid("std.tasks.fiber_spawn"), ccall: false, callees: [] })
     nodes.insert(h_ccall, FiberNode { id: uid_san, ccall: true, callees: [] })
     nodes.insert(h_alloc, FiberNode { id: uid_alloc, ccall: false, callees: [h_ccall] })
     nodes.insert(h_swc, FiberNode { id: uid_swc, ccall: false, callees: [h_ccall] })
-    nodes.insert(h_r_alloc, FiberNode { id: blood.link.UnitId.Content { hash: cd_hash(56) }, ccall: false, callees: [h_spawn, h_alloc] })
-    nodes.insert(h_r_swc, FiberNode { id: blood.link.UnitId.Content { hash: cd_hash(57) }, ccall: false, callees: [h_spawn, h_swc] })
+    nodes.insert(h_r_alloc, FiberNode { id: luce.link.UnitId.Content { hash: cd_hash(56) }, ccall: false, callees: [h_spawn, h_alloc] })
+    nodes.insert(h_r_swc, FiberNode { id: luce.link.UnitId.Content { hash: cd_hash(57) }, ccall: false, callees: [h_spawn, h_swc] })
     let h_yield = cd_hash(58); let h_r_yield = cd_hash(59)
     nodes.insert(h_yield, FiberNode { id: uid_yield, ccall: false, callees: [h_ccall] })
-    nodes.insert(h_r_yield, FiberNode { id: blood.link.UnitId.Content { hash: cd_hash(60) }, ccall: false, callees: [h_spawn, h_yield] })
-    assert fiber_case(h_r_alloc, nodes.clone(), Set.new<blood.Hash>())
-    assert fiber_case(h_r_yield, nodes.clone(), Set.new<blood.Hash>())
-    assert !fiber_case(h_r_swc, nodes, Set.new<blood.Hash>())
+    nodes.insert(h_r_yield, FiberNode { id: luce.link.UnitId.Content { hash: cd_hash(60) }, ccall: false, callees: [h_spawn, h_yield] })
+    assert fiber_case(h_r_alloc, nodes.clone(), Set.new<luce.Hash>())
+    assert fiber_case(h_r_yield, nodes.clone(), Set.new<luce.Hash>())
+    assert !fiber_case(h_r_swc, nodes, Set.new<luce.Hash>())
 }
 
 test "cohort link: std.rt.lockdep_dispatch acts as both process and fiber_case VM-purity boundary" {
@@ -309,17 +309,17 @@ test "cohort link: std.rt.lockdep_dispatch acts as both process and fiber_case V
         ClosedNodeEntry { node: .Member { def: l_probe }, summary: cohort_proc_summary(uid_probe, 70, []) }
         ClosedNodeEntry { node: .Member { def: l_ld }, summary: cohort_proc_summary(uid_ld, 71, [l_probe]) }
         ClosedNodeEntry { node: .Member { def: l_spoof }, summary: cohort_proc_summary(uid_spoof, 72, [l_probe]) }
-        ClosedNodeEntry { node: .Member { def: t_ld }, summary: cohort_proc_summary(blood.link.UnitId.Content { hash: cd_hash(76) }, 73, [l_ld]) }
-        ClosedNodeEntry { node: .Member { def: t_spoof }, summary: cohort_proc_summary(blood.link.UnitId.Content { hash: cd_hash(77) }, 74, [l_spoof]) }
-        ClosedNodeEntry { node: .Member { def: t_direct }, summary: cohort_proc_summary(blood.link.UnitId.Content { hash: cd_hash(78) }, 75, [l_probe]) }
+        ClosedNodeEntry { node: .Member { def: t_ld }, summary: cohort_proc_summary(luce.link.UnitId.Content { hash: cd_hash(76) }, 73, [l_ld]) }
+        ClosedNodeEntry { node: .Member { def: t_spoof }, summary: cohort_proc_summary(luce.link.UnitId.Content { hash: cd_hash(77) }, 74, [l_spoof]) }
+        ClosedNodeEntry { node: .Member { def: t_direct }, summary: cohort_proc_summary(luce.link.UnitId.Content { hash: cd_hash(78) }, 75, [l_probe]) }
     ]
-    let proc = Set.new<blood.link.UnitId>()
+    let proc = Set.new<luce.link.UnitId>()
     let _ = proc.insert(uid_probe)
     assert close_test_process(graph.clone(), proc, [t_ld, t_spoof, t_direct]) == [false, true, true]
 
     let row_probe = DevRow {
         id: uid_probe, key: DevKey { id: as_id(l_probe) },
-        name: blood_core.DefName { pkg: "std", ns: "std.rt", label: "lockdep_probe_env" },
+        name: luce_core.DefName { pkg: "std", ns: "std.rt", label: "lockdep_probe_env" },
         owner: "std.rt.lockdep_probe_env", memo: cd_hash(79), stamp: cd_hash(80), signature: cd_hash(81),
         process: true, counted: false,
     }
@@ -333,26 +333,26 @@ test "cohort link: std.rt.lockdep_dispatch acts as both process and fiber_case V
 
     let h_spawn = cd_hash(82); let h_ccall = cd_hash(83); let h_ld = cd_hash(84)
     let h_wrap = cd_hash(85); let h_r_ld = cd_hash(86); let h_r_direct = cd_hash(87)
-    let nodes = Map.new<blood.Hash, FiberNode>()
+    let nodes = Map.new<luce.Hash, FiberNode>()
     nodes.insert(h_spawn, FiberNode { id: cohort_pub_uid("std.tasks.fiber_spawn"), ccall: false, callees: [] })
     nodes.insert(h_ccall, FiberNode { id: uid_probe, ccall: true, callees: [] })
     nodes.insert(h_ld, FiberNode { id: uid_ld, ccall: false, callees: [h_ccall] })
     nodes.insert(h_wrap, FiberNode { id: cohort_pub_uid("std.rt.lockdep_before_lock"), ccall: false, callees: [h_ld] })
-    nodes.insert(h_r_ld, FiberNode { id: blood.link.UnitId.Content { hash: cd_hash(88) }, ccall: false, callees: [h_spawn, h_wrap] })
-    nodes.insert(h_r_direct, FiberNode { id: blood.link.UnitId.Content { hash: cd_hash(89) }, ccall: false, callees: [h_spawn, h_ccall] })
-    assert fiber_case(h_r_ld, nodes, Set.new<blood.Hash>())
-    assert !fiber_case(h_r_direct, nodes, Set.new<blood.Hash>())
+    nodes.insert(h_r_ld, FiberNode { id: luce.link.UnitId.Content { hash: cd_hash(88) }, ccall: false, callees: [h_spawn, h_wrap] })
+    nodes.insert(h_r_direct, FiberNode { id: luce.link.UnitId.Content { hash: cd_hash(89) }, ccall: false, callees: [h_spawn, h_ccall] })
+    assert fiber_case(h_r_ld, nodes, Set.new<luce.Hash>())
+    assert !fiber_case(h_r_direct, nodes, Set.new<luce.Hash>())
 }
 
 test "session: unpack_link_frame_within rejects truncated, corrupt, trailing, and over-limit payloads" {
     let manifest = TestManifest { target: "x86_64-unknown-linux-gnu", all_in_link: true, rows: [] }
-    let packed = blood_core.packed(manifest.clone())
+    let packed = luce_core.packed(manifest.clone())
     let round = unpack_link_frame_within<TestManifest>(packed.view_of(), QUERY_UNPACK_LIMIT)?
     assert round == manifest
 
     let req = LinkRequest { roots: .Tests { tests: [] }, target: "x86_64-unknown-linux-gnu" }
     let link = LinkInputs { request: req, units: [], graph: [], cones: [] }
-    let packed_link = blood_core.packed(link)
+    let packed_link = luce_core.packed(link)
     let round_link = unpack_link_frame_within<LinkInputs>(packed_link.view_of(), QUERY_UNPACK_LIMIT)?
     assert round_link.request.target == "x86_64-unknown-linux-gnu"
 
@@ -401,15 +401,15 @@ test "session: unpack_link_frame_within rejects truncated, corrupt, trailing, an
     assert bogus_err
 }
 
-priv fn cohort_bundle_cases(b: ClosedBundle) -> Vec<blood.ingest.Lineage> {
+priv fn cohort_bundle_cases(b: ClosedBundle) -> Vec<luce.ingest.Lineage> {
     if b.entry is .Tests { cases, .. } { [c.lin for c in cases] } else { [] }
 }
 
-priv fn cohort_bundle_units(b: ClosedBundle) -> Vec<(blood.link.UnitId, blood.Hash)> {
+priv fn cohort_bundle_units(b: ClosedBundle) -> Vec<(luce.link.UnitId, luce.Hash)> {
     [(u.id, u.content) for u in b.units]
 }
 
-priv fn cohort_has_def(units: Vec<DevRow>, id: blood_core.DefId) -> bool {
+priv fn cohort_has_def(units: Vec<DevRow>, id: luce_core.DefId) -> bool {
     for row in units {
         if row.key.id == id { return true }
     }
@@ -418,9 +418,9 @@ priv fn cohort_has_def(units: Vec<DevRow>, id: blood_core.DefId) -> bool {
 
 test "cohort link: borrowed selected_test_batch, closed_test_batch, and repeated closed_cohort_member preserve exact semantics" {
     let src = "fn shared(x: u64) -> u64 { x + 1 }\nfn only_b(x: u64) -> u64 { x * 3 }\ntest \"a\" { let _ = shared(1); () }\ntest \"b\" { let _ = shared(2) + only_b(4); () }\n"
-    let id_a = blood_core.DefId { hi: IMAGE_WRITER, lo: 1 }
-    let id_b = blood_core.DefId { hi: IMAGE_WRITER, lo: 2 }
-    let id_only_b = blood_core.DefId { hi: IMAGE_WRITER, lo: 3 }
+    let id_a = luce_core.DefId { hi: IMAGE_WRITER, lo: 1 }
+    let id_b = luce_core.DefId { hi: IMAGE_WRITER, lo: 2 }
+    let id_only_b = luce_core.DefId { hi: IMAGE_WRITER, lo: 3 }
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             cohort_setup()?
@@ -432,13 +432,13 @@ test "cohort link: borrowed selected_test_batch, closed_test_batch, and repeated
             let (sp_a, sreq_a) = cohort_singleton_req(id_a, false)
             sreq_a.cache_dir = "/cache-single-a"
             std.sys.Fs.make_dir_all(sreq_a.cache_dir.clone())?
-            let sc_a = QuerySession.check(blood.store_v2.recover_tip("/store")?, sreq_a)?
+            let sc_a = QuerySession.check(luce.store_v2.recover_tip("/store")?, sreq_a)?
             let single_a = sc_a.closed(sp_a)?
 
             let (sp_b, sreq_b) = cohort_singleton_req(id_b, false)
             sreq_b.cache_dir = "/cache-single-b"
             std.sys.Fs.make_dir_all(sreq_b.cache_dir.clone())?
-            let sc_b = QuerySession.check(blood.store_v2.recover_tip("/store")?, sreq_b)?
+            let sc_b = QuerySession.check(luce.store_v2.recover_tip("/store")?, sreq_b)?
             let single_b = sc_b.closed(sp_b)?
 
             // Warm session opens .LinkInputs once, builds one CohortLinkIndex, and reuses both.
@@ -458,7 +458,7 @@ test "cohort link: borrowed selected_test_batch, closed_test_batch, and repeated
             let full = warm.selected_link(prod)?
             let b_full = warm.selected_test_batch(prod, [id_b, id_a])?
             assert b_full.products == [member_product(id_a, .Test), member_product(id_b, .Test)]
-            assert blood_core.packed(b_full.link) == blood_core.packed(full)
+            assert luce_core.packed(b_full.link) == luce_core.packed(full)
             let c_full = warm.closed_test_batch(b_full)?
             assert cohort_bundle_cases(c_full) == [as_lineage(id_a), as_lineage(id_b)]
 
@@ -509,44 +509,44 @@ test "cohort link: borrowed selected_test_batch, closed_test_batch, and repeated
     }
 }
 
-priv fn cohort_test_uid(k: u64) -> blood.link.UnitId {
-    blood.link.unit_id_content(blood.Hash { a: k, b: 0, c: 0, d: 0 })
+priv fn cohort_test_uid(k: u64) -> luce.link.UnitId {
+    luce.link.unit_id_content(luce.Hash { a: k, b: 0, c: 0, d: 0 })
 }
 
 test "cohort_step_cone_masked matches step_cone_ids across rt, extra, indirect and external callees" {
-    let uid_of: Vec<blood.link.UnitId> = [cohort_test_uid(1), cohort_test_uid(2), cohort_test_uid(3), cohort_test_uid(4), cohort_test_uid(5), cohort_test_uid(6)]
-    let idx_by_uid = Map.new<blood.link.UnitId, u64>()
+    let uid_of: Vec<luce.link.UnitId> = [cohort_test_uid(1), cohort_test_uid(2), cohort_test_uid(3), cohort_test_uid(4), cohort_test_uid(5), cohort_test_uid(6)]
+    let idx_by_uid = Map.new<luce.link.UnitId, u64>()
     for i in 0..uid_of.len() { idx_by_uid.insert(uid_of[i], i) }
     let ext = cohort_test_uid(99)
-    let steps = Map.new<blood.link.UnitId, blood.link.UnitEdges>()
+    let steps = Map.new<luce.link.UnitId, luce.link.UnitEdges>()
     // 0 (rt): Limit -> calls 1 (rt) and 4 (outside rt, boundary)
-    steps.insert(uid_of[0], blood.link.UnitEdges { id: uid_of[0], step_budget: .Limit { max_steps: 64 }, callees: [uid_of[1], uid_of[4]], indirect_calls: .None, make_fn_targets: [] })
+    steps.insert(uid_of[0], luce.link.UnitEdges { id: uid_of[0], step_budget: .Limit { max_steps: 64 }, callees: [uid_of[1], uid_of[4]], indirect_calls: .None, make_fn_targets: [] })
     // 1 (rt): CallsClosures -> expands make_fn_targets of active nodes
-    steps.insert(uid_of[1], blood.link.UnitEdges { id: uid_of[1], step_budget: .None, callees: [], indirect_calls: .CallsClosures, make_fn_targets: [] })
+    steps.insert(uid_of[1], luce.link.UnitEdges { id: uid_of[1], step_budget: .None, callees: [], indirect_calls: .CallsClosures, make_fn_targets: [] })
     // 2 (rt): make_fn target 3 (rt) and external ext (not in reach.units)
-    steps.insert(uid_of[2], blood.link.UnitEdges { id: uid_of[2], step_budget: .None, callees: [], indirect_calls: .None, make_fn_targets: [uid_of[3], ext] })
+    steps.insert(uid_of[2], luce.link.UnitEdges { id: uid_of[2], step_budget: .None, callees: [], indirect_calls: .None, make_fn_targets: [uid_of[3], ext] })
     // 3 (rt): leaf
-    steps.insert(uid_of[3], blood.link.UnitEdges { id: uid_of[3], step_budget: .None, callees: [], indirect_calls: .None, make_fn_targets: [] })
+    steps.insert(uid_of[3], luce.link.UnitEdges { id: uid_of[3], step_budget: .None, callees: [], indirect_calls: .None, make_fn_targets: [] })
     // 4 (extra): calls 5 (extra)
-    steps.insert(uid_of[4], blood.link.UnitEdges { id: uid_of[4], step_budget: .None, callees: [uid_of[5]], indirect_calls: .None, make_fn_targets: [] })
+    steps.insert(uid_of[4], luce.link.UnitEdges { id: uid_of[4], step_budget: .None, callees: [uid_of[5]], indirect_calls: .None, make_fn_targets: [] })
     // 5 (extra): leaf
-    steps.insert(uid_of[5], blood.link.UnitEdges { id: uid_of[5], step_budget: .None, callees: [], indirect_calls: .None, make_fn_targets: [] })
+    steps.insert(uid_of[5], luce.link.UnitEdges { id: uid_of[5], step_budget: .None, callees: [], indirect_calls: .None, make_fn_targets: [] })
 
     let rt_mask: Vec<bool> = [true, true, true, true, false, false]
     let visit_gen: Vec<u32> = [0u32, 0u32, 0u32, 0u32, 0u32, 0u32]
     let boundary = Set.new<u64>()
     let (rt_got, rt_ind) = cohort_step_cone_masked(steps, uid_of, idx_by_uid, rt_mask, visit_gen, 0u32, [0], [], [2], [], true, mut boundary)
-    let rt_sub = Map.new<blood.link.UnitId, blood.link.UnitEdges>()
-    for i in 0..4 { rt_sub.insert(uid_of[i], steps.get_cloned(uid_of[i]) ?? fail blood_core.ReadFault.Inconsistent) }
-    let rt_want = blood.link.step_cone_ids(rt_sub)
+    let rt_sub = Map.new<luce.link.UnitId, luce.link.UnitEdges>()
+    for i in 0..4 { rt_sub.insert(uid_of[i], steps.get_cloned(uid_of[i]) ?? fail luce_core.ReadFault.Inconsistent) }
+    let rt_want = luce.link.step_cone_ids(rt_sub)
     assert rt_ind && rt_got == rt_want && boundary.contains(4) && !boundary.contains(5)
 
     // Activating node 4 pulls in node 5 via boundary crossing.
     visit_gen[4] = 1u32
     let dummy = Set.new<u64>()
     let (ex_got, _) = cohort_step_cone_masked(steps, uid_of, idx_by_uid, rt_mask, visit_gen, 1u32, [0], [], [2], [], false, mut dummy)
-    rt_sub.insert(uid_of[4], steps.get_cloned(uid_of[4]) ?? fail blood_core.ReadFault.Inconsistent)
-    assert ex_got == blood.link.step_cone_ids(rt_sub) && ex_got.contains(uid_of[5])
+    rt_sub.insert(uid_of[4], steps.get_cloned(uid_of[4]) ?? fail luce_core.ReadFault.Inconsistent)
+    assert ex_got == luce.link.step_cone_ids(rt_sub) && ex_got.contains(uid_of[5])
 }
 
 test "cohort link: multiple budgeted and plain tests match singleton cones and group shared cones" {
@@ -555,7 +555,7 @@ test "cohort link: multiple budgeted and plain tests match singleton cones and g
             cohort_setup()?
             let src = "fn h1(x: u64) -> u64 { x + 1 }\nfn h2(x: u64) -> u64 { x + 2 }\n@budget(max_steps: 64)\nfn b1() -> u64 { h1(1) }\n@budget(max_steps: 64)\nfn b2() -> u64 { h2(2) }\ntest \"ba\" { let _ = b1(); () }\ntest \"bb\" { let _ = b1(); () }\ntest \"bc\" { let _ = b2(); () }\ntest \"p1\" { let _ = h1(3); () }\n"
             // Alphabetical: b1(1), b2(2), "ba"(3), "bb"(4), "bc"(5), h1(6), h2(7), "p1"(8).
-            let ids: Vec<blood_core.DefId> = [blood_core.DefId { hi: IMAGE_WRITER, lo: 3 }, blood_core.DefId { hi: IMAGE_WRITER, lo: 4 }, blood_core.DefId { hi: IMAGE_WRITER, lo: 5 }, blood_core.DefId { hi: IMAGE_WRITER, lo: 8 }]
+            let ids: Vec<luce_core.DefId> = [luce_core.DefId { hi: IMAGE_WRITER, lo: 3 }, luce_core.DefId { hi: IMAGE_WRITER, lo: 4 }, luce_core.DefId { hi: IMAGE_WRITER, lo: 5 }, luce_core.DefId { hi: IMAGE_WRITER, lo: 8 }]
             let (prod, req) = cohort_req(ids, false, 1)
             let cs = real_check(src, req)?
             assert cs.is_clean()
@@ -569,26 +569,26 @@ test "cohort link: multiple budgeted and plain tests match singleton cones and g
                 let (sp, sreq) = cohort_singleton_req(id, false)
                 sreq.cache_dir = "/cache-multi-$idx"
                 std.sys.Fs.make_dir_all(sreq.cache_dir.clone())?
-                let sc = QuerySession.check(blood.store_v2.recover_tip("/store")?, sreq)?
+                let sc = QuerySession.check(luce.store_v2.recover_tip("/store")?, sreq)?
                 assert m.rows[idx].cone == sc.selected_link(sp)?.cones[0]
             }
         }
     }
 }
 
-priv fn clt_hash(n: u64) -> blood.Hash {
-    blood.Hash { a: n, b: n * 3u64 + 1u64, c: n ^ 0x5555u64, d: n + 7u64 }
+priv fn clt_hash(n: u64) -> luce.Hash {
+    luce.Hash { a: n, b: n * 3u64 + 1u64, c: n ^ 0x5555u64, d: n + 7u64 }
 }
 
 priv fn clt_min_dev_row() -> DevRow {
     DevRow {
-        id: blood.link.UnitId.Symbol { sym: compiler.SymbolHash { a: 0u64, b: 0u64, c: 0u64, d: 0u64 } },
-        key: DevKey { id: blood_core.DefId { hi: 0u64, lo: 0u64 }, specialization: Option.None },
-        name: blood_core.DefName { pkg: "", ns: "", label: "" },
+        id: luce.link.UnitId.Symbol { sym: compiler.SymbolHash { a: 0u64, b: 0u64, c: 0u64, d: 0u64 } },
+        key: DevKey { id: luce_core.DefId { hi: 0u64, lo: 0u64 }, specialization: Option.None },
+        name: luce_core.DefName { pkg: "", ns: "", label: "" },
         owner: "",
-        memo: blood.zero_hash(),
-        stamp: blood.zero_hash(),
-        signature: blood.zero_hash(),
+        memo: luce.zero_hash(),
+        stamp: luce.zero_hash(),
+        signature: luce.zero_hash(),
         process: false,
         counted: false,
     }
@@ -596,11 +596,11 @@ priv fn clt_min_dev_row() -> DevRow {
 
 priv fn clt_min_graph_entry() -> ClosedNodeEntry {
     ClosedNodeEntry {
-        node: CloseNode.Member { def: blood.ingest.zero_lineage() },
+        node: CloseNode.Member { def: luce.ingest.zero_lineage() },
         summary: UnitSummary {
-            id: blood.link.UnitId.Symbol { sym: compiler.SymbolHash { a: 0u64, b: 0u64, c: 0u64, d: 0u64 } },
+            id: luce.link.UnitId.Symbol { sym: compiler.SymbolHash { a: 0u64, b: 0u64, c: 0u64, d: 0u64 } },
             bucket: 0u8,
-            unit_digest: blood.zero_hash(),
+            unit_digest: luce.zero_hash(),
             abi: Option.None,
             failure: Option.None,
             flags: UnitFlags { bits: 0u8 },
@@ -619,41 +619,41 @@ priv fn clt_link_frame_err_at(res: Result<LinkInputs, QueryFault>) -> Option<(u6
 }
 
 test "session: unpack_link_inputs_within pre-sizes decode, matches derived bind.Pack, clamps counts, and pre-reserves members" {
-    let zero_sym = blood.link.UnitId.Symbol { sym: compiler.SymbolHash { a: 0u64, b: 0u64, c: 0u64, d: 0u64 } }
+    let zero_sym = luce.link.UnitId.Symbol { sym: compiler.SymbolHash { a: 0u64, b: 0u64, c: 0u64, d: 0u64 } }
     let min_cone = TestConeSpec {
-        test_def: blood.ingest.zero_lineage(),
+        test_def: luce.ingest.zero_lineage(),
         purity: TestPurity.Pure,
-        cone_obj_digest: blood.zero_hash(),
+        cone_obj_digest: luce.zero_hash(),
     }
     let min_case = TestCasePlanRow {
-        test_def: blood.ingest.zero_lineage(),
+        test_def: luce.ingest.zero_lineage(),
         plan: TestCasePlan.single(),
     }
-    assert blood_core.packed(clt_min_dev_row()).len() == LINK_INPUTS_UNIT_MIN_WIRE_BYTES
-    assert blood_core.packed(clt_min_graph_entry()).len() == LINK_INPUTS_GRAPH_MIN_WIRE_BYTES
-    assert blood_core.packed(min_cone).len() == LINK_INPUTS_CONE_MIN_WIRE_BYTES
-    assert blood_core.packed(min_case).len() == LINK_INPUTS_CASE_MIN_WIRE_BYTES
-    assert blood_core.packed(zero_sym).len() == LINK_INPUTS_RUNTIME_MIN_WIRE_BYTES
+    assert luce_core.packed(clt_min_dev_row()).len() == LINK_INPUTS_UNIT_MIN_WIRE_BYTES
+    assert luce_core.packed(clt_min_graph_entry()).len() == LINK_INPUTS_GRAPH_MIN_WIRE_BYTES
+    assert luce_core.packed(min_cone).len() == LINK_INPUTS_CONE_MIN_WIRE_BYTES
+    assert luce_core.packed(min_case).len() == LINK_INPUTS_CASE_MIN_WIRE_BYTES
+    assert luce_core.packed(zero_sym).len() == LINK_INPUTS_RUNTIME_MIN_WIRE_BYTES
 
     let reserve_max = LINK_INPUTS_RESERVE_MAX
     let unit_min = LINK_INPUTS_UNIT_MIN_WIRE_BYTES
-    assert blood.codec.vec_reserve_cap(10, 100, 0, reserve_max) == 0
-    assert blood.codec.vec_reserve_cap(0, 1000, unit_min, reserve_max) == 0
-    assert blood.codec.vec_reserve_cap(5, 5 * unit_min, unit_min, reserve_max) == 5
-    assert blood.codec.vec_reserve_cap(std.u64.MAX, 10 * unit_min + 17, unit_min, reserve_max) == 10
-    assert blood.codec.vec_reserve_cap(
+    assert luce.codec.vec_reserve_cap(10, 100, 0, reserve_max) == 0
+    assert luce.codec.vec_reserve_cap(0, 1000, unit_min, reserve_max) == 0
+    assert luce.codec.vec_reserve_cap(5, 5 * unit_min, unit_min, reserve_max) == 5
+    assert luce.codec.vec_reserve_cap(std.u64.MAX, 10 * unit_min + 17, unit_min, reserve_max) == 10
+    assert luce.codec.vec_reserve_cap(
         std.u64.MAX, QUERY_UNPACK_LIMIT, LINK_INPUTS_RUNTIME_MIN_WIRE_BYTES, reserve_max,
     ) == reserve_max
-    assert blood.codec.vec_reserve_cap(
+    assert luce.codec.vec_reserve_cap(
         reserve_max + 1, QUERY_UNPACK_LIMIT, unit_min, reserve_max,
     ) == reserve_max
 
     // Exact budget, depth, cursor, and byte parity for empty `LinkInputs` across `RootSpec` variants.
     let e_main = LinkInputs {
-        request: LinkRequest { roots: RootSpec.Main { entry: blood.ingest.zero_lineage() }, target: "" },
+        request: LinkRequest { roots: RootSpec.Main { entry: luce.ingest.zero_lineage() }, target: "" },
         units: [], graph: [], cones: [],
     }
-    let e_main_bytes = blood_core.packed(e_main)
+    let e_main_bytes = luce_core.packed(e_main)
     let rm_ref = bind.reader_with_budget(0u64, 1_048_576u64, 1_048_576u64)
     let vm_ref: LinkInputs = bind.Pack.unpack(e_main_bytes.view_of(), mut rm_ref)?
     bind.finished(e_main_bytes.view_of(), rm_ref)?
@@ -662,21 +662,21 @@ test "session: unpack_link_inputs_within pre-sizes decode, matches derived bind.
     bind.finished(e_main_bytes.view_of(), rm_fast)?
     assert bind.remaining_budget(rm_fast) == bind.remaining_budget(rm_ref)
     assert rm_fast.depth == rm_ref.depth && rm_fast.at == rm_ref.at
-    assert blood_core.packed(vm_fast) == blood_core.packed(vm_ref)
+    assert luce_core.packed(vm_fast) == luce_core.packed(vm_ref)
 
     let e_tests = LinkInputs {
         request: LinkRequest {
-            roots: RootSpec.Tests { tests: [blood.ingest.Lineage { hi: 1u64, lo: 2u64 }] },
+            roots: RootSpec.Tests { tests: [luce.ingest.Lineage { hi: 1u64, lo: 2u64 }] },
             target: "x86_64-unknown-linux-gnu",
-            exports: [blood.ingest.Lineage { hi: 3u64, lo: 4u64 }],
-            state: Option.Some(blood_core.DefId { hi: 5u64, lo: 6u64 }),
+            exports: [luce.ingest.Lineage { hi: 3u64, lo: 4u64 }],
+            state: Option.Some(luce_core.DefId { hi: 5u64, lo: 6u64 }),
         },
         units: [], graph: [], cones: [],
         native_roots: [.Content { hash: clt_hash(790) }],
         native_units: [.Content { hash: clt_hash(791) }, .Content { hash: clt_hash(792) }],
         prop_runtime: [
-            RuntimeRoot { name: "std.rt.prop_tape_open", id: blood_core.DefId { hi: 7u64, lo: 8u64 } },
-            RuntimeRoot { name: "std.rt.prop_slot_close", id: blood_core.DefId { hi: 9u64, lo: 10u64 } },
+            RuntimeRoot { name: "std.rt.prop_tape_open", id: luce_core.DefId { hi: 7u64, lo: 8u64 } },
+            RuntimeRoot { name: "std.rt.prop_slot_close", id: luce_core.DefId { hi: 9u64, lo: 10u64 } },
         ],
         prop_runtime_units: [
             .Content { hash: clt_hash(800u64) },
@@ -684,7 +684,7 @@ test "session: unpack_link_inputs_within pre-sizes decode, matches derived bind.
             .Content { hash: clt_hash(802u64) },
         ],
     }
-    let e_tests_bytes = blood_core.packed(e_tests)
+    let e_tests_bytes = luce_core.packed(e_tests)
     let rt_ref = bind.reader_with_budget(0u64, 1_048_576u64, 1_048_576u64)
     let vt_ref: LinkInputs = bind.Pack.unpack(e_tests_bytes.view_of(), mut rt_ref)?
     bind.finished(e_tests_bytes.view_of(), rt_ref)?
@@ -693,7 +693,7 @@ test "session: unpack_link_inputs_within pre-sizes decode, matches derived bind.
     bind.finished(e_tests_bytes.view_of(), rt_fast)?
     assert bind.remaining_budget(rt_fast) == bind.remaining_budget(rt_ref)
     assert rt_fast.depth == rt_ref.depth && rt_fast.at == rt_ref.at
-    assert blood_core.packed(vt_fast) == blood_core.packed(vt_ref)
+    assert luce_core.packed(vt_fast) == luce_core.packed(vt_ref)
     assert vt_fast.native_roots.len() == 1
     assert vt_fast.native_units.len() == 2
     assert vt_fast.prop_runtime.len() == 2
@@ -705,11 +705,11 @@ test "session: unpack_link_inputs_within pre-sizes decode, matches derived bind.
     let units: Vec<DevRow> = Vec.with_capacity(n)
     let graph: Vec<ClosedNodeEntry> = Vec.with_capacity(n)
     for i in 0u64..n {
-        let uid = blood.link.UnitId.Content { hash: clt_hash(100u64 + i) }
+        let uid = luce.link.UnitId.Content { hash: clt_hash(100u64 + i) }
         units.push(DevRow {
             id: uid,
-            key: DevKey { id: blood_core.DefId { hi: 1u64, lo: i + 1u64 }, specialization: Option.None },
-            name: blood_core.DefName { pkg: "p", ns: "n", label: "f" },
+            key: DevKey { id: luce_core.DefId { hi: 1u64, lo: i + 1u64 }, specialization: Option.None },
+            name: luce_core.DefName { pkg: "p", ns: "n", label: "f" },
             owner: "o",
             memo: clt_hash(200u64 + i),
             stamp: clt_hash(300u64 + i),
@@ -718,7 +718,7 @@ test "session: unpack_link_inputs_within pre-sizes decode, matches derived bind.
             counted: i % 3u64 == 0u64,
         })
         graph.push(ClosedNodeEntry {
-            node: CloseNode.Member { def: blood.ingest.Lineage { hi: 2u64, lo: i + 1u64 } },
+            node: CloseNode.Member { def: luce.ingest.Lineage { hi: 2u64, lo: i + 1u64 } },
             summary: UnitSummary {
                 id: uid,
                 bucket: (i & 255u64).to_u8(),
@@ -733,30 +733,30 @@ test "session: unpack_link_inputs_within pre-sizes decode, matches derived bind.
         })
     }
     let cones: Vec<TestConeSpec> = [
-        TestConeSpec { test_def: blood.ingest.Lineage { hi: 3u64, lo: i + 1u64 }, purity: TestPurity.Pure, cone_obj_digest: clt_hash(600u64 + i) }
+        TestConeSpec { test_def: luce.ingest.Lineage { hi: 3u64, lo: i + 1u64 }, purity: TestPurity.Pure, cone_obj_digest: clt_hash(600u64 + i) }
         for i in 0u64..8u64
     ]
     let cases: Vec<TestCasePlanRow> = [
-        TestCasePlanRow { test_def: blood.ingest.Lineage { hi: 3u64, lo: i + 1u64 }, plan: TestCasePlan.single() }
+        TestCasePlanRow { test_def: luce.ingest.Lineage { hi: 3u64, lo: i + 1u64 }, plan: TestCasePlan.single() }
         for i in 0u64..8u64
     ]
-    let runtime: Vec<blood.link.UnitId> = [
+    let runtime: Vec<luce.link.UnitId> = [
         .Content { hash: clt_hash(700 + i) }
         for i in 0u64..8
     ]
-    let native_roots: Vec<blood.link.UnitId> = [
+    let native_roots: Vec<luce.link.UnitId> = [
         .Content { hash: clt_hash(800 + i) }
         for i in 0u64..4
     ]
-    let native_units: Vec<blood.link.UnitId> = [
+    let native_units: Vec<luce.link.UnitId> = [
         .Content { hash: clt_hash(900 + i) }
         for i in 0u64..6
     ]
     let big = LinkInputs {
-        request: LinkRequest { roots: .Main { entry: blood.ingest.Lineage { hi: 9, lo: 1 } }, target: "x86_64-unknown-linux-gnu" },
+        request: LinkRequest { roots: .Main { entry: luce.ingest.Lineage { hi: 9, lo: 1 } }, target: "x86_64-unknown-linux-gnu" },
         units, graph, cones, cases, runtime, native_roots, native_units,
     }
-    let big_bytes = blood_core.packed(big)
+    let big_bytes = luce_core.packed(big)
 
     let rb_ref = bind.reader_with_budget(0u64, 200_000_000u64, 1_048_576u64)
     let a0 = std.perf.heap_allocs()
@@ -771,7 +771,7 @@ test "session: unpack_link_inputs_within pre-sizes decode, matches derived bind.
     bind.finished(big_bytes.view_of(), rb_fast)?
     assert bind.remaining_budget(rb_fast) == bind.remaining_budget(rb_ref)
     assert rb_fast.depth == rb_ref.depth && rb_fast.at == rb_ref.at
-    assert blood_core.packed(vb_fast) == big_bytes && blood_core.packed(vb_ref) == big_bytes
+    assert luce_core.packed(vb_fast) == big_bytes && luce_core.packed(vb_ref) == big_bytes
     if std.perf.steps() == 0u64 { assert a_fast < a_ref }
 
     // Error parity against `unpack_link_frame_within<LinkInputs>` for empty, over-limit, truncated,
@@ -795,7 +795,7 @@ test "session: unpack_link_inputs_within pre-sizes decode, matches derived bind.
     // Budget-passing inflated `units` count (`10_000`, 26 payload bytes):
     // `luce.codec.vec_reserve_cap` clamps the initial reservation to `26 / 26 = 1`.
     let clamped: Vec<u8> = []
-    bind.Pack.pack(LinkRequest { roots: RootSpec.Main { entry: blood.ingest.zero_lineage() }, target: "" }, mut clamped.items)
+    bind.Pack.pack(LinkRequest { roots: RootSpec.Main { entry: luce.ingest.zero_lineage() }, target: "" }, mut clamped.items)
     bind.Pack.pack(10_000u64, mut clamped.items)
     for _ in 0u64..LINK_INPUTS_UNIT_MIN_WIRE_BYTES { clamped.push(0u8) }
     let row_sz = std.mem.size_of<DevRow>()
@@ -806,7 +806,7 @@ test "session: unpack_link_inputs_within pre-sizes decode, matches derived bind.
 
     // Inflated `graph` count (`10_000`, 19 payload bytes) likewise clamps to `19 / 19 = 1`.
     let clamped_g: Vec<u8> = []
-    bind.Pack.pack(LinkRequest { roots: RootSpec.Main { entry: blood.ingest.zero_lineage() }, target: "" }, mut clamped_g.items)
+    bind.Pack.pack(LinkRequest { roots: RootSpec.Main { entry: luce.ingest.zero_lineage() }, target: "" }, mut clamped_g.items)
     bind.Pack.pack(0u64, mut clamped_g.items)
     bind.Pack.pack(10_000u64, mut clamped_g.items)
     for _ in 0u64..LINK_INPUTS_GRAPH_MIN_WIRE_BYTES { clamped_g.push(0u8) }
@@ -819,9 +819,9 @@ test "session: unpack_link_inputs_within pre-sizes decode, matches derived bind.
     // `insert_link_members`: first insert populates without repeated regrowth, repeat insert for
     // the same product allocates 0, and a second distinct product reserves once for its entries.
     let decoded = unpack_link_inputs_within(big_bytes.view_of(), QUERY_UNPACK_LIMIT)?
-    let members = Map.new<(blood_core.Product, blood_core.Product), (blood.link.UnitId, blood.Hash)>()
-    let p1 = member_product(blood_core.DefId { hi: 10u64, lo: 1u64 }, .Link)
-    let p2 = member_product(blood_core.DefId { hi: 10u64, lo: 2u64 }, .Link)
+    let members = Map.new<(luce_core.Product, luce_core.Product), (luce.link.UnitId, luce.Hash)>()
+    let p1 = member_product(luce_core.DefId { hi: 10u64, lo: 1u64 }, .Link)
+    let p2 = member_product(luce_core.DefId { hi: 10u64, lo: 2u64 }, .Link)
     let m0 = std.perf.heap_allocs()
     insert_link_members(mut members, p1, decoded.units.view_of())
     let m_first = std.perf.heap_allocs() - m0
@@ -841,8 +841,8 @@ test "session: unpack_link_inputs_within pre-sizes decode, matches derived bind.
 
 test "session: selected_inputs and selected_batch_inputs skip ensure_dev_link when r.members already matches" {
     let src = "fn shared(x: u64) -> u64 { x + 1 }\nfn only_b(x: u64) -> u64 { x * 3 }\ntest \"a\" { let _ = shared(1); () }\ntest \"b\" { let _ = shared(2) + only_b(4); () }\n"
-    let id_a = blood_core.DefId { hi: IMAGE_WRITER, lo: 1 }
-    let id_b = blood_core.DefId { hi: IMAGE_WRITER, lo: 2 }
+    let id_a = luce_core.DefId { hi: IMAGE_WRITER, lo: 1 }
+    let id_b = luce_core.DefId { hi: IMAGE_WRITER, lo: 2 }
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             cohort_setup()?
@@ -868,7 +868,7 @@ test "session: selected_inputs and selected_batch_inputs skip ensure_dev_link wh
 
             // Miss path (row 0 matches, row 1 has a tampered stamp): falls back to `ensure_dev_link`
             // (repopulating `r.links`) and fails `QueryFault.Invalid`.
-            let bad_stamp = blood.Hash { a: link.units[1].stamp.a ^ 1u64, ..link.units[1].stamp }
+            let bad_stamp = luce.Hash { a: link.units[1].stamp.a ^ 1u64, ..link.units[1].stamp }
             let bad_rows: Vec<DevRow> = [link.units[0].clone(), DevRow { stamp: bad_stamp, ..link.units[1].clone() }]
             assert (try cs.selected_inputs(prod, bad_rows)) is .Err(.Invalid)
             assert cs.reader.links.contains(prod)
@@ -879,7 +879,7 @@ test "session: selected_inputs and selected_batch_inputs skip ensure_dev_link wh
             assert empty_got.len() == 0 && cs.reader.links.contains(prod)
 
             // Missing link on a miss preserves `QueryFault.MissingMemo` before checking rows.
-            let missing_prod = member_product(blood_core.DefId { hi: 99u64, lo: 99u64 }, .Link)
+            let missing_prod = member_product(luce_core.DefId { hi: 99u64, lo: 99u64 }, .Link)
             assert (try ensure_dev_link_rows(mut cs.reader, missing_prod, [])) is .Err(.MissingMemo)
             assert (try ensure_dev_link_rows(mut cs.reader, missing_prod, link.units.view_of())) is .Err(.MissingMemo)
         }
@@ -887,55 +887,55 @@ test "session: selected_inputs and selected_batch_inputs skip ensure_dev_link wh
 }
 
 priv struct CltPropTape {
-    priv inputs: Map<blood_core.InputKey, Vec<u8>> = Map.new()
-    priv metas: Map<str, blood.PkgMeta> = Map.new()
-    priv binds: Map<blood_core.DefId, blood_core.DefName> = Map.new()
+    priv inputs: Map<luce_core.InputKey, Vec<u8>> = Map.new()
+    priv metas: Map<str, luce.PkgMeta> = Map.new()
+    priv binds: Map<luce_core.DefId, luce_core.DefName> = Map.new()
 }
 
-impl blood_core.Reads for CltPropTape {
-    fn observe(mut ctx: Self, selector: blood_core.Selector) -> Option<blood_core.Answer> fails { blood_core.ReadFault } {
-        let .Input(key) = selector else { fail blood_core.ReadFault.Inconsistent }
+impl luce_core.Reads for CltPropTape {
+    fn observe(mut ctx: Self, selector: luce_core.Selector) -> Option<luce_core.Answer> fails { luce_core.ReadFault } {
+        let .Input(key) = selector else { fail luce_core.ReadFault.Inconsistent }
         if ctx.inputs.get_view(key) is .Some(bytes) {
             .Some(.Ready(bytes.to_owned()))
         } else {
             .None
         }
     }
-    fn peer(mut ctx: Self, target: blood_core.OutputKey) { let _ = target }
-    fn untracked(mut ctx: Self, reason: blood_core.Gap) { let _ = reason }
+    fn peer(mut ctx: Self, target: luce_core.OutputKey) { let _ = target }
+    fn untracked(mut ctx: Self, reason: luce_core.Gap) { let _ = reason }
 }
 
 impl FrontReads for CltPropTape {
     fn joint(mut ctx: Self) -> bool { false }
     fn follow_calls(mut ctx: Self, budget: u64) { let _ = budget }
-    fn direct_unit(mut ctx: Self, _id: blood.link.UnitId, _dec: blood.link.DecodedClosed, _steps: compiler.StepCount, _opts: blood.link.UnitDirectOptions, move _env: blood.link.DirectEmitEnv) -> compiler.UnitInput fails { std.Malformed, compiler.BodyGap } {
+    fn direct_unit(mut ctx: Self, _id: luce.link.UnitId, _dec: luce.link.DecodedClosed, _steps: compiler.StepCount, _opts: luce.link.UnitDirectOptions, move _env: luce.link.DirectEmitEnv) -> compiler.UnitInput fails { std.Malformed, compiler.BodyGap } {
         fail compiler.BodyGap { reason: "CltPropTape does not support direct_unit" }
     }
-    fn derive(mut ctx: Self, _id: blood_core.DefId, _world: blood.eval.World, move _seal: blood.eval.Sealed) -> Option<blood.eval.DerivedBatch> fails { blood_core.ReadFault, blood.eval.Gap, blood.eval.Trap, blood.eval.Refused } {
-        fail blood_core.ReadFault.Inconsistent
+    fn derive(mut ctx: Self, _id: luce_core.DefId, _world: luce.eval.World, move _seal: luce.eval.Sealed) -> Option<luce.eval.DerivedBatch> fails { luce_core.ReadFault, luce.eval.Gap, luce.eval.Trap, luce.eval.Refused } {
+        fail luce_core.ReadFault.Inconsistent
     }
-    fn signature(mut ctx: Self, id: blood_core.DefId) -> Option<SigShellRow> fails { blood_core.ReadFault } { let _ = id; fail blood_core.ReadFault.Inconsistent }
-    fn layout(mut ctx: Self, id: blood_core.DefId) -> Option<FrontSigRow> fails { blood_core.ReadFault } { let _ = id; fail blood_core.ReadFault.Inconsistent }
-    fn fields(mut ctx: Self, id: blood_core.DefId) -> FrontSigRow fails { blood_core.ReadFault } { let _ = id; fail blood_core.ReadFault.Inconsistent }
-    fn shared_row(mut ctx: Self, id: blood_core.DefId, want: SharedRowUse) -> Option<SharedSigRow> fails { blood_core.ReadFault } { let _ = id; let _ = want; .None }
-    fn head_key(mut ctx: Self, head: ImplHead) -> blood_core.ContentDigest { qt_head_digest(head) }
-    fn candidates(mut ctx: Self, bucket: CandidateBucket) -> Vec<blood_core.DefId> fails { blood_core.ReadFault } { let _ = bucket; fail blood_core.ReadFault.Inconsistent }
-    fn binding(mut ctx: Self, id: blood_core.DefId) -> Option<blood_core.DefName> fails { blood_core.ReadFault } {
+    fn signature(mut ctx: Self, id: luce_core.DefId) -> Option<SigShellRow> fails { luce_core.ReadFault } { let _ = id; fail luce_core.ReadFault.Inconsistent }
+    fn layout(mut ctx: Self, id: luce_core.DefId) -> Option<FrontSigRow> fails { luce_core.ReadFault } { let _ = id; fail luce_core.ReadFault.Inconsistent }
+    fn fields(mut ctx: Self, id: luce_core.DefId) -> FrontSigRow fails { luce_core.ReadFault } { let _ = id; fail luce_core.ReadFault.Inconsistent }
+    fn shared_row(mut ctx: Self, id: luce_core.DefId, want: SharedRowUse) -> Option<SharedSigRow> fails { luce_core.ReadFault } { let _ = id; let _ = want; .None }
+    fn head_key(mut ctx: Self, head: ImplHead) -> luce_core.ContentDigest { qt_head_digest(head) }
+    fn candidates(mut ctx: Self, bucket: CandidateBucket) -> Vec<luce_core.DefId> fails { luce_core.ReadFault } { let _ = bucket; fail luce_core.ReadFault.Inconsistent }
+    fn binding(mut ctx: Self, id: luce_core.DefId) -> Option<luce_core.DefName> fails { luce_core.ReadFault } {
         ctx.binds.get_cloned(id)
     }
-    fn loan(mut ctx: Self, id: blood_core.DefId) -> LoanRow fails { blood_core.ReadFault } { let _ = id; fail blood_core.ReadFault.Inconsistent }
-    fn pkg_meta(mut ctx: Self, pkg: str) -> Option<blood.PkgMeta> fails { blood_core.ReadFault } {
+    fn loan(mut ctx: Self, id: luce_core.DefId) -> LoanRow fails { luce_core.ReadFault } { let _ = id; fail luce_core.ReadFault.Inconsistent }
+    fn pkg_meta(mut ctx: Self, pkg: str) -> Option<luce.PkgMeta> fails { luce_core.ReadFault } {
         ctx.metas.get_cloned(pkg)
     }
-    fn reflection(mut ctx: Self, _id: blood_core.DefId, _h: blood.Hash, mut _world: blood.eval.World) fails { blood_core.ReadFault } { fail blood_core.ReadFault.Inconsistent }
-    fn hint(mut ctx: Self, product: blood_core.Product) { let _ = product }
+    fn reflection(mut ctx: Self, _id: luce_core.DefId, _h: luce.Hash, mut _world: luce.eval.World) fails { luce_core.ReadFault } { fail luce_core.ReadFault.Inconsistent }
+    fn hint(mut ctx: Self, product: luce_core.Product) { let _ = product }
     fn blocked(mut ctx: Self) -> bool { false }
     fn poison(mut ctx: Self) {}
 }
 
-priv fn clt_pkg_meta(trust: blood.PackageTrust) -> blood.PkgMeta {
-    blood.PkgMeta {
-        id: blood.PackageId.of_root("std"),
+priv fn clt_pkg_meta(trust: luce.PackageTrust) -> luce.PkgMeta {
+    luce.PkgMeta {
+        id: luce.PackageId.of_root("std"),
         trust,
         allow_ffi: false,
         root: "std",
@@ -944,32 +944,32 @@ priv fn clt_pkg_meta(trust: blood.PackageTrust) -> blood.PkgMeta {
 }
 
 priv fn clt_prop_tape(
-    trust: blood.PackageTrust, skip: Option<u64>,
-) -> (CltPropTape, Vec<blood_core.DefId>) fails { NotFound } {
+    trust: luce.PackageTrust, skip: Option<u64>,
+) -> (CltPropTape, Vec<luce_core.DefId>) fails { NotFound } {
     let tape = CltPropTape {}
     tape.metas.insert("std", clt_pkg_meta(trust))
-    let ids: Vec<blood_core.DefId> = []
-    for i in 0..blood.link.RT_PROP_HELPERS.len() {
-        let id = blood_core.DefId { hi: 0x7072u64, lo: i + 1u64 }
+    let ids: Vec<luce_core.DefId> = []
+    for i in 0..luce.link.RT_PROP_HELPERS.len() {
+        let id = luce_core.DefId { hi: 0x7072u64, lo: i + 1u64 }
         ids.push(id)
         if skip is .Some(s) && s == i { continue }
-        let label = std.text.strip_prefix(blood.link.RT_PROP_HELPERS[i], "std.rt.")?
-        let name = blood.store_v2.named("std", "std.rt", label)
-        tape.inputs.insert(blood.store_v2.candidate(name), blood_core.packed(id))
+        let label = std.text.strip_prefix(luce.link.RT_PROP_HELPERS[i], "std.rt.")?
+        let name = luce.store_v2.named("std", "std.rt", label)
+        tape.inputs.insert(luce.store_v2.candidate(name), luce_core.packed(id))
         tape.binds.insert(id, name)
     }
     (tape, ids)
 }
 
-priv fn clt_prop_root(i: u64, id: blood_core.DefId) -> RuntimeRoot {
-    RuntimeRoot { name: blood.link.RT_PROP_HELPERS[i].clone(), id }
+priv fn clt_prop_root(i: u64, id: luce_core.DefId) -> RuntimeRoot {
+    RuntimeRoot { name: luce.link.RT_PROP_HELPERS[i].clone(), id }
 }
 
-priv fn clt_row_for(lin: blood.ingest.Lineage, uid: blood.link.UnitId) -> DevRow {
+priv fn clt_row_for(lin: luce.ingest.Lineage, uid: luce.link.UnitId) -> DevRow {
     DevRow {
         id: uid,
         key: DevKey { id: as_id(lin), specialization: .None },
-        name: blood_core.DefName { pkg: "app", ns: "app", label: "f" },
+        name: luce_core.DefName { pkg: "app", ns: "app", label: "f" },
         owner: "app",
         memo: cd_hash(lin.lo + 10u64),
         stamp: cd_hash(lin.lo + 20u64),
@@ -979,18 +979,18 @@ priv fn clt_row_for(lin: blood.ingest.Lineage, uid: blood.link.UnitId) -> DevRow
     }
 }
 
-priv fn clt_entry_for(lin: blood.ingest.Lineage, uid: blood.link.UnitId) -> ClosedNodeEntry {
+priv fn clt_entry_for(lin: luce.ingest.Lineage, uid: luce.link.UnitId) -> ClosedNodeEntry {
     ClosedNodeEntry {
         node: .Member { def: lin },
         summary: summary_with_digest(uid, cd_hash(lin.lo + 40u64), .None, .None, UnitFlags { bits: 0u8 }, [], [], []),
     }
 }
 
-priv fn clt_row_has(units: Vec<DevRow>, uid: blood.link.UnitId) -> bool {
+priv fn clt_row_has(units: Vec<DevRow>, uid: luce.link.UnitId) -> bool {
     for row in units { if row.id == uid { break true } } else { false }
 }
 
-priv fn clt_verify_rejects(links: Map<blood_core.Product, LinkInputs>, indexes: Map<blood_core.Product, CohortLinkIndex>, link_prod: blood_core.Product, batch: SelectedTestBatch) -> bool {
+priv fn clt_verify_rejects(links: Map<luce_core.Product, LinkInputs>, indexes: Map<luce_core.Product, CohortLinkIndex>, link_prod: luce_core.Product, batch: SelectedTestBatch) -> bool {
     (try verify_closed_test_batch(links, indexes, link_prod, batch)) is .Err(.Invalid)
 }
 
@@ -1010,14 +1010,14 @@ test "cohort link: resolve_prop_runtime returns sorted missing helpers only unde
     assert got.len() == 4u64
     for i in 0..4u64 {
         let idx = want_idx[i]
-        assert got[i].name == blood.link.RT_PROP_HELPERS[idx]
+        assert got[i].name == luce.link.RT_PROP_HELPERS[idx]
         assert got[i].id == ids[idx]
     }
 }
 
 test "cohort link: close_append_prop_runtime validates helpers, duplicates, and existing ids" {
-    let id0 = blood_core.DefId { hi: 0x7100u64, lo: 1u64 }
-    let id1 = blood_core.DefId { hi: 0x7100u64, lo: 2u64 }
+    let id0 = luce_core.DefId { hi: 0x7100u64, lo: 1u64 }
+    let id1 = luce_core.DefId { hi: 0x7100u64, lo: 2u64 }
 
     let t_unknown = CloseTarget { triple: "aarch64-apple-darwin" }
     assert (try close_append_prop_runtime(mut t_unknown, [RuntimeRoot { name: "std.rt.not_prop", id: id0 }])) is .Err(.Inconsistent)
@@ -1033,18 +1033,18 @@ test "cohort link: close_append_prop_runtime validates helpers, duplicates, and 
     let t_ok = CloseTarget { triple: "aarch64-apple-darwin", runtime: [clt_prop_root(0u64, id0)] }
     close_append_prop_runtime(mut t_ok, [clt_prop_root(0u64, id0), clt_prop_root(1u64, id1)])?
     assert t_ok.runtime.len() == 2u64
-    assert t_ok.runtime[0].name == blood.link.RT_PROP_HELPERS[0] && t_ok.runtime[0].id == id0
-    assert t_ok.runtime[1].name == blood.link.RT_PROP_HELPERS[1] && t_ok.runtime[1].id == id1
+    assert t_ok.runtime[0].name == luce.link.RT_PROP_HELPERS[0] && t_ok.runtime[0].id == id0
+    assert t_ok.runtime[1].name == luce.link.RT_PROP_HELPERS[1] && t_ok.runtime[1].id == id1
 }
 
 test "cohort link: slice_cohort_link and verify_closed_test_batch keep prop runtime only for taped slices" {
     let lin_a = cd_lin(1)
     let lin_b = cd_lin(2)
-    let uid_a = blood.link.UnitId.Content { hash: clt_hash(900u64) }
-    let uid_b = blood.link.UnitId.Content { hash: clt_hash(901u64) }
-    let prop_uid_a = blood.link.UnitId.Content { hash: clt_hash(910u64) }
-    let prop_uid_b = blood.link.UnitId.Content { hash: clt_hash(911u64) }
-    let prop_root = RuntimeRoot { name: blood.link.RT_PROP_HELPERS[0].clone(), id: blood_core.DefId { hi: 0x7200u64, lo: 1u64 } }
+    let uid_a = luce.link.UnitId.Content { hash: clt_hash(900u64) }
+    let uid_b = luce.link.UnitId.Content { hash: clt_hash(901u64) }
+    let prop_uid_a = luce.link.UnitId.Content { hash: clt_hash(910u64) }
+    let prop_uid_b = luce.link.UnitId.Content { hash: clt_hash(911u64) }
+    let prop_root = RuntimeRoot { name: luce.link.RT_PROP_HELPERS[0].clone(), id: luce_core.DefId { hi: 0x7200u64, lo: 1u64 } }
     let ready = LinkInputs {
         request: LinkRequest { roots: .Tests { tests: [lin_a, lin_b] }, target: "aarch64-apple-darwin" },
         units: [
@@ -1066,12 +1066,12 @@ test "cohort link: slice_cohort_link and verify_closed_test_batch keep prop runt
         prop_runtime: [prop_root.clone()],
         prop_runtime_units: [prop_uid_a, prop_uid_b],
     }
-    let link_prod = test_cohort_product(blood_core.digest("clt.prop.slice.v1", b"src"))
-    let links = Map.new<blood_core.Product, LinkInputs>()
+    let link_prod = test_cohort_product(luce_core.digest("clt.prop.slice.v1", b"src"))
+    let links = Map.new<luce_core.Product, LinkInputs>()
     links.insert(link_prod, ready.clone())
     let .Some(ready_view) = links.get_view(link_prod) else { fail QueryFault.MissingFacet }
     let idx = build_cohort_link_index(ready_view)?
-    let indexes = Map.new<blood_core.Product, CohortLinkIndex>()
+    let indexes = Map.new<luce_core.Product, CohortLinkIndex>()
     indexes.insert(link_prod, idx)
     let .Some(index_view) = indexes.get_view(link_prod) else { fail QueryFault.MissingFacet }
 
@@ -1099,7 +1099,7 @@ test "cohort link: slice_cohort_link and verify_closed_test_batch keep prop runt
 
     let bad_root = RuntimeRoot {
         name: prop_root.name.clone(),
-        id: blood_core.DefId { hi: prop_root.id.hi ^ 1u64, lo: prop_root.id.lo },
+        id: luce_core.DefId { hi: prop_root.id.hi ^ 1u64, lo: prop_root.id.lo },
     }
     let bad_rt_batch = SelectedTestBatch {
         source: link_prod,
@@ -1180,10 +1180,10 @@ test "plain" () { () }
 test "cohort link: slow-path prop_runtime step cones include taped tests and keep untaped tests on base runtime" {
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
-            let pkgs: Vec<(str, blood.PkgMeta)> = [("std", csr_pkg("std", false)), ("app", csr_pkg("app", true))]
+            let pkgs: Vec<(str, luce.PkgMeta)> = [("std", csr_pkg("std", false)), ("app", csr_pkg("app", true))]
             let (owner, ids) = csr_import(pkgs, [
-                ("std/lib.blood", "std", CLT_PROP_TAPE_STD.clone()),
-                ("app/src/main.blood", "app", CLT_PROP_TAPE_APP.clone()),
+                ("std/lib.luce", "std", CLT_PROP_TAPE_STD.clone()),
+                ("app/src/main.luce", "app", CLT_PROP_TAPE_APP.clone()),
             ])?
             let id_taped = ids.get_cloned("app:app.taped") ?? fail NotFound {}
             let id_plain = ids.get_cloned("app:app.plain") ?? fail NotFound {}
@@ -1211,13 +1211,13 @@ test "cohort link: slow-path prop_runtime step cones include taped tests and kee
             }
             assert plain_seen && taped_seen
             // Both rows match their singleton Link cones bit-for-bit.
-            let probe_ids: Vec<blood_core.DefId> = [id_taped, id_plain]
+            let probe_ids: Vec<luce_core.DefId> = [id_taped, id_plain]
             for idx in 0..2 {
                 let id = probe_ids[idx]
                 let sp = member_product(id, .Test)
                 let sreq = csr_req([sp], pkgs, target, "/cache-prop-single-$idx", 1)
                 std.sys.Fs.make_dir_all(sreq.cache_dir)?
-                let sc = QuerySession.check(blood.store_v2.recover_tip("/store")?, sreq)?
+                let sc = QuerySession.check(luce.store_v2.recover_tip("/store")?, sreq)?
                 assert sc.is_clean()
                 let sl = sc.selected_link(sp)?
                 assert sl.cones.len() == 1
@@ -1239,7 +1239,7 @@ test "cohort link: slow-path prop_runtime step cones include taped tests and kee
     }
 }
 
-priv fn clt_has_member(link: LinkInputs, id: blood_core.DefId) -> bool {
+priv fn clt_has_member(link: LinkInputs, id: luce_core.DefId) -> bool {
     for row in link.units {
         if row.key.specialization is .None && row.key.id == id { break true }
     } else { false }
@@ -1316,12 +1316,12 @@ test "plain" () { () }
 @derive(Copy)
 priv enum CltCsymMode { Budget, Fast }
 
-priv fn clt_assert_prop_csym_isolation(app_src: str, cache_tag: str, mode: CltCsymMode) needs { std.sys.Fs, std.sys.Process } fails { NotFound, std.sys.IoError, blood.store_v2.DiskFault, QueryFault, blood.drive.ImportFault, blood_core.SourceFault } {
-    let pkgs: Vec<(str, blood.PkgMeta)> = [("std", csr_pkg("std", false)), ("app", csr_pkg("app", true))]
+priv fn clt_assert_prop_csym_isolation(app_src: str, cache_tag: str, mode: CltCsymMode) needs { std.sys.Fs, std.sys.Process } fails { NotFound, std.sys.IoError, luce.store_v2.DiskFault, QueryFault, luce.drive.ImportFault, luce_core.SourceFault } {
+    let pkgs: Vec<(str, luce.PkgMeta)> = [("std", csr_pkg("std", false)), ("app", csr_pkg("app", true))]
     let (owner, ids) = csr_import(pkgs, [
-        ("std/lib.blood", "std", CLT_PROP_CSYM_STD.clone()),
-        ("std/ffi.blood", "std", CSYM_STD_FFI.clone()),
-        ("app/src/main.blood", "app", app_src.clone()),
+        ("std/lib.luce", "std", CLT_PROP_CSYM_STD.clone()),
+        ("std/ffi.luce", "std", CSYM_STD_FFI.clone()),
+        ("app/src/main.luce", "app", app_src.clone()),
     ])?
     let id_taped = ids.get_cloned("app:app.taped") ?? fail NotFound {}
     let id_plain = ids.get_cloned("app:app.plain") ?? fail NotFound {}
@@ -1346,13 +1346,13 @@ priv fn clt_assert_prop_csym_isolation(app_src: str, cache_tag: str, mode: CltCs
         if as_id(row.test_def) == id_taped { taped_seen = true }
     }
     assert plain_seen && taped_seen
-    let probe_ids: Vec<blood_core.DefId> = [id_taped, id_plain]
+    let probe_ids: Vec<luce_core.DefId> = [id_taped, id_plain]
     for idx in 0..2 {
         let id = probe_ids[idx]
         let sp = member_product(id, .Test)
         let sreq = csr_req([sp], pkgs, target, "$cache_tag-single-$idx", 1)
         std.sys.Fs.make_dir_all(sreq.cache_dir)?
-        let sc = QuerySession.check(blood.store_v2.recover_tip("/store")?, sreq)?
+        let sc = QuerySession.check(luce.store_v2.recover_tip("/store")?, sreq)?
         assert sc.is_clean()
         let sl = sc.selected_link(sp)?
         assert sl.cones.len() == 1

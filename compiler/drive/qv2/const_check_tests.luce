@@ -1,7 +1,7 @@
 /// End-to-end `qv2_run` (`luce check`) const-evaluation regression coverage (#630).
-namespace blood.drive;
+namespace luce.drive;
 
-test "qv2_run blood check refuses const evaluation failures across bare, scoped, and warm edits (#630)" {
+test "qv2_run luce check refuses const evaluation failures across bare, scoped, and warm edits (#630)" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         let dir = std.os.temp_dir(sse_tmp(), "qv2-const-check-630")?
         defer { std.os.remove_all(dir) ?? () }
@@ -11,16 +11,16 @@ test "qv2_run blood check refuses const evaluation failures across bare, scoped,
 
         let root = "$dir/repro"
         std.os.mkdir_all("$root/src")?
-        std.sys.Fs.write("$root/package.blood", std.bytes.of_str("Package { name: \"repro\", version: \"0.1.0\", entry: \"repro.main\" }\n"))?
-        std.sys.Fs.write("$root/src/helper.blood", std.bytes.of_str("namespace repro;\npub fn scale() -> u32 { 1000 }\n"))?
-        std.sys.Fs.write("$root/src/main.blood", std.bytes.of_str("namespace repro;\npub const TTL_MS: u32 = 60 * 24 * 60 * 60 * scale()\npub fn main() -> u32 { TTL_MS }\n"))?
+        std.sys.Fs.write("$root/package.luce", std.bytes.of_str("Package { name: \"repro\", version: \"0.1.0\", entry: \"repro.main\" }\n"))?
+        std.sys.Fs.write("$root/src/helper.luce", std.bytes.of_str("namespace repro;\npub fn scale() -> u32 { 1000 }\n"))?
+        std.sys.Fs.write("$root/src/main.luce", std.bytes.of_str("namespace repro;\npub const TTL_MS: u32 = 60 * 24 * 60 * 60 * scale()\npub fn main() -> u32 { TTL_MS }\n"))?
 
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(137), "")?
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.query.cd_hash(137), "")?
         let db = "$dir/db"
 
         // 1. Bare `luce check`, repeat `luce check`, and scoped `luce check` all refuse `TTL_MS` with `integer_overflow`.
-        let scopes: Vec<Vec<str>> = [[], ["src/main.blood"], ["repro.main"], ["repro.TTL_MS"]]
+        let scopes: Vec<Vec<str>> = [[], ["src/main.luce"], ["repro.main"], ["repro.TTL_MS"]]
         for names in move scopes {
             let lib = kf_open_std(mut disk, dir, id)?
             let prof = qv2_test_profile()
@@ -33,13 +33,13 @@ test "qv2_run blood check refuses const evaluation failures across bare, scoped,
         }
 
         // 2. Fixing `scale()` to `1` passes `luce check`; editing `scale()` back to `1000` is caught on the warm wave.
-        std.sys.Fs.write("$root/src/helper.blood", std.bytes.of_str("namespace repro;\npub fn scale() -> u32 { 1 }\n"))?
+        std.sys.Fs.write("$root/src/helper.luce", std.bytes.of_str("namespace repro;\npub fn scale() -> u32 { 1 }\n"))?
         let lib_ok = kf_open_std(mut disk, dir, id)?
         let prof_ok = qv2_test_profile()
         let ok_rep = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] }, verb: "check" }, root, mut lib_ok, id, mut prof_ok)?
         assert ok_rep.code == 0u8
 
-        std.sys.Fs.write("$root/src/helper.blood", std.bytes.of_str("namespace repro;\npub fn scale() -> u32 { 1000 }\n"))?
+        std.sys.Fs.write("$root/src/helper.luce", std.bytes.of_str("namespace repro;\npub fn scale() -> u32 { 1000 }\n"))?
         let lib_warm = kf_open_std(mut disk, dir, id)?
         let prof_warm = qv2_test_profile()
         let warm_rep = qv2_run(CliInvocation { db, branch: "main", format: .Compact, cmd: .Check { names: [] }, verb: "check" }, root, mut lib_warm, id, mut prof_warm)?
@@ -49,7 +49,7 @@ test "qv2_run blood check refuses const evaluation failures across bare, scoped,
     }
 }
 
-test "qv2_run blood check handles const turning into fn, struct, enum, and back (#4240)" {
+test "qv2_run luce check handles const turning into fn, struct, enum, and back (#4240)" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         let dir = std.os.temp_dir(sse_tmp(), "qv2-const-kind-4240")?
         defer { std.os.remove_all(dir) ?? () }
@@ -60,14 +60,14 @@ test "qv2_run blood check handles const turning into fn, struct, enum, and back 
         let root = "$dir/pkg"
         std.os.mkdir_all("$root/src")?
         let manifest = "Package { name: \"k\", version: \"0.1.0\", src: \"src\" }\n"
-        std.sys.Fs.write("$root/package.blood", std.bytes.of_str(manifest))?
+        std.sys.Fs.write("$root/package.luce", std.bytes.of_str(manifest))?
         std.sys.Fs.write(
-            "$root/src/helper.blood",
+            "$root/src/helper.luce",
             std.bytes.of_str("namespace k\npub fn bump() -> u8 { 100 }\n"),
         )?
 
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(4240), "")?
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.query.cd_hash(4240), "")?
         let db = "$dir/db"
 
         let clean_decls = [
@@ -80,7 +80,7 @@ test "qv2_run blood check handles const turning into fn, struct, enum, and back 
             "pub const limit: u64 = 6",
         ]
         for decl in clean_decls {
-            std.sys.Fs.write("$root/src/k.blood", std.bytes.of_str("namespace k\n$decl\n"))?
+            std.sys.Fs.write("$root/src/k.luce", std.bytes.of_str("namespace k\n$decl\n"))?
             let lib = kf_open_std(mut disk, dir, id)?
             let prof = qv2_test_profile()
             let inv = CliInvocation {
@@ -94,7 +94,7 @@ test "qv2_run blood check handles const turning into fn, struct, enum, and back 
 
         // Turning `limit` into an overflowing `const` still triggers `Phase.Bake`.
         std.sys.Fs.write(
-            "$root/src/k.blood",
+            "$root/src/k.luce",
             std.bytes.of_str("namespace k\npub const limit: u8 = 200 + bump()\n"),
         )?
         let lib_ov = kf_open_std(mut disk, dir, id)?
@@ -111,11 +111,11 @@ test "qv2_run blood check handles const turning into fn, struct, enum, and back 
 
         // Second-file reader: warm `const` -> `fn` matches a fresh cold store.
         std.sys.Fs.write(
-            "$root/src/k.blood", std.bytes.of_str("namespace k\npub const limit: u64 = 3\n"),
+            "$root/src/k.luce", std.bytes.of_str("namespace k\npub const limit: u64 = 3\n"),
         )?
         let use_head = "namespace k\npub const doubled: u64 = limit * 2\n"
         let use_src = "${use_head}pub fn read_limit() -> u64 { limit + doubled }\n"
-        std.sys.Fs.write("$root/src/use.blood", std.bytes.of_str(use_src))?
+        std.sys.Fs.write("$root/src/use.luce", std.bytes.of_str(use_src))?
         let lib_ok = kf_open_std(mut disk, dir, id)?
         let prof_ok = qv2_test_profile()
         let rep_ok = qv2_run(
@@ -128,7 +128,7 @@ test "qv2_run blood check handles const turning into fn, struct, enum, and back 
         assert rep_ok.code == 0
 
         std.sys.Fs.write(
-            "$root/src/k.blood", std.bytes.of_str("namespace k\npub fn limit() -> u64 { 3 }\n"),
+            "$root/src/k.luce", std.bytes.of_str("namespace k\npub fn limit() -> u64 { 3 }\n"),
         )?
         let lib_warm = kf_open_std(mut disk, dir, id)?
         let prof_warm = qv2_test_profile()

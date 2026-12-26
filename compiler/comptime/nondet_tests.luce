@@ -1,6 +1,6 @@
 /// Regression tests for compile-time non-determinism scanning (`const_nondet_fault` and
 /// `reject_derive_nondet`).
-namespace blood.comptime
+namespace luce.comptime
 
 priv fn nondet_inst(move op: compiler.BirOp) -> compiler.BirInst {
     compiler.BirInst { origin: .None, op, body_start: 0, body_len: 0 }
@@ -66,22 +66,22 @@ priv fn nondet_const_def(def: u32, move init_fn: compiler.BirFunction) -> compil
 }
 
 priv fn assert_derive_nondet_rejected(m: compiler.BirModule, needle: str) {
-    let .Err(blood.eval.Gap { what }) = (try reject_derive_nondet(m)) else { assert false; return }
+    let .Err(luce.eval.Gap { what }) = (try reject_derive_nondet(m)) else { assert false; return }
     assert what.starts_with("comptime purity: ") && what.contains(needle)
 }
 
 test "emitter_helper_defs follows RT_HELPERS" {
     let ok_f = nondet_fn(0, [nondet_inst(.Const { dst: 0, value: .Scalar { scalar: .U64, bits: 1 } })], [0], 0, 0)
     let m = nondet_module([compiler.BirFunctionEntry { def: 0, function: ok_f }], [.Scalar(.U64)], [])
-    for i in 0..blood.link.RT_HELPERS.len() {
-        m.runtime.push(compiler.BirName { def: i.to_u32(), name: blood.link.RT_HELPERS[i].name.clone() })
+    for i in 0..luce.link.RT_HELPERS.len() {
+        m.runtime.push(compiler.BirName { def: i.to_u32(), name: luce.link.RT_HELPERS[i].name.clone() })
     }
     m.runtime.push(compiler.BirName { def: 99, name: "std.rt.buf_alloc_checked_aligned" })
     let defs = emitter_helper_defs(m)
     assert defs.len() == 24 && !defs.contains(99)
-    for i in 0..blood.link.RT_HELPERS.len() {
-        let n = blood.link.RT_HELPERS[i].need
-        assert defs.contains(i.to_u32()) == (!blood.link.rt_need_reads_host(n) && !blood.link.rt_is_print_need(n) && !(n is .Flush | .RtAlloc))
+    for i in 0..luce.link.RT_HELPERS.len() {
+        let n = luce.link.RT_HELPERS[i].need
+        assert defs.contains(i.to_u32()) == (!luce.link.rt_need_reads_host(n) && !luce.link.rt_is_print_need(n) && !(n is .Flush | .RtAlloc))
     }
 }
 

@@ -1,6 +1,6 @@
 /// Stage each link under unique names, then serialize publication of the image and its
 /// sidecars on the resolved output path. Clean up every scratch path even on failure.
-namespace blood.drive_core;
+namespace luce.drive_core;
 
 /// Link inputs and unpublished binary/metadata, unique to this `(pid, nonce)`. When
 /// `scratch_dir` is set, that directory was created exclusively (`mkdir 0700`) for this attempt,
@@ -278,7 +278,7 @@ priv fn link_publish_wait(plan: LinkPlan, scratch: LinkScratch, wait_ms: u64) ne
         dsym_stage: scratch.dsym_stage.clone(),
     }
     if plan.state_abi is .Some(hash) {
-        let claim = HotStateAbiV3 { schema: "blood.hot_state_abi.v3", hash: compiler.state_abi_hex(hash, 32) }
+        let claim = HotStateAbiV3 { schema: "luce.hot_state_abi.v3", hash: compiler.state_abi_hex(hash, 32) }
         write_rsp_exclusive(scratch.state, "${std.json.encode(claim)}\n")?
         sidecars.state_stage = .Some(scratch.state.clone())
     }
@@ -316,7 +316,7 @@ priv fn link_strip_group_other_write(path: str) needs { std.sys.LuceOs } fails {
 /// another local user pre-created is not one to lock inside, and a lock never lands directly in
 /// a world-writable sticky `/tmp`.
 priv fn link_open_publish_lock_dir(base: str, uid: u32) -> Option<std.os.DirFd> needs { std.sys.LuceOs } {
-    let dir = path_join_sep(base, "blood-publish-${uid.to_u64()}")
+    let dir = path_join_sep(base, "luce-publish-${uid.to_u64()}")
     try {
         std.os.mkdir(dir, 448u32)?
     } catch {
@@ -831,8 +831,8 @@ pub fn LinkStageDir.cleanup(move stage: LinkStageDir) needs { std.sys.LuceOs } {
     link_pinned_stage_cleanup(move pinned)
 }
 
-priv const LINK_STAGE_OWNER_FILE: str = ".blood-stage-owner"
-priv const LINK_STAGE_OWNER_MAGIC: str = "blood-link-stage.v1"
+priv const LINK_STAGE_OWNER_FILE: str = ".luce-stage-owner"
+priv const LINK_STAGE_OWNER_MAGIC: str = "luce-link-stage.v1"
 priv const LINK_STAGE_MODE_PRIVATE: u16 = 448
 priv const LINK_STAGE_MODE_MASK: u16 = 511
 priv const LINK_STICKY_BIT: u16 = 512
@@ -842,9 +842,9 @@ priv const LINK_SWEEP_MAX_REMOVED: u64 = 64
 priv fn link_stage_prefix(kind: LinkStageKind) -> str {
     match kind {
         .Proof => ".b2-link-"
-        .Dsym => ".blood-dsym-"
-        .WinPe => ".blood-stage-"
-        .Scratch => ".blood-link-"
+        .Dsym => ".luce-dsym-"
+        .WinPe => ".luce-stage-"
+        .Scratch => ".luce-link-"
     }
 }
 
@@ -998,7 +998,7 @@ priv fn link_linux_host_id() -> Option<str> needs { std.sys.LuceOs } {
         link_read_trimmed_ascii_file("/proc/sys/kernel/random/boot_id")
     }
     let .Some(id_text) = raw else { return .None }
-    let digest = std.hash.blake3_derive_key("blood.link.stage.host.v1", id_text)
+    let digest = std.hash.blake3_derive_key("luce.link.stage.host.v1", id_text)
     let lo = std.bytes.load_u64_le(digest, 0)
     let hi = std.bytes.load_u64_le(digest, 8)
     .Some("${link_hex_u64(lo)}${link_hex_u64(hi)}")

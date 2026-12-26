@@ -1,6 +1,6 @@
 /// Direct ELF and Darwin links. Probe the selected Clang driver for its exact linker recipe,
 /// cache it with the host inputs it depends on, then translate only flags we can preserve.
-namespace blood.drive_core;
+namespace luce.drive_core;
 
 /// Whether direct POSIX `ld` / `ld.lld` invocation is enabled for `LUCE_DIRECT_LD` (`"0"`,
 /// `"off"`, or `"false"` forces the `clang` driver, mirroring `LUCE_WIN_DIRECT_LLD`).
@@ -190,7 +190,7 @@ priv fn partition_unique_dirs(dirs: Vec<str>) -> (Vec<str>, Vec<str>) needs { st
 priv fn direct_ld_env_digest(salt: str, parts: Vec<str>) -> str {
     let m = std.bytes.Bytes.new()
     for p in parts { link_cache_field(mut m, p) }
-    blood.digest(salt, m.view_of()).hex()
+    luce.digest(salt, m.view_of()).hex()
 }
 
 /// Cache flavor of the ELF `ld.lld` recipe; bumping it retires every older entry cleanly.
@@ -406,7 +406,7 @@ priv fn elf_lld_attach_shared(move tc: ElfLldToolchain, move shared: ClangLinker
 priv fn probe_elf_lld_toolchain(cc_prog: str, target: Target, lld: LinkLld, need_shared: bool) -> Option<ElfLldToolchain> needs { std.sys.LuceOs } {
     let Option.Some(lld_flag) = link_lld_driver_flag(lld) else { return Option.None }
     let pid: i64 = std.os.current_pid().to_i64()
-    let out = path_join_sep(host_temp_dir(), "blood-ld-probe-${pid}.bin")
+    let out = path_join_sep(host_temp_dir(), "luce-ld-probe-${pid}.bin")
     let Option.Some(pie) = probe_clang_linker(cc_prog, target, [lld_flag.clone()], out) else { return Option.None }
     if !link_path_has_sep_for(pie.prog, host_path_style()) { return .None }
     if link_flag_value(pie.prefix, "-dynamic-linker") is Option.None { return Option.None }
@@ -436,7 +436,7 @@ priv fn probe_elf_lld_toolchain(cc_prog: str, target: Target, lld: LinkLld, need
 
 priv fn probe_darwin_ld_toolchain(cc_prog: str, target: Target, macos_sdk: Option<str>) -> Option<DarwinLdToolchain> needs { std.sys.LuceOs } {
     let pid: i64 = std.os.current_pid().to_i64()
-    let out = path_join_sep(host_temp_dir(), "blood-ld-probe-${pid}.bin")
+    let out = path_join_sep(host_temp_dir(), "luce-ld-probe-${pid}.bin")
     let extra: Vec<str> = []
     if macos_sdk is .Some(sdk) && sdk.trim() != "" { extra.push("-isysroot${sdk.trim()}") }
     let Option.Some(exe) = probe_clang_linker(cc_prog, target, extra, out) else { return Option.None }
@@ -526,7 +526,7 @@ pub fn discover_elf_lld_toolchain_cached(cache_dir: str, cc_prog: str, target: T
                         .Unprobed => {
                             let .Some(lld_flag) = link_lld_driver_flag(lld) else { return .None }
                             let pid: i64 = std.os.current_pid().to_i64()
-                            let out_so = path_join_sep(host_temp_dir(), "blood-ld-probe-${pid}.bin.so")
+                            let out_so = path_join_sep(host_temp_dir(), "luce-ld-probe-${pid}.bin.so")
                             let shared_opt = probe_elf_lld_shared(cc_prog, target, lld_flag, out_so)
                             let stamp_unchanged = link_file_stamp(slot.resolved_cc) is .Some(a) && a == slot.stamp
                             // `slot.stamp` is never re-read: a driver stamp that changed during the dry run
@@ -1069,7 +1069,7 @@ pub fn elf_mold_purpose_enabled(mode: ElfMoldMode, purpose: EmitPurpose) -> bool
 /// ld_flags (even -fuse-ld=lld is honored by staying on ld.lld).
 pub fn elf_mold_eligible(
     mode: ElfMoldMode, on_linux: bool, native_host: bool, target: Target, kind: LinkKind, purpose: EmitPurpose,
-    knobs: LinkKnobs, blood_ld: str, ld_flags: [str],
+    knobs: LinkKnobs, luce_ld: str, ld_flags: [str],
 ) -> bool {
     if !on_linux || !native_host { return false }
     if !elf_mold_purpose_enabled(mode, purpose) { return false }
@@ -1078,7 +1078,7 @@ pub fn elf_mold_eligible(
     if !(kind is LinkKind.Executable) { return false }
     if !(knobs.lto is LtoMode.Off) || !(knobs.pgo is PgoMode.Off) { return false }
     if !(knobs.sanitizer is compiler.Sanitizer.None) || knobs.emit_relocs { return false }
-    if blood_ld.trim() != "" { return false }
+    if luce_ld.trim() != "" { return false }
     for f in ld_flags {
         if f == "-fuse-ld" || f == "--ld-path" || f.starts_with("-fuse-ld=") || f.starts_with("--ld-path=") { return false }
     }

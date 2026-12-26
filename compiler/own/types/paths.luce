@@ -1,50 +1,50 @@
 /// `OwnPathTree` interning and `O(1)` Euler intervals, pruned holder `ViewPaths`
 /// collection, and demanded tracked-leaf collection for `types.luce`.
-namespace blood.own;
+namespace luce.own;
 
 priv fn own_path_tree_new() -> OwnPathTree {
     OwnPathTree { paths: [], cfg_to_own: [], local_roots: [], temp_roots: [], arena_root: std.u32.MAX, children: Map.new<OwnStepKey, OwnPathId>(), child_lists: [], top_roots: [] }
 }
 
 @inline
-priv fn own_path_root_opt(tree: OwnPathTree, root: blood.cfg.Root) -> Option<OwnPathId> {
+priv fn own_path_root_opt(tree: OwnPathTree, root: luce.cfg.Root) -> Option<OwnPathId> {
     let raw = match root {
-        blood.cfg.Root.Local { local } => { let i = blood.Ordinal.index(local); if i < tree.local_roots.len() { tree.local_roots[i] } else { std.u32.MAX } }
-        blood.cfg.Root.Temp { temp } => { let i = blood.Ordinal.index(temp); if i < tree.temp_roots.len() { tree.temp_roots[i] } else { std.u32.MAX } }
-        blood.cfg.Root.Arena => tree.arena_root
+        luce.cfg.Root.Local { local } => { let i = luce.Ordinal.index(local); if i < tree.local_roots.len() { tree.local_roots[i] } else { std.u32.MAX } }
+        luce.cfg.Root.Temp { temp } => { let i = luce.Ordinal.index(temp); if i < tree.temp_roots.len() { tree.temp_roots[i] } else { std.u32.MAX } }
+        luce.cfg.Root.Arena => tree.arena_root
     }
-    if raw == std.u32.MAX { Option.None } else { Option.Some(blood.Ordinal.of(raw.to_u64())) }
+    if raw == std.u32.MAX { Option.None } else { Option.Some(luce.Ordinal.of(raw.to_u64())) }
 }
 
-priv fn own_path_root(mut tree: OwnPathTree, root: blood.cfg.Root) -> OwnPathId {
+priv fn own_path_root(mut tree: OwnPathTree, root: luce.cfg.Root) -> OwnPathId {
     if own_path_root_opt(tree, root) is Option.Some(value) { return value }
     let raw = tree.paths.len().to_u32()
-    let id: OwnPathId = blood.Ordinal.of(raw.to_u64())
+    let id: OwnPathId = luce.Ordinal.of(raw.to_u64())
     tree.paths.push(OwnPath { root, steps: [], up: Option<OwnPathId>.None, has_element: false, has_deref: false, linear_ancestor: false, tin: 0, tout: 0 })
     tree.child_lists.push([])
     match root {
-        blood.cfg.Root.Local { local } => { let i = blood.Ordinal.index(local); compiler.grow_to(mut tree.local_roots, i + 1u64, std.u32.MAX); tree.local_roots[i] = raw }
-        blood.cfg.Root.Temp { temp } => { let i = blood.Ordinal.index(temp); compiler.grow_to(mut tree.temp_roots, i + 1u64, std.u32.MAX); tree.temp_roots[i] = raw }
-        blood.cfg.Root.Arena => { tree.arena_root = raw }
+        luce.cfg.Root.Local { local } => { let i = luce.Ordinal.index(local); compiler.grow_to(mut tree.local_roots, i + 1u64, std.u32.MAX); tree.local_roots[i] = raw }
+        luce.cfg.Root.Temp { temp } => { let i = luce.Ordinal.index(temp); compiler.grow_to(mut tree.temp_roots, i + 1u64, std.u32.MAX); tree.temp_roots[i] = raw }
+        luce.cfg.Root.Arena => { tree.arena_root = raw }
     }
     tree.top_roots.push(id)
     id
 }
 
-priv fn own_path_child(mut tree: OwnPathTree, up: OwnPathId, step: blood.PathStep) -> OwnPathId {
+priv fn own_path_child(mut tree: OwnPathTree, up: OwnPathId, step: luce.PathStep) -> OwnPathId {
     let key = OwnStepKey { up, step: step }
     if tree.children.get_cloned(key) is Option.Some(value) { return value }
-    let ui = blood.Ordinal.index(up)
+    let ui = luce.Ordinal.index(up)
     // Parent fields read in place (`own_path_covers`); its steps are copied once, sized for one more.
-    let steps: Vec<blood.PathStep> = Vec.with_capacity(tree.paths[ui].steps.len() + 1)
+    let steps: Vec<luce.PathStep> = Vec.with_capacity(tree.paths[ui].steps.len() + 1)
     steps.append_copy(tree.paths[ui].steps)
     steps.push(step)
     let root = tree.paths[ui].root
-    let has_element = tree.paths[ui].has_element || (step is blood.PathStep.Element)
-    let has_deref = tree.paths[ui].has_deref || (step is blood.PathStep.Deref)
+    let has_element = tree.paths[ui].has_element || (step is luce.PathStep.Element)
+    let has_deref = tree.paths[ui].has_deref || (step is luce.PathStep.Deref)
     let linear_ancestor = tree.paths[ui].linear_ancestor
     let linear_enum_ancestor = tree.paths[ui].linear_enum_ancestor
-    let id: OwnPathId = blood.Ordinal.of(tree.paths.len())
+    let id: OwnPathId = luce.Ordinal.of(tree.paths.len())
     tree.paths.push(OwnPath { root, steps, up: Option<OwnPathId>.Some(up), has_element, has_deref, linear_ancestor, linear_enum_ancestor, tin: 0, tout: 0 })
     tree.child_lists.push([])
     tree.children.insert(OwnStepKey { up, step: step }, id)
@@ -52,13 +52,13 @@ priv fn own_path_child(mut tree: OwnPathTree, up: OwnPathId, step: blood.PathSte
     id
 }
 
-priv fn own_path_intern(mut tree: OwnPathTree, root: blood.cfg.Root, steps: [blood.PathStep]) -> OwnPathId {
+priv fn own_path_intern(mut tree: OwnPathTree, root: luce.cfg.Root, steps: [luce.PathStep]) -> OwnPathId {
     let cur = own_path_root(mut tree, root)
     for step in steps { cur = own_path_child(mut tree, cur, step) }
     cur
 }
 
-priv fn own_path_extend(mut tree: OwnPathTree, base: OwnPathId, extra: [blood.PathStep]) -> OwnPathId {
+priv fn own_path_extend(mut tree: OwnPathTree, base: OwnPathId, extra: [luce.PathStep]) -> OwnPathId {
     let cur = base
     for step in extra { cur = own_path_child(mut tree, cur, step) }
     cur
@@ -70,7 +70,7 @@ priv fn own_path_finish_euler(mut tree: OwnPathTree) {
     let stack_id: Vec<OwnPathId> = []
     let stack_next: Vec<u64> = []
     for r in tree.top_roots {
-        let ri = blood.Ordinal.index(r)
+        let ri = luce.Ordinal.index(r)
         tree.paths[ri].tin = clock
         clock = clock + 1
         stack_id.push(r)
@@ -78,12 +78,12 @@ priv fn own_path_finish_euler(mut tree: OwnPathTree) {
         while stack_id.len() > 0 {
             let top = stack_id.len() - 1
             let cur = stack_id[top]
-            let ci = blood.Ordinal.index(cur)
+            let ci = luce.Ordinal.index(cur)
             let idx = stack_next[top]
             if idx < tree.child_lists[ci].len() {
                 let child = tree.child_lists[ci][idx]
                 stack_next[top] = idx + 1
-                let chi = blood.Ordinal.index(child)
+                let chi = luce.Ordinal.index(child)
                 tree.paths[chi].tin = clock
                 clock = clock + 1
                 stack_id.push(child)
@@ -101,20 +101,20 @@ priv fn own_path_finish_euler(mut tree: OwnPathTree) {
 @inline
 priv fn own_path_covers(tree: OwnPathTree, a: OwnPathId, b: OwnPathId) -> bool {
     // Fields read in place: binding `tree.paths[i]` copies the path, its steps included.
-    let ia = blood.Ordinal.index(a)
-    let ib = blood.Ordinal.index(b)
+    let ia = luce.Ordinal.index(a)
+    let ib = luce.Ordinal.index(b)
     tree.paths[ia].tin <= tree.paths[ib].tin && tree.paths[ib].tout <= tree.paths[ia].tout
 }
 
 /// Whether `a` and `b` alias/overlap: one contains the other (an `O(1)` interval test on their
 /// roots), or they diverge on a step the shared [[luce.place.steps_alias]] table cannot split.
 priv fn own_path_overlaps(tree: OwnPathTree, a: OwnPathId, b: OwnPathId) -> bool {
-    let ia = blood.Ordinal.index(a)
-    let ib = blood.Ordinal.index(b)
+    let ia = luce.Ordinal.index(a)
+    let ib = luce.Ordinal.index(b)
     if tree.paths[ia].root != tree.paths[ib].root { return false }
     if tree.paths[ia].tin <= tree.paths[ib].tin && tree.paths[ib].tout <= tree.paths[ia].tout { return true }
     if tree.paths[ib].tin <= tree.paths[ia].tin && tree.paths[ia].tout <= tree.paths[ib].tout { return true }
-    blood.place.steps_alias(tree.paths[ia].steps, tree.paths[ib].steps)
+    luce.place.steps_alias(tree.paths[ia].steps, tree.paths[ib].steps)
 }
 
 priv fn view_visited(stack: Vec<ViewVisit>, id: u32, seen_elem: bool) -> bool {
@@ -144,7 +144,7 @@ priv fn is_closure_own_root(own: TypeOwn) -> bool {
 /// Returns `(is_closure_own, refused)` for `(home, ty)`: `is_closure_own` stays fail-closed
 /// (`true` when `Kind` or a query hits a refusal) for emitting view slots, while `refused` lets
 /// callers avoid skipping a fold when closure-own status was not proven cleanly.
-priv fn key_closure_own_status(dh: blood.Hash, types: blood.Types, env: blood.Sigs, mut m: TypeMemo, home: u32, ty: blood.TyId) -> (bool, bool) {
+priv fn key_closure_own_status(dh: luce.Hash, types: luce.Types, env: luce.Sigs, mut m: TypeMemo, home: u32, ty: luce.TyId) -> (bool, bool) {
     let g = TypeGrants { def_hash: dh, copy_params: [], clone_params: [], linear_params: [] }
     let root: Vec<StackFrame> = [StackFrame { id: 0, q: CrossingQ.Portable, guards: 0 }]
     let kc = resolve_kind_closure(g, types, env, mut m, mut root, home, ty)
@@ -153,16 +153,16 @@ priv fn key_closure_own_status(dh: blood.Hash, types: blood.Types, env: blood.Si
     if kc.kind is CopyKind.Owner { return (true, false) }
     for q in [TypeQ.OwnsNonText, TypeQ.OwnsStr, TypeQ.HasParam] {
         root.truncate(1)
-        let ok = try { tm_walk_basic(g, types, env, 0, q, mut m, mut root, home, ty, 0, 0)?.value == 1 } catch { blood.Unsupported { .. } => return (true, true) }
+        let ok = try { tm_walk_basic(g, types, env, 0, q, mut m, mut root, home, ty, 0, 0)?.value == 1 } catch { luce.Unsupported { .. } => return (true, true) }
         if ok { return (true, false) }
     }
     // Query HasParam before Linear so empty linear_params never caches a parametric type.
     let empty: Vec<StackFrame> = []
-    let lin = try { tm_walk_basic(g, types, env, 0, TypeQ.Linear, mut m, mut empty, home, ty, 0, 0)?.value == 1 } catch { blood.Unsupported { .. } => return (true, true) }
+    let lin = try { tm_walk_basic(g, types, env, 0, TypeQ.Linear, mut m, mut empty, home, ty, 0, 0)?.value == 1 } catch { luce.Unsupported { .. } => return (true, true) }
     (lin, false)
 }
 
-priv fn key_closure_own_root(dh: blood.Hash, types: blood.Types, env: blood.Sigs, mut m: TypeMemo, home: u32, ty: blood.TyId) -> bool {
+priv fn key_closure_own_root(dh: luce.Hash, types: luce.Types, env: luce.Sigs, mut m: TypeMemo, home: u32, ty: luce.TyId) -> bool {
     key_closure_own_status(dh, types, env, mut m, home, ty).0
 }
 
@@ -172,31 +172,31 @@ priv fn key_closure_own_root(dh: blood.Hash, types: blood.Types, env: blood.Sigs
 priv enum ElemFold { Direct, Collapsed, BehindView }
 
 @derive(Copy)
-priv enum ViewNode { Missing, Skip, Str, Leaf, View { elem: blood.TyId }, Mut { elem: blood.TyId }, Slice { elem: blood.TyId }, Elem { elem: blood.TyId }, Tuple { len: u64 }, Nominal }
+priv enum ViewNode { Missing, Skip, Str, Leaf, View { elem: luce.TyId }, Mut { elem: luce.TyId }, Slice { elem: luce.TyId }, Elem { elem: luce.TyId }, Tuple { len: u64 }, Nominal }
 
 @inline(always)
-priv fn tm_view_node(nodes: Vec<blood.TyNode>, i: u64) -> ViewNode {
+priv fn tm_view_node(nodes: Vec<luce.TyNode>, i: u64) -> ViewNode {
     if i >= nodes.len() { return ViewNode.Missing }
     match nodes[i] {
-        blood.TyNode.Unit | blood.TyNode.Never | blood.TyNode.Bool | blood.TyNode.Int | blood.TyNode.Float | blood.TyNode.Simd | blood.TyNode.Infer => ViewNode.Skip
-        blood.TyNode.Str => ViewNode.Str
-        blood.TyNode.Fn | blood.TyNode.Closure | blood.TyNode.Param => ViewNode.Leaf
+        luce.TyNode.Unit | luce.TyNode.Never | luce.TyNode.Bool | luce.TyNode.Int | luce.TyNode.Float | luce.TyNode.Simd | luce.TyNode.Infer => ViewNode.Skip
+        luce.TyNode.Str => ViewNode.Str
+        luce.TyNode.Fn | luce.TyNode.Closure | luce.TyNode.Param => ViewNode.Leaf
         .View(elem) => .View(elem)
         .Mut(elem) => .Mut(elem)
-        blood.TyNode.Slice { elem } => ViewNode.Slice { elem }
-        blood.TyNode.Buf { elem } | blood.TyNode.Array { elem, .. } => ViewNode.Elem { elem }
-        blood.TyNode.Tuple { items } => ViewNode.Tuple { len: items.len() }
-        blood.TyNode.Named | blood.TyNode.Variant => ViewNode.Nominal
+        luce.TyNode.Slice { elem } => ViewNode.Slice { elem }
+        luce.TyNode.Buf { elem } | luce.TyNode.Array { elem, .. } => ViewNode.Elem { elem }
+        luce.TyNode.Tuple { items } => ViewNode.Tuple { len: items.len() }
+        luce.TyNode.Named | luce.TyNode.Variant => ViewNode.Nominal
     }
 }
 
 /// Shared read-only tables passed across recursive `collect_view_paths_walk` frames.
 @derive(Copy)
-priv struct ViewWalkCtx { priv dh: view blood.Hash, priv types: view blood.Types, priv env: view blood.Sigs, priv type_own: view Vec<TypeOwn> }
+priv struct ViewWalkCtx { priv dh: view luce.Hash, priv types: view luce.Types, priv env: view luce.Sigs, priv type_own: view Vec<TypeOwn> }
 
 /// Per-frame type coordinate and traversal flags for `collect_view_paths_walk`.
 @derive(Copy)
-priv struct ViewWalkPos { priv home: u32, priv ty: blood.TyId, priv seen_elem: bool, priv in_cl_own: bool, priv depth: u32, priv fold: ElemFold = .Direct }
+priv struct ViewWalkPos { priv home: u32, priv ty: luce.TyId, priv seen_elem: bool, priv in_cl_own: bool, priv depth: u32, priv fold: ElemFold = .Direct }
 
 @inline
 priv fn ViewWalkPos.next_elem_fold(pos: ViewWalkPos) -> ElemFold {
@@ -205,7 +205,7 @@ priv fn ViewWalkPos.next_elem_fold(pos: ViewWalkPos) -> ElemFold {
     else { .Direct }
 }
 
-priv fn view_push_unique(mut dst: Vec<Vec<blood.PathStep>>, prefix: Vec<blood.PathStep>) {
+priv fn view_push_unique(mut dst: Vec<Vec<luce.PathStep>>, prefix: Vec<luce.PathStep>) {
     if !dst.contains(prefix) { dst.push(prefix.clone()) }
 }
 
@@ -233,7 +233,7 @@ priv fn ElemFold.direct_cut(fold: ElemFold) -> WalkCut {
 priv enum OpenNominal { Cut, ScopeRef, Ready { id: u32, row: u32 } }
 
 priv fn open_view_nominal(ctx: ViewWalkCtx, mut m: TypeMemo, a: ArgKey, pos: ViewWalkPos, stack: Vec<ViewVisit>) -> OpenNominal {
-    let id = try { tm_open(ctx.dh, ctx.types, ctx.env, 0, mut m, a)? } catch { blood.Unsupported => return .Cut }
+    let id = try { tm_open(ctx.dh, ctx.types, ctx.env, 0, mut m, a)? } catch { luce.Unsupported => return .Cut }
     if view_visited(stack, id, pos.seen_elem) { return .Cut }
     let ki = id.to_u64()
     let row = match m.keys[ki].table {
@@ -248,17 +248,17 @@ priv fn open_view_nominal(ctx: ViewWalkCtx, mut m: TypeMemo, a: ArgKey, pos: Vie
     .Ready { id, row }
 }
 
-priv fn collect_view_paths_walk_with(ctx: ViewWalkCtx, mut m: TypeMemo, pos: ViewWalkPos, cl_refused_in: bool, mut prefix: Vec<blood.PathStep>, mut stack: Vec<ViewVisit>, mut out: Vec<Vec<blood.PathStep>>, mut uncut_cl: Vec<Vec<blood.PathStep>>, mut cut_slots: Vec<Vec<blood.PathStep>>) -> WalkCut {
+priv fn collect_view_paths_walk_with(ctx: ViewWalkCtx, mut m: TypeMemo, pos: ViewWalkPos, cl_refused_in: bool, mut prefix: Vec<luce.PathStep>, mut stack: Vec<ViewVisit>, mut out: Vec<Vec<luce.PathStep>>, mut uncut_cl: Vec<Vec<luce.PathStep>>, mut cut_slots: Vec<Vec<luce.PathStep>>) -> WalkCut {
     if out.len() >= MAX_VIEW_PATHS { return .Slotted }
     if pos.depth >= MAX_TYPE_DEPTH {
         view_push_unique(mut out, prefix)
         view_push_unique(mut cut_slots, prefix)
         return .Slotted
     }
-    let a = try { tm_arg(ctx.dh, ctx.types, ctx.env, 0, m, pos.home, pos.ty)? } catch { blood.Unsupported => return pos.fold.direct_cut() }
+    let a = try { tm_arg(ctx.dh, ctx.types, ctx.env, 0, m, pos.home, pos.ty)? } catch { luce.Unsupported => return pos.fold.direct_cut() }
     let cl_own = false
     let cl_refused = cl_refused_in
-    let ti = blood.Ordinal.index(a.ty)
+    let ti = luce.Ordinal.index(a.ty)
     let has_own = a.home == 0 && ti < ctx.type_own.len()
     if has_own {
         let own = ctx.type_own[ti]
@@ -320,14 +320,14 @@ priv fn collect_view_paths_walk_with(ctx: ViewWalkCtx, mut m: TypeMemo, pos: Vie
         ViewNode.Slice { elem } => {
             out.push(prefix.clone())
             if pos.fold is .Collapsed { view_push_unique(mut cut_slots, prefix) }
-            if !pos.seen_elem { prefix.push(blood.PathStep.Element) }
+            if !pos.seen_elem { prefix.push(luce.PathStep.Element) }
             let next_fold = pos.next_elem_fold()
             let child = collect_view_paths_walk_with(ctx, mut m, ViewWalkPos { home: a.home, ty: elem, seen_elem: true, in_cl_own: false, depth: next_depth, fold: next_fold }, cl_refused, mut prefix, mut stack, mut out, mut uncut_cl, mut cut_slots)
             if !(child is .Clean) { cut = .Slotted }
             if !pos.seen_elem { prefix.truncate(prefix.len() - 1) }
         }
         ViewNode.Elem { elem } => {
-            if !pos.seen_elem { prefix.push(blood.PathStep.Element) }
+            if !pos.seen_elem { prefix.push(luce.PathStep.Element) }
             let next_fold = pos.next_elem_fold()
             cut = collect_view_paths_walk_with(ctx, mut m, ViewWalkPos { home: a.home, ty: elem, seen_elem: true, in_cl_own: next_cl, depth: next_depth, fold: next_fold }, cl_refused, mut prefix, mut stack, mut out, mut uncut_cl, mut cut_slots)
             if !pos.seen_elem { prefix.truncate(prefix.len() - 1) }
@@ -339,7 +339,7 @@ priv fn collect_view_paths_walk_with(ctx: ViewWalkCtx, mut m: TypeMemo, pos: Vie
                     cut = cut.join(pos.fold.direct_cut())
                     break
                 }
-                prefix.push(blood.PathStep.Field { index: i.to_u32() })
+                prefix.push(luce.PathStep.Field { index: i.to_u32() })
                 cut = cut.join(collect_view_paths_walk_with(ctx, mut m, ViewWalkPos { home: a.home, ty: item, seen_elem: pos.seen_elem, in_cl_own: next_cl, depth: next_depth, fold: pos.fold }, cl_refused, mut prefix, mut stack, mut out, mut uncut_cl, mut cut_slots))
                 prefix.truncate(prefix.len() - 1)
             }
@@ -394,9 +394,9 @@ priv fn collect_view_paths_walk_with(ctx: ViewWalkCtx, mut m: TypeMemo, pos: Vie
     cut
 }
 
-priv fn collect_view_paths_walk(ctx: ViewWalkCtx, mut m: TypeMemo, pos: ViewWalkPos, mut prefix: Vec<blood.PathStep>, mut stack: Vec<ViewVisit>, mut out: Vec<Vec<blood.PathStep>>) -> bool {
-    let unused: Vec<Vec<blood.PathStep>> = []
-    let unused_cut: Vec<Vec<blood.PathStep>> = []
+priv fn collect_view_paths_walk(ctx: ViewWalkCtx, mut m: TypeMemo, pos: ViewWalkPos, mut prefix: Vec<luce.PathStep>, mut stack: Vec<ViewVisit>, mut out: Vec<Vec<luce.PathStep>>) -> bool {
+    let unused: Vec<Vec<luce.PathStep>> = []
+    let unused_cut: Vec<Vec<luce.PathStep>> = []
     !(collect_view_paths_walk_with(ctx, mut m, pos, false, mut prefix, mut stack, mut out, mut unused, mut unused_cut) is .Clean)
 }
 
@@ -404,9 +404,9 @@ priv fn collect_view_paths_walk(ctx: ViewWalkCtx, mut m: TypeMemo, pos: ViewWalk
 /// aggregate prefixes, cut/collapsed prefixes, whether any branch was cut, and whether a
 /// non-`view` cut reached the root without a slot (`root_cut`).
 priv struct ViewPaths {
-    priv paths: Vec<Vec<blood.PathStep>>
-    priv uncut_cl: Vec<Vec<blood.PathStep>>
-    priv cut_slots: Vec<Vec<blood.PathStep>>
+    priv paths: Vec<Vec<luce.PathStep>>
+    priv uncut_cl: Vec<Vec<luce.PathStep>>
+    priv cut_slots: Vec<Vec<luce.PathStep>>
     priv cut: bool
     priv root_cut: bool
 }
@@ -415,34 +415,34 @@ priv struct ViewPaths {
 /// aggregate prefixes whose own subtree completed uncut (before any `MAX_VIEW_PATHS` cutoff or
 /// refusal), cut/collapsed `Slice`/`Mut` prefixes, whether the walk was cut, and whether an
 /// unslotted non-`view` cut reached the root.
-priv fn collect_view_paths_with(dh: blood.Hash, types: blood.Types, env: blood.Sigs, type_own: Vec<TypeOwn>, mut m: TypeMemo, ty: blood.TyId) -> ViewPaths {
-    let out: Vec<Vec<blood.PathStep>> = []
-    let uncut_cl: Vec<Vec<blood.PathStep>> = []
-    let cut_slots: Vec<Vec<blood.PathStep>> = []
-    let prefix: Vec<blood.PathStep> = []
+priv fn collect_view_paths_with(dh: luce.Hash, types: luce.Types, env: luce.Sigs, type_own: Vec<TypeOwn>, mut m: TypeMemo, ty: luce.TyId) -> ViewPaths {
+    let out: Vec<Vec<luce.PathStep>> = []
+    let uncut_cl: Vec<Vec<luce.PathStep>> = []
+    let cut_slots: Vec<Vec<luce.PathStep>> = []
+    let prefix: Vec<luce.PathStep> = []
     let stack: Vec<ViewVisit> = []
     let ctx = ViewWalkCtx { dh, types, env, type_own }
     let wc = collect_view_paths_walk_with(ctx, mut m, ViewWalkPos { home: 0, ty, seen_elem: false, in_cl_own: true, depth: 0 }, false, mut prefix, mut stack, mut out, mut uncut_cl, mut cut_slots)
     let cut = !(wc is .Clean)
     let root_cut = wc is .Unslotted && out.len() < MAX_VIEW_PATHS
     if out.len() >= MAX_VIEW_PATHS {
-        if !out.contains(Vec.new<blood.PathStep>()) { out.push([]) }
+        if !out.contains(Vec.new<luce.PathStep>()) { out.push([]) }
         cut = true
     }
     ViewPaths { paths: out, uncut_cl, cut_slots, cut, root_cut }
 }
 
 /// Returns the collected view paths for `ty` and whether the walk was cut (matching `!view_paths_uncut`).
-priv fn collect_view_paths(dh: blood.Hash, types: blood.Types, env: blood.Sigs, type_own: Vec<TypeOwn>, mut m: TypeMemo, ty: blood.TyId) -> (Vec<Vec<blood.PathStep>>, bool) {
+priv fn collect_view_paths(dh: luce.Hash, types: luce.Types, env: luce.Sigs, type_own: Vec<TypeOwn>, mut m: TypeMemo, ty: luce.TyId) -> (Vec<Vec<luce.PathStep>>, bool) {
     let vp = collect_view_paths_with(dh, types, env, type_own, mut m, ty)
     (vp.paths, vp.cut)
 }
 
 /// Whether `collect_view_paths` visits `ty` at `home` without cutting at `MAX_VIEW_PATHS`,
 /// `MAX_TYPE_DEPTH`, a recursive nominal, or an unreadable type node.
-priv fn view_paths_uncut(dh: blood.Hash, types: blood.Types, env: blood.Sigs, type_own: Vec<TypeOwn>, mut m: TypeMemo, home: u32, ty: blood.TyId) -> bool {
-    let out: Vec<Vec<blood.PathStep>> = []
-    let prefix: Vec<blood.PathStep> = []
+priv fn view_paths_uncut(dh: luce.Hash, types: luce.Types, env: luce.Sigs, type_own: Vec<TypeOwn>, mut m: TypeMemo, home: u32, ty: luce.TyId) -> bool {
+    let out: Vec<Vec<luce.PathStep>> = []
+    let prefix: Vec<luce.PathStep> = []
     let stack: Vec<ViewVisit> = []
     let ctx = ViewWalkCtx { dh, types, env, type_own }
     !collect_view_paths_walk(ctx, mut m, ViewWalkPos { home, ty, seen_elem: false, in_cl_own: true, depth: 0 }, mut prefix, mut stack, mut out) && out.len() < MAX_VIEW_PATHS
@@ -458,9 +458,9 @@ priv fn needs_leaf_tracking(own: TypeOwn) -> bool {
 @derive(Copy)
 priv struct LeafFacts { priv linear: bool, priv holds_ref: bool, priv is_owner: bool, priv affine: bool }
 
-priv fn leaf_facts(g: TypeGrants, types: blood.Types, env: blood.Sigs, type_own: Vec<TypeOwn>, mut m: TypeMemo, home: u32, ty: blood.TyId) -> LeafFacts {
-    if home == 0 && blood.Ordinal.index(ty) < type_own.len() {
-        let own = type_own[blood.Ordinal.index(ty)]
+priv fn leaf_facts(g: TypeGrants, types: luce.Types, env: luce.Sigs, type_own: Vec<TypeOwn>, mut m: TypeMemo, home: u32, ty: luce.TyId) -> LeafFacts {
+    if home == 0 && luce.Ordinal.index(ty) < type_own.len() {
+        let own = type_own[luce.Ordinal.index(ty)]
         if own.kind_refused is Option.None && !own.has_closure {
             let is_owner = !(own.kind is CopyKind.Bits)
             if is_owner || own.holds_ref || own.linear || own.copyable {
@@ -511,23 +511,23 @@ priv fn leaf_facts_unresolved() -> LeafFacts {
 
 /// Shared read-only tables and root local passed across recursive `collect_demanded_leaves` calls.
 @derive(Copy)
-priv struct DemandedLeafCtx { priv g: view TypeGrants, priv types: view blood.Types, priv env: view blood.Sigs, priv type_own: view Vec<TypeOwn>, priv split_demanded: view Vec<bool>, priv root_local: Option<u32> }
+priv struct DemandedLeafCtx { priv g: view TypeGrants, priv types: view luce.Types, priv env: view luce.Sigs, priv type_own: view Vec<TypeOwn>, priv split_demanded: view Vec<bool>, priv root_local: Option<u32> }
 
 /// Per-frame type and path coordinate for `collect_demanded_leaves`.
 @derive(Copy)
-priv struct LeafPos { priv home: u32, priv ty: blood.TyId, priv base: OwnPathId, priv depth: u32, priv open: bool }
+priv struct LeafPos { priv home: u32, priv ty: luce.TyId, priv base: OwnPathId, priv depth: u32, priv open: bool }
 
 /// Owned output buffers populated while `collect_demanded_leaves` walks one or more roots.
-priv struct DemandedLeafOut { priv leaves: Vec<LeafInfo>, priv body_types: blood.Types, priv ix: blood.check.TypeInterner, priv imports: Map<ArgKey, blood.TyId>, priv enums: Vec<(OwnPathId, blood.TyId)> }
+priv struct DemandedLeafOut { priv leaves: Vec<LeafInfo>, priv body_types: luce.Types, priv ix: luce.check.TypeInterner, priv imports: Map<ArgKey, luce.TyId>, priv enums: Vec<(OwnPathId, luce.TyId)> }
 
-priv fn leaf_push(ctx: DemandedLeafCtx, m: TypeMemo, at: LeafPos, facts: LeafFacts, mut out: DemandedLeafOut) fails { blood.Unsupported } {
+priv fn leaf_push(ctx: DemandedLeafCtx, m: TypeMemo, at: LeafPos, facts: LeafFacts, mut out: DemandedLeafOut) fails { luce.Unsupported } {
     if facts.is_owner || facts.holds_ref || facts.linear || facts.affine {
         let bty = if at.home == 0 { at.ty } else { own_body_type(ctx.g.def_hash, ctx.types, ctx.env, m, ArgKey { home: at.home, ty: at.ty }, mut out.body_types, mut out.ix, mut out.imports)? }
         out.leaves.push(LeafInfo { path: at.base, root_local: ctx.root_local, ty: bty, linear: facts.linear, is_affine_desc: facts.holds_ref && !facts.is_owner, is_owner: facts.is_owner })
     }
 }
 
-priv fn leaf_push_owner(ctx: DemandedLeafCtx, m: TypeMemo, at: LeafPos, linear: bool, mut out: DemandedLeafOut) fails { blood.Unsupported } {
+priv fn leaf_push_owner(ctx: DemandedLeafCtx, m: TypeMemo, at: LeafPos, linear: bool, mut out: DemandedLeafOut) fails { luce.Unsupported } {
     let bty = own_body_type(ctx.g.def_hash, ctx.types, ctx.env, m, ArgKey { home: at.home, ty: at.ty }, mut out.body_types, mut out.ix, mut out.imports)?
     out.leaves.push(LeafInfo { path: at.base, root_local: ctx.root_local, ty: bty, linear, is_affine_desc: false, is_owner: true })
 }
@@ -536,18 +536,18 @@ priv fn leaf_push_owner(ctx: DemandedLeafCtx, m: TypeMemo, at: LeafPos, linear: 
 priv enum PathVariantMatch { VariantOnly, UnionOrVariant }
 
 @inline
-priv fn path_has_variant_step(steps: Vec<blood.PathStep>, mode: PathVariantMatch) -> bool {
+priv fn path_has_variant_step(steps: Vec<luce.PathStep>, mode: PathVariantMatch) -> bool {
     for step in steps {
-        if step is blood.PathStep.VariantField { return true }
-        if mode is PathVariantMatch.UnionOrVariant && step is blood.PathStep.UnionField { return true }
+        if step is luce.PathStep.VariantField { return true }
+        if mode is PathVariantMatch.UnionOrVariant && step is luce.PathStep.UnionField { return true }
     }
     false
 }
 
 priv fn mark_split_ancestors(tree: OwnPathTree, start: OwnPathId, mut split: Vec<bool>) {
-    let cur = tree.paths[blood.Ordinal.index(start)].up
+    let cur = tree.paths[luce.Ordinal.index(start)].up
     while cur is Option.Some(up) {
-        let ui = blood.Ordinal.index(up)
+        let ui = luce.Ordinal.index(up)
         if ui >= split.len() || ui >= tree.paths.len() || split[ui] { break }
         split[ui] = true
         cur = tree.paths[ui].up
@@ -557,15 +557,15 @@ priv fn mark_split_ancestors(tree: OwnPathTree, start: OwnPathId, mut split: Vec
 /// Resolves projected local place index `pi` to its direct (non-`Element`, non-`Deref`) `OwnPathId`,
 /// its ordinal, and its type ordinal.
 @inline
-priv fn direct_local_place_path(g: blood.cfg.Cfg, tree: OwnPathTree, pi: u64) -> Option<(OwnPathId, u64, u64)> {
+priv fn direct_local_place_path(g: luce.cfg.Cfg, tree: OwnPathTree, pi: u64) -> Option<(OwnPathId, u64, u64)> {
     if pi >= g.places.rows.len() { return Option.None }
-    if !(g.places.rows[pi].root is blood.cfg.Root.Local) || g.places.rows[pi].steps.len() == 0 { return Option.None }
-    let path_i = blood.Ordinal.index(g.places.rows[pi].path)
+    if !(g.places.rows[pi].root is luce.cfg.Root.Local) || g.places.rows[pi].steps.len() == 0 { return Option.None }
+    let path_i = luce.Ordinal.index(g.places.rows[pi].path)
     if path_i >= tree.cfg_to_own.len() { return Option.None }
     let oid = tree.cfg_to_own[path_i]
-    let oi = blood.Ordinal.index(oid)
+    let oi = luce.Ordinal.index(oid)
     if oi >= tree.paths.len() || tree.paths[oi].has_element || tree.paths[oi].has_deref { return Option.None }
-    Option.Some((oid, oi, blood.Ordinal.index(g.places.rows[pi].ty)))
+    Option.Some((oid, oi, luce.Ordinal.index(g.places.rows[pi].ty)))
 }
 
 /// Marks every strict ancestor `OwnPathId` that `collect_demanded_leaves` must split because a
@@ -592,28 +592,28 @@ priv fn direct_local_place_path(g: blood.cfg.Cfg, tree: OwnPathTree, pi: u64) ->
 /// `Use.View`/`Use.Mut` borrows, and `Use.Copy` keep enclosing resolved owning structs and tuples
 /// as a single leaf; borrow disjointness lives in `tree` Euler intervals and `view_slots`, not
 /// `leaves`.
-priv fn collect_split_demanded(g: blood.cfg.Cfg, type_own: Vec<TypeOwn>, tree: OwnPathTree) -> Vec<bool> {
+priv fn collect_split_demanded(g: luce.cfg.Cfg, type_own: Vec<TypeOwn>, tree: OwnPathTree) -> Vec<bool> {
     let split: Vec<bool> = Vec.filled(tree.paths.len(), false)
     let moved: Vec<bool> = []
     let viewed: Vec<bool> = []
     let has_viewed = false
     for ui in 0..g.uses.rows.len() {
         let u = g.uses.rows[ui]
-        let is_move = u.how is blood.cfg.Use.Move
-        let is_val = u.how is blood.cfg.Use.Value
+        let is_move = u.how is luce.cfg.Use.Move
+        let is_val = u.how is luce.cfg.Use.Value
         if !is_move && !is_val { continue }
-        let Option.Some((oid, oi, ti)) = direct_local_place_path(g, tree, blood.Ordinal.index(u.place)) else { continue }
-        let u_op = blood.Ordinal.index(u.op)
+        let Option.Some((oid, oi, ti)) = direct_local_place_path(g, tree, luce.Ordinal.index(u.place)) else { continue }
+        let u_op = luce.Ordinal.index(u.op)
         let needs_split = if is_move {
             ti >= type_own.len() || needs_leaf_tracking(type_own[ti]) || path_has_variant_step(tree.paths[oi].steps, PathVariantMatch.UnionOrVariant)
         } else if ti < type_own.len() && type_own[ti].implicit_copy {
             false
-        } else if u_op < g.ops.rows.len() && g.ops.rows[u_op] is blood.cfg.Op.Read { dst, .. } {
+        } else if u_op < g.ops.rows.len() && g.ops.rows[u_op] is luce.cfg.Op.Read { dst, .. } {
             if !has_viewed {
                 viewed = mode_viewed_temps(g)
                 has_viewed = true
             }
-            let di = blood.Ordinal.index(dst)
+            let di = luce.Ordinal.index(dst)
             di >= viewed.len() || !viewed[di]
         } else {
             true
@@ -625,14 +625,14 @@ priv fn collect_split_demanded(g: blood.cfg.Cfg, type_own: Vec<TypeOwn>, tree: O
         }
     }
     for op_i in 0..g.ops.rows.len() {
-        let blood.cfg.Op.Fill { dst, .. } = g.ops.rows[op_i] else { continue }
-        let Option.Some((oid, oi, ti)) = direct_local_place_path(g, tree, blood.Ordinal.index(dst)) else { continue }
+        let luce.cfg.Op.Fill { dst, .. } = g.ops.rows[op_i] else { continue }
+        let Option.Some((oid, oi, ti)) = direct_local_place_path(g, tree, luce.Ordinal.index(dst)) else { continue }
         if ti >= type_own.len() || needs_leaf_tracking(type_own[ti]) || path_has_variant_step(tree.paths[oi].steps, PathVariantMatch.UnionOrVariant) {
             mark_split_ancestors(tree, oid, mut split)
         }
     }
     for pi in 0..g.places.rows.len() {
-        let ti = blood.Ordinal.index(g.places.rows[pi].ty)
+        let ti = luce.Ordinal.index(g.places.rows[pi].ty)
         if ti < type_own.len() && type_own[ti].kind_refused is Option.None && !type_own[ti].has_closure { continue }
         let Option.Some((oid, oi, _)) = direct_local_place_path(g, tree, pi) else { continue }
         if oi >= tree.child_lists.len() || tree.child_lists[oi].len() == 0 { continue }
@@ -640,22 +640,22 @@ priv fn collect_split_demanded(g: blood.cfg.Cfg, type_own: Vec<TypeOwn>, tree: O
         mark_split_ancestors(tree, oid, mut split)
     }
     for pi in 0..g.paths.rows.len() {
-        let blood.cfg.Root.Local { local } = g.paths.rows[pi].root else { continue }
+        let luce.cfg.Root.Local { local } = g.paths.rows[pi].root else { continue }
         if g.paths.rows[pi].steps.len() == 0 || pi >= tree.cfg_to_own.len() { continue }
         let oid = tree.cfg_to_own[pi]
-        let oi = blood.Ordinal.index(oid)
+        let oi = luce.Ordinal.index(oid)
         if oi >= tree.paths.len() { continue }
-        let li = blood.Ordinal.index(local)
+        let li = luce.Ordinal.index(local)
         let unresolved = li >= g.locals.rows.len()
-            || blood.Ordinal.index(g.locals.rows[li].ty) >= type_own.len()
-            || type_own[blood.Ordinal.index(g.locals.rows[li].ty)].kind_refused is Option.Some
-            || type_own[blood.Ordinal.index(g.locals.rows[li].ty)].has_closure
+            || luce.Ordinal.index(g.locals.rows[li].ty) >= type_own.len()
+            || type_own[luce.Ordinal.index(g.locals.rows[li].ty)].kind_refused is Option.Some
+            || type_own[luce.Ordinal.index(g.locals.rows[li].ty)].has_closure
         if unresolved {
             mark_split_ancestors(tree, oid, mut split)
             continue
         }
         if tree.paths[oi].has_element || tree.paths[oi].has_deref { continue }
-        let rti = blood.Ordinal.index(g.locals.rows[li].ty)
+        let rti = luce.Ordinal.index(g.locals.rows[li].ty)
         let ref_box = type_own[rti].kind is CopyKind.Bits
             && type_own[rti].holds_ref
             && !type_own[rti].linear
@@ -665,11 +665,11 @@ priv fn collect_split_demanded(g: blood.cfg.Cfg, type_own: Vec<TypeOwn>, tree: O
     if any_split {
         for ui in 0..g.uses.rows.len() {
             let u = g.uses.rows[ui]
-            if !(u.how is blood.cfg.Use.View || u.how is blood.cfg.Use.Mut) { continue }
-            let pi = blood.Ordinal.index(u.place)
+            if !(u.how is luce.cfg.Use.View || u.how is luce.cfg.Use.Mut) { continue }
+            let pi = luce.Ordinal.index(u.place)
             if pi >= g.places.rows.len() || g.places.rows[pi].steps.len() < 2 { continue }
-            let blood.cfg.Root.Local { local } = g.places.rows[pi].root else { continue }
-            let li = blood.Ordinal.index(local)
+            let luce.cfg.Root.Local { local } = g.places.rows[pi].root else { continue }
+            let li = luce.Ordinal.index(local)
             if li >= tree.local_roots.len() { continue }
             let ri_raw = tree.local_roots[li]
             if ri_raw == std.u32.MAX || ri_raw.to_u64() >= split.len() || !split[ri_raw.to_u64()] { continue }
@@ -682,7 +682,7 @@ priv fn collect_split_demanded(g: blood.cfg.Cfg, type_own: Vec<TypeOwn>, tree: O
                 if moved.len() > 0 {
                     let cur = tree.paths[oi].up
                     while cur is Option.Some(up) {
-                        let ui_p = blood.Ordinal.index(up)
+                        let ui_p = luce.Ordinal.index(up)
                         if ui_p >= tree.paths.len() { break }
                         if ui_p < moved.len() && moved[ui_p] { in_moved = true; break }
                         cur = tree.paths[ui_p].up
@@ -706,9 +706,9 @@ priv fn collect_split_demanded(g: blood.cfg.Cfg, type_own: Vec<TypeOwn>, tree: O
 /// fields from there on, each a leaf of its own whether or not the pattern names it, so a field
 /// the pattern binds moves out, an owner it leaves under `..` drops, and a linear one it leaves is
 /// still owed. An opened linear enum (one variant, plain bits) has no leaf at all.
-priv fn collect_demanded_leaves(ctx: DemandedLeafCtx, mut m: TypeMemo, mut tree: OwnPathTree, at: LeafPos, mut out: DemandedLeafOut) fails { blood.Unsupported } {
-    let bi = blood.Ordinal.index(at.base)
-    let refused = at.home == 0 && (blood.Ordinal.index(at.ty) >= ctx.type_own.len() || ctx.type_own[blood.Ordinal.index(at.ty)].kind_refused is Option.Some || ctx.type_own[blood.Ordinal.index(at.ty)].has_closure)
+priv fn collect_demanded_leaves(ctx: DemandedLeafCtx, mut m: TypeMemo, mut tree: OwnPathTree, at: LeafPos, mut out: DemandedLeafOut) fails { luce.Unsupported } {
+    let bi = luce.Ordinal.index(at.base)
+    let refused = at.home == 0 && (luce.Ordinal.index(at.ty) >= ctx.type_own.len() || ctx.type_own[luce.Ordinal.index(at.ty)].kind_refused is Option.Some || ctx.type_own[luce.Ordinal.index(at.ty)].has_closure)
     let has_demanded_child = tree.child_lists[bi].len() > 0 && (refused || (bi < ctx.split_demanded.len() && ctx.split_demanded[bi]))
     if (!has_demanded_child && !at.open) || at.depth >= MAX_TYPE_DEPTH {
         let facts = leaf_facts(ctx.g, ctx.types, ctx.env, ctx.type_own, mut m, at.home, at.ty)
@@ -717,18 +717,18 @@ priv fn collect_demanded_leaves(ctx: DemandedLeafCtx, mut m: TypeMemo, mut tree:
     }
     let a = tm_arg(ctx.g.def_hash, ctx.types, ctx.env, 0, m, at.home, at.ty)?
     let table = m.keys[a.home.to_u64()].table
-    let ai = blood.Ordinal.index(a.ty)
+    let ai = luce.Ordinal.index(a.ty)
     match tm_shape_at(ctx.types, ctx.env, table, ai) {
         ShapeNode.Missing => fail own_malformed(ctx.g.def_hash, 0)
         ShapeNode.Tuple { len } => {
             for i in 0..len {
                 let Option.Some(item) = tm_tuple_item(ctx.types, ctx.env, table, ai, i) else { fail own_malformed(ctx.g.def_hash, 0) }
-                let child = own_path_child(mut tree, at.base, blood.PathStep.Field { index: i.to_u32() })
+                let child = own_path_child(mut tree, at.base, luce.PathStep.Field { index: i.to_u32() })
                 collect_demanded_leaves(ctx, mut m, mut tree, LeafPos { home: a.home, ty: item, base: child, depth: at.depth + 1, open: false }, mut out)?
             }
         }
         ShapeNode.Nominal => {
-            let id = try { tm_open(ctx.g.def_hash, ctx.types, ctx.env, 0, mut m, a)? } catch { blood.Unsupported { .. } => {
+            let id = try { tm_open(ctx.g.def_hash, ctx.types, ctx.env, 0, mut m, a)? } catch { luce.Unsupported { .. } => {
                 leaf_push(ctx, m, at, leaf_facts_unresolved(), mut out)?
                 return
             } }
@@ -744,20 +744,20 @@ priv fn collect_demanded_leaves(ctx: DemandedLeafCtx, mut m: TypeMemo, mut tree:
                 return
             }
             match sig.node {
-                blood.SigNode.Struct { fields, ownership, repr } => {
+                luce.SigNode.Struct { fields, ownership, repr } => {
                     if ownership.is_linear() && !at.open {
                         mark_descendants(mut tree, at.base, DescendantMark.Linear(LinearShell.Struct))
                         leaf_push_owner(ctx, m, at, true, mut out)?
                         return
                     }
-                    if repr is blood.StructRepr.Union {
+                    if repr is luce.StructRepr.Union {
                         let facts = leaf_facts(ctx.g, ctx.types, ctx.env, ctx.type_own, mut m, at.home, at.ty)
                         leaf_push(ctx, m, at, facts, mut out)?
                         return
                     }
                     let before = out.leaves.len()
                     for i in 0..fields.len() {
-                        let child = own_path_child(mut tree, at.base, blood.PathStep.Field { index: i.to_u32() })
+                        let child = own_path_child(mut tree, at.base, luce.PathStep.Field { index: i.to_u32() })
                         collect_demanded_leaves(ctx, mut m, mut tree, LeafPos { home: id, ty: fields[i].ty, base: child, depth: at.depth + 1, open: false }, mut out)?
                     }
                     if out.leaves.len() == before {
@@ -765,7 +765,7 @@ priv fn collect_demanded_leaves(ctx: DemandedLeafCtx, mut m: TypeMemo, mut tree:
                         if facts.affine { leaf_push(ctx, m, at, facts, mut out)? }
                     }
                 }
-                blood.SigNode.Enum { variants, ownership } => {
+                luce.SigNode.Enum { variants, ownership } => {
                     if ownership.is_linear() {
                         if at.open { return }
                         mark_descendants(mut tree, at.base, DescendantMark.Linear(LinearShell.Enum))
@@ -781,7 +781,7 @@ priv fn collect_demanded_leaves(ctx: DemandedLeafCtx, mut m: TypeMemo, mut tree:
                     let split_any = false
                     for vi in 0..variants.len() {
                         for fi in 0..variants[vi].fields.len() {
-                            let step = blood.PathStep.VariantField { variant: vi.to_u32(), index: fi.to_u32() }
+                            let step = luce.PathStep.VariantField { variant: vi.to_u32(), index: fi.to_u32() }
                             if tree.children.get_cloned(OwnStepKey { up: at.base, step: step }) is Option.Some { .. } { split_any = true }
                         }
                     }
@@ -798,7 +798,7 @@ priv fn collect_demanded_leaves(ctx: DemandedLeafCtx, mut m: TypeMemo, mut tree:
                         let before = out.leaves.len()
                         for vi in 0..variants.len() {
                             for fi in 0..variants[vi].fields.len() {
-                                let child = own_path_child(mut tree, at.base, blood.PathStep.VariantField { variant: vi.to_u32(), index: fi.to_u32() })
+                                let child = own_path_child(mut tree, at.base, luce.PathStep.VariantField { variant: vi.to_u32(), index: fi.to_u32() })
                                 collect_demanded_leaves(ctx, mut m, mut tree, LeafPos { home: id, ty: variants[vi].fields[fi].ty, base: child, depth: at.depth + 1, open: false }, mut out)?
                             }
                         }
@@ -806,7 +806,7 @@ priv fn collect_demanded_leaves(ctx: DemandedLeafCtx, mut m: TypeMemo, mut tree:
                         if facts.affine && out.leaves.len() == before { leaf_push(ctx, m, at, facts, mut out)? }
                     }
                 }
-                blood.SigNode.Refined { base: rb } => {
+                luce.SigNode.Refined { base: rb } => {
                     collect_demanded_leaves(ctx, mut m, mut tree, LeafPos { home: id, ty: rb, base: at.base, depth: at.depth + 1, open: at.open }, mut out)?
                 }
                 _ => {
@@ -826,9 +826,9 @@ priv fn collect_demanded_leaves(ctx: DemandedLeafCtx, mut m: TypeMemo, mut tree:
 /// there): the hidden local of an irrefutable destructure, or of a `match` whose every arm opens
 /// the value, whatever its arms test on the way. A pattern that can miss leaves the miss path
 /// holding the value, and an arm that binds it whole hands it on unopened.
-priv fn root_taken_apart(g: blood.cfg.Cfg, i: u64) -> bool {
+priv fn root_taken_apart(g: luce.cfg.Cfg, i: u64) -> bool {
     match g.locals.rows[i].role {
-        blood.LocalRole.PatternRoot { exit: blood.PatternExit.Apart } => true
+        luce.LocalRole.PatternRoot { exit: luce.PatternExit.Apart } => true
         _ => false
     }
 }

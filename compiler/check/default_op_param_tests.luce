@@ -1,10 +1,10 @@
 /// Default function parameters for trait ops.
 /// All `= default` parameter syntax stays inside string fixtures so this file compiles
 /// independently of the bootstrap seed.
-namespace blood.check;
+namespace luce.check;
 
 test "trait op defaults: required ops, multiple defaults, literals, const, enum, struct, and labeled tail" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)]
     let decls = """
 namespace app;
 const BASE: i64 = 100i64
@@ -49,7 +49,7 @@ impl Greeter for Person {
 }
 
 test "trait op defaults: default method bodies (inherited, overridden, sibling call, open variant, generic caller)" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)]
     let src = """
 namespace app;
 enum Mode { Low, High }
@@ -101,7 +101,7 @@ fn entry() -> u64 {
 }
 
 test "trait op defaults: generic trait substitutes type arguments for concrete and generic callers" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)]
     let src = """
 namespace app;
 trait Boxed<T> {
@@ -157,37 +157,37 @@ fn entry() -> u64 {
 test "trait op defaults: priv home helpers and cross-package privacy check when only caller is demanded" {
     let lib_src = "namespace lib;\npriv const K: u64 = 30u64\npriv fn helper() -> u64 { 12u64 }\npub trait Calc { fn compute(me: Self, a: u64 = K, b: u64 = helper()) -> u64; }\n"
     let caller_src = "namespace caller;\nstruct S {}\nimpl lib.Calc for S { fn compute(me: Self, a: u64, b: u64) -> u64 { let _ = me; a + b } }\npub fn entry() -> u64 { let s = S {}; s.compute() }\n"
-    assert dfp_status([("lib.blood", lib_src)], caller_src, "caller.entry") == "ok 42"
+    assert dfp_status([("lib.luce", lib_src)], caller_src, "caller.entry") == "ok 42"
 
     // Legal multi-package check: trait's own priv const works when only caller is demanded.
     let lib_ok = "namespace lib;\npriv const K: u64 = 5u64\npub trait Tr { fn f(me: Self, x: u64 = K) -> u64; }\n"
     let caller_ok = "namespace caller;\nstruct S {}\nimpl lib.Tr for S { fn f(me: Self, x: u64) -> u64 { let _ = me; x } }\npub fn entry() -> u64 { let s = S {}; s.f() }\n"
-    assert dfp_multi_status([("lib", "lib/lib.blood", lib_ok), ("caller", "caller/main.blood", caller_ok)], "caller.entry")? == "ok"
+    assert dfp_multi_status([("lib", "lib/lib.luce", lib_ok), ("caller", "caller/main.luce", caller_ok)], "caller.entry")? == "ok"
 
     // Illegal cross-package priv field in bodyless trait op default rejected when only caller is demanded.
     let secret_pkg = "namespace secret;\npub struct Boxed { priv v: u64 = 1u64 }\n"
     let mid_bad = "namespace mid;\npub trait Leak { fn leak(me: Self, b: secret.Boxed = secret.Boxed { v: 2u64 }) -> u64; }\n"
     let caller_bad = "namespace caller;\nstruct S {}\nimpl mid.Leak for S { fn leak(me: Self, b: secret.Boxed) -> u64 { let _ = me; let _ = b; 0u64 } }\npub fn entry() -> u64 { let s = S {}; s.leak() }\n"
-    assert dfp_multi_status([("secret", "secret/s.blood", secret_pkg.clone()), ("mid", "mid/m.blood", mid_bad), ("caller", "caller/main.blood", caller_bad)], "caller.entry")? == "dirty"
+    assert dfp_multi_status([("secret", "secret/s.luce", secret_pkg.clone()), ("mid", "mid/m.luce", mid_bad), ("caller", "caller/main.luce", caller_bad)], "caller.entry")? == "dirty"
 
     // Illegal cross-package priv field in default-body trait op default rejected when only caller is demanded.
     let mid_body_bad = "namespace mid;\npub trait LeakBody { fn leak(me: Self, b: secret.Boxed = secret.Boxed { v: 2u64 }) -> u64 { let _ = me; let _ = b; 0u64 } }\n"
     let caller_body_bad = "namespace caller;\nstruct S {}\nimpl mid.LeakBody for S {}\npub fn entry() -> u64 { let s = S {}; s.leak() }\n"
-    assert dfp_multi_status([("secret", "secret/s.blood", secret_pkg.clone()), ("mid", "mid/m.blood", mid_body_bad), ("caller", "caller/main.blood", caller_body_bad)], "caller.entry")? == "dirty"
+    assert dfp_multi_status([("secret", "secret/s.luce", secret_pkg.clone()), ("mid", "mid/m.luce", mid_body_bad), ("caller", "caller/main.luce", caller_body_bad)], "caller.entry")? == "dirty"
 
     // Transitive: trait op default calls fn whose own default leaks a private field.
     let mid_fn_bad = "namespace mid;\npub fn leak(b: secret.Boxed = secret.Boxed { v: 2u64 }) -> u64 { let _ = b; 0u64 }\n"
     let outer_bad = "namespace outer;\npub trait Wrap { fn wrap(me: Self, n: u64 = mid.leak(secret.Boxed {})) -> u64; }\n"
     let caller_trans = "namespace caller;\nstruct S {}\nimpl outer.Wrap for S { fn wrap(me: Self, n: u64) -> u64 { let _ = me; n } }\npub fn entry() -> u64 { let s = S {}; s.wrap() }\n"
-    assert dfp_multi_status([("secret", "secret/s.blood", secret_pkg), ("mid", "mid/m.blood", mid_fn_bad), ("outer", "outer/o.blood", outer_bad), ("caller", "caller/main.blood", caller_trans)], "caller.entry")? == "dirty"
+    assert dfp_multi_status([("secret", "secret/s.luce", secret_pkg), ("mid", "mid/m.luce", mid_fn_bad), ("outer", "outer/o.luce", outer_bad), ("caller", "caller/main.luce", caller_trans)], "caller.entry")? == "dirty"
 }
 
 test "trait op defaults: sig_digest tracks SigOp.defaults and empty defaults stays empty" {
-    let names = blood.resolve.spec_names([])
-    let empty_sigs = blood.Sigs { slot: [], defs: [], sigs: [], edges: [] }
-    let s_plain = blood.resolve.resolve(blood.parse("namespace t;\ntrait Tr { fn m(me: Self, x: u64) -> u64; }\n")?, 0, names)?.def
-    let s_one = blood.resolve.resolve(blood.parse("namespace t;\ntrait Tr { fn m(me: Self, x: u64 = 1u64) -> u64; }\n")?, 0, names)?.def
-    let s_two = blood.resolve.resolve(blood.parse("namespace t;\ntrait Tr { fn m(me: Self, x: u64 = 2u64) -> u64; }\n")?, 0, names)?.def
+    let names = luce.resolve.spec_names([])
+    let empty_sigs = luce.Sigs { slot: [], defs: [], sigs: [], edges: [] }
+    let s_plain = luce.resolve.resolve(luce.parse("namespace t;\ntrait Tr { fn m(me: Self, x: u64) -> u64; }\n")?, 0, names)?.def
+    let s_one = luce.resolve.resolve(luce.parse("namespace t;\ntrait Tr { fn m(me: Self, x: u64 = 1u64) -> u64; }\n")?, 0, names)?.def
+    let s_two = luce.resolve.resolve(luce.parse("namespace t;\ntrait Tr { fn m(me: Self, x: u64 = 2u64) -> u64; }\n")?, 0, names)?.def
     let sig_plain = sig_of(s_plain, empty_sigs)?
     let sig_one = sig_of(s_one, empty_sigs)?
     let sig_two = sig_of(s_two, empty_sigs)?
@@ -196,11 +196,11 @@ test "trait op defaults: sig_digest tracks SigOp.defaults and empty defaults sta
     assert !sig_has_field_defaults(sig_plain)
     assert sig_has_field_defaults(sig_one)
     let plain_empty = match sig_plain.node {
-        blood.SigNode.Trait { ops, .. } => ops.len() == 1 && ops[0].defaults.len() == 0
+        luce.SigNode.Trait { ops, .. } => ops.len() == 1 && ops[0].defaults.len() == 0
         _ => false
     }
     let one_has = match sig_one.node {
-        blood.SigNode.Trait { ops, .. } => ops.len() == 1 && ops[0].defaults.len() == 2 && ops[0].defaults[0] is Option.None && ops[0].defaults[1] is Option.Some
+        luce.SigNode.Trait { ops, .. } => ops.len() == 1 && ops[0].defaults.len() == 2 && ops[0].defaults[0] is Option.None && ops[0].defaults[1] is Option.Some
         _ => false
     }
     assert plain_empty && one_has
@@ -225,12 +225,12 @@ struct S {}
 impl Take for S { fn take(me: Self, move x: str) -> u64 { let _ = me; let _ = x; 1u64 } }
 fn entry() -> u64 { let s = S {}; s.take() }
 """
-    let st = dfp_status([("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)], bad_src, "app.entry")
+    let st = dfp_status([("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)], bad_src, "app.entry")
     assert st.starts_with("rejected") && st.contains("convention")
 }
 
 test "trait op defaults: rejected forms and synthetic sig_node guards" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)]
     let bad_cases: Vec<(str, str)> = [
         ("service-op", "namespace app;\nservice Svc { fn m(y: u64 = 1u64) -> u64; }\nfn entry() -> u64 { 0u64 }\n"),
         ("extern-service", "namespace app;\nextern service Ext { fn m(y: u64 = 1u64) -> u64 = \"c_m\"; }\nfn entry() -> u64 { 0u64 }\n"),
@@ -262,64 +262,64 @@ test "trait op defaults: rejected forms and synthetic sig_node guards" {
     }
 
     // @intrinsic on trait op with default is rejected by the parser.
-    assert try { let _ = blood.parse("namespace app;\ntrait Tr { fn m(me: Self, x: u64 = 1u64) -> u64 = @intrinsic(\"cast\"); }\n")?; false } catch { blood.Rejected { .. } => true }
+    assert try { let _ = luce.parse("namespace app;\ntrait Tr { fn m(me: Self, x: u64 = 1u64) -> u64 = @intrinsic(\"cast\"); }\n")?; false } catch { luce.Rejected { .. } => true }
 
     // Unclosed default on a trait op fails with Construct.FieldDefault when checked directly.
     let unclosed_ok = try { let _ = seal_check_last("namespace p;\ntrait Tr { fn m(me: Self, x: u64 = 1u64 + 2u64) -> u64; }\n")?; false } catch {
-        blood.Unsupported { feature: blood.Feature.Construct { what: blood.Construct.FieldDefault }, .. } => true
+        luce.Unsupported { feature: luce.Feature.Construct { what: luce.Construct.FieldDefault }, .. } => true
         err => fail err
     }
     assert unclosed_ok
 
     // Synthetic DefKind.Service, DefKind.Impl, and DefKind.Layer with defaults are rejected by sig_of
     // with the exact default-param diagnostic (never Unsupported), while matching defs without defaults succeed.
-    let empty_sigs = blood.Sigs { slot: [], defs: [], sigs: [], edges: [] }
+    let empty_sigs = luce.Sigs { slot: [], defs: [], sigs: [], edges: [] }
     let svc_ok_sig = sig_of(dfp_synth_service(false), empty_sigs)?
     assert dfp_sig_default_rejected(dfp_synth_service(true), empty_sigs)
 
-    let u64_vp = blood.SigParam { binder: blood.Binder.View, ty: blood.Ordinal.of(0) }
-    let tr_sig = fx_sig([blood.TyNode.Int { signed: false, bits: 64 }], blood.SigNode.Trait {
-        origin: blood.NominalOrigin { a: 1, b: 1 },
-        ops: [blood.SigOp { name: "m", params: [u64_vp], ret: blood.Ordinal.of(0), fails: [], symbol: Option.None }],
+    let u64_vp = luce.SigParam { binder: luce.Binder.View, ty: luce.Ordinal.of(0) }
+    let tr_sig = fx_sig([luce.TyNode.Int { signed: false, bits: 64 }], luce.SigNode.Trait {
+        origin: luce.NominalOrigin { a: 1, b: 1 },
+        ops: [luce.SigOp { name: "m", params: [u64_vp], ret: luce.Ordinal.of(0), fails: [], symbol: Option.None }],
     })
-    let tr_sigs = blood.Sigs { slot: [0u32], defs: [blood.zero_hash()], sigs: [tr_sig], edges: [[]] }
+    let tr_sigs = luce.Sigs { slot: [0u32], defs: [luce.zero_hash()], sigs: [tr_sig], edges: [[]] }
     let _ = sig_of(dfp_synth_impl(false), tr_sigs)?
     assert dfp_sig_default_rejected(dfp_synth_impl(true), tr_sigs)
 
-    let svc_sigs = blood.Sigs { slot: [0u32], defs: [blood.zero_hash()], sigs: [svc_ok_sig], edges: [[]] }
+    let svc_sigs = luce.Sigs { slot: [0u32], defs: [luce.zero_hash()], sigs: [svc_ok_sig], edges: [[]] }
     let _ = sig_of(dfp_synth_layer(false, false), svc_sigs)?
     assert dfp_sig_default_rejected(dfp_synth_layer(true, false), svc_sigs)
     assert dfp_sig_default_rejected(dfp_synth_layer(false, true), svc_sigs)
 
     // Eq.eq rejects a synthetic SigOp carrying a non-empty defaults vector.
-    let self_ref = blood.TyNode.Named { slot: blood.SlotPath { slots: [] }, args: [] }
-    let vp = blood.SigParam { binder: blood.Binder.View, ty: blood.Ordinal.of(0) }
-    let eq_sig = fx_sig([self_ref.clone(), blood.TyNode.Bool], blood.SigNode.Trait {
-        origin: blood.STD_EQ_ORIGIN,
-        ops: [blood.SigOp { name: "eq", params: [vp, vp], ret: blood.Ordinal.of(1), fails: [], symbol: Option.None, defaults: [Option.None, Option.Some(0u32)] }],
+    let self_ref = luce.TyNode.Named { slot: luce.SlotPath { slots: [] }, args: [] }
+    let vp = luce.SigParam { binder: luce.Binder.View, ty: luce.Ordinal.of(0) }
+    let eq_sig = fx_sig([self_ref.clone(), luce.TyNode.Bool], luce.SigNode.Trait {
+        origin: luce.STD_EQ_ORIGIN,
+        ops: [luce.SigOp { name: "eq", params: [vp, vp], ret: luce.Ordinal.of(1), fails: [], symbol: Option.None, defaults: [Option.None, Option.Some(0u32)] }],
     })
-    assert try { let _ = eq_op(eq_sig, blood.Site.Whole)?; false } catch { blood.Unsupported { .. } => true }
+    assert try { let _ = eq_op(eq_sig, luce.Site.Whole)?; false } catch { luce.Unsupported { .. } => true }
 
     // Ord.cmp and Ord.unordered reject non-empty defaults in ord_op_plain and ord_call.
-    let ordering_ref = blood.TyNode.Named { slot: blood.SlotPath { slots: [0] }, args: [] }
-    let cmp_plain = blood.SigOp { name: "cmp", params: [vp, vp], ret: blood.Ordinal.of(1), fails: [], symbol: Option.None }
-    let cmp_def = blood.SigOp { defaults: [Option.None, Option.Some(0u32)], ..cmp_plain.clone() }
-    let un_plain = blood.SigOp { name: "unordered", params: [vp], ret: blood.Ordinal.of(2), fails: [], symbol: Option.None }
-    let un_def = blood.SigOp { defaults: [Option.Some(0u32)], ..un_plain.clone() }
+    let ordering_ref = luce.TyNode.Named { slot: luce.SlotPath { slots: [0] }, args: [] }
+    let cmp_plain = luce.SigOp { name: "cmp", params: [vp, vp], ret: luce.Ordinal.of(1), fails: [], symbol: Option.None }
+    let cmp_def = luce.SigOp { defaults: [Option.None, Option.Some(0u32)], ..cmp_plain.clone() }
+    let un_plain = luce.SigOp { name: "unordered", params: [vp], ret: luce.Ordinal.of(2), fails: [], symbol: Option.None }
+    let un_def = luce.SigOp { defaults: [Option.Some(0u32)], ..un_plain.clone() }
     assert ord_op_plain(cmp_plain, 2u64) && !ord_op_plain(cmp_def, 2u64)
     assert ord_op_plain(un_plain, 1u64) && !ord_op_plain(un_def, 1u64)
-    let ord_bad = fx_sig([self_ref, ordering_ref, blood.TyNode.Bool], blood.SigNode.Trait { origin: ORD_ORIGIN, ops: [cmp_def, un_plain] })
+    let ord_bad = fx_sig([self_ref, ordering_ref, luce.TyNode.Bool], luce.SigNode.Trait { origin: ORD_ORIGIN, ops: [cmp_def, un_plain] })
     let ord_env = so_env(std.meta.BinOp.Lt)
     ord_env.sigs.sigs[0] = ord_bad
-    let ord_s = so_state(ord_env, blood.TyNode.Str)
-    assert try { let _ = expr(ord_env, mut ord_s, Request { expr: fx_e(0), scope: [], ctx: ordinary(Option.None, blood.Site.Whole) })?; false } catch {
-        blood.Unsupported { feature: blood.Feature.Construct { what: blood.Construct.TraitOpForm }, .. } => true
-        blood.Unsupported { .. } | blood.Rejected { .. } => false
+    let ord_s = so_state(ord_env, luce.TyNode.Str)
+    assert try { let _ = expr(ord_env, mut ord_s, Request { expr: fx_e(0), scope: [], ctx: ordinary(Option.None, luce.Site.Whole) })?; false } catch {
+        luce.Unsupported { feature: luce.Feature.Construct { what: luce.Construct.TraitOpForm }, .. } => true
+        luce.Unsupported { .. } | luce.Rejected { .. } => false
     }
 
     // sv_value_names_self fails closed when depth exceeds the 64-step cap.
-    assert sv_value_names_self(blood.Types { nodes: [] }, [], 0u32, 65u64)
-    assert !sv_value_names_self(blood.Types { nodes: [] }, [], 0u32, 64u64)
+    assert sv_value_names_self(luce.Types { nodes: [] }, [], 0u32, 65u64)
+    assert !sv_value_names_self(luce.Types { nodes: [] }, [], 0u32, 64u64)
 }
 
 test "trait op defaults: receiverless associated ops on concrete type, generic bound, and trait" {
@@ -360,7 +360,7 @@ fn entry() -> u64 {
 }
 
 test "trait op defaults: qualified calls with fn-call defaults evaluate cleanly" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)]
     let src = """
 namespace app;
 priv fn one() -> u32 { 1 }
@@ -421,16 +421,16 @@ impl lib.Calc for S { fn compute(_me: Self, a: u64) -> u64 { a } }
 pub fn entry() -> u64 { lib.Calc.compute(S {}) }
 """
     let files: Vec<(str, str, str)> = [
-        ("lib", "lib/lib.blood", lib_src),
-        ("caller", "caller/main.blood", caller_src),
+        ("lib", "lib/lib.luce", lib_src),
+        ("caller", "caller/main.luce", caller_src),
     ]
     assert dfp_multi_status(files, "caller.entry")? == "ok"
 }
 
-priv fn dfp_seal_last(src: str) -> blood.Checked fails {
-    blood.Rejected, blood.Unsupported, std.Malformed, blood.codec.Unsupported,
+priv fn dfp_seal_last(src: str) -> luce.Checked fails {
+    luce.Rejected, luce.Unsupported, std.Malformed, luce.codec.Unsupported,
 } {
-    let env = blood.Sigs.empty()
+    let env = luce.Sigs.empty()
     let draft = seal_draft_last(src, mut env)?
     let ready = fill_restore_dot_slots(draft, env)
     for row in 0..ready.sig_count() {
@@ -439,24 +439,24 @@ priv fn dfp_seal_last(src: str) -> blood.Checked fails {
         if ready.sig_view(row).node is .Trait { ops, .. } {
             let h = env.defs[row]
             for op in ops {
-                draft.dots.push(blood.resolve.dot_trait_fallback(op.name, h))
+                draft.dots.push(luce.resolve.dot_trait_fallback(op.name, h))
             }
         }
     }
     let checked = check_draft(draft, ready)?
-    let bytes = blood.codec.encode(checked.def)?
-    let decoded = blood.codec.decode(bytes.view_of())?
+    let bytes = luce.codec.encode(checked.def)?
+    let decoded = luce.codec.decode(bytes.view_of())?
     let reenv = seal_relink_slots(env, decoded)?
     for row in 0..reenv.sig_count() {
         let r = row.to_u32()
         if !reenv.slot.contains(r) { reenv.slot.push(r) }
     }
-    let rechecked = check(blood.Draft { def: decoded, open: [] }, reenv)?
+    let rechecked = check(luce.Draft { def: decoded, open: [] }, reenv)?
     assert rechecked.cfg.ops.rows.len() == checked.cfg.ops.rows.len()
     checked
 }
 
-priv fn dfp_sealed_call_is(d: blood.Def, want: str, argc: u64) -> bool {
+priv fn dfp_sealed_call_is(d: luce.Def, want: str, argc: u64) -> bool {
     d.exprs.len() > 0 && match d.exprs[0] {
         .Call { has_member: true, member, args, .. } => member == want && args.len() == argc
         _ => false
@@ -500,38 +500,38 @@ impl Boxed<u32> for D {
             let c = dfp_seal_last("${hdr}\n${body}\n")?
             if dfp_sealed_call_is(c.def, want, argc) { "ok" } else { "${label}: bad call" }
         } catch {
-            blood.Rejected { diags } => "${label}: rejected ${dfp_diag_code(diags)}"
-            blood.Unsupported { feature, .. } => "${label}: unsup ${blood.feature_name(feature)}"
+            luce.Rejected { diags } => "${label}: rejected ${dfp_diag_code(diags)}"
+            luce.Unsupported { feature, .. } => "${label}: unsup ${luce.feature_name(feature)}"
             err => fail err
         }
         assert st == "ok"
     }
 }
 
-priv fn dfp_sig_default_rejected(d: blood.Def, deps: blood.Sigs) -> bool {
+priv fn dfp_sig_default_rejected(d: luce.Def, deps: luce.Sigs) -> bool {
     try { let _ = sig_of(d, deps)?; false } catch {
-        blood.Rejected { diags } =>
+        luce.Rejected { diags } =>
             diags.len() == 1
-                && diags[0].code is blood.Code.UnsupportedType
+                && diags[0].code is luce.Code.UnsupportedType
                 && diags[0].args.len() == 1
-                && diags[0].args[0] is blood.DiagArg.Word { text }
+                && diags[0].args[0] is luce.DiagArg.Word { text }
                 && text == "default parameter values are only allowed on `fn` and `trait` declarations"
-        blood.Unsupported { .. } => false
+        luce.Unsupported { .. } => false
     }
 }
 
-priv fn dfp_synth_param(with_default: bool) -> blood.Param {
+priv fn dfp_synth_param(with_default: bool) -> luce.Param {
     let default: Option<std.meta.Expr> = if with_default { Option.Some { value: std.meta.Expr { id: 0 } } } else { Option.None }
-    blood.Param { binder: std.meta.Binder.View { ty: std.meta.Ty { id: 0 } }, attrs: [], default }
+    luce.Param { binder: std.meta.Binder.View { ty: std.meta.Ty { id: 0 } }, attrs: [], default }
 }
 
-priv fn dfp_synth_service(with_default: bool) -> blood.Def {
-    let d = blood.codec.empty_def()
+priv fn dfp_synth_service(with_default: bool) -> luce.Def {
+    let d = luce.codec.empty_def()
     d.types.push(std.meta.TyNode.Scalar { kind: std.meta.Scalar.U64 })
     d.exprs.push(std.meta.ExprNode.Lit { lit: std.meta.Literal.U64 { value: 1u64 } })
-    d.kind = blood.DefKind.Service {
+    d.kind = luce.DefKind.Service {
         origin: [0u8; 16],
-        ops: [blood.DefOpSig {
+        ops: [luce.DefOpSig {
             name: "m",
             params: [dfp_synth_param(with_default)],
             ret: std.meta.Ty { id: 0 },
@@ -545,8 +545,8 @@ priv fn dfp_synth_service(with_default: bool) -> blood.Def {
     d
 }
 
-priv fn dfp_synth_op_fn(with_default: bool) -> blood.DefFn {
-    blood.DefFn {
+priv fn dfp_synth_op_fn(with_default: bool) -> luce.DefFn {
+    luce.DefFn {
         type_params: [],
         budget: Option.None,
         todo: Option.None,
@@ -563,39 +563,39 @@ priv fn dfp_synth_op_fn(with_default: bool) -> blood.DefFn {
     }
 }
 
-priv fn dfp_synth_with_slot() -> blood.Def {
-    let d = blood.codec.empty_def()
+priv fn dfp_synth_with_slot() -> luce.Def {
+    let d = luce.codec.empty_def()
     d.types.push(std.meta.TyNode.Scalar { kind: std.meta.Scalar.U64 })
-    d.refs.push(blood.DefRef.External { slot: 0 })
-    d.slots.push(blood.Slot { target: blood.zero_hash(), iface: true, body: false, calls: false })
+    d.refs.push(luce.DefRef.External { slot: 0 })
+    d.slots.push(luce.Slot { target: luce.zero_hash(), iface: true, body: false, calls: false })
     d.exprs.push(std.meta.ExprNode.Lit { lit: std.meta.Literal.U64 { value: 1u64 } })
     d.exprs.push(std.meta.ExprNode.Lit { lit: std.meta.Literal.U64 { value: 0u64 } })
     d
 }
 
-priv fn dfp_synth_impl(with_default: bool) -> blood.Def {
+priv fn dfp_synth_impl(with_default: bool) -> luce.Def {
     let d = dfp_synth_with_slot()
-    d.kind = blood.DefKind.Impl {
+    d.kind = luce.DefKind.Impl {
         type_params: [],
         target: std.meta.Def { id: 0 },
         args: [],
         self_type: std.meta.Ty { id: 0 },
-        ops: [blood.DefOp { name: "m", func: dfp_synth_op_fn(with_default) }],
+        ops: [luce.DefOp { name: "m", func: dfp_synth_op_fn(with_default) }],
         derive_site: Option.None,
     }
     d
 }
 
-priv fn dfp_synth_layer(ctor_default: bool, op_default: bool) -> blood.Def {
+priv fn dfp_synth_layer(ctor_default: bool, op_default: bool) -> luce.Def {
     let d = dfp_synth_with_slot()
-    let params: Vec<blood.Param> = if ctor_default { [dfp_synth_param(true)] } else { [] }
-    d.kind = blood.DefKind.Layer {
+    let params: Vec<luce.Param> = if ctor_default { [dfp_synth_param(true)] } else { [] }
+    d.kind = luce.DefKind.Layer {
         targets: [std.meta.Def { id: 0 }],
         self_type: Option.None,
         params,
         steps: [],
         services: [],
-        ops: [blood.DefOp { name: "m", func: dfp_synth_op_fn(op_default) }],
+        ops: [luce.DefOp { name: "m", func: dfp_synth_op_fn(op_default) }],
     }
     d
 }

@@ -1,9 +1,9 @@
 /// Regression tests for `emit_direct_bucket_leaf_ids` gating split wrappers before spending pool
 /// budgets, pruning orphaned callees, and preserving `rt_leaf_set` exemptions.
-namespace blood.emit
+namespace luce.emit
 
-priv fn leaf_test_unit_index(all: [DirectFnUnit]) -> Map<blood.link.UnitId, u64> {
-    let out = Map.with_capacity<blood.link.UnitId, u64>(all.len())
+priv fn leaf_test_unit_index(all: [DirectFnUnit]) -> Map<luce.link.UnitId, u64> {
+    let out = Map.with_capacity<luce.link.UnitId, u64>(all.len())
     for i in 0..all.len() {
         out.insert(all[i].id, i)
     }
@@ -22,8 +22,8 @@ test "emit_direct_bucket_leaf_ids does not spend marked-pool budget on split wra
     let core_big_id = ed_sel_id("pkg.demo.sw_core_big")
     let helper_id = ed_sel_id("pkg.demo.sw_helper")
     let other_core_id = ed_sel_id("pkg.demo.sw_other_core")
-    let wrap_calls: Vec<blood.link.UnitId> = [core_big_id, helper_id]
-    let other_wrap_calls: Vec<blood.link.UnitId> = [other_core_id]
+    let wrap_calls: Vec<luce.link.UnitId> = [core_big_id, helper_id]
+    let other_wrap_calls: Vec<luce.link.UnitId> = [other_core_id]
     let all: Vec<DirectFnUnit> = [
         ed_sel_unit("caller", caller_id, [wrap_id, good_hint_id, other_wrap_id]),
         ed_sel_unit("a_wrap", wrap_id, wrap_calls),
@@ -33,27 +33,27 @@ test "emit_direct_bucket_leaf_ids does not spend marked-pool budget on split wra
         ed_sel_unit("helper", helper_id, []),
         ed_sel_unit("other_core", other_core_id, []),
     ]
-    let acyclic = Set.new<blood.link.UnitId>()
+    let acyclic = Set.new<luce.link.UnitId>()
     for i in 1..all.len() { let _ = acyclic.insert(all[i].id) }
-    let meta = Map.new<blood.link.UnitId, LeafMeta>()
+    let meta = Map.new<luce.link.UnitId, LeafMeta>()
     meta.insert(wrap_id, LeafMeta { ops: 6, flags: LEAF_HINT })
     meta.insert(good_hint_id, LeafMeta { ops: 6, flags: LEAF_HINT })
     meta.insert(other_wrap_id, LeafMeta { ops: 4, flags: 0 })
     meta.insert(core_big_id, LeafMeta { ops: DIRECT_SHARD_AI_MIN_WOPS + 1, flags: LEAF_ALWAYS })
     meta.insert(helper_id, LeafMeta { ops: 4, flags: LEAF_TIER0 })
     meta.insert(other_core_id, LeafMeta { ops: DIRECT_SHARD_AI_MIN_WOPS - 8, flags: LEAF_ALWAYS })
-    let calls = Map.new<blood.link.UnitId, Vec<blood.link.UnitId>>()
+    let calls = Map.new<luce.link.UnitId, Vec<luce.link.UnitId>>()
     calls.insert(wrap_id, wrap_calls)
     calls.insert(other_wrap_id, other_wrap_calls)
-    let all_wops = Map.new<blood.link.UnitId, u64>()
+    let all_wops = Map.new<luce.link.UnitId, u64>()
     all_wops.insert(caller_id, 120)
     let sel = LeafSelect {
         acyclic, meta, calls, all_wops,
-        rt_leaf_ids: [], rt_leaf_set: Set.new<blood.link.UnitId>(),
+        rt_leaf_ids: [], rt_leaf_set: Set.new<luce.link.UnitId>(),
     }
     let picked = emit_direct_bucket_leaf_ids(
         [0], all.view_of(), leaf_test_unit_index(all.view_of()), sel,
-        leaf_test_labels(all.len()), Map.new<str, blood.link.UnitId>(), .None,
+        leaf_test_labels(all.len()), Map.new<str, luce.link.UnitId>(), .None,
     )?
     assert !picked.contains(wrap_id)
     assert !picked.contains(core_big_id)
@@ -71,7 +71,7 @@ test "emit_direct_bucket_leaf_ids does not spend fast-pool or tier-2 budget on s
     let split_t2_id = ed_sel_id("pkg.demo.fb_split_t2")
     let good_t2_id = ed_sel_id("pkg.demo.fb_good_t2")
     let fast_ids = [ed_sel_id("pkg.demo.fb_fast_$i") for i in 0..DIRECT_SHARD_FAST_MAX_LEAVES]
-    let caller_refs: Vec<blood.link.UnitId> = [split_fast_id, split_t2_id, good_t2_id]
+    let caller_refs: Vec<luce.link.UnitId> = [split_fast_id, split_t2_id, good_t2_id]
     for id in fast_ids { caller_refs.push(id) }
     let all: Vec<DirectFnUnit> = [
         ed_sel_unit("caller", caller_id, caller_refs),
@@ -83,9 +83,9 @@ test "emit_direct_bucket_leaf_ids does not spend fast-pool or tier-2 budget on s
     for i in 0..DIRECT_SHARD_FAST_MAX_LEAVES {
         all.push(ed_sel_unit("z_fast_$i", fast_ids[i], []))
     }
-    let acyclic = Set.new<blood.link.UnitId>()
+    let acyclic = Set.new<luce.link.UnitId>()
     for i in 1..all.len() { let _ = acyclic.insert(all[i].id) }
-    let meta = Map.new<blood.link.UnitId, LeafMeta>()
+    let meta = Map.new<luce.link.UnitId, LeafMeta>()
     meta.insert(core_big_id, LeafMeta { ops: DIRECT_SHARD_AI_MIN_WOPS + 1, flags: LEAF_ALWAYS })
     meta.insert(split_fast_id, LeafMeta { ops: 1, flags: 0 })
     let t2_ops = DIRECT_SHARD_TIER2_FLOOR_WOPS / 2 + 1
@@ -94,20 +94,20 @@ test "emit_direct_bucket_leaf_ids does not spend fast-pool or tier-2 budget on s
     for id in fast_ids {
         meta.insert(id, LeafMeta { ops: 20, flags: 0 })
     }
-    let calls = Map.new<blood.link.UnitId, Vec<blood.link.UnitId>>()
+    let calls = Map.new<luce.link.UnitId, Vec<luce.link.UnitId>>()
     calls.insert(split_fast_id, [core_big_id])
     calls.insert(split_t2_id, [core_big_id])
-    let all_wops = Map.new<blood.link.UnitId, u64>()
+    let all_wops = Map.new<luce.link.UnitId, u64>()
     all_wops.insert(caller_id, 120)
     let sel = LeafSelect {
         acyclic, meta, calls, all_wops,
-        rt_leaf_ids: [], rt_leaf_set: Set.new<blood.link.UnitId>(),
+        rt_leaf_ids: [], rt_leaf_set: Set.new<luce.link.UnitId>(),
     }
-    let held_map = Map.new<blood.link.UnitId, Vec<(blood.link.UnitId, u64, u64)>>()
+    let held_map = Map.new<luce.link.UnitId, Vec<(luce.link.UnitId, u64, u64)>>()
     held_map.insert(caller_id, [(split_t2_id, 1, 0), (good_t2_id, 1, 0)])
     let picked = emit_direct_bucket_leaf_ids(
         [0], all.view_of(), leaf_test_unit_index(all.view_of()), sel,
-        leaf_test_labels(all.len()), Map.new<str, blood.link.UnitId>(), .Some(held_map),
+        leaf_test_labels(all.len()), Map.new<str, luce.link.UnitId>(), .Some(held_map),
     )?
     assert !picked.contains(split_fast_id)
     assert !picked.contains(split_t2_id)
@@ -126,7 +126,7 @@ test "emit_direct_bucket_leaf_ids drops split wrappers with empty marked and tie
     let deep_evicted_id = ed_sel_id("pkg.demo.er_deep_evicted")
     let wrap_evicted_id = ed_sel_id("pkg.demo.er_wrap_evicted")
     let wrap_cold_id = ed_sel_id("pkg.demo.er_wrap_cold")
-    let cold_core_id = ed_sel_id("blood.lint.er_cold_core")
+    let cold_core_id = ed_sel_id("luce.lint.er_cold_core")
     let wrap_cyclic_id = ed_sel_id("pkg.demo.er_wrap_cyclic")
     let cyclic_core_id = ed_sel_id("pkg.demo.er_cyclic_core")
     let hop_one_id = ed_sel_id("pkg.demo.er_hop_one")
@@ -150,11 +150,11 @@ test "emit_direct_bucket_leaf_ids drops split wrappers with empty marked and tie
         ed_sel_unit("depth_core", depth_core_id, []),
         ed_sel_unit("rt_wrap", rt_wrap_id, [cold_core_id]),
     ]
-    let acyclic = Set.new<blood.link.UnitId>()
+    let acyclic = Set.new<luce.link.UnitId>()
     for i in 1..all.len() {
         if all[i].id != cyclic_core_id { let _ = acyclic.insert(all[i].id) }
     }
-    let meta = Map.new<blood.link.UnitId, LeafMeta>()
+    let meta = Map.new<luce.link.UnitId, LeafMeta>()
     meta.insert(ai_root_id, LeafMeta { ops: 4, flags: LEAF_ALWAYS })
     let chain_ops = DIRECT_SHARD_AI_CHAIN_MAX_WOPS / 2 + 1
     meta.insert(deep_kept_id, LeafMeta { ops: chain_ops, flags: LEAF_ALWAYS })
@@ -169,7 +169,7 @@ test "emit_direct_bucket_leaf_ids drops split wrappers with empty marked and tie
     meta.insert(wrap_depth_id, LeafMeta { ops: 4, flags: 0 })
     meta.insert(depth_core_id, LeafMeta { ops: 4, flags: LEAF_ALWAYS })
     meta.insert(rt_wrap_id, LeafMeta { ops: 4, flags: 0 })
-    let calls = Map.new<blood.link.UnitId, Vec<blood.link.UnitId>>()
+    let calls = Map.new<luce.link.UnitId, Vec<luce.link.UnitId>>()
     calls.insert(ai_root_id, [deep_kept_id, deep_evicted_id])
     calls.insert(wrap_evicted_id, [deep_evicted_id])
     calls.insert(wrap_cold_id, [cold_core_id])
@@ -179,10 +179,10 @@ test "emit_direct_bucket_leaf_ids drops split wrappers with empty marked and tie
     calls.insert(hop_two_id, [wrap_depth_id])
     calls.insert(wrap_depth_id, [depth_core_id])
     calls.insert(rt_wrap_id, [cold_core_id])
-    let rt_leaf_set = Set.new<blood.link.UnitId>()
+    let rt_leaf_set = Set.new<luce.link.UnitId>()
     let _ = rt_leaf_set.insert(rt_wrap_id)
     let sel = LeafSelect {
-        acyclic, meta, calls, all_wops: Map.new<blood.link.UnitId, u64>(),
+        acyclic, meta, calls, all_wops: Map.new<luce.link.UnitId, u64>(),
         rt_leaf_ids: [rt_wrap_id], rt_leaf_set,
     }
     let unit_by_id = leaf_test_unit_index(all.view_of())
@@ -194,7 +194,7 @@ test "emit_direct_bucket_leaf_ids drops split wrappers with empty marked and tie
     labels.cold[cold_index] = true
     let picked = emit_direct_bucket_leaf_ids(
         [0], all.view_of(), unit_by_id, sel,
-        labels, Map.new<str, blood.link.UnitId>(), .None,
+        labels, Map.new<str, luce.link.UnitId>(), .None,
     )?
     assert picked.contains(ai_root_id)
     assert picked.contains(deep_kept_id)
@@ -221,23 +221,23 @@ test "emit_direct_bucket_leaf_ids enforces exact remaining marked-pool budget fo
         ed_sel_unit("core_exact", core_exact_id, []),
         ed_sel_unit("hint", hint_id, []),
     ]
-    let acyclic = Set.new<blood.link.UnitId>()
+    let acyclic = Set.new<luce.link.UnitId>()
     for i in 1..all.len() { let _ = acyclic.insert(all[i].id) }
-    let meta = Map.new<blood.link.UnitId, LeafMeta>()
+    let meta = Map.new<luce.link.UnitId, LeafMeta>()
     meta.insert(wrap_id, LeafMeta { ops: 4, flags: 0 })
     meta.insert(core_exact_id, LeafMeta { ops: DIRECT_SHARD_AI_MIN_WOPS, flags: LEAF_ALWAYS })
     meta.insert(hint_id, LeafMeta { ops: 4, flags: LEAF_HINT })
-    let calls = Map.new<blood.link.UnitId, Vec<blood.link.UnitId>>()
+    let calls = Map.new<luce.link.UnitId, Vec<luce.link.UnitId>>()
     calls.insert(wrap_id, [core_exact_id])
-    let all_wops = Map.new<blood.link.UnitId, u64>()
+    let all_wops = Map.new<luce.link.UnitId, u64>()
     all_wops.insert(caller_id, 120)
     let sel = LeafSelect {
         acyclic, meta, calls, all_wops,
-        rt_leaf_ids: [], rt_leaf_set: Set.new<blood.link.UnitId>(),
+        rt_leaf_ids: [], rt_leaf_set: Set.new<luce.link.UnitId>(),
     }
     let picked = emit_direct_bucket_leaf_ids(
         [0], all.view_of(), leaf_test_unit_index(all.view_of()), sel,
-        leaf_test_labels(all.len()), Map.new<str, blood.link.UnitId>(), .None,
+        leaf_test_labels(all.len()), Map.new<str, luce.link.UnitId>(), .None,
     )?
     assert picked.contains(wrap_id)
     assert picked.contains(core_exact_id)
@@ -247,7 +247,7 @@ test "emit_direct_bucket_leaf_ids enforces exact remaining marked-pool budget fo
     sel.meta.insert(core_exact_id, LeafMeta { ops: DIRECT_SHARD_AI_MIN_WOPS - 4, flags: LEAF_ALWAYS })
     let picked_fit = emit_direct_bucket_leaf_ids(
         [0], all.view_of(), leaf_test_unit_index(all.view_of()), sel,
-        leaf_test_labels(all.len()), Map.new<str, blood.link.UnitId>(), .None,
+        leaf_test_labels(all.len()), Map.new<str, luce.link.UnitId>(), .None,
     )?
     assert picked_fit.contains(wrap_id)
     assert picked_fit.contains(core_exact_id)

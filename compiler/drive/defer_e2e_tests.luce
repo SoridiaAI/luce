@@ -1,34 +1,34 @@
-namespace blood.drive;
+namespace luce.drive;
 
 /// Link `prog` into one report-ABI BIR module in memory at `prog`'s function entry: no wire written
 /// or read, and a link refusal the VM cannot run is a `Gap`.
-pub fn link_test_main(prog: blood.query.ClosedBundle) -> compiler.BirModule fails { blood.eval.Gap } {
-    let units: Vec<blood.link.LinkUnit> = [cu.unit.clone() for cu in prog.units]
-    let consts: Vec<blood.Baked> = [c.baked.clone() for c in prog.consts]
-    let rt: Vec<blood.link.RtBinding> = [blood.link.RtBinding { name: r.name.clone(), id: prog.units[r.unit_index].content } for r in prog.runtime]
-    let entry = match prog.entry { blood.query.BundleEntry.Main { entry_unit, .. } => prog.units[entry_unit].unit.id, _ => fail blood.eval.Gap { what: "test program must have a function entry" } }
+pub fn link_test_main(prog: luce.query.ClosedBundle) -> compiler.BirModule fails { luce.eval.Gap } {
+    let units: Vec<luce.link.LinkUnit> = [cu.unit.clone() for cu in prog.units]
+    let consts: Vec<luce.Baked> = [c.baked.clone() for c in prog.consts]
+    let rt: Vec<luce.link.RtBinding> = [luce.link.RtBinding { name: r.name.clone(), id: prog.units[r.unit_index].content } for r in prog.runtime]
+    let entry = match prog.entry { luce.query.BundleEntry.Main { entry_unit, .. } => prog.units[entry_unit].unit.id, _ => fail luce.eval.Gap { what: "test program must have a function entry" } }
     try {
-        blood.link.link_bir_named(units, prog.sigs, consts, [], rt, prog.target, compiler.EntryAbi.Report, Option.Some(entry), blood.link.LinearPolicy.AllowWithProof, blood.link.UnitFaults.Refuse)?.wire.module
+        luce.link.link_bir_named(units, prog.sigs, consts, [], rt, prog.target, compiler.EntryAbi.Report, Option.Some(entry), luce.link.LinearPolicy.AllowWithProof, luce.link.UnitFaults.Refuse)?.wire.module
     } catch {
-        compiler.BodyGap { reason } => fail blood.eval.Gap { what: reason }
-        _ => fail blood.eval.Gap { what: "test BIR link refused" }
+        compiler.BodyGap { reason } => fail luce.eval.Gap { what: reason }
+        _ => fail luce.eval.Gap { what: "test BIR link refused" }
     }
 }
 
-priv fn dfr_run_entry(source: str, entry_name: str, _seed: u64) -> u64 fails { CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap, blood.eval.Trap } {
-    blood.check.check_k2_run([], source, entry_name, 200000)?
+priv fn dfr_run_entry(source: str, entry_name: str, _seed: u64) -> u64 fails { CloseFault, NotFound, luce.Unsupported, luce.Rejected, luce.eval.Gap, luce.eval.Trap } {
+    luce.check.check_k2_run([], source, entry_name, 200000)?
 }
 
 priv fn dfr_status(std_files: Vec<(str, str)>, source: str, entry_name: str) -> str {
     try {
-        "ok:${blood.check.check_k2_run(std_files, source, entry_name, 400000)?}"
+        "ok:${luce.check.check_k2_run(std_files, source, entry_name, 400000)?}"
     } catch {
         CloseFault.Check { fault } => match fault.why {
-            Why.Rejected { diags } => if diags.len() != 0 { "rej:${blood.code_name(diags[0].code)}@${fault.item}:${blood.drive_core.render_why_human(fault.why)}" } else { "rej:empty@${fault.item}" }
-            Why.Unsupported { gap } => "unsup:${blood.feature_name(gap.feature)}@${fault.item}"
-            _ => "check:${blood.drive_core.render_why_human(fault.why)}@${fault.item}"
+            Why.Rejected { diags } => if diags.len() != 0 { "rej:${luce.code_name(diags[0].code)}@${fault.item}:${luce.drive_core.render_why_human(fault.why)}" } else { "rej:empty@${fault.item}" }
+            Why.Unsupported { gap } => "unsup:${luce.feature_name(gap.feature)}@${fault.item}"
+            _ => "check:${luce.drive_core.render_why_human(fault.why)}@${fault.item}"
         }
-        CloseFault.Unsupported { item, gap } => "cf_unsup:${blood.feature_name(gap.feature)}@$item"
+        CloseFault.Unsupported { item, gap } => "cf_unsup:${luce.feature_name(gap.feature)}@$item"
         CloseFault.InvalidBir { item, reason } => "bir:$reason@$item"
         CloseFault.BodyGap { item, reason } => "body_gap:$reason@$item"
         CloseFault.MissingRuntime { missing } => "missing_rt:${missing.len()}"
@@ -37,10 +37,10 @@ priv fn dfr_status(std_files: Vec<(str, str)>, source: str, entry_name: str) -> 
         CloseFault.SymbolCollision { symbol } => "collision:$symbol"
         CloseFault.InvalidTarget { target } => "target:$target"
         CloseFault.EmptyTests => "empty_tests"
-        blood.Rejected { diags } => if diags.len() != 0 { "rej:${blood.code_name(diags[0].code)}" } else { "rej:empty" }
-        blood.Unsupported { feature, .. } => "unsup:${blood.feature_name(feature)}"
-        blood.eval.Gap { what } => "eval_gap:$what"
-        blood.eval.Trap { .. } => "trap"
+        luce.Rejected { diags } => if diags.len() != 0 { "rej:${luce.code_name(diags[0].code)}" } else { "rej:empty" }
+        luce.Unsupported { feature, .. } => "unsup:${luce.feature_name(feature)}"
+        luce.eval.Gap { what } => "eval_gap:$what"
+        luce.eval.Trap { .. } => "trap"
         NotFound => "not_found"
     }
 }
@@ -179,7 +179,7 @@ fn entry() -> u8 {
             false
         } catch {
             CloseFault.Check { fault } => match fault.why {
-                Why.Rejected { diags } => diags.len() > 0 && diags[0].code is blood.Code.LinearNotConsumed
+                Why.Rejected { diags } => diags.len() > 0 && diags[0].code is luce.Code.LinearNotConsumed
                 _ => false
             }
             _ => ?
@@ -568,7 +568,7 @@ fn entry() -> u8 { twice() { () }; 0u8 }
 """
         let r1 = try { let _ = dfr_run_entry(twice_src, "inl_twice.twice", 983)?; false } catch {
             CloseFault.Check { fault } => match fault.why {
-                Why.Rejected { diags } => diags.len() > 0 && diags[0].code is blood.Code.BlockExpand && !(diags[0].site is blood.Site.Whole)
+                Why.Rejected { diags } => diags.len() > 0 && diags[0].code is luce.Code.BlockExpand && !(diags[0].site is luce.Site.Whole)
                 _ => false
             }
             _ => ?
@@ -583,7 +583,7 @@ fn entry() -> u8 { twice(|| { () }); 0u8 }
 """
         let r1_pipe = try { let _ = dfr_run_entry(twice_pipe_src, "inl_twice_pipe.twice", 986)?; false } catch {
             CloseFault.Check { fault } => match fault.why {
-                Why.Rejected { diags } => diags.len() > 0 && diags[0].code is blood.Code.BlockExpand && !(diags[0].site is blood.Site.Whole)
+                Why.Rejected { diags } => diags.len() > 0 && diags[0].code is luce.Code.BlockExpand && !(diags[0].site is luce.Site.Whole)
                 _ => false
             }
             _ => ?
@@ -604,7 +604,7 @@ fn entry() -> u8 {
 """
         let r2 = try { let _ = dfr_run_entry(move_src, "inl_loop_move.entry", 984)?; false } catch {
             CloseFault.Check { fault } => match fault.why {
-                Why.Rejected { diags } => diags.len() > 0 && diags[0].code is blood.Code.LoopMoveCapture
+                Why.Rejected { diags } => diags.len() > 0 && diags[0].code is luce.Code.LoopMoveCapture
                 _ => false
             }
             _ => ?
@@ -799,7 +799,7 @@ fn entry() -> u8 {
 }
 """
         let opt_std = "namespace std;\npub enum Option<T> { None, Some { value: T } }\n"
-        assert dfr_status([("opt.blood", opt_std)], src, "b1480_par.entry") == "ok:0"
+        assert dfr_status([("opt.luce", opt_std)], src, "b1480_par.entry") == "ok:0"
     }
 }
 
@@ -1030,7 +1030,7 @@ fn entry() -> u8 {
     0u8
 }
 """
-        assert dfr_status([("std.blood", DFR_VEC_STD)], src, "b1480_vec.entry") == "ok:0"
+        assert dfr_status([("std.luce", DFR_VEC_STD)], src, "b1480_vec.entry") == "ok:0"
     }
 }
 
@@ -1047,7 +1047,7 @@ fn entry() -> u64 {
     rows[0].at(0) * 100 + rows[0].at(1) * 10 + rows[i].at(0)
 }
 """
-        assert dfr_status([("std.blood", DFR_VEC_STD)], src, "indexed.entry") == "ok:235"
+        assert dfr_status([("std.luce", DFR_VEC_STD)], src, "indexed.entry") == "ok:235"
     }
 }
 
@@ -1061,7 +1061,7 @@ fn entry() -> u64 {
     rows[0].len()
 }
 """
-        let result = dfr_status([("std.blood", DFR_VEC_STD)], src, "indexed.entry")
+        let result = dfr_status([("std.luce", DFR_VEC_STD)], src, "indexed.entry")
         assert result.starts_with("rej:call_aliases@indexed.entry:")
     }
 }
@@ -1077,7 +1077,7 @@ fn entry() -> u64 {
     rows.len()
 }
 """
-        assert dfr_status([("std.blood", DFR_VEC_STD)], src, "indexed.entry") == "trap"
+        assert dfr_status([("std.luce", DFR_VEC_STD)], src, "indexed.entry") == "trap"
     }
 }
 
@@ -1154,7 +1154,7 @@ fn entry() -> u64 {
     0u64
 }
 """
-        assert dfr_status([("std.blood", DFR_VEC_STD)], src, "ovf1103.entry") == "ok:0"
+        assert dfr_status([("std.luce", DFR_VEC_STD)], src, "ovf1103.entry") == "ok:0"
 
         // Callee's own checked arithmetic must still trap when called from @overflow(wrap) (Default, @overflow(trap), and nested closure).
         let trap_default = """
@@ -1346,7 +1346,7 @@ pub service Arena {}
 namespace std
 pub fn std.slice.new<T>(len: u64, init: T) -> [T] needs { std.mem.Arena } = @intrinsic("region_slice_new")
 """
-        let std_files: Vec<(str, str)> = [("std.blood", std_src)]
+        let std_files: Vec<(str, str)> = [("std.luce", std_src)]
         let hdr = """
 @inline fn with_val<T, R>(mut v: T, body: (mut T) -> R from { body }) -> R { body(mut v) }
 @inline fn with_val_try<T, R>(mut v: T, f: (mut T) -> R from { f } fails E) -> R fails E { f(mut v)? }

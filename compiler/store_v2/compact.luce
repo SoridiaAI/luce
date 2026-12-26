@@ -1,4 +1,4 @@
-namespace blood.store_v2
+namespace luce.store_v2
 
 // Ported from the verified K2 kernel (`src/checkpoint.luce` and
 // `src/pack_index.luce` @ 7eec383).
@@ -217,7 +217,7 @@ priv fn stream_replacement(
         format, serial: owner.serial, fence: owner.fence, writer: store.writer, issued: store.issued,
         count: rows.len(), tip: store.head(), last: rows[rows.len() - 1], objects, history, tickets
     }
-    let header = envelope(BASE_HEADER_DOMAIN, blood_core.packed(base))
+    let header = envelope(BASE_HEADER_DOMAIN, luce_core.packed(base))
     let anchor = base_anchor(base, header)?
     (Replacement { base, anchor, header }, sink.max_buf)
 }
@@ -298,8 +298,8 @@ pub const FANOUT: u64 = 64
 
 @derive(bind.Pack, Copy)
 pub struct IndexPage {
-    first: blood_core.ContentDigest
-    last: blood_core.ContentDigest
+    first: luce_core.ContentDigest
+    last: luce_core.ContentDigest
     start: u64
     index: Locator
 }
@@ -308,7 +308,7 @@ pub struct IndexPage {
 pub struct IndexTree { height: u64 = 0, root: Option<IndexPage> = .None }
 
 priv fn stream_page(mut sink: PackSink, fd: std.os.Fd, raw: [u8]) -> Locator needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
-    let loc = Locator { address: blood_core.blob_id(raw), at: pack_sink_offset(sink), len: raw.len }
+    let loc = Locator { address: luce_core.blob_id(raw), at: pack_sink_offset(sink), len: raw.len }
     pack_sink_push(mut sink, fd, raw)?
     loc
 }
@@ -321,7 +321,7 @@ priv fn stream_finish_tree(mut sink: PackSink, fd: std.os.Fd, move leaves: Vec<I
         let i = 0u64
         while i < leaves.len() {
             let stop = if leaves.len() - i < FANOUT { leaves.len() } else { i + FANOUT }
-            let raw = blood_core.packed(leaves.view_of()[i..stop].to_vec())
+            let raw = luce_core.packed(leaves.view_of()[i..stop].to_vec())
             let index = stream_page(mut sink, fd, raw)?
             upper.push(IndexPage { first: leaves[i].first, last: leaves[stop - 1].last, start: leaves[i].start, index })
             i = stop
@@ -334,7 +334,7 @@ priv fn stream_finish_tree(mut sink: PackSink, fd: std.os.Fd, move leaves: Vec<I
 
 priv enum StreamWriteFault { Fault { fault: DiskFault }, Io { err: std.sys.IoError } }
 
-priv fn stream_pack_sorted(mut sink: PackSink, fd: std.os.Fd, f: Forest, addresses: Vec<blood_core.ContentDigest>) -> Vec<Block> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
+priv fn stream_pack_sorted(mut sink: PackSink, fd: std.os.Fd, f: Forest, addresses: Vec<luce_core.ContentDigest>) -> Vec<Block> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
     match pack_sorted_into<StreamWriteFault>(f, addresses, |raw: [u8]| -> Result<u64, StreamWriteFault> {
         let at = pack_sink_offset(sink)
         try { pack_sink_push(mut sink, fd, raw)?; Result<u64, StreamWriteFault>.Ok(at) } catch {
@@ -390,7 +390,7 @@ pub fn read_checked(fd: std.os.Fd, loc: Locator, mut reads: Reads) -> Vec<u8> ne
     reads.pages += 1
     reads.index += 1
     reads.bytes += loc.len
-    if blood_core.blob_id(raw) != loc.address { fail DiskFault.Corrupt }
+    if luce_core.blob_id(raw) != loc.address { fail DiskFault.Corrupt }
     raw
 }
 
@@ -411,12 +411,12 @@ priv fn children(
     fd: std.os.Fd, p: IndexPage, mut reads: Reads,
 ) -> Vec<IndexPage> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
     let raw = read_checked(fd, p.index, mut reads)?
-    let entries = blood_core.unpacked<Vec<IndexPage>>(raw) ?? fail DiskFault.Corrupt
+    let entries = luce_core.unpacked<Vec<IndexPage>>(raw) ?? fail DiskFault.Corrupt
     check_children(entries.view_of(), p)?
     entries
 }
 
-priv fn find_child(nodes: [IndexPage], h: blood_core.ContentDigest) -> Option<IndexPage> {
+priv fn find_child(nodes: [IndexPage], h: luce_core.ContentDigest) -> Option<IndexPage> {
     let lo = 0u64
     let hi = nodes.len()
     while lo < hi {
@@ -427,9 +427,9 @@ priv fn find_child(nodes: [IndexPage], h: blood_core.ContentDigest) -> Option<In
     .Some(nodes[lo])
 }
 
-pub struct Directory { pages: Map<blood_core.ContentDigest, Vec<IndexPage>> }
+pub struct Directory { pages: Map<luce_core.ContentDigest, Vec<IndexPage>> }
 
-pub fn locate_leaf(mut d: Directory, fd: std.os.Fd, tree: IndexTree, h: blood_core.ContentDigest, mut reads: Reads) -> Option<IndexPage> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
+pub fn locate_leaf(mut d: Directory, fd: std.os.Fd, tree: IndexTree, h: luce_core.ContentDigest, mut reads: Reads) -> Option<IndexPage> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
     let .Some(root) = tree.root else { return .None }
     if digest_order(h, root.first) is .Less || digest_order(h, root.last) is .Greater { return .None }
     let page = root

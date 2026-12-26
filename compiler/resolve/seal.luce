@@ -1,19 +1,19 @@
 /// Canonical sealing, apart from the rest of resolve so check (track T3) can load it alone after
 /// filling a Draft's open entries: `seal_def` and the helpers it needs. Owned by the resolve lead.
 /// Its callers: resolve's `resolve_presented`, check's fill, and drive's `expand`.
-namespace blood.resolve;
+namespace luce.resolve;
 
-pub fn span_site(at: blood.TextSpan) -> blood.Site { blood.Site.Text { lo: at.lo, hi: at.hi } }
+pub fn span_site(at: luce.TextSpan) -> luce.Site { luce.Site.Text { lo: at.lo, hi: at.hi } }
 
 /// A resolve bug, never a user error: the built Def did not survive its own encoding.
-pub fn internal(at: blood.TextSpan, what: str) -> blood.Rejected {
-    word_reject(blood.Code.InternalError, at, what)
+pub fn internal(at: luce.TextSpan, what: str) -> luce.Rejected {
+    word_reject(luce.Code.InternalError, at, what)
 }
 
 /// A codec refusal keeps the byte it stopped at: that offset is what bisects a codec drift, and
 /// a shape that survives resolve but not its own encoding is the field-order break a self-build
 /// shows first. `internal` stays the one rejection shape.
-pub fn codec_stop(at: blood.TextSpan, stage: str, byte: u64) -> blood.Rejected {
+pub fn codec_stop(at: luce.TextSpan, stage: str, byte: u64) -> luce.Rejected {
     internal(at, "$stage: malformed at byte $byte")
 }
 
@@ -26,13 +26,13 @@ pub fn codec_stop(at: blood.TextSpan, stage: str, byte: u64) -> blood.Rejected {
 /// A hole's written name does not survive the round trip on its own — the wire has no name
 /// field — so it is restored afterwards; the sealed bytes do not change.
 /// Finish sealing `d` from its canonical bytes (`seal_bytes`): decode, check preorder, restore hole names.
-pub fn seal_from_bytes(d: blood.Def, bytes: Vec<u8>, at: blood.TextSpan) -> blood.Def fails { blood.Rejected, blood.Unsupported } {
+pub fn seal_from_bytes(d: luce.Def, bytes: Vec<u8>, at: luce.TextSpan) -> luce.Def fails { luce.Rejected, luce.Unsupported } {
     let sealed = seal_read(d, bytes, at)?
     restore_hole_names(d, mut sealed)
     sealed
 }
 
-pub fn seal_def(d: blood.Def, at: blood.TextSpan) -> blood.Def fails { blood.Rejected, blood.Unsupported } {
+pub fn seal_def(d: luce.Def, at: luce.TextSpan) -> luce.Def fails { luce.Rejected, luce.Unsupported } {
     seal_from_bytes(d, seal_bytes(d, at)?, at)?
 }
 
@@ -43,7 +43,7 @@ pub fn seal_def(d: blood.Def, at: blood.TextSpan) -> blood.Def fails { blood.Rej
 /// types, shifting type ids): encoding is name-blind, so the sealed Def still encodes to these same
 /// bytes, and a numbered hole, whose pre-seal name is the position name, keeps exactly what the
 /// round trip gave it.
-pub fn restore_hole_names(pre: blood.Def, mut sealed: blood.Def) {
+pub fn restore_hole_names(pre: luce.Def, mut sealed: luce.Def) {
     for k in 0..pre.exprs.len() {
         if k >= sealed.exprs.len() { return }
         match pre.exprs[k] {
@@ -59,7 +59,7 @@ pub fn restore_hole_names(pre: blood.Def, mut sealed: blood.Def) {
 }
 
 /// seal_def's first half: every expression filled, then the canonical bytes.
-pub fn seal_bytes(d: blood.Def, at: blood.TextSpan) -> Vec<u8> fails { blood.Rejected, blood.Unsupported } {
+pub fn seal_bytes(d: luce.Def, at: luce.TextSpan) -> Vec<u8> fails { luce.Rejected, luce.Unsupported } {
     for k in 0..d.exprs.len() {
         if d.exprs[k] is std.meta.ExprNode.Unit {
             let what: str = "expression "
@@ -68,8 +68,8 @@ pub fn seal_bytes(d: blood.Def, at: blood.TextSpan) -> Vec<u8> fails { blood.Rej
             fail internal(at, what)
         }
     }
-    try { blood.codec.encode(d)? } catch {
-        blood.codec.Unsupported { what } => fail internal(at, "seal encode: $what")
+    try { luce.codec.encode(d)? } catch {
+        luce.codec.Unsupported { what } => fail internal(at, "seal encode: $what")
         Malformed { at: byte } => fail codec_stop(at, "seal encode", byte)
     }
 }
@@ -144,9 +144,9 @@ priv fn seal_expr_tag(n: std.meta.ExprNode) -> u8 {
 }
 
 /// seal_def's second half: read the bytes back and prove the expression ids survived.
-pub fn seal_read(d: blood.Def, bytes: Vec<u8>, at: blood.TextSpan) -> blood.Def fails { blood.Rejected, blood.Unsupported } {
-    let out: blood.Def = try { blood.codec.decode(bytes.view_of())? } catch {
-        blood.codec.Unsupported { what } => fail internal(at, "seal decode: $what")
+pub fn seal_read(d: luce.Def, bytes: Vec<u8>, at: luce.TextSpan) -> luce.Def fails { luce.Rejected, luce.Unsupported } {
+    let out: luce.Def = try { luce.codec.decode(bytes.view_of())? } catch {
+        luce.codec.Unsupported { what } => fail internal(at, "seal decode: $what")
         Malformed { at: byte } => fail codec_stop(at, "seal decode", byte)
     }
     if out.exprs.len() != d.exprs.len() { fail internal(at, "expression ids are not in wire preorder") }

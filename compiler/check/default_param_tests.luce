@@ -1,7 +1,7 @@
 /// Default function parameters (PR 1: free fn, companion methods T.foo, generic fn).
 /// All `= default` parameter syntax stays inside string fixtures so this file compiles
 /// with the pinned `v0.0.14` bootstrap seed.
-namespace blood.check;
+namespace luce.check;
 
 priv const DFP_STD_CORE: str = """
 namespace std;
@@ -35,117 +35,117 @@ fn str_free_val(data: u64, cap: u64) {}
 fn str_slice_v2(s: str, start: u64, end: u64, borrowed: bool, site: u64) -> str { "" }
 """
 
-priv fn dfp_diag_code(diags: Vec<blood.Diag>) -> str {
+priv fn dfp_diag_code(diags: Vec<luce.Diag>) -> str {
     if diags.len() == 0 { return "" }
     let word = for a in diags[0].args {
-        if a is blood.DiagArg.Word { text } { break " (${text})" }
+        if a is luce.DiagArg.Word { text } { break " (${text})" }
     } else { "" }
-    "${blood.code_name(diags[0].code)}${word}"
+    "${luce.code_name(diags[0].code)}${word}"
 }
 
 priv fn dfp_status(std_files: Vec<(str, str)>, src: str, entry: str) -> str {
     try { "ok ${check_k2_run(std_files, src, entry, 400000)?}" } catch {
-        blood.drive.CloseFault.Check { fault } => match fault.why {
-            blood.drive.Why.Unsupported { gap } => "unsupported ${blood.feature_name(gap.feature)} rule=${gap.rule} in ${fault.item}"
-            blood.drive.Why.Rejected { diags } => "rejected ${dfp_diag_code(diags)} in ${fault.item}"
+        luce.drive.CloseFault.Check { fault } => match fault.why {
+            luce.drive.Why.Unsupported { gap } => "unsupported ${luce.feature_name(gap.feature)} rule=${gap.rule} in ${fault.item}"
+            luce.drive.Why.Rejected { diags } => "rejected ${dfp_diag_code(diags)} in ${fault.item}"
             _ => "check fault in ${fault.item}"
         }
-        blood.drive.CloseFault.Unsupported { item, gap } => "unsupported ${blood.feature_name(gap.feature)} in $item"
-        blood.Unsupported { feature, .. } => "unsupported ${blood.feature_name(feature)}"
-        blood.Rejected { diags } => "rejected ${dfp_diag_code(diags)}"
-        blood.eval.Trap { .. } => "trap"
-        blood.eval.Gap { what } => "eval gap $what"
-        blood.drive.CloseFault.InvalidBir { item, reason } => "invalid bir $reason in $item"
-        blood.drive.CloseFault.BodyGap { item, reason } => "body gap $reason in $item"
-        blood.drive.CloseFault.MissingRuntime { missing } => "missing runtime ${std.text.join(missing, ", ")}"
-        blood.drive.CloseFault.Malformed { item, at } => "close malformed $at in $item"
+        luce.drive.CloseFault.Unsupported { item, gap } => "unsupported ${luce.feature_name(gap.feature)} in $item"
+        luce.Unsupported { feature, .. } => "unsupported ${luce.feature_name(feature)}"
+        luce.Rejected { diags } => "rejected ${dfp_diag_code(diags)}"
+        luce.eval.Trap { .. } => "trap"
+        luce.eval.Gap { what } => "eval gap $what"
+        luce.drive.CloseFault.InvalidBir { item, reason } => "invalid bir $reason in $item"
+        luce.drive.CloseFault.BodyGap { item, reason } => "body gap $reason in $item"
+        luce.drive.CloseFault.MissingRuntime { missing } => "missing runtime ${std.text.join(missing, ", ")}"
+        luce.drive.CloseFault.Malformed { item, at } => "close malformed $at in $item"
         NotFound { .. } => "not found"
-        blood.drive.CloseFault.ConstEval { item, what } => "const eval $what in $item"
-        blood.drive.CloseFault.SymbolCollision { symbol } => "symbol collision $symbol"
-        blood.drive.CloseFault.InvalidTarget { target } => "invalid target $target"
-        blood.drive.CloseFault.EmptyTests => "empty tests"
+        luce.drive.CloseFault.ConstEval { item, what } => "const eval $what in $item"
+        luce.drive.CloseFault.SymbolCollision { symbol } => "symbol collision $symbol"
+        luce.drive.CloseFault.InvalidTarget { target } => "invalid target $target"
+        luce.drive.CloseFault.EmptyTests => "empty tests"
     }
 }
 
 /// Build `PkgMeta` for a fixture package visited in dependency order, declaring every earlier
 /// non-`std` package in sorted `deps` (leaving `std` itself with empty `deps`).
-priv fn ordered_fixture_pkg(pkg_name: str, mut prior_deps: Vec<str>) -> blood.PkgMeta {
+priv fn ordered_fixture_pkg(pkg_name: str, mut prior_deps: Vec<str>) -> luce.PkgMeta {
     let is_std = pkg_name == "std"
-    let trust: blood.PackageTrust = if is_std { .Std } else { .User }
+    let trust: luce.PackageTrust = if is_std { .Std } else { .User }
     let deps: Vec<str> = if is_std { [] } else { prior_deps.clone() }
     if !is_std {
         prior_deps.push(pkg_name.clone())
         prior_deps.sort()
     }
-    blood.PkgMeta {
-        id: blood.PackageId.of_root(pkg_name),
+    luce.PkgMeta {
+        id: luce.PackageId.of_root(pkg_name),
         trust, allow_ffi: false, is_root: true, is_external: false,
         caps: 0, test_caps: 0, root: pkg_name.clone(), entry: "",
         name: pkg_name.clone(), deps,
     }
 }
 
-priv fn dfp_multi_status(files: Vec<(str, str, str)>, entry_name: str) -> str fails { blood.eval.Gap } {
+priv fn dfp_multi_status(files: Vec<(str, str, str)>, entry_name: str) -> str fails { luce.eval.Gap } {
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
-            let cuts = blood.store_v2.Cuts {}
+            let cuts = luce.store_v2.Cuts {}
             try {
                 std.sys.Fs.make_dir_all("/cache")?
-                blood.store_v2.initialize("/store", blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH, mut cuts)?
-            } catch { _ => fail blood.eval.Gap { what: "init failed" } }
-            let owner = try { blood.store_v2.recover_tip("/store")? } catch { _ => fail blood.eval.Gap { what: "recover failed" } }
-            let pkgs: Vec<blood.PkgMeta> = []
-            let names = Map.new<blood.PackageId, str>()
+                luce.store_v2.initialize("/store", luce.query.IMAGE_WRITER, luce.query.IMAGE_BRANCH, mut cuts)?
+            } catch { _ => fail luce.eval.Gap { what: "init failed" } }
+            let owner = try { luce.store_v2.recover_tip("/store")? } catch { _ => fail luce.eval.Gap { what: "recover failed" } }
+            let pkgs: Vec<luce.PkgMeta> = []
+            let names = Map.new<luce.PackageId, str>()
             let seen_pkgs: Set<str> = Set.new()
             let prior_deps: Vec<str> = []
-            let ops: Vec<blood.ingest.DeltaOp> = []
+            let ops: Vec<luce.ingest.DeltaOp> = []
             for (pkg_name, path, text) in files {
                 if seen_pkgs.insert(pkg_name.clone()) {
                     let meta = ordered_fixture_pkg(pkg_name, mut prior_deps)
                     names.insert(meta.id, pkg_name.clone())
                     pkgs.push(meta)
                 }
-                ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: path.clone(), batch: pkg_name.clone(), text: text.clone() } })
+                ops.push(.Upsert { unit: luce.ingest.SourceUnit { path: path.clone(), batch: pkg_name.clone(), text: text.clone() } })
             }
-            let delta = blood.ingest.IngestDelta { pkgs: pkgs.clone(), ops }
-            let registry: Vec<blood.drive.V2Decl> = []
-            let sites = blood.drive.ImportSites {}
+            let delta = luce.ingest.IngestDelta { pkgs: pkgs.clone(), ops }
+            let registry: Vec<luce.drive.V2Decl> = []
+            let sites = luce.drive.ImportSites {}
             let edits = try {
-                blood.drive.import_query_edits(mut owner, blood.drive.QueryStd {}, delta, .WhenClean, [], 1, names.clone(), mut registry, mut sites)?
+                luce.drive.import_query_edits(mut owner, luce.drive.QueryStd {}, delta, .WhenClean, [], 1, names.clone(), mut registry, mut sites)?
             } catch {
-                blood.drive.ImportFault.Rejected(fs) => {
+                luce.drive.ImportFault.Rejected(fs) => {
                     if fs.len() != 0 && fs[0].diags.len() != 0 { return "import rejected ${dfp_diag_code(fs[0].diags)}" }
                     return "import rejected"
                 }
-                blood.drive.ImportFault.Duplicate(_) => return "import duplicate"
-                blood.drive.ImportFault.Query(_) => return "import query"
-                blood.drive.ImportFault.Malformed(m) => return "import malformed: $m"
+                luce.drive.ImportFault.Duplicate(_) => return "import duplicate"
+                luce.drive.ImportFault.Query(_) => return "import query"
+                luce.drive.ImportFault.Malformed(m) => return "import malformed: $m"
             }
-            let _ = try { blood.query.ingest_k2(mut owner, move edits)? } catch { _ => fail blood.eval.Gap { what: "ingest failed" } }
-            let catalog = try { owner.admit_catalog()? } catch { _ => fail blood.eval.Gap { what: "catalog failed" } }
-            let by_name = Map.new<str, blood_core.DefId>()
+            let _ = try { luce.query.ingest_k2(mut owner, move edits)? } catch { _ => fail luce.eval.Gap { what: "ingest failed" } }
+            let catalog = try { owner.admit_catalog()? } catch { _ => fail luce.eval.Gap { what: "catalog failed" } }
+            let by_name = Map.new<str, luce_core.DefId>()
             for entry in catalog {
-                let raw = blood.declared_join(entry.name.ns.clone(), entry.name.label.clone())
-                by_name.insert(blood.ingest.vis_label(raw), entry.id)
+                let raw = luce.declared_join(entry.name.ns.clone(), entry.name.label.clone())
+                by_name.insert(luce.ingest.vis_label(raw), entry.id)
             }
             let Option.Some(entry_id) = by_name.get_cloned(entry_name) else { return "entry not found" }
-            let prod = blood.query.member_product(entry_id, .Link)
-            let target0 = blood.query.CloseTarget { triple: blood.drive_core.host_target_triple() }
-            let target = blood.drive.qv2_runtime(mut owner, registry, target0)
-            let req = blood.drive.evidence_request()
+            let prod = luce.query.member_product(entry_id, .Link)
+            let target0 = luce.query.CloseTarget { triple: luce.drive_core.host_target_triple() }
+            let target = luce.drive.qv2_runtime(mut owner, registry, target0)
+            let req = luce.drive.evidence_request()
             req.cache_dir = "/cache"
             req.scope = .Roots([prod])
             req.index = .Selection
             req.workers = 1
             req.mode = .Cold
             req.copy_answers = true
-            req.parameters.insert(blood.query.close_target_key(), blood_core.packed(target.clone()))
+            req.parameters.insert(luce.query.close_target_key(), luce_core.packed(target.clone()))
             for meta in pkgs {
                 if names.get_cloned(meta.id) is .Some(pname) {
-                    req.parameters.insert(blood.query.pkg_meta_key(pname), blood_core.packed(meta))
+                    req.parameters.insert(luce.query.pkg_meta_key(pname), luce_core.packed(meta))
                 }
             }
-            let cs = try { blood.query.QuerySession.check(move owner, req)? } catch { _ => fail blood.eval.Gap { what: "session failed" } }
+            let cs = try { luce.query.QuerySession.check(move owner, req)? } catch { _ => fail luce.eval.Gap { what: "session failed" } }
             defer cs.close()
             if cs.is_clean() { "ok" } else { "dirty" }
         }
@@ -153,7 +153,7 @@ priv fn dfp_multi_status(files: Vec<(str, str, str)>, entry_name: str) -> str fa
 }
 
 test "default params: literals, negative literal, bool, str, const, enum variant, list, struct, and labeled args" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)]
     let decls = """
 namespace app;
 const BASE: i64 = 100i64
@@ -194,7 +194,7 @@ layer Capped(n: u64): Limit {
 }
 fn entry() -> u64 { provide { Capped(20) } { Limit.get() } }
 """
-    assert dfp_status([("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)], src, "app.entry") == "ok 17"
+    assert dfp_status([("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)], src, "app.entry") == "ok 17"
 }
 
 test "default params: companion methods T.foo and generic fn substitute type arguments" {
@@ -234,7 +234,7 @@ fn entry() -> u64 {
     }
 }
 """
-    assert dfp_status([("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)], src, "app.entry") == "ok 222"
+    assert dfp_status([("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)], src, "app.entry") == "ok 222"
 }
 
 test "default params: @caller combines with trailing defaults" {
@@ -255,29 +255,29 @@ fn entry() -> u64 {
     a * 100u64 + b * 10u64 + c
 }
 """
-    assert dfp_status([("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)], src, "app.entry") == "ok 127"
+    assert dfp_status([("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)], src, "app.entry") == "ok 127"
 }
 
 test "default params: priv const and priv fn in callee home and privacy check when only caller is checked" {
     let lib_src = "namespace lib;\npriv const K: u64 = 30u64\npriv fn helper() -> u64 { 12u64 }\npub fn compute(a: u64 = K, b: u64 = helper()) -> u64 { a + b }\n"
     let caller_src = "namespace caller;\npub fn entry() -> u64 { lib.compute() }\n"
-    assert dfp_status([("lib.blood", lib_src)], caller_src, "caller.entry") == "ok 42"
+    assert dfp_status([("lib.luce", lib_src)], caller_src, "caller.entry") == "ok 42"
 
     // Legal multi-package check: callee's own priv const works when only caller is demanded.
     let lib_ok = "namespace lib;\npriv const K: u64 = 5u64\npub fn f(x: u64 = K) -> u64 { x }\n"
     let caller_ok = "namespace caller;\npub fn entry() -> u64 { lib.f() }\n"
-    assert dfp_multi_status([("lib", "lib/lib.blood", lib_ok), ("caller", "caller/main.blood", caller_ok)], "caller.entry")? == "ok"
+    assert dfp_multi_status([("lib", "lib/lib.luce", lib_ok), ("caller", "caller/main.luce", caller_ok)], "caller.entry")? == "ok"
 
     // Trap 3: illegal cross-package priv field in callee default is rejected when only caller is demanded.
     let secret_pkg = "namespace secret;\npub struct Boxed { priv v: u64 = 1u64 }\n"
     let mid_bad = "namespace mid;\npub fn leak(b: secret.Boxed = secret.Boxed { v: 2u64 }) -> u64 { let _ = b; 0u64 }\n"
     let caller_bad = "namespace caller;\npub fn entry() -> u64 { mid.leak() }\n"
-    assert dfp_multi_status([("secret", "secret/s.blood", secret_pkg.clone()), ("mid", "mid/m.blood", mid_bad.clone()), ("caller", "caller/main.blood", caller_bad)], "caller.entry")? == "dirty"
+    assert dfp_multi_status([("secret", "secret/s.luce", secret_pkg.clone()), ("mid", "mid/m.luce", mid_bad.clone()), ("caller", "caller/main.luce", caller_bad)], "caller.entry")? == "dirty"
 
     // Trap 3 transitive: caller calls outer(x = mid.leak(...)) -> SigValue.Call demands mid.leak's TypedCore.
     let outer_bad = "namespace outer;\npub fn wrap(n: u64 = mid.leak(secret.Boxed {})) -> u64 { n }\n"
     let caller_trans = "namespace caller;\npub fn entry() -> u64 { outer.wrap() }\n"
-    assert dfp_multi_status([("secret", "secret/s.blood", secret_pkg), ("mid", "mid/m.blood", mid_bad), ("outer", "outer/o.blood", outer_bad), ("caller", "caller/main.blood", caller_trans)], "caller.entry")? == "dirty"
+    assert dfp_multi_status([("secret", "secret/s.luce", secret_pkg), ("mid", "mid/m.luce", mid_bad), ("outer", "outer/o.luce", outer_bad), ("caller", "caller/main.luce", caller_trans)], "caller.entry")? == "dirty"
 }
 
 test "default params: move param defaulting to const requires PlainBits" {
@@ -295,7 +295,7 @@ const TEXT: str = "owned"
 fn take_text(move x: str = TEXT) -> u64 { let _ = x; 1u64 }
 fn entry() -> u64 { take_text() }
 """
-    let st = dfp_status([("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)], bad_src, "app.entry")
+    let st = dfp_status([("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)], bad_src, "app.entry")
     assert st.starts_with("rejected") && st.contains("convention")
 }
 
@@ -326,11 +326,11 @@ fn add(a: u64, b: u64 = 2u64) -> u64 { a + b }
 fn run(f: fn(u64, u64) -> u64) -> u64 { f(3u64, 4u64) }
 fn entry() -> u64 { run(add) * 10u64 + add(3u64) }
 """
-    assert dfp_status([("rt.blood", DFP_STD_RT)], src_fnptr_full, "app.entry") == "ok 75"
+    assert dfp_status([("rt.luce", DFP_STD_RT)], src_fnptr_full, "app.entry") == "ok 75"
 }
 
 test "default params: rejected forms (mut, non-trailing, @caller, @intrinsic, impure, param ref, too few/many args)" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)]
     let bad_cases: Vec<(str, str)> = [
         ("mut", "namespace app;\nfn f(mut x: u64 = 1u64) -> u64 { x }\nfn entry() -> u64 { 0u64 }\n"),
         ("non-trailing", "namespace app;\nfn f(a: u64 = 1u64, b: u64) -> u64 { a + b }\nfn entry() -> u64 { 0u64 }\n"),
@@ -357,17 +357,17 @@ test "default params: rejected forms (mut, non-trailing, @caller, @intrinsic, im
 
     // Unclosed default fails at the declaration with Construct.FieldDefault.
     let unclosed_ok = try { let _ = seal_check_last("namespace p;\nfn f(x: u64 = 1u64 + 2u64) -> u64 { x }\n")?; false } catch {
-        blood.Unsupported { feature: blood.Feature.Construct { what: blood.Construct.FieldDefault }, .. } => true
+        luce.Unsupported { feature: luce.Feature.Construct { what: luce.Construct.FieldDefault }, .. } => true
         err => fail err
     }
     assert unclosed_ok
 
     // @intrinsic with default is rejected by parser and resolver.
-    assert try { let _ = blood.parse("namespace std;\npub fn foo(x: u64 = 1u64) -> u64 = @intrinsic(\"cast\");\n")?; false } catch { blood.Rejected { .. } => true }
+    assert try { let _ = luce.parse("namespace std;\npub fn foo(x: u64 = 1u64) -> u64 = @intrinsic(\"cast\");\n")?; false } catch { luce.Rejected { .. } => true }
 }
 
 test "default params: non-@caller attribute is rejected cleanly while @caller keeps its diagnostic" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)]
     let attr_st = dfp_status([], "namespace app;\nstruct Tag {}\nfn f(@Tag x: i64 = 1) -> i64 { x }\nfn entry() -> i64 { 0i64 }\n", "app.entry")
     assert (if attr_st.starts_with("rejected") && attr_st.contains("attributes") && !attr_st.contains("internal") && !attr_st.contains("InternalError") && !attr_st.contains("malformed") && !attr_st.contains("Malformed") { "ok" } else { "attr: $attr_st" }) == "ok"
 
@@ -380,12 +380,12 @@ test "default params: value-only fn demands nested struct default TypedCore unde
     let mid_bad = "namespace mid;\npub struct Wrap { pub b: secret.Boxed = secret.Boxed { v: 2u64 } }\n"
     let mid_ok = "namespace mid;\npub struct Wrap { pub b: secret.Boxed = secret.make() }\n"
     let caller_fn = "namespace caller;\npub fn f(w: mid.Wrap = mid.Wrap {}) -> u64 { let _ = w; 0u64 }\n"
-    assert dfp_multi_status([("secret", "secret/s.blood", secret_pkg.clone()), ("mid", "mid/m.blood", mid_ok), ("caller", "caller/main.blood", caller_fn.clone())], "caller.f")? == "ok"
-    assert dfp_multi_status([("secret", "secret/s.blood", secret_pkg), ("mid", "mid/m.blood", mid_bad), ("caller", "caller/main.blood", caller_fn)], "caller.f")? == "dirty"
+    assert dfp_multi_status([("secret", "secret/s.luce", secret_pkg.clone()), ("mid", "mid/m.luce", mid_ok), ("caller", "caller/main.luce", caller_fn.clone())], "caller.f")? == "ok"
+    assert dfp_multi_status([("secret", "secret/s.luce", secret_pkg), ("mid", "mid/m.luce", mid_bad), ("caller", "caller/main.luce", caller_fn)], "caller.f")? == "dirty"
 }
 
 test "default params: trailing closure and @caller after defaults" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)]
     let src = """
 namespace app;
 struct BoxOpts { gap: u64 = 1u64, pad: u64 = 2u64 }
@@ -443,7 +443,7 @@ fn entry() -> u64 {
 }
 
 test "default params: generic inference across trailing closure after defaults" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)]
     let src = """
 namespace app;
 struct Opts { scale: u64 = 1u64 }
@@ -476,7 +476,7 @@ fn entry() -> u64 {
 }
 
 test "default params: trailing closure rejection cases" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)]
     let missing_cb = """
 namespace app;
 struct Opts { gap: u64 = 0u64 }
@@ -516,7 +516,7 @@ fn entry() -> u64 { col("k", gap: 3u64) }
 }
 
 test "default params: deferred defaults preserve mutation scan, @caller, callback_pass, and mut receiver" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DFP_STD_CORE), ("rt.blood", DFP_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DFP_STD_CORE), ("rt.luce", DFP_STD_RT)]
     let src = """
 namespace app;
 @derive(Copy)

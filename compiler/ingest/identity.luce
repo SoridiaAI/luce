@@ -1,13 +1,13 @@
 /// Identity, visibility, target, binding, and package-slot primitives shared by ingest, store,
 /// and query.
-namespace blood.ingest;
+namespace luce.ingest;
 
 @derive(bind.Pack, Copy)
 pub enum Target {
     /// The current version of that lineage on the snapshot being read.
     Follow { lineage: Lineage }
     /// Exactly this definition: an alias-ambiguous or unbound target, or a todo on purpose.
-    Pinned { def: blood.Hash }
+    Pinned { def: luce.Hash }
 }
 
 /// Whether two slot targets follow the same lineage or pin the same definition.
@@ -78,11 +78,11 @@ pub enum VisScope {
 pub struct Binding {
     name: str
     lineage: Lineage
-    form: blood.Hash
+    form: luce.Hash
     targets: Vec<Target>
-    def: blood.Hash
-    text: Option<blood.Hash>
-    realm: blood.PackageTrust = blood.PackageTrust.User
+    def: luce.Hash
+    text: Option<luce.Hash>
+    realm: luce.PackageTrust = luce.PackageTrust.User
     path: str = ""
     facts: MoveFacts = MoveFacts {}
 }
@@ -105,16 +105,16 @@ priv const SOURCE_DIGEST_DOMAIN: str = "b2.ingest.source.v1"
 priv const SOURCE_DIGEST_CV: [u32; 8] = std.hash.derive_key_cv_short(SOURCE_DIGEST_DOMAIN)
 
 /// The digest a `Checkout` records for a file's text: what `luce load` or `luce edit` read.
-pub fn file_digest(text: str) -> blood.Hash {
+pub fn file_digest(text: str) -> luce.Hash {
     let raw: [u8] = text
-    blood.digest(SOURCE_DIGEST_DOMAIN, raw)
+    luce.digest(SOURCE_DIGEST_DOMAIN, raw)
 }
 
 /// Whether `path` is a clean normalized checkout-relative path: empty (a row no file holds), or
 /// `/`-separated non-empty segments with no `.` or `..` segment, no `\`, no NUL byte, and no
 /// leading Windows drive prefix (`C:`).
 fn ing_path_is_clean_rel(path: str) -> bool {
-    if !blood.path_is_clean(path) || blood.drive_core.path_is_drive_prefix(path) { return false }
+    if !luce.path_is_clean(path) || luce.drive_core.path_is_drive_prefix(path) { return false }
     if path.len == 0 { return true }
     let seg_start: u64 = 0
     for i in 0..path.len {
@@ -130,11 +130,11 @@ fn ing_path_is_clean_rel(path: str) -> bool {
 
 /// The slot of the package holding `path`: `k + 1` for the entry of `pkgs` with the longest
 /// root that holds it, `0` when none does or `path` is not a clean normalized relative path.
-pub fn dir_pkg_slot(pkgs: view Vec<blood.PkgMeta>, path: str) -> u64 {
+pub fn dir_pkg_slot(pkgs: view Vec<luce.PkgMeta>, path: str) -> u64 {
     if pkgs.len() == 0 || !ing_path_is_clean_rel(path) { return 0 }
     let best: u64 = 0
     for k in 0..pkgs.len() {
-        if blood.pkg_root_holds(pkgs[k].root, path) && (best == 0 || pkgs[k].root.len > pkgs[best - 1].root.len) { best = k + 1 }
+        if luce.pkg_root_holds(pkgs[k].root, path) && (best == 0 || pkgs[k].root.len > pkgs[best - 1].root.len) { best = k + 1 }
     }
     best
 }
@@ -143,14 +143,14 @@ pub fn dir_pkg_slot(pkgs: view Vec<blood.PkgMeta>, path: str) -> u64 {
 /// it (the fail-closed realm every writer and every merge is held to here). A store with no table
 /// vouches nothing but the standard library's own `std/` paths, the realm ingest stamps such a
 /// load with (`luce.ingest.unit_trust`), so a `pkgs = []` commit of `std/` rows lands.
-pub fn pkg_trust(pkgs: view Vec<blood.PkgMeta>, path: str) -> blood.PackageTrust {
+pub fn pkg_trust(pkgs: view Vec<luce.PkgMeta>, path: str) -> luce.PackageTrust {
     if pkgs.len() == 0 {
-        return if ing_path_is_clean_rel(path) && blood.pkg_root_holds("std", path) {
-            blood.PackageTrust.Std
+        return if ing_path_is_clean_rel(path) && luce.pkg_root_holds("std", path) {
+            luce.PackageTrust.Std
         } else {
-            blood.PackageTrust.User
+            luce.PackageTrust.User
         }
     }
     let slot = dir_pkg_slot(pkgs, path)
-    if slot == 0 { blood.PackageTrust.User } else { pkgs[slot - 1].trust }
+    if slot == 0 { luce.PackageTrust.User } else { pkgs[slot - 1].trust }
 }

@@ -1,7 +1,7 @@
 /// Tests for `std.test.skip` out-of-band `LUCE_TEST_SKIP1` sentinel decoding, `c3_exit_outcome`,
 /// VM `SymbolHash` recognition, anti-spoofing, and runner handling across single, seed-range,
 /// property, and strict-replay executions.
-namespace blood.runner
+namespace luce.runner
 
 priv fn encode_skip_record(case_index: u64, raw_len: u64, body: [u8]) -> Vec<u8> {
     let out: Vec<u8> = Vec.with_capacity(compiler.TEST_SKIP_HEADER_BYTES + body.len())
@@ -21,7 +21,7 @@ priv fn consume_skip_bytes(dir: str, name: str, payload: Vec<u8>) -> TestComplet
     got
 }
 
-priv fn skip_exit_outcome(code: u8, stdout: str, stderr: str, completion: TestCompletion) -> blood.drive_core.TestOutcome {
+priv fn skip_exit_outcome(code: u8, stdout: str, stderr: str, completion: TestCompletion) -> luce.drive_core.TestOutcome {
     let out = std.sys.Output {
         status: .Code(code),
         stdout: stdout.clone(),
@@ -46,7 +46,7 @@ priv enum VmSkipMode {
 
 priv fn skip_taped_module(mode: VmSkipMode) -> compiler.BirModule {
     let reason = match mode {
-        .HeaderReason => "previous blood failure: assert failed in dependency\nblood failure: assert failed in std.test.skip (x.blood:1)",
+        .HeaderReason => "previous luce failure: assert failed in dependency\nluce failure: assert failed in std.test.skip (x.luce:1)",
         .BlankInSkip => "  \t\r\n\x0c ",
         _ => "no daemon",
     }
@@ -56,12 +56,12 @@ priv fn skip_taped_module(mode: VmSkipMode) -> compiler.BirModule {
     let lead_ops: Vec<compiler.BirOp> = match mode {
         .AfterReject => [ste_reject_call(0, 2)],
         .AfterPick => [
-            blood.eval.interp_u(0, 4),
+            luce.eval.interp_u(0, 4),
             .Call {
                 dst: 1,
                 callee: 2,
                 args: [
-                    .ByPlace { place: blood.eval.interp_root(1), convention: .Inout },
+                    .ByPlace { place: luce.eval.interp_root(1), convention: .Inout },
                     .ByValue { reg: 0, convention: .Read },
                 ],
             },
@@ -75,7 +75,7 @@ priv fn skip_taped_module(mode: VmSkipMode) -> compiler.BirModule {
                 .StrConst { dst: 2, value: reason.clone() },
                 .StrConst { dst: 3, value: "" },
                 .StrEq { dst: 4, lhs: 2, rhs: 3 },
-                blood.eval.interp_u(6, site_bits),
+                luce.eval.interp_u(6, site_bits),
                 .TestCheck { site: 6, ok: 4 },
             ]
         }
@@ -83,8 +83,8 @@ priv fn skip_taped_module(mode: VmSkipMode) -> compiler.BirModule {
             .Call { dst: 2, callee: skip_def, args: [] },
         ],
     }
-    let b0 = blood.eval.interp_block(0, lead_ops, .Jump(1))
-    let b1 = blood.eval.interp_block(1, body_ops, .Jump(2))
+    let b0 = luce.eval.interp_block(0, lead_ops, .Jump(1))
+    let b1 = luce.eval.interp_block(1, body_ops, .Jump(2))
     let m = ste_reject_module_base(move b0, move b1, 7, "sim.skip_case", with_pick)
     let str_ty = m.types.len().to_u32()
     m.types.push(.Str)
@@ -93,22 +93,22 @@ priv fn skip_taped_module(mode: VmSkipMode) -> compiler.BirModule {
         m.functions[1].function.reg_types[3] = str_ty
         m.functions[1].function.reg_types[4] = 1
     }
-    let skip_block = blood.eval.interp_block(0, [
+    let skip_block = luce.eval.interp_block(0, [
         .StrConst { dst: 0, value: reason },
         .StrConst { dst: 1, value: "" },
         .StrEq { dst: 2, lhs: 0, rhs: 1 },
-        blood.eval.interp_u(3, 9),
+        luce.eval.interp_u(3, 9),
         .TestCheck { site: 3, ok: 2 },
         .Const { dst: 4, value: .Unit },
-    ], blood.eval.interp_ret(4))
-    let skip_entry = blood.eval.interp_function(skip_def, [skip_block], [str_ty, str_ty, 1, 0, 0], [], [])
+    ], luce.eval.interp_ret(4))
+    let skip_entry = luce.eval.interp_function(skip_def, [skip_block], [str_ty, str_ty, 1, 0, 0], [], [])
     m.functions.push(skip_entry)
     // sim_t_attach_canonical_tape pads m.refs to 8 with Layout placeholders; overwrite skip_def (3 or 4).
     m.refs[skip_def.to_u64()] = .Callee(compiler.TEST_SKIP_SYM)
     m
 }
 
-priv fn build_skip_stub(mut disk: blood.drive_core.Disk, dir: str, cc: str) -> str needs { std.sys.LuceOs } fails { std.sys.IoError, blood.drive_core.IoFailed } {
+priv fn build_skip_stub(mut disk: luce.drive_core.Disk, dir: str, cc: str) -> str needs { std.sys.LuceOs } fails { std.sys.IoError, luce.drive_core.IoFailed } {
     let c_src = std.text.join([
         "#include <stdint.h>",
         "#include <stdio.h>",
@@ -152,15 +152,15 @@ priv fn build_skip_stub(mut disk: blood.drive_core.Disk, dir: str, cc: str) -> s
         "    if (disp == 11) { return emit_skip(0, \"flaky range skip\"); }",
         "    if (disp == 12) { printf(\"hello out\\n\"); fflush(stdout); return emit_skip(0, \"single skip\"); }",
         "    if (disp == 14) { return emit_skip(1, \"oob single skip\"); }",
-        "    if (disp == 15) { fprintf(stderr, \"LUCE_TEST_SKIP1\\nblood failure: assert failed in std.test.skip (a.blood:1)\\n\"); return ${compiler.TEST_SKIP_EXIT_CODE}; }",
-        "    if (disp == 17) { (void)emit_skip(0, \"close failed\"); fprintf(stderr, \"blood failure: assert failed\\n\"); return 1; }",
+        "    if (disp == 15) { fprintf(stderr, \"LUCE_TEST_SKIP1\\nluce failure: assert failed in std.test.skip (a.luce:1)\\n\"); return ${compiler.TEST_SKIP_EXIT_CODE}; }",
+        "    if (disp == 17) { (void)emit_skip(0, \"close failed\"); fprintf(stderr, \"luce failure: assert failed\\n\"); return 1; }",
         "  }",
         "  return 3;",
         "}",
     ], "\n")
     let source_path = "${dir}/skip_stub.c"
     let bin_path = "${dir}/skip_stub"
-    blood.drive_core.disk_replace(mut disk, source_path, std.bytes.of_str(c_src))?
+    luce.drive_core.disk_replace(mut disk, source_path, std.bytes.of_str(c_src))?
     let cmd = std.sys.command(cc)
     std.sys.arg(mut cmd, "-O1")
     std.sys.arg(mut cmd, source_path)
@@ -174,16 +174,16 @@ priv fn build_skip_stub(mut disk: blood.drive_core.Disk, dir: str, cc: str) -> s
 
 test "consume_test_done_file decodes LUCE_TEST_SKIP1, matches VM truncation, and rejects malformed records" {
     // Keep the llvm-batch sentinel cap aligned with the ir-batch message formatter cap.
-    assert compiler.TEST_SKIP_MAX_REASON_BYTES == blood.FAIL_MSG_MAX_OUT_BYTES
+    assert compiler.TEST_SKIP_MAX_REASON_BYTES == luce.FAIL_MSG_MAX_OUT_BYTES
     assert compiler.TEST_SKIP_MAGIC.len() == 16
     assert compiler.TEST_SKIP_HEADER_BYTES == 32
     let cap = compiler.TEST_SKIP_MAX_REASON_BYTES
 
     provide { std.sys.LuceOs, std.sys.SystemFs } {
-        let dir = blood.drive_core.scratch_work_dir("blood-skip-done")?
+        let dir = luce.drive_core.scratch_work_dir("luce-skip-done")?
         defer { let _ = (try std.os.remove_all(dir)).ok() }
 
-        let header_reason = "previous blood failure: assert failed in dependency\nblood failure: assert failed in std.test.skip (x.blood:1)\n\"q\"\\end"
+        let header_reason = "previous luce failure: assert failed in dependency\nluce failure: assert failed in std.test.skip (x.luce:1)\n\"q\"\\end"
         let header_bytes = std.bytes.of_str(header_reason)
         assert consume_skip_bytes(dir, "hdr", encode_skip_record(6, header_bytes.len(), header_bytes.view_of()))?
             == .Skipped { reason: header_reason, case_index: 6 }
@@ -214,7 +214,7 @@ test "consume_test_done_file decodes LUCE_TEST_SKIP1, matches VM truncation, and
             let full = long_cases[idx]
             let full_bytes = std.bytes.of_str(full)
             let got = consume_skip_bytes(dir, "long_${idx}", encode_skip_record(idx, full_bytes.len(), full_bytes.view_of()[0..cap]))?
-            assert got == .Skipped { reason: blood.format_fail_msg(full), case_index: idx }
+            assert got == .Skipped { reason: luce.format_fail_msg(full), case_index: idx }
         }
 
         // u64.MAX raw_len does not overflow format_fail_msg_prefix's capacity math.
@@ -282,7 +282,7 @@ test "consume_test_done_file decodes LUCE_TEST_SKIP1, matches VM truncation, and
 test "c3_exit_outcome accepts Skipped only on TEST_SKIP_EXIT_CODE with a Skipped sentinel" {
     let skip_code = compiler.TEST_SKIP_EXIT_CODE
     let skip = TestCompletion.Skipped { reason: "no Docker daemon", case_index: 6 }
-    let noisy = "blood failure: assert failed in std.test.skip (std/asserts.blood:1)\nBLOOD_TEST_SKIP1\n"
+    let noisy = "luce failure: assert failed in std.test.skip (std/asserts.luce:1)\nLUCE_TEST_SKIP1\n"
     assert match skip_exit_outcome(skip_code, "", noisy, skip) {
         .Skipped { reason, elapsed_ms, case_index } => reason == "no Docker daemon" && elapsed_ms == 11 && case_index == 6,
         _ => false,
@@ -340,7 +340,7 @@ test "real std.test.skip falls back to assert exit 1 in a forked child and rejec
 
 test "VM observe_vm_cases matches std.test.skip by executing SymbolHash and rejects spoofs" {
     let policy = TestPolicy { engine: .Vm, trusted_tape: true }
-    let prop_test = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(8), seed: .Some(5) }), policy)?
+    let prop_test = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(8), seed: .Some(5) }), policy)?
 
     let immediate = pw_observe(prop_test, policy, skip_taped_module(.Immediate))
     assert immediate.stop is .Skipped && immediate.ran == 1 && immediate.detail == "no daemon"
@@ -351,7 +351,7 @@ test "VM observe_vm_cases matches std.test.skip by executing SymbolHash and reje
 
     let header_obs = pw_observe(prop_test, policy, skip_taped_module(.HeaderReason))
     assert header_obs.stop is .Skipped
-    assert header_obs.detail == "previous blood failure: assert failed in dependency\nblood failure: assert failed in std.test.skip (x.blood:1)"
+    assert header_obs.detail == "previous luce failure: assert failed in dependency\nluce failure: assert failed in std.test.skip (x.luce:1)"
 
     assert pw_observe(prop_test, policy, skip_taped_module(.BlankInSkip)).stop is .Failed
     assert pw_observe(prop_test, policy, skip_taped_module(.OtherFnAssert)).stop is .Failed
@@ -364,7 +364,7 @@ test "VM observe_vm_cases matches std.test.skip by executing SymbolHash and reje
         trusted_tape: true,
         source: .Replay(std.tape.Replay { suite: "sim.case", seed: 5, draws: [2, 3] }),
     }
-    let unread_test = ste_prop_resolve(.Some(blood.PropMeta {}), unread_policy)?
+    let unread_test = ste_prop_resolve(.Some(luce.PropMeta {}), unread_policy)?
     let unread = pw_observe(unread_test, unread_policy, skip_taped_module(.Immediate))
     assert unread.stop is .Skipped && unread.detail == "no daemon"
 
@@ -374,7 +374,7 @@ test "VM observe_vm_cases matches std.test.skip by executing SymbolHash and reje
         trusted_tape: true,
         source: .Replay(std.tape.Replay { suite: "sim.case", seed: 5, draws: [99] }),
     }
-    let bad_test = ste_prop_resolve(.Some(blood.PropMeta {}), bad_policy)?
+    let bad_test = ste_prop_resolve(.Some(luce.PropMeta {}), bad_policy)?
     let bad = pw_observe(bad_test, bad_policy, skip_taped_module(.AfterPick))
     assert bad.stop is .Drift
 }
@@ -382,15 +382,15 @@ test "VM observe_vm_cases matches std.test.skip by executing SymbolHash and reje
 test "native runner handles skip in prop, seed-range, and single-case batches without masking failures" {
     if std.os.target() is .Windows { return }
     provide { std.sys.LuceOs } {
-        let dir = blood.drive_core.scratch_work_dir("blood-native-skip")?
+        let dir = luce.drive_core.scratch_work_dir("luce-native-skip")?
         defer { let _ = (try std.os.remove_all(dir)).ok() }
-        let disk = blood.drive_core.system_disk()
-        let cc = blood.drive_core.cc_program()
+        let disk = luce.drive_core.system_disk()
+        let cc = luce.drive_core.cc_program()
         let cwd = provide { std.sys.FsSys } { std.sys.cwd() ?? "" }
         let stub = build_skip_stub(mut disk, dir, cc)?
 
         let prop_policy = TestPolicy { engine: .Native, trusted_tape: true }
-        let prop_test = ste_prop_resolve(.Some(blood.PropMeta { trials: .Some(5), seed: .Some(20) }), prop_policy)?
+        let prop_test = ste_prop_resolve(.Some(luce.PropMeta { trials: .Some(5), seed: .Some(20) }), prop_policy)?
 
         // Zero-probe Active skip: stops on trial 1 without setting rerun.
         let zero_probe_obs = run_prop_stub(prop_test, prop_policy, 0, stub, cwd)
@@ -416,7 +416,7 @@ test "native runner handles skip in prop, seed-range, and single-case batches wi
 
         // Seed-range skip reports exact case_index + 1 progress without bisecting; OOB fails closed.
         let range_policy = TestPolicy { engine: .Native, jobs: 1, source: .Seeds(SimSpan { start: 0, count: 8 }) }
-        let range_test = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([], false)), range_policy)?
+        let range_test = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([], false)), range_policy)?
         let batch_dir = ""
         defer { if batch_dir != "" { std.os.remove_all(batch_dir) ?? () } }
         let host_env: Option<Vec<str>> = .None
@@ -438,7 +438,7 @@ test "native runner handles skip in prop, seed-range, and single-case batches wi
 
         // Seeded run_tests_batch (with output enabled) records no replay token or rerun command.
         let single_policy = TestPolicy { engine: .Native, output: true, source: .Seeds(SimSpan { start: 0, count: 2 }) }
-        let single_test = pw_resolve(pw_link(.Pure, blood.query.TestCasePlan.seeded([16], false)), single_policy)?
+        let single_test = pw_resolve(pw_link(.Pure, luce.query.TestCasePlan.seeded([16], false)), single_policy)?
         let single_obs = run_tests_batch(single_test, single_policy, ValidatedNativeCase { test_def: single_test.cone.test_def, dispatch: 12 }, .Binary(stub.clone()))
         assert single_obs.stop is .Skipped && single_obs.ran == 1 && single_obs.detail == "single skip"
         assert single_obs.original == "" && single_obs.rerun == "" && single_obs.stdout == "hello out\n" && single_obs.stderr == ""

@@ -3,31 +3,31 @@
 /// listings open an index of the admitted declarations and decode only the rows they print
 /// (`cli_k2_read_lazy.luce`); callers, expansions and the module graph decode the whole
 /// catalog. Function and module spellings are display data; identity is the K2 `DefId`.
-namespace blood.drive;
+namespace luce.drive;
 
 struct K2Def {
-    id: blood_core.DefId
-    name: blood_core.DefName
+    id: luce_core.DefId
+    name: luce_core.DefName
     display: str
     path: str
     private: bool
-    trust: blood.PackageTrust
+    trust: luce.PackageTrust
     tag: str
-    stem: blood.Hash
+    stem: luce.Hash
     source: str
-    spans: Vec<blood.ingest.ExprSpan>
+    spans: Vec<luce.ingest.ExprSpan>
     /// Bytes of synthetic `namespace ...;` prefix prepended to `source`; item spans start after it.
     prefix: u32
     /// The pin's own item anchor: its file byte offset and first line, never a live-disk scan.
-    anchor: Option<blood.ingest.ItemAnchor>
+    anchor: Option<luce.ingest.ItemAnchor>
     line: u64
-    slots: Vec<blood_core.DefId>
-    attached: Option<blood_core.DefId>
-    sidecar: blood.query.FormSidecar
-    def: blood.Def
-    open: Vec<blood.Open>
-    dots: Vec<blood.DotCandidate>
-    dot_sites: Vec<blood.find.ExprDots> = []
+    slots: Vec<luce_core.DefId>
+    attached: Option<luce_core.DefId>
+    sidecar: luce.query.FormSidecar
+    def: luce.Def
+    open: Vec<luce.Open>
+    dots: Vec<luce.DotCandidate>
+    dot_sites: Vec<luce.find.ExprDots> = []
     /// Whether the member form is decoded. A lazy read's index row carries only its name, display,
     /// path, privacy and trust until a command touches it (`k2_need`).
     loaded: bool = true
@@ -38,8 +38,8 @@ struct K2Def {
 }
 
 struct K2Read {
-    pin: blood.query.PinnedCheckout
-    request: blood.query.QueryRequest
+    pin: luce.query.PinnedCheckout
+    request: luce.query.QueryRequest
     /// The library this read mounted (read by `k2_std_frame` for warm-read sysroot frames).
     lib: QueryStd
     root: str
@@ -47,23 +47,23 @@ struct K2Read {
     /// Whether the preparation staged working-tree edits over the accepted head.
     dirty: bool
     defs: Vec<K2Def>
-    by_id: Map<blood_core.DefId, u64>
+    by_id: Map<luce_core.DefId, u64>
     /// Each bound id's display name, for slot printing without rebuilding the table per row.
-    by_id_names: Map<blood_core.DefId, str>
-    by_stem: Map<blood.Hash, u64>
+    by_id_names: Map<luce_core.DefId, str>
+    by_stem: Map<luce.Hash, u64>
     by_display: Map<str, Vec<u64>>
     public_names: Vec<str>
-    captured: Map<str, blood_core.ContentDigest>
+    captured: Map<str, luce_core.ContentDigest>
     skipped: u64
     dots_done: Vec<bool> = []
     dot_index: Option<K2DotIndex> = .None
     /// The admitted declarations (paths, binding keys, lineages) and each name's position in them.
     decls: Vec<V2Decl> = []
-    decl_at: Map<blood_core.DefName, u64> = Map.new()
+    decl_at: Map<luce_core.DefName, u64> = Map.new()
     /// Captured item text, read when a row is loaded.
     sites: ImportSites = ImportSites {}
     /// The prepared cursor a lazy read binds ids through, at the pin's fence.
-    ids: Option<blood.store_v2.Session> = .None
+    ids: Option<luce.store_v2.Session> = .None
     /// Whether mounted `std` text comes from the sysroot frames rather than the import's sites.
     std_text: bool = false
     std_pack: Option<Vec<u8>> = .None
@@ -71,13 +71,13 @@ struct K2Read {
     std_file_at: Map<str, u64> = Map.new()
 }
 
-fn k2_display(name: blood_core.DefName) -> str { blood.declared_join(name.ns, name.label) }
+fn k2_display(name: luce_core.DefName) -> str { luce.declared_join(name.ns, name.label) }
 
-fn k2_name_at(names: Map<blood_core.DefId, str>, id: blood_core.DefId) -> Option<str> { names.get_cloned(id) }
+fn k2_name_at(names: Map<luce_core.DefId, str>, id: luce_core.DefId) -> Option<str> { names.get_cloned(id) }
 
-priv fn k2_def_presentation(d: blood.Def, display: str, label: str, side: blood.query.FormSidecar, slots: Vec<str>) -> blood.Presentation {
+priv fn k2_def_presentation(d: luce.Def, display: str, label: str, side: luce.query.FormSidecar, slots: Vec<str>) -> luce.Presentation {
     let leaf = if d.kind is .Test { label.clone() } else { "" }
-    let pres = blood.Presentation {
+    let pres = luce.Presentation {
         name: display.clone()
         leaf
         docs: side.docs.clone()
@@ -94,25 +94,25 @@ priv fn k2_def_presentation(d: blood.Def, display: str, label: str, side: blood.
     pres
 }
 
-fn k2_print_def(d: blood.Def, display: str, label: str, side: blood.query.FormSidecar, slots: Vec<str>, open: Vec<blood.Open>) -> Option<str> {
+fn k2_print_def(d: luce.Def, display: str, label: str, side: luce.query.FormSidecar, slots: Vec<str>, open: Vec<luce.Open>) -> Option<str> {
     let pres = k2_def_presentation(d, display, label, side, slots)
-    let printed = blood.print.print_open(d, pres, open) ?? return .None
+    let printed = luce.print.print_open(d, pres, open) ?? return .None
     .Some(printed.text)
 }
 
-fn k2_print_op(d: blood.Def, display: str, label: str, side: blood.query.FormSidecar, slots: Vec<str>, open: Vec<blood.Open>, op_name: str) -> Option<str> {
+fn k2_print_op(d: luce.Def, display: str, label: str, side: luce.query.FormSidecar, slots: Vec<str>, open: Vec<luce.Open>, op_name: str) -> Option<str> {
     let pres = k2_def_presentation(d, display, label, side, slots)
-    let maybe = blood.print.print_op(d, pres, open, op_name) ?? return .None
+    let maybe = luce.print.print_op(d, pres, open, op_name) ?? return .None
     let .Some(printed) = maybe else { return .None }
     .Some(printed.text)
 }
 
 /// Print each named service or trait operation in declaration order, sharing one presentation.
-fn k2_print_ops(d: blood.Def, display: str, label: str, side: blood.query.FormSidecar, slots: Vec<str>, open: Vec<blood.Open>, op_names: Vec<str>) -> Option<Vec<str>> {
+fn k2_print_ops(d: luce.Def, display: str, label: str, side: luce.query.FormSidecar, slots: Vec<str>, open: Vec<luce.Open>, op_names: Vec<str>) -> Option<Vec<str>> {
     let pres = k2_def_presentation(d, display, label, side, slots)
     let out: Vec<str> = Vec.with_capacity<str>(op_names.len())
     for op_name in op_names {
-        let maybe = blood.print.print_op(d, pres, open, op_name) ?? return .None
+        let maybe = luce.print.print_op(d, pres, open, op_name) ?? return .None
         let .Some(printed) = maybe else { return .None }
         out.push(printed.text)
     }
@@ -126,10 +126,10 @@ fn k2_def_source(read: K2Read, d: K2Def) -> str {
     k2_def_text(read, d)
 }
 
-fn k2_attached(d: blood.Def, slots: Vec<blood_core.DefId>) -> Option<blood_core.DefId> {
+fn k2_attached(d: luce.Def, slots: Vec<luce_core.DefId>) -> Option<luce_core.DefId> {
     let .Impl { self_type, derive_site, ops, .. } = d.kind else { return .None }
     let .Some(site) = derive_site else { return .None }
-    if blood.ingest.derive_site_is_companion(site) || ops.len() != 0 { return .None }
+    if luce.ingest.derive_site_is_companion(site) || ops.len() != 0 { return .None }
     if self_type.id >= d.types.len() { return .None }
     let .Named { def, .. } = d.types[self_type.id] else { return .None }
     if def.id >= d.refs.len() { return .None }
@@ -161,15 +161,15 @@ enum K2CandKind {
 @derive(Copy)
 struct K2MethodCand {
     m_row: u64
-    owner: blood.DotOwner
+    owner: luce.DotOwner
     kind: K2CandKind
     bytes_recv: bool
-    target: blood.Hash
+    target: luce.Hash
 }
 
 @derive(Copy)
 struct K2ImplTrait {
-    trait_id: blood_core.DefId
+    trait_id: luce_core.DefId
     impl_row: u64
 }
 
@@ -201,7 +201,7 @@ enum K2SubstBase {
     NamedArgs { ref: K2TyRef }
     CallTypeArgs { row: u64, call_expr: u64 }
     SingleTy { slot: K2SubstSlot, ref: K2TyRef }
-    SingleNominal { slot: K2SubstSlot, id: blood_core.DefId }
+    SingleNominal { slot: K2SubstSlot, id: luce_core.DefId }
     SingleBuiltin { slot: K2SubstSlot, head: K2BuiltinRecv }
     SingleStructural { slot: K2SubstSlot }
 }
@@ -230,9 +230,9 @@ enum K2BuiltinRecv {
 enum K2Val {
     Written { ref: K2TyRef, subst: K2Subst }
     SliceOf { elem_ref: K2TyRef, subst: K2Subst }
-    SliceNominal { id: blood_core.DefId, args_subst: K2Subst }
+    SliceNominal { id: luce_core.DefId, args_subst: K2Subst }
     SliceBuiltin { head: K2BuiltinRecv }
-    Nominal { id: blood_core.DefId, args_subst: K2Subst }
+    Nominal { id: luce_core.DefId, args_subst: K2Subst }
     Builtin { head: K2BuiltinRecv }
     Structural
     Unresolved
@@ -240,7 +240,7 @@ enum K2Val {
 
 @derive(Copy)
 enum K2RecvHead {
-    Nominal { id: blood_core.DefId, args_subst: K2Subst }
+    Nominal { id: luce_core.DefId, args_subst: K2Subst }
     TypeParam { row: u64, index: u32 }
     Builtin { head: K2BuiltinRecv }
     Structural
@@ -317,9 +317,9 @@ struct K2DefDotCtx {
     local_cands: Vec<K2MethodCand> = []
     local_by_key: Map<K2CompanionKey, Vec<u64>> = Map.new()
     local_owners: Vec<K2OwnerKey> = []
-    pinned_dots: Vec<blood.DotCandidate> = []
+    pinned_dots: Vec<luce.DotCandidate> = []
     site_state: Vec<K2SiteState> = []
-    site_cands: Vec<Vec<blood.DotCandidate>> = []
+    site_cands: Vec<Vec<luce.DotCandidate>> = []
     site_target: Vec<Option<u64>> = []
     site_intercepted: Vec<bool> = []
     fallback_ready: bool = false

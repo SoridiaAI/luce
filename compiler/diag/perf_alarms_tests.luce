@@ -1,7 +1,7 @@
 /// Pure unit tests for `perf_alarms`: threshold boundaries, host cache disable rules, alarm
 /// order, JSON omission, single-line warnings, and `LUCE_PERF_WARN` stderr output through
 /// `Stdio.Capture`. No environment writes, files, or real stderr.
-namespace blood.diag;
+namespace luce.diag;
 
 priv fn pa_valid_json(text: str) -> bool {
     try { let _ = std.json.decode<std.json.Value>(text)?; true } catch { std.json.Bad { .. } => false }
@@ -22,7 +22,7 @@ priv fn pa_rec0(move verb: str, move argv: Vec<str>) -> CallRecord {
             branch: "main"
             start_ns: 0u64
         }
-        compiler: blood.drive_core.short_hash(blood.zero_hash())
+        compiler: luce.drive_core.short_hash(luce.zero_hash())
         mode: Option<str>.None
         exit: 0u8
         wall_ms: 0u64
@@ -92,9 +92,9 @@ priv fn pa_tel(perf_warn: bool) -> CallTelemetry {
     }
 }
 
-priv fn pa_profile_both() -> blood.drive_core.RunProfile {
-    let prof = blood.drive_core.RunProfile.on(0u64)
-    blood.drive_core.RunProfile.add_emit(mut prof, blood.drive_core.EmitProfile { compiled: 21u64, obj_host_hits: 0u64, obj_host_misses: 0u64 })
+priv fn pa_profile_both() -> luce.drive_core.RunProfile {
+    let prof = luce.drive_core.RunProfile.on(0u64)
+    luce.drive_core.RunProfile.add_emit(mut prof, luce.drive_core.EmitProfile { compiled: 21u64, obj_host_hits: 0u64, obj_host_misses: 0u64 })
     prof
 }
 
@@ -156,9 +156,9 @@ test "perf_alarms: host_obj_bypass firing, boundaries, and disable rules" {
     assert pa_bypass("test", ["test", "-k", "--frozen"], [], 21u64, 0u64, 0u64)
     assert pa_bypass("build", ["build", "-o", "--frozen"], [], 21u64, 0u64, 0u64)
     assert pa_bypass("run", ["run", "app.main", "--", "--frozen"], [], 21u64, 0u64, 0u64)
-    assert pa_bypass("run", ["script.blood", "--frozen"], [], 21u64, 0u64, 0u64)
-    assert !pa_bypass("run", ["run", "script.blood", "--frozen"], [], 50u64, 0u64, 0u64)
-    assert pa_bypass("run", ["run", "script.blood", "--", "--frozen"], [], 21u64, 0u64, 0u64)
+    assert pa_bypass("run", ["script.luce", "--frozen"], [], 21u64, 0u64, 0u64)
+    assert !pa_bypass("run", ["run", "script.luce", "--frozen"], [], 50u64, 0u64, 0u64)
+    assert pa_bypass("run", ["run", "script.luce", "--", "--frozen"], [], 21u64, 0u64, 0u64)
     // emit_receipt_oracle disables the host cache on every emit path, including test.
     assert !pa_bypass("test", ["test"], ["LUCE_VERIFY=1"], 50u64, 0u64, 0u64)
     assert !pa_bypass("test", ["test"], ["LUCE_VERIFY=full"], 50u64, 0u64, 0u64)
@@ -217,15 +217,15 @@ test "perf_alarms: call_redact_argv_for edge cases and argv-preserving bypass su
     assert r_twice == ["build", "--db", "--", "--", "<redacted>"]
     assert call_redact_argv_for("build", move r_twice) == ["build", "--db", "--", "--", "<redacted>"]
     assert call_redact_argv_for("profile", ["profile", "--profdata", "--", "--frozen", "--", "secret"]) == ["profile", "--profdata", "--", "--frozen", "--", "<redacted>"]
-    assert call_redact_argv_for("run", ["run", "app.blood", "--profdata", "--", "secret"]) == ["run", "app.blood", "--profdata", "--", "<redacted>"]
+    assert call_redact_argv_for("run", ["run", "app.luce", "--profdata", "--", "secret"]) == ["run", "app.luce", "--profdata", "--", "<redacted>"]
     assert call_redact_argv_for("build", ["build", "--db", "--db", "--", "secret"]) == ["build", "--db", "--db", "--", "<redacted>"]
     assert call_redact_argv_for("build", ["build", "--", "--db", "--", "secret"]) == ["build", "--", "<redacted>"]
 
     let t_db = call_begin_with(["build", "--db", "--", "--frozen"], "build", "--", "main", false, Option<str>.None, true)
     assert t_db.argv == ["build", "--db", "--", "--frozen"]
-    let obj_prof = blood.drive_core.RunProfile.on(0u64)
-    blood.drive_core.RunProfile.add_emit(mut obj_prof, blood.drive_core.EmitProfile { compiled: 50u64, obj_host_hits: 0u64, obj_host_misses: 0u64 })
-    if call_finish_at(mut t_db, 0u8, 0u64, obj_prof, blood.zero_hash()) is .Some(rec) {
+    let obj_prof = luce.drive_core.RunProfile.on(0u64)
+    luce.drive_core.RunProfile.add_emit(mut obj_prof, luce.drive_core.EmitProfile { compiled: 50u64, obj_host_hits: 0u64, obj_host_misses: 0u64 })
+    if call_finish_at(mut t_db, 0u8, 0u64, obj_prof, luce.zero_hash()) is .Some(rec) {
         assert rec.alarms.len() == 0u64
     } else {
         assert false
@@ -288,8 +288,8 @@ test "perf_alarms: LUCE_PERF_WARN works without LUCE_CALLS and writes at most on
 
     provide { std.sys.Stdio.Capture } {
         let t1 = pa_tel(true)
-        call_finish_at_with_stdio(mut t1, 0u8, 2000000000u64, pa_profile_both(), blood.zero_hash())
-        call_finish_at_with_stdio(mut t1, 0u8, 3000000000u64, pa_profile_both(), blood.zero_hash())
+        call_finish_at_with_stdio(mut t1, 0u8, 2000000000u64, pa_profile_both(), luce.zero_hash())
+        call_finish_at_with_stdio(mut t1, 0u8, 3000000000u64, pa_profile_both(), luce.zero_hash())
         let err: str = std.sys.Stdio.Capture.stderr_text()?
         assert err.ends_with("\n")
         assert err.contains("perf warning: build (2000ms): stage_unexplained, host_obj_bypass")
@@ -302,23 +302,23 @@ test "perf_alarms: LUCE_PERF_WARN works without LUCE_CALLS and writes at most on
     }
     provide { std.sys.Stdio.Capture } {
         let t2 = pa_tel(false)
-        call_finish_at_with_stdio(mut t2, 0u8, 2000000000u64, pa_profile_both(), blood.zero_hash())
+        call_finish_at_with_stdio(mut t2, 0u8, 2000000000u64, pa_profile_both(), luce.zero_hash())
         assert std.sys.Stdio.Capture.stderr_text()? == ""
     }
     provide { std.sys.Stdio.Capture } {
         let t3 = pa_tel(true)
-        call_finish_at_with_stdio(mut t3, 0u8, 500000000u64, blood.drive_core.RunProfile.off(), blood.zero_hash())
+        call_finish_at_with_stdio(mut t3, 0u8, 500000000u64, luce.drive_core.RunProfile.off(), luce.zero_hash())
         assert std.sys.Stdio.Capture.stderr_text()? == ""
     }
 
     let t_off = pa_tel(false)
-    match call_finish_at(mut t_off, 0u8, 2000000000u64, pa_profile_both(), blood.zero_hash()) {
+    match call_finish_at(mut t_off, 0u8, 2000000000u64, pa_profile_both(), luce.zero_hash()) {
         .Some(rec_off) => assert rec_off.alarms.len() == 2u64
         .None => assert false
     }
 
     let done = pa_tel(true)
-    let out = CallTelemetry.finish_and(mut done, Rendered { text: "ok\n", code: 3u8 }, blood.drive_core.RunProfile.off(), blood.zero_hash())
+    let out = CallTelemetry.finish_and(mut done, Rendered { text: "ok\n", code: 3u8 }, luce.drive_core.RunProfile.off(), luce.zero_hash())
     assert out.code == 3u8
     assert out.text == "ok\n"
 }

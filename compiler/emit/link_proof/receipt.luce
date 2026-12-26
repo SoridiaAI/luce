@@ -1,6 +1,6 @@
 /// Race-free regular-file stamping, `OutputReceipt` capture, and lock-guarded
 /// output artifact verification for `link_proof.luce`.
-namespace blood.emit;
+namespace luce.emit;
 
 priv fn lp_stat_same_identity(st: std.sys.CStat, base: std.sys.CStat, check_mode: Option<u32>) -> bool {
     let sm = std.sys.stat_meta(st)
@@ -21,7 +21,7 @@ priv fn lp_stat_same_identity(st: std.sys.CStat, base: std.sys.CStat, check_mode
 /// so concurrent truncation or append fails closed. Callers own their own pre/post `fstat`/`lstat`
 /// identity checks.
 /// The `[u8]` view passed to `on_chunk` is only valid during the callback; the chunk buffer is cleared on the next read.
-priv fn emit_stream_output_fd(raw_fd: i32, len: u64, on_chunk: |[u8]|) -> Option<blood.Hash> needs { std.sys.LuceOs } {
+priv fn emit_stream_output_fd(raw_fd: i32, len: u64, on_chunk: |[u8]|) -> Option<luce.Hash> needs { std.sys.LuceOs } {
     let hasher = std.hash.Blake3.derive_key(OUTPUT_FILE_DOMAIN)
     let chunk = std.bytes.Bytes.with_capacity(OUTPUT_READ_CHUNK)
     let off: u64 = 0u64
@@ -45,7 +45,7 @@ priv fn emit_stream_output_fd(raw_fd: i32, len: u64, on_chunk: |[u8]|) -> Option
         std.os.Errno { .. } => return .None
     }
     if extra != 0u64 { return .None }
-    .Some(blood.hash_from_bytes(hasher.finish()))
+    .Some(luce.hash_from_bytes(hasher.finish()))
 }
 
 /// Read and hash a regular file without following symlinks, verifying `(dev, ino)` stability via
@@ -55,17 +55,17 @@ priv fn lp_stamp_regular_file_at(
     actual_path: str,
     logical_path: str,
     allow_empty: bool,
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
 ) -> Option<OutputFileStamp> needs { std.sys.LuceOs } {
     if !disk.is_system() {
-        let bytes = try { blood.drive_core.disk_read(mut disk, actual_path)? } catch {
+        let bytes = try { luce.drive_core.disk_read(mut disk, actual_path)? } catch {
             NotFound { .. } => return .None
-            blood.drive_core.IoFailed { .. } => return .None
+            luce.drive_core.IoFailed { .. } => return .None
         }
         if !allow_empty && bytes.len() == 0 { return .None }
         return .Some(OutputFileStamp {
             path: logical_path.clone(),
-            digest: blood.digest(OUTPUT_FILE_DOMAIN, bytes.view_of()),
+            digest: luce.digest(OUTPUT_FILE_DOMAIN, bytes.view_of()),
             mode: 0u32,
         })
     }
@@ -108,37 +108,37 @@ priv fn lp_stamp_regular_file_at(
 }
 
 /// Stamp one regular output file on disk (refusing symlinks, directories, FIFOs, and concurrent writes).
-pub fn stamp_output_file(path: str, mut disk: blood.drive_core.Disk) -> Option<OutputFileStamp> needs { std.sys.LuceOs } {
+pub fn stamp_output_file(path: str, mut disk: luce.drive_core.Disk) -> Option<OutputFileStamp> needs { std.sys.LuceOs } {
     lp_stamp_regular_file_at(path, path, true, mut disk)
 }
 
-priv fn lp_windows_stem(base: str, kind: blood.drive_core.LinkKind) -> str {
-    let shared = blood.drive_core.link_is_shared(kind)
+priv fn lp_windows_stem(base: str, kind: luce.drive_core.LinkKind) -> str {
+    let shared = luce.drive_core.link_is_shared(kind)
     let ext = if shared { ".dll" } else { ".exe" }
-    let raw = if blood.drive_core.ascii_ends_with_ignore_case(base, ext) {
+    let raw = if luce.drive_core.ascii_ends_with_ignore_case(base, ext) {
         base[0..(base.len() - ext.len())].clone()
     } else {
         base.clone()
     }
     if raw == "" {
-        if shared { "blood-lib" } else { "blood" }
+        if shared { "luce-lib" } else { "luce" }
     } else {
         raw
     }
 }
 
 priv fn lp_join_parent(parent: str, leaf: str) -> str {
-    if parent == "" { leaf } else { blood.drive_core.path_join_sep(parent, leaf) }
+    if parent == "" { leaf } else { luce.drive_core.path_join_sep(parent, leaf) }
 }
 
-priv fn lp_path_absent_on_disk(path: str, mut disk: blood.drive_core.Disk) -> bool needs { std.sys.LuceOs } {
+priv fn lp_path_absent_on_disk(path: str, mut disk: luce.drive_core.Disk) -> bool needs { std.sys.LuceOs } {
     if !disk.is_system() {
         return try {
-            let _ = blood.drive_core.disk_read(mut disk, path)?
+            let _ = luce.drive_core.disk_read(mut disk, path)?
             false
         } catch {
             NotFound { .. } => true
-            blood.drive_core.IoFailed { code, .. } => code == std.os.ENOENT || code == std.os.ENOTDIR
+            luce.drive_core.IoFailed { code, .. } => code == std.os.ENOENT || code == std.os.ENOTDIR
         }
     }
     let st = std.sys.zero_stat()
@@ -154,7 +154,7 @@ priv enum LpCompanionScope { Live, Staged }
 
 priv struct LpCompanionPlan {
     priv ok: bool
-    priv sidecars: blood.drive_core.PublishSidecars
+    priv sidecars: luce.drive_core.PublishSidecars
 }
 
 priv fn lp_stamp_optional_companion(
@@ -162,7 +162,7 @@ priv fn lp_stamp_optional_companion(
     dst_path: str,
     mut companions: Vec<OutputFileStamp>,
     mut absent: Vec<str>,
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
 ) -> LpOptionalStamp needs { std.sys.LuceOs } {
     if lp_stamp_regular_file_at(src_path, dst_path, false, mut disk) is .Some(stamp) {
         companions.push(stamp)
@@ -190,18 +190,18 @@ priv fn lp_stamp_optional_companion(
 /// [[capture_output_receipt]] sees only `LinkPlan` and passes none, so on Windows an unexpected
 /// sibling `.pdb` fails closed when `!keep_syms`.
 priv fn lp_plan_output_companions(
-    plan: blood.drive_core.LinkPlan,
-    knobs: blood.drive_core.LinkKnobs,
+    plan: luce.drive_core.LinkPlan,
+    knobs: luce.drive_core.LinkKnobs,
     src_out: str,
-    pdb_mode: blood.drive_core.WinPdbMode,
+    pdb_mode: luce.drive_core.WinPdbMode,
     scope: LpCompanionScope,
     mut companions: Vec<OutputFileStamp>,
     mut absent: Vec<str>,
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
 ) -> LpCompanionPlan needs { std.sys.LuceOs } {
-    let keep_syms = blood.drive_core.link_effective_keep_syms(plan, knobs, blood.drive_core.env_is_one("LUCE_KEEP_SYMS"))
+    let keep_syms = luce.drive_core.link_effective_keep_syms(plan, knobs, luce.drive_core.env_is_one("LUCE_KEEP_SYMS"))
     let retire_dsym = plan.target.is_apple() && !keep_syms
-    let sidecars = blood.drive_core.PublishSidecars { keep_syms, retire_dsym }
+    let sidecars = luce.drive_core.PublishSidecars { keep_syms, retire_dsym }
     let ok = true
     let live = scope is .Live
 
@@ -223,10 +223,10 @@ priv fn lp_plan_output_companions(
     }
 
     if plan.target.is_coff() {
-        let src_dir = blood.drive_core.path_parent_dir(src_out)
-        let dst_dir = blood.drive_core.path_parent_dir(plan.out_path)
-        let stem = lp_windows_stem(blood.drive_core.path_basename(plan.out_path), plan.kind)
-        if blood.drive_core.link_is_shared(plan.kind) {
+        let src_dir = luce.drive_core.path_parent_dir(src_out)
+        let dst_dir = luce.drive_core.path_parent_dir(plan.out_path)
+        let stem = lp_windows_stem(luce.drive_core.path_basename(plan.out_path), plan.kind)
+        if luce.drive_core.link_is_shared(plan.kind) {
             let src_lib = lp_join_parent(src_dir, "$stem.lib")
             let dst_lib = lp_join_parent(dst_dir, "$stem.lib")
             let status = lp_stamp_optional_companion(src_lib, dst_lib, mut companions, mut absent, mut disk)
@@ -234,9 +234,9 @@ priv fn lp_plan_output_companions(
                 ok = false
                 if live { return LpCompanionPlan { ok: false, sidecars } }
             }
-            sidecars.implib = .Some(blood.drive_core.StagedSidecar { tmp: src_lib, out: dst_lib, present: .Some(status is .Present) })
+            sidecars.implib = .Some(luce.drive_core.StagedSidecar { tmp: src_lib, out: dst_lib, present: .Some(status is .Present) })
         }
-        if pdb_mode is blood.drive_core.WinPdbMode.Managed {
+        if pdb_mode is luce.drive_core.WinPdbMode.Managed {
             let src_pdb = lp_join_parent(src_dir, "$stem.pdb")
             let dst_pdb = lp_join_parent(dst_dir, "$stem.pdb")
             let has_pdb = false
@@ -253,7 +253,7 @@ priv fn lp_plan_output_companions(
                 }
                 absent.push(dst_pdb.clone())
             }
-            sidecars.pdb = .Some(blood.drive_core.StagedSidecar { tmp: src_pdb, out: dst_pdb, present: .Some(has_pdb) })
+            sidecars.pdb = .Some(luce.drive_core.StagedSidecar { tmp: src_pdb, out: dst_pdb, present: .Some(has_pdb) })
         }
     } else if retire_dsym {
         let dsym_path = "${plan.out_path}.dSYM"
@@ -272,9 +272,9 @@ priv fn lp_plan_output_companions(
 /// `!keep_syms`; staged links with explicit `/PDB:` flags go through [[link_package_with_proof]].
 /// Luce manages no PDB for other COFF targets, so a `.pdb` beside their image is ignored.
 pub fn capture_output_receipt(
-    plan: blood.drive_core.LinkPlan,
+    plan: luce.drive_core.LinkPlan,
     header_path: Option<str>,
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
 ) -> Option<OutputReceipt> needs { std.sys.LuceOs } {
     let .Some(primary) = lp_stamp_regular_file_at(plan.out_path, plan.out_path, false, mut disk) else {
         return .None
@@ -291,7 +291,7 @@ pub fn capture_output_receipt(
         plan,
         plan.knobs,
         plan.out_path,
-        blood.drive_core.WinPdbMode.for_profile(plan.target.profile(), []),
+        luce.drive_core.WinPdbMode.for_profile(plan.target.profile(), []),
         .Live,
         mut companions,
         mut absent,
@@ -304,7 +304,7 @@ pub fn capture_output_receipt(
 priv fn lp_verify_output_unlocked(
     out_path: str,
     receipt: OutputReceipt,
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
 ) -> bool needs { std.sys.LuceOs } {
     if receipt.primary.path != out_path { return false }
     let .Some(now_primary) = lp_stamp_regular_file_at(out_path, out_path, false, mut disk) else { return false }
@@ -326,14 +326,14 @@ priv fn lp_verify_output_unlocked(
 pub fn verify_output_artifact(
     out_path: str,
     receipt: OutputReceipt,
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
 ) -> bool needs { std.sys.LuceOs } {
     if receipt.primary.path != out_path { return false }
     if !disk.is_system() {
         return lp_verify_output_unlocked(out_path, receipt, mut disk)
     }
     let lock = try {
-        blood.drive_core.link_acquire_publish_lock(out_path)?
+        luce.drive_core.link_acquire_publish_lock(out_path)?
     } catch {
         std.os.Errno { .. } => return false
     }

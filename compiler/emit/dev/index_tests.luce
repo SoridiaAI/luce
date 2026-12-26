@@ -1,10 +1,10 @@
-namespace blood.emit
+namespace luce.emit
 
-priv fn index_test_hash(seed: u64) -> blood.Hash {
-    blood.Hash { a: seed, b: seed * 5 + 3, c: seed * 11 + 7, d: seed * 17 + 13 }
+priv fn index_test_hash(seed: u64) -> luce.Hash {
+    luce.Hash { a: seed, b: seed * 5 + 3, c: seed * 11 + 7, d: seed * 17 + 13 }
 }
 
-priv fn index_test_receipt(scope: blood.Hash, kind: ShardKind, spec: blood.Hash, obj_name: str, bytes: [u8]) -> ObjReceipt {
+priv fn index_test_receipt(scope: luce.Hash, kind: ShardKind, spec: luce.Hash, obj_name: str, bytes: [u8]) -> ObjReceipt {
     ObjReceipt {
         scope,
         kind: obj_receipt_kind_tag(kind),
@@ -23,8 +23,8 @@ priv fn index_test_temp_dir(prefix: str) -> str needs { std.sys.LuceOs } fails {
 }
 
 priv fn index_test_open_stream(objs_dir: str, target: str, cc_path: str, out: str, emitter: compiler.UnitEmitterId) -> Option<DevStream> needs { std.sys.LuceOs } {
-    let roots = blood.query.RootSpec.Main(blood.ingest.Lineage { hi: 1, lo: 1 })
-    let stages = blood.drive_core.StageIds.ephemeral("dev-index-real-dir")
+    let roots = luce.query.RootSpec.Main(luce.ingest.Lineage { hi: 1, lo: 1 })
+    let stages = luce.drive_core.StageIds.ephemeral("dev-index-real-dir")
     let opts = ConductBuildOptions { target: target.clone(), objs_dir: objs_dir.clone(), cc_path: cc_path.clone() }
     dev_stream_for(roots, .Dev, opts, emitter, stages, out, false)
 }
@@ -39,9 +39,9 @@ priv fn index_test_backend_rejects(objs_dir: str, target: str, backend: DevBacke
 
 test "dev_stream_for refuses file, symlink, and dangling symlink stream directories" {
     provide { std.sys.LuceOs } {
-        let root = index_test_temp_dir("blood-dev-index-dir")?
+        let root = index_test_temp_dir("luce-dev-index-dir")?
         defer { std.os.remove_all(root) ?? () }
-        let emitter = compiler.unit_emitter_id(blood.Hash.def(index_test_hash(1)), "")?
+        let emitter = compiler.unit_emitter_id(luce.Hash.def(index_test_hash(1)), "")?
         let out = "$root/program"
         let cc_exe = std.os.self_path()?
         let missing_cc = "$root/missing-cc"
@@ -112,7 +112,7 @@ test "dev_stream_for refuses file, symlink, and dangling symlink stream director
 
 test "dev_image_backend fails closed on file and symlinked objs_dir" {
     provide { std.sys.LuceOs } {
-        let chosen: Option<(DevBackend, str)> = if std.os.linux() && blood.dev_x64.supported() {
+        let chosen: Option<(DevBackend, str)> = if std.os.linux() && luce.dev_x64.supported() {
             .Some((.X64, "x86_64-unknown-linux-gnu"))
         } else if std.os.macos() && (provide { std.sys.SystemEnv } { std.os.host_arch() == .Some(.Aarch64) }) {
             .Some((.Arm64, "aarch64-apple-darwin"))
@@ -120,7 +120,7 @@ test "dev_image_backend fails closed on file and symlinked objs_dir" {
             .None
         }
         let .Some((backend, target)) = chosen else { return }
-        let root = index_test_temp_dir("blood-dev-backend-dir")?
+        let root = index_test_temp_dir("luce-dev-backend-dir")?
         defer { std.os.remove_all(root) ?? () }
 
         let real_objs = "$root/real_objs"
@@ -146,7 +146,7 @@ test "dev_image_backend fails closed on file and symlinked objs_dir" {
 
 test "ObjectReceipts refuses empty, file, symlink, and dangling symlink directories" {
     provide { std.sys.LuceOs } {
-        let root = index_test_temp_dir("blood-rcpt-real-dir")?
+        let root = index_test_temp_dir("luce-rcpt-real-dir")?
         defer { std.os.remove_all(root) ?? () }
 
         let scope = index_test_hash(10)
@@ -203,7 +203,7 @@ test "ObjectReceipts refuses empty, file, symlink, and dangling symlink director
         assert link_pub_many.len() == 1
         assert !link_pub_many[0]
         assert !link_receipts.publish_shard_glue(glue_key, glue_frame.view_of())
-        let verified = Map.new<blood.Hash, str>()
+        let verified = Map.new<luce.Hash, str>()
         assert !obj_receipt_publish_shard_glue_cached(link_receipts, glue_key, glue_frame.view_of(), mut verified)
         assert verified.is_empty()
         assert link_receipts.load(key) is .None
@@ -274,7 +274,7 @@ test "ObjectReceipts refuses empty, file, symlink, and dangling symlink director
 
 test "ObjectReceipts rejects Windows-ambiguous object basenames" {
     provide { std.sys.LuceOs } {
-        let root = index_test_temp_dir("blood-rcpt-win-name")?
+        let root = index_test_temp_dir("luce-rcpt-win-name")?
         defer { std.os.remove_all(root) ?? () }
 
         let objs = "$root/objs"
@@ -287,7 +287,7 @@ test "ObjectReceipts rejects Windows-ambiguous object basenames" {
         let scope = index_test_hash(30)
         let kind = ShardKind.FnShard(ShardBucket.body(2))
         let names: Vec<str> = ["obj_a.o.", "obj_a.o ", "NUL.o", "con"]
-        let asks: Vec<(ShardKind, blood.Hash)> = []
+        let asks: Vec<(ShardKind, luce.Hash)> = []
         for i in 0..names.len() {
             let name = names[i]
             if !std.os.windows() {
@@ -482,7 +482,7 @@ priv fn index_test_probe_dev_lock(
 test "dev_lock uses non-blocking flock, retries WouldBlock, and propagates other lock errors" {
     if std.os.target() is .Wasm { return }
     provide { std.sys.LuceOs, std.sys.SystemFs } {
-        let root = index_test_temp_dir("blood-dev-lock-retry")?
+        let root = index_test_temp_dir("luce-dev-lock-retry")?
         defer { std.os.remove_all(root) ?? () }
         let stream = index_test_dev_stream("$root/plan", 101)
         let lock_path = "${stream.base}.lock"
@@ -523,7 +523,7 @@ test "dev_lock uses non-blocking flock, retries WouldBlock, and propagates other
 test "dev_lock rejects non-regular stat_fd and stat_fd errors without locking and closes fd" {
     if std.os.target() is .Wasm { return }
     provide { std.sys.LuceOs, std.sys.SystemFs } {
-        let root = index_test_temp_dir("blood-dev-lock-stat")?
+        let root = index_test_temp_dir("luce-dev-lock-stat")?
         defer { std.os.remove_all(root) ?? () }
         let stream = index_test_dev_stream("$root/plan", 102)
         let lock_path = "${stream.base}.lock"
@@ -589,7 +589,7 @@ test "dev_lock rejects non-regular stat_fd and stat_fd errors without locking an
 test "dev_lock_bounded times out on contention, closes fd, and acquires after release" {
     if std.os.target() is .Wasm { return }
     provide { std.sys.LuceOs, std.sys.SystemFs } {
-        let root = index_test_temp_dir("blood-dev-lock-timeout")?
+        let root = index_test_temp_dir("luce-dev-lock-timeout")?
         defer { std.os.remove_all(root) ?? () }
         let stream = index_test_dev_stream("$root/plan", 105)
         let lock_path = "${stream.base}.lock"

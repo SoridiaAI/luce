@@ -1,13 +1,13 @@
 /// Host-only inputs for a selected native image. Query products contain no
 /// file paths or tool processes, and emission never opens a workspace.
-namespace blood.drive;
+namespace luce.drive;
 
 fn qv2_target_triple(cmd: Command) -> str {
     match cmd {
         .Build { target, .. } if target != "" => resolve_cli_target(target)
         .Run { target, .. } if target != "" => resolve_cli_target(target)
         .Profile { req } if req.target != "" => resolve_cli_target(req.target)
-        _ => blood.drive_core.host_target_triple()
+        _ => luce.drive_core.host_target_triple()
     }
 }
 
@@ -15,9 +15,9 @@ fn qv2_target_triple(cmd: Command) -> str {
 /// for a target this compiler knows. Parses strictly: `Target.parse_or_host` reads a blank spelling
 /// as the host, while cache directories and links key on the spelling as given.
 priv fn qv2_unknown_target_refusal(triple: str) -> Option<str> {
-    match (try blood.drive_core.Target.parse(triple)) {
+    match (try luce.drive_core.Target.parse(triple)) {
         .Ok(_) => .None
-        .Err(.Unrecognized { text }) => .Some(blood.drive_core.unrecognized_target_message(text))
+        .Err(.Unrecognized { text }) => .Some(luce.drive_core.unrecognized_target_message(text))
     }
 }
 
@@ -28,52 +28,52 @@ fn qv2_native(cmd: Command, target: str) -> bool needs { std.sys.LuceOs } {
     // receipt-and-link path.
     let .Build { dev: true, strip_blame: false, emit_ir: false, kind: .Executable, state_type, emit_header, sanitizer: compiler.Sanitizer.None, opt, .. } = cmd else { return false }
     if state_type is .Some(_) || emit_header is .Some(_) { return false }
-    if opt is .Some(lvl) && blood.drive_core.opt_level_is_optimized(lvl) { return false }
-    let opts = blood.emit.ConductBuildOptions { symbols: cmd is .Build { symbols: true, .. } }
-    blood.emit.dev_x64_candidate(.Dev, target, opts) || blood.emit.dev_arm64_candidate(.Dev, target, opts)
+    if opt is .Some(lvl) && luce.drive_core.opt_level_is_optimized(lvl) { return false }
+    let opts = luce.emit.ConductBuildOptions { symbols: cmd is .Build { symbols: true, .. } }
+    luce.emit.dev_x64_candidate(.Dev, target, opts) || luce.emit.dev_arm64_candidate(.Dev, target, opts)
 }
 
 /// The one native image a selected product may answer with, on either target and from either
 /// driver. `purpose` is `.Dev` for an executable build and `.Test` for a selected K2 test:
 /// a Test image never writes an x64 executable, and its product is the Test verdict itself.
-fn qv2_host_image(mut cs: blood.query.QuerySession, mut disk: blood.drive_core.Disk, identity: blood.emit.BinaryIdentity, product: blood_core.Product, link: blood.query.LinkInputs, purpose: blood.drive_core.EmitPurpose, native_spec: blood.emit.NativeLinkSpec, sources: Map<blood.link.UnitId, compiler.UnitSource>, cache: str, output: str, backend: Option<blood.emit.DevBackend>, label: str) -> Option<blood.emit.DevImage> needs { std.sys.LuceOs, std.sys.Fs } fails { HostRefusal } {
-    provide { blood.emit.NoDevProviderProbe } {
-        match qv2_host_image_with(mut cs, mut disk, identity, product, link, purpose, native_spec, sources, cache, Option<str>.None, blood.emit.HostCacheAccess.ReadWrite, Option<blood.dev.Layer1Ref>.None, output, backend, label)? {
+fn qv2_host_image(mut cs: luce.query.QuerySession, mut disk: luce.drive_core.Disk, identity: luce.emit.BinaryIdentity, product: luce_core.Product, link: luce.query.LinkInputs, purpose: luce.drive_core.EmitPurpose, native_spec: luce.emit.NativeLinkSpec, sources: Map<luce.link.UnitId, compiler.UnitSource>, cache: str, output: str, backend: Option<luce.emit.DevBackend>, label: str) -> Option<luce.emit.DevImage> needs { std.sys.LuceOs, std.sys.Fs } fails { HostRefusal } {
+    provide { luce.emit.NoDevProviderProbe } {
+        match qv2_host_image_with(mut cs, mut disk, identity, product, link, purpose, native_spec, sources, cache, Option<str>.None, luce.emit.HostCacheAccess.ReadWrite, Option<luce.dev.Layer1Ref>.None, output, backend, label)? {
             .Some(pub_img) => .Some(pub_img.image)
             .None => .None
         }
     }
 }
 
-fn qv2_host_image_with(mut cs: blood.query.QuerySession, mut disk: blood.drive_core.Disk, identity: blood.emit.BinaryIdentity, product: blood_core.Product, link: blood.query.LinkInputs, purpose: blood.drive_core.EmitPurpose, native_spec: blood.emit.NativeLinkSpec, sources: Map<blood.link.UnitId, compiler.UnitSource>, cache: str, host_cache: Option<str>, host_cache_access: blood.emit.HostCacheAccess, std_dev_runtime: Option<blood.dev.Layer1Ref>, output: str, backend: Option<blood.emit.DevBackend>, label: str, strict: bool = false) -> Option<blood.emit.DevPublished> needs { std.sys.LuceOs, std.sys.Fs, blood.emit.DevProviderProbe } fails { HostRefusal } {
-    let opts = blood.emit.ConductBuildOptions {
-        target: link.request.target.clone(), cc_path: blood.drive_core.cc_program(), objs_dir: cache.clone(), host_cache: host_cache.clone(), host_cache_access, jobs: blood.emit.conduct_width(), link: native_spec.clone(), dev_backend: backend, std_dev_runtime: std_dev_runtime.clone(), strict
+fn qv2_host_image_with(mut cs: luce.query.QuerySession, mut disk: luce.drive_core.Disk, identity: luce.emit.BinaryIdentity, product: luce_core.Product, link: luce.query.LinkInputs, purpose: luce.drive_core.EmitPurpose, native_spec: luce.emit.NativeLinkSpec, sources: Map<luce.link.UnitId, compiler.UnitSource>, cache: str, host_cache: Option<str>, host_cache_access: luce.emit.HostCacheAccess, std_dev_runtime: Option<luce.dev.Layer1Ref>, output: str, backend: Option<luce.emit.DevBackend>, label: str, strict: bool = false) -> Option<luce.emit.DevPublished> needs { std.sys.LuceOs, std.sys.Fs, luce.emit.DevProviderProbe } fails { HostRefusal } {
+    let opts = luce.emit.ConductBuildOptions {
+        target: link.request.target.clone(), cc_path: luce.drive_core.cc_program(), objs_dir: cache.clone(), host_cache: host_cache.clone(), host_cache_access, jobs: luce.emit.conduct_width(), link: native_spec.clone(), dev_backend: backend, std_dev_runtime: std_dev_runtime.clone(), strict
     }
     try {
-        let package = blood.emit.dev_package(mut disk, opts, purpose)?
-        blood.emit.dev_selection_image(mut cs, product, link, purpose, opts, identity, output, sources, move package)?
+        let package = luce.emit.dev_package(mut disk, opts, purpose)?
+        luce.emit.dev_selection_image(mut cs, product, link, purpose, opts, identity, output, sources, move package)?
     } catch {
-        why => fail HostRefusal { text: blood.diag.render_fault(blood.emit.emit_fault_to_fault(why, label), .Compact) }
+        why => fail HostRefusal { text: luce.diag.render_fault(luce.emit.emit_fault_to_fault(why, label), .Compact) }
     }
 }
 
 /// The one native image a canonical `SelectedTestBatch` may answer with, on either direct backend.
-fn qv2_host_batch_image(mut cs: blood.query.QuerySession, mut disk: blood.drive_core.Disk, identity: blood.emit.BinaryIdentity, move batch: blood.query.SelectedTestBatch, purpose: blood.drive_core.EmitPurpose, native_spec: blood.emit.NativeLinkSpec, sources: Map<blood.link.UnitId, compiler.UnitSource>, cache: str, output: str, backend: Option<blood.emit.DevBackend>, label: str) -> Option<blood.emit.DevImage> needs { std.sys.LuceOs, std.sys.Fs } fails { HostRefusal } {
-    let opts = blood.emit.ConductBuildOptions {
-        target: batch.link.request.target.clone(), cc_path: blood.drive_core.cc_program(), objs_dir: cache.clone(), jobs: blood.emit.conduct_width(), link: native_spec.clone(), dev_backend: backend
+fn qv2_host_batch_image(mut cs: luce.query.QuerySession, mut disk: luce.drive_core.Disk, identity: luce.emit.BinaryIdentity, move batch: luce.query.SelectedTestBatch, purpose: luce.drive_core.EmitPurpose, native_spec: luce.emit.NativeLinkSpec, sources: Map<luce.link.UnitId, compiler.UnitSource>, cache: str, output: str, backend: Option<luce.emit.DevBackend>, label: str) -> Option<luce.emit.DevImage> needs { std.sys.LuceOs, std.sys.Fs } fails { HostRefusal } {
+    let opts = luce.emit.ConductBuildOptions {
+        target: batch.link.request.target.clone(), cc_path: luce.drive_core.cc_program(), objs_dir: cache.clone(), jobs: luce.emit.conduct_width(), link: native_spec.clone(), dev_backend: backend
     }
     try {
-        let package = blood.emit.dev_package(mut disk, opts, purpose)?
-        blood.emit.dev_selection_batch_image(mut cs, move batch, purpose, opts, identity, output, sources, move package)?
+        let package = luce.emit.dev_package(mut disk, opts, purpose)?
+        luce.emit.dev_selection_batch_image(mut cs, move batch, purpose, opts, identity, output, sources, move package)?
     } catch {
-        why => fail HostRefusal { text: blood.diag.render_fault(blood.emit.emit_fault_to_fault(why, label), .Compact) }
+        why => fail HostRefusal { text: luce.diag.render_fault(luce.emit.emit_fault_to_fault(why, label), .Compact) }
     }
 }
 
 /// A `--dev` executable build's image. A selected test goes through [[qv2_host_image]]
 /// directly with its own Test product and private executable destination.
-fn qv2_image(mut cs: blood.query.QuerySession, mut disk: blood.drive_core.Disk, root: V2Root, identity: blood.emit.BinaryIdentity, link: blood.query.LinkInputs, dir: str, host_cache: Option<str>, host_cache_access: blood.emit.HostCacheAccess, std_dev_runtime: Option<blood.dev.Layer1Ref>, path: str, sources: Map<blood.link.UnitId, compiler.UnitSource>, strict: bool = false) -> Option<blood.emit.DevPublished> needs { std.sys.LuceOs, std.sys.Fs, blood.emit.DevProviderProbe } fails { HostRefusal } {
-    qv2_host_image_with(mut cs, mut disk, identity, root.product, link, .Dev, root.native, sources, dir, host_cache, host_cache_access, std_dev_runtime, path, Option<blood.emit.DevBackend>.None, root.name, strict)?
+fn qv2_image(mut cs: luce.query.QuerySession, mut disk: luce.drive_core.Disk, root: V2Root, identity: luce.emit.BinaryIdentity, link: luce.query.LinkInputs, dir: str, host_cache: Option<str>, host_cache_access: luce.emit.HostCacheAccess, std_dev_runtime: Option<luce.dev.Layer1Ref>, path: str, sources: Map<luce.link.UnitId, compiler.UnitSource>, strict: bool = false) -> Option<luce.emit.DevPublished> needs { std.sys.LuceOs, std.sys.Fs, luce.emit.DevProviderProbe } fails { HostRefusal } {
+    qv2_host_image_with(mut cs, mut disk, identity, root.product, link, .Dev, root.native, sources, dir, host_cache, host_cache_access, std_dev_runtime, path, Option<luce.emit.DevBackend>.None, root.name, strict)?
 }
 
 priv struct DevProbeSlot {
@@ -90,13 +90,13 @@ priv fn release_dev_probe_slot(move slot: std.sync.Shared<std.sync.Mutex<DevProb
 /// `clang` and `lld` probes while any cold or hot decline to the provider still records a
 /// pre-build proof for [[build_product_install_dev_image]].
 priv layer LazyDevProviderProbe(
-    spec: blood.emit.NativeLinkSpec,
+    spec: luce.emit.NativeLinkSpec,
     target: str,
     dir: str,
     frozen: bool,
     host_cache: Option<str>,
     move slot: std.sync.Shared<std.sync.Mutex<DevProbeSlot>>,
-): blood.emit.DevProviderProbe needs { std.sys.LuceOs } {
+): luce.emit.DevProviderProbe needs { std.sys.LuceOs } {
     let state: std.sync.Shared<std.sync.Mutex<DevProbeSlot>> = move slot
     defer release_dev_probe_slot(move state)
     fn before_provider() {
@@ -109,7 +109,7 @@ priv layer LazyDevProviderProbe(
             }
         })
         if !should_probe { return }
-        let probe_disk = blood.drive_core.system_disk()
+        let probe_disk = luce.drive_core.system_disk()
         let captured = build_product_probe_dev_with_cache(spec, target, dir, frozen, host_cache, mut probe_disk)
         std.sync.Shared.with_mutex<DevProbeSlot, ()>(state, |mut s: DevProbeSlot| {
             s.proof = move captured
@@ -122,24 +122,24 @@ priv layer LazyDevProviderProbe(
 /// defer [[build_product_probe_dev]] into [[LazyDevProviderProbe]] on Linux x64 standalone and
 /// dynamic Layer 1 candidates; every other target probes eagerly before calling [[qv2_image]].
 fn qv2_image_with_pre_proof(
-    mut cs: blood.query.QuerySession,
-    mut disk: blood.drive_core.Disk,
+    mut cs: luce.query.QuerySession,
+    mut disk: luce.drive_core.Disk,
     root: V2Root,
-    identity: blood.emit.BinaryIdentity,
-    link: blood.query.LinkInputs,
+    identity: luce.emit.BinaryIdentity,
+    link: luce.query.LinkInputs,
     dir: str,
     host_cache: Option<str>,
-    host_cache_access: blood.emit.HostCacheAccess,
-    std_dev_runtime: Option<blood.dev.Layer1Ref>,
+    host_cache_access: luce.emit.HostCacheAccess,
+    std_dev_runtime: Option<luce.dev.Layer1Ref>,
     out: str,
     triple: str,
     frozen: bool,
     want_receipt: bool,
-    sources: Map<blood.link.UnitId, compiler.UnitSource>,
+    sources: Map<luce.link.UnitId, compiler.UnitSource>,
     strict: bool = false,
-) -> (Option<blood.emit.DevPublished>, Option<DevNativePreProof>) needs { std.sys.LuceOs, std.sys.Fs } fails { HostRefusal } {
+) -> (Option<luce.emit.DevPublished>, Option<DevNativePreProof>) needs { std.sys.LuceOs, std.sys.Fs } fails { HostRefusal } {
     let is_x64 = compiler.target_from_triple(triple) is .Some(.X86_64Linux)
-    let (skip_sa, skip_l1) = blood.emit.dev_x64_no_cc_modes(true, is_x64, .Dev, out, std_dev_runtime is .Some(_))
+    let (skip_sa, skip_l1) = luce.emit.dev_x64_no_cc_modes(true, is_x64, .Dev, out, std_dev_runtime is .Some(_))
     if want_receipt && disk.is_system() && (skip_sa || skip_l1) {
         let probe_slot = std.sync.Shared.new_mutex<DevProbeSlot>(DevProbeSlot {})
         defer std.sync.Shared.release_mutex<DevProbeSlot>(move probe_slot)
@@ -158,7 +158,7 @@ fn qv2_image_with_pre_proof(
     } else {
         .None
     }
-    let published = provide { blood.emit.NoDevProviderProbe } {
+    let published = provide { luce.emit.NoDevProviderProbe } {
         qv2_image(mut cs, mut disk, root, identity, link, dir, host_cache, host_cache_access, std_dev_runtime, out, sources, strict)?
     }
     let pre_proof = build_product_match_dev_pre_proof(published, move raw_proof)
@@ -172,7 +172,7 @@ fn qv2_image_with_pre_proof(
 /// bits (`0o022`), omits the sibling `exports.pack` for a Layer 1 library, exceeds
 /// `BUILD_PRODUCT_DEV_MAX_COMPANIONS`, spoofs the sealed `.units` manifest or a `.unit` file, or
 /// fails re-verification.
-fn qv2_install_dev_x64_companions(mut product: BuildProduct, published: blood.emit.DevPublished, out: str, mut disk: blood.drive_core.Disk) needs { std.sys.LuceOs } {
+fn qv2_install_dev_x64_companions(mut product: BuildProduct, published: luce.emit.DevPublished, out: str, mut disk: luce.drive_core.Disk) needs { std.sys.LuceOs } {
     if !(published.image is .X64) || published.companions.len() == 0u64 { return }
     let .Some(installed) = std.mem.take(mut product.installed) else { return }
     if installed.dev_standalone { return }
@@ -181,13 +181,13 @@ fn qv2_install_dev_x64_companions(mut product: BuildProduct, published: blood.em
         return
     }
     for comp_path in compiler.sorted_text(published.companions.keys_view()) {
-        let base = blood.drive_core.path_basename(comp_path)
+        let base = luce.drive_core.path_basename(comp_path)
         if base.ends_with(".units") || base.ends_with(".unit") || (installed.dev_units_manifest != "" && base == installed.dev_units_manifest) {
             return
         }
-        if blood.dev_x64.layer1_so_name_digest(base) is .Some(_) {
-            let parent = blood.drive_core.path_parent_dir(comp_path)
-            if parent == "" || published.companions.lookup("$parent/${blood.dev.LAYER1_EXPORTS_NAME}") is .None {
+        if luce.dev_x64.layer1_so_name_digest(base) is .Some(_) {
+            let parent = luce.drive_core.path_parent_dir(comp_path)
+            if parent == "" || published.companions.lookup("$parent/${luce.dev.LAYER1_EXPORTS_NAME}") is .None {
                 return
             }
         }
@@ -197,7 +197,7 @@ fn qv2_install_dev_x64_companions(mut product: BuildProduct, published: blood.em
             installed.output.companions.push(stamp)
         }
     }
-    if !blood.emit.verify_output_artifact(out, installed.output, mut disk) { return }
+    if !luce.emit.verify_output_artifact(out, installed.output, mut disk) { return }
     product.installed = .Some(installed)
 }
 
@@ -208,21 +208,21 @@ fn qv2_install_dev_x64_companions(mut product: BuildProduct, published: blood.em
 /// (`0o022`), if the live `std-store` `dev_runtime` moved or changed digest, if a private Layer 1
 /// directory left `dev_private_dir/layer1` or widened past `0700`, or if `exports.pack` cannot be
 /// re-verified as matching the stamped digest and library name.
-fn qv2_build_product_layer1_ok(dir: str, product: BuildProduct, inv: CliInvocation, lib: QueryStd, disk: blood.drive_core.Disk) -> bool needs { std.sys.LuceOs, std.sys.Fs } {
+fn qv2_build_product_layer1_ok(dir: str, product: BuildProduct, inv: CliInvocation, lib: QueryStd, disk: luce.drive_core.Disk) -> bool needs { std.sys.LuceOs, std.sys.Fs } {
     if inv.frozen { return true }
     let .Build { dev: true, .. } = inv.cmd else { return true }
     let target = qv2_target_triple(inv.cmd)
     if !(compiler.target_from_triple(target) is .Some(.X86_64Linux)) { return true }
     let .Some(slot) = product.slot else { return true }
     let raw = build_product_file(dir, slot).read() ?? return true
-    let held = blood.store_v2.open_envelope<BuildReceipt>(BUILD_PRODUCT_TAG, raw.view_of()) ?? return true
+    let held = luce.store_v2.open_envelope<BuildReceipt>(BUILD_PRODUCT_TAG, raw.view_of()) ?? return true
     let installed = held.installed
-    let out_domain = blood.emit.dev_output_file_domain()
+    let out_domain = luce.emit.dev_output_file_domain()
     let bundled = k2_std_dev_runtime_ref(lib, target)
     let found_l1: u64 = 0u64
     for comp in installed.output.companions {
-        let base = blood.drive_core.path_basename(comp.path)
-        if blood.dev_x64.layer1_so_name_digest(base) is .None { continue }
+        let base = luce.drive_core.path_basename(comp.path)
+        if luce.dev_x64.layer1_so_name_digest(base) is .None { continue }
         if !build_companion_mode_private(comp.mode) {
             let _ = build_product_miss("layer1 companion mode")
             return false
@@ -232,9 +232,9 @@ fn qv2_build_product_layer1_ok(dir: str, product: BuildProduct, inv: CliInvocati
             let _ = build_product_miss("layer1 binding")
             return false
         }
-        let parent = blood.drive_core.path_parent_dir(comp.path)
-        let exp_path = "$parent/${blood.dev.LAYER1_EXPORTS_NAME}"
-        let exp_digest: Option<blood.Hash> = .None
+        let parent = luce.drive_core.path_parent_dir(comp.path)
+        let exp_path = "$parent/${luce.dev.LAYER1_EXPORTS_NAME}"
+        let exp_digest: Option<luce.Hash> = .None
         for other in installed.output.companions {
             if other.path == exp_path {
                 if !build_companion_mode_private(other.mode) {
@@ -256,16 +256,16 @@ fn qv2_build_product_layer1_ok(dir: str, product: BuildProduct, inv: CliInvocati
         let ok = match bundled {
             .Some(b) => {
                 parent == b.dir
-                    && blood.dev_x64.verified_layer1_exports_output_digest(b.dir, .Some(b.exports_digest), base, false, out_domain) == .Some(want_exp_out)
+                    && luce.dev_x64.verified_layer1_exports_output_digest(b.dir, .Some(b.exports_digest), base, false, out_domain) == .Some(want_exp_out)
             }
             .None => {
                 let in_private = match (try std.sys.Fs.resolve(parent)) {
                     .Ok(rp) => installed.dev_private_dir != ""
-                        && blood.drive_core.path_parent_dir(rp) == "${installed.dev_private_dir}/${blood.emit.LAYER1_CACHE_SUBDIR}"
+                        && luce.drive_core.path_parent_dir(rp) == "${installed.dev_private_dir}/${luce.emit.LAYER1_CACHE_SUBDIR}"
                     .Err(_) => false
                 }
                 in_private
-                    && blood.dev_x64.verified_layer1_exports_output_digest(parent, .None, base, true, out_domain) == .Some(want_exp_out)
+                    && luce.dev_x64.verified_layer1_exports_output_digest(parent, .None, base, true, out_domain) == .Some(want_exp_out)
             }
         }
         if !ok {

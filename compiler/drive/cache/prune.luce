@@ -1,5 +1,5 @@
 /// Host cache cooldown locking, pruning policy, and `luce cache prune` entry point.
-namespace blood.drive;
+namespace luce.drive;
 
 priv fn hc_cooldown_active(stamp_ns: i64, now_ns: i64, cooldown_ns: i64) -> bool {
     if cooldown_ns <= 0i64 || stamp_ns > now_ns { return false }
@@ -347,7 +347,7 @@ priv fn hc_pick_lock_dir_raw(xdg_base: Option<str>, roots: view Vec<HostCacheRoo
 
 priv fn hc_validate_explicit_override(raw: str, env: HostCacheEnv) fails { HostCacheError } {
     let ov = raw.trim()
-    if ov == "" || blood.drive_core.env_value_disabled(ov) { return }
+    if ov == "" || luce.drive_core.env_value_disabled(ov) { return }
     if host_cache_validate_root_for(ov, env) is .None {
         fail HostCacheError { path: ov.clone(), code: std.os.EACCES, why: "refused unsafe or forbidden cache root" }
     }
@@ -492,7 +492,7 @@ priv fn hc_open_project_child(parent_raw: i32, rel: str, full_path: str) -> i32 
         }
     }
     let fd = std.os.DirFd.from_raw(raw)
-    if (try hc_dir_fd_stat_owned_by(fd, blood.drive_core.dir_cache_euid())).is_err() {
+    if (try hc_dir_fd_stat_owned_by(fd, luce.drive_core.dir_cache_euid())).is_err() {
         std.os.DirFd.close_quiet(move fd)
         return HC_FD_NONE
     }
@@ -611,8 +611,8 @@ priv fn hc_project_store_open_into(db: str, mut ps: HcProjectStore, mut ctx: HcS
     if objs_raw >= 0i32 {
         ps.specs.push(HostCacheRoot { path: objs_path.clone(), allow_objs: true, allow_k2_objs_meta: true })
         ps.fds.push(objs_raw)
-        let rec_path = std.path.join_in(flavor, objs_path, blood.emit.OBJ_RECEIPT_LEAF)
-        let rec_raw = hc_open_project_child(objs_raw, blood.emit.OBJ_RECEIPT_LEAF, rec_path)?
+        let rec_path = std.path.join_in(flavor, objs_path, luce.emit.OBJ_RECEIPT_LEAF)
+        let rec_raw = hc_open_project_child(objs_raw, luce.emit.OBJ_RECEIPT_LEAF, rec_path)?
         if rec_raw >= 0i32 {
             ps.specs.push(HostCacheRoot { path: rec_path, allow_obj_receipts: true })
             ps.fds.push(rec_raw)
@@ -946,8 +946,8 @@ priv fn hc_probe_aliases_for_opt(mut ctx: HcSafeRootCtx, base_opt: Option<str>) 
 /// external `LUCE_OBJ_CACHE` override directories). Canonicalizes verified
 /// top-level POSIX OS aliases on both sides when the raw lexical check does not match.
 pub fn host_cache_auto_prune_if_under(dir: str) needs { std.sys.LuceOs, std.sys.Fs } {
-    if blood.drive_core.env_is_one("LUCE_RT_NOCACHE") { return }
-    let HostCacheCap.Bytes { limit } = host_cache_cap_from(blood.drive_core.env_text("LUCE_CACHE_MAX_GB")) else { return }
+    if luce.drive_core.env_is_one("LUCE_RT_NOCACHE") { return }
+    let HostCacheCap.Bytes { limit } = host_cache_cap_from(luce.drive_core.env_text("LUCE_CACHE_MAX_GB")) else { return }
     let env = hc_current_env()
     let .Some(norm) = host_cache_validate_root_for(dir, env) else { return }
     let ctx = hc_ctx_new(move env)
@@ -987,11 +987,11 @@ priv fn hc_format_bytes(n: u64) -> str {
     "${whole}.${tenths} GiB"
 }
 
-priv fn hc_render_err(msg: str, fmt: blood.diag.RenderFormat) -> blood.diag.Rendered {
-    if fmt is blood.diag.RenderFormat.Json {
-        return blood.diag.Rendered.json(CachePruneErrorJson { ok: false, error: msg.clone() }, 2u8)
+priv fn hc_render_err(msg: str, fmt: luce.diag.RenderFormat) -> luce.diag.Rendered {
+    if fmt is luce.diag.RenderFormat.Json {
+        return luce.diag.Rendered.json(CachePruneErrorJson { ok: false, error: msg.clone() }, 2u8)
     }
-    blood.diag.Rendered { text: "error: $msg\n", code: 2u8 }
+    luce.diag.Rendered { text: "error: $msg\n", code: 2u8 }
 }
 
 /// Execute `luce cache prune [--max-gb N] [--dry-run]` (`StorePolicy.NoStore`), accounting
@@ -1008,27 +1008,27 @@ priv fn hc_render_err(msg: str, fmt: blood.diag.RenderFormat) -> blood.diag.Rend
 /// consumers are not yet wired.
 /// An explicit `--max-gb 0` targets 0 bytes (pruning all eligible entries), while
 /// `LUCE_CACHE_MAX_GB=0|off|none` disables pruning when `--max-gb` is omitted.
-pub fn exec_cache(req: CacheRequest, frozen: bool, fmt: blood.diag.RenderFormat, db: str = "") -> blood.diag.Rendered needs { std.sys.LuceOs } {
+pub fn exec_cache(req: CacheRequest, frozen: bool, fmt: luce.diag.RenderFormat, db: str = "") -> luce.diag.Rendered needs { std.sys.LuceOs } {
     let CacheRequest.Prune { max_gb, dry_run } = req
     if frozen && !dry_run {
         return hc_render_err("`luce cache prune` cannot modify the cache with --frozen (pass --dry-run to inspect)", fmt)
     }
     let cap_bytes: u64 = match max_gb {
         .Some(gb) => host_cache_gb_to_bytes(gb)
-        .None => match host_cache_cap_from(blood.drive_core.env_text("LUCE_CACHE_MAX_GB")) {
+        .None => match host_cache_cap_from(luce.drive_core.env_text("LUCE_CACHE_MAX_GB")) {
             HostCacheCap.Bytes { limit } => limit
             HostCacheCap.Disabled => {
-                if fmt is blood.diag.RenderFormat.Json {
-                    return blood.diag.Rendered.json(CachePruneJson {
+                if fmt is luce.diag.RenderFormat.Json {
+                    return luce.diag.Rendered.json(CachePruneJson {
                         ok: true, dry_run, disabled: true, skipped_busy: false,
                         cap_bytes: 0u64, total_before: 0u64, freed_bytes: 0u64,
                         remaining_bytes: 0u64, removed_entries: 0u64, scanned_entries: 0u64,
                     }, 0u8)
                 }
-                let doc: Option<blood.diag.HumanDoc> = if fmt is .Tty {
+                let doc: Option<luce.diag.HumanDoc> = if fmt is .Tty {
                     .Some(.Clean { verb: "skipped", subject: "cache prune", extra: "LUCE_CACHE_MAX_GB disabled" })
                 } else { .None }
-                return blood.diag.Rendered { text: "ok: cache prune: skipped (LUCE_CACHE_MAX_GB disabled)\n", code: 0, doc }
+                return luce.diag.Rendered { text: "ok: cache prune: skipped (LUCE_CACHE_MAX_GB disabled)\n", code: 0, doc }
             }
             HostCacheCap.Invalid { raw } => {
                 return hc_render_err("invalid LUCE_CACHE_MAX_GB '$raw' (expected a positive integer, '0', 'off', or 'none')", fmt)
@@ -1051,8 +1051,8 @@ pub fn exec_cache(req: CacheRequest, frozen: bool, fmt: blood.diag.RenderFormat,
         .Ok(r) => r
         .Err(e) => return hc_render_err("cache prune: ${e.why}: ${e.path}", fmt)
     }
-    if fmt is blood.diag.RenderFormat.Json {
-        return blood.diag.Rendered.json(CachePruneJson {
+    if fmt is luce.diag.RenderFormat.Json {
+        return luce.diag.Rendered.json(CachePruneJson {
             ok: true, dry_run, disabled: false, skipped_busy: report.skipped_busy,
             cap_bytes, total_before: report.total_before, freed_bytes: report.freed_bytes,
             remaining_bytes: report.remaining_bytes, removed_entries: report.removed_entries,
@@ -1060,15 +1060,15 @@ pub fn exec_cache(req: CacheRequest, frozen: bool, fmt: blood.diag.RenderFormat,
         }, 0u8)
     }
     let mode: CachePruneMode = if dry_run { .DryRun } else { .Applied }
-    let doc: Option<blood.diag.HumanDoc> = if fmt is .Tty { .Some(build_cache_prune_doc(report, cap_bytes, mode)) } else { .None }
+    let doc: Option<luce.diag.HumanDoc> = if fmt is .Tty { .Some(build_cache_prune_doc(report, cap_bytes, mode)) } else { .None }
     if report.skipped_busy {
-        return blood.diag.Rendered { text: "ok: cache prune: skipped (cache lock busy or unavailable)\n", code: 0, doc }
+        return luce.diag.Rendered { text: "ok: cache prune: skipped (cache lock busy or unavailable)\n", code: 0, doc }
     }
     let noun = if report.removed_entries == 1u64 { "entry" } else { "entries" }
     let freed_s = hc_format_bytes(report.freed_bytes)
     let rem_s = hc_format_bytes(report.remaining_bytes)
     if dry_run {
-        return blood.diag.Rendered { text: "ok: cache prune (dry-run): would remove ${report.removed_entries} $noun, freeing $freed_s ($rem_s remaining)\n", code: 0, doc }
+        return luce.diag.Rendered { text: "ok: cache prune (dry-run): would remove ${report.removed_entries} $noun, freeing $freed_s ($rem_s remaining)\n", code: 0, doc }
     }
-    blood.diag.Rendered { text: "ok: cache prune: removed ${report.removed_entries} $noun, freed $freed_s ($rem_s remaining)\n", code: 0, doc }
+    luce.diag.Rendered { text: "ok: cache prune: removed ${report.removed_entries} $noun, freed $freed_s ($rem_s remaining)\n", code: 0, doc }
 }

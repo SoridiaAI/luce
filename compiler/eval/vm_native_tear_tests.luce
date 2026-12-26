@@ -9,7 +9,7 @@
 /// batch walks the SSO string boundary (0, 1, 2, 22, 23, 24 and 56 bytes) through a `view str` pass,
 /// a slice, a push and both `Option<str>` arms, and calls a function whose four returns each drop a
 /// different set of owned `str`/`Vec` locals through one cleanup epilogue.
-namespace blood.eval;
+namespace luce.eval;
 
 /// The integer types a generated program computes in.
 @derive(Copy)
@@ -570,7 +570,7 @@ priv fn flip_trial(mut tr: verify.Trial) -> verify.Check {
 }
 
 
-pub fn vnt_hash(n: u64) -> blood.Hash { blood.Hash { a: n, b: n * 7 + 1, c: n * 13 + 3, d: n * 19 + 5 } }
+pub fn vnt_hash(n: u64) -> luce.Hash { luce.Hash { a: n, b: n * 7 + 1, c: n * 13 + 3, d: n * 19 + 5 } }
 
 pub fn vnt_ms(t0: u64) -> u64 { (std.rt.monotonic_ns() - t0) / 1000000 }
 
@@ -585,14 +585,14 @@ pub struct VntK2 {
     std_files: Vec<(str, str)> = []
     priv snap: str = ""
     priv root: str = ""
-    priv producer: blood_core.ContentDigest = blood_core.ContentDigest.zero()
-    priv key: blood_core.ContentDigest = blood_core.ContentDigest.zero()
+    priv producer: luce_core.ContentDigest = luce_core.ContentDigest.zero()
+    priv key: luce_core.ContentDigest = luce_core.ContentDigest.zero()
 }
 
-priv fn vnt_std_meta() -> blood.PkgMeta {
-    blood.PkgMeta {
-        id: blood.PackageId.of_root("std"), trust: .Std, allow_ffi: false, is_root: true,
-        is_external: false, caps: blood.Cap.Unsafe.bit(), test_caps: blood.Cap.Unsafe.bit(),
+priv fn vnt_std_meta() -> luce.PkgMeta {
+    luce.PkgMeta {
+        id: luce.PackageId.of_root("std"), trust: .Std, allow_ffi: false, is_root: true,
+        is_external: false, caps: luce.Cap.Unsafe.bit(), test_caps: luce.Cap.Unsafe.bit(),
         root: "std", entry: "",
     }
 }
@@ -604,7 +604,7 @@ priv fn vnt_linux_worker_cmdline(raw: [u8]) -> bool {
     let rest = raw[start..raw.len()]
     let end = std.bytes.find_byte_opt(rest, 0u8) ?? rest.len()
     let tok1 = rest[0u64..end]
-    let flag = std.bytes.of_str(blood.dev_x64.WORKER_FLAG)
+    let flag = std.bytes.of_str(luce.dev_x64.WORKER_FLAG)
     std.bytes.eq(tok1, flag.view_of()) || std.bytes.starts_with(tok1, b"--internal-")
 }
 
@@ -612,7 +612,7 @@ priv fn vnt_linux_worker_cmdline(raw: [u8]) -> bool {
 /// test image. On Linux, returns `None` when `/proc/self/cmdline` is unreadable, empty or
 /// unterminated, or launched as an internal supervisor (e.g. `dev_x64`'s `--internal-x64-worker`,
 /// which forks and invokes distinct loaded test images without `exec`).
-priv fn vnt_select_producer(is_linux: bool, cmdline: Option<Vec<u8>>, exe_id: Option<blood_core.ContentDigest>) -> Option<blood_core.ContentDigest> {
+priv fn vnt_select_producer(is_linux: bool, cmdline: Option<Vec<u8>>, exe_id: Option<luce_core.ContentDigest>) -> Option<luce_core.ContentDigest> {
     if is_linux {
         let .Some(raw) = cmdline else { return .None }
         if vnt_linux_worker_cmdline(raw.view_of()) { return .None }
@@ -626,125 +626,125 @@ priv fn vnt_read_linux_cmdline() -> Option<Vec<u8>> needs { std.sys.LuceOs } {
     .Some(std.bytes.Bytes.into_vec(move buf))
 }
 
-priv fn vnt_producer_digest() -> Option<blood_core.ContentDigest> needs { std.sys.LuceOs } {
+priv fn vnt_producer_digest() -> Option<luce_core.ContentDigest> needs { std.sys.LuceOs } {
     let is_linux = std.os.linux()
     let cmdline: Option<Vec<u8>> = if is_linux { vnt_read_linux_cmdline() } else { .None }
-    if vnt_select_producer(is_linux, cmdline, .Some(blood_core.ContentDigest { a: 1, b: 0, c: 0, d: 0 })) is .None {
+    if vnt_select_producer(is_linux, cmdline, .Some(luce_core.ContentDigest { a: 1, b: 0, c: 0, d: 0 })) is .None {
         return .None
     }
-    let id = (try blood.emit.resolve_image_identity_cached()).ok() ?? return .None
-    .Some(blood_core.ContentDigest { a: id.image.a, b: id.image.b, c: id.image.c, d: id.image.d })
+    let id = (try luce.emit.resolve_image_identity_cached()).ok() ?? return .None
+    .Some(luce_core.ContentDigest { a: id.image.a, b: id.image.b, c: id.image.c, d: id.image.d })
 }
 
 /// Pure snapshot key over `producer` (stabilized executing-image digest), format constants, and sorted `(path, raw)` `std/` files.
-priv fn vnt_std_snapshot_key(producer: blood_core.ContentDigest, files: view Vec<(str, Vec<u8>)>) -> blood_core.ContentDigest {
+priv fn vnt_std_snapshot_key(producer: luce_core.ContentDigest, files: view Vec<(str, Vec<u8>)>) -> luce_core.ContentDigest {
     let hasher = std.hash.Blake3.derive_key(VNT_STD_SNAP_DOMAIN)
     let hdr: Vec<u8> = []
     bind.Pack.pack(2u8, mut hdr.items)
     bind.Pack.pack(producer, mut hdr.items)
-    bind.Pack.pack(blood.LUCE_VERSION_QUAD, mut hdr.items)
-    bind.Pack.pack(blood.query.FORM_VERSION, mut hdr.items)
-    bind.Pack.pack(blood.ingest.SLOT_FORM_VERSION, mut hdr.items)
+    bind.Pack.pack(luce.LUCE_VERSION_QUAD, mut hdr.items)
+    bind.Pack.pack(luce.query.FORM_VERSION, mut hdr.items)
+    bind.Pack.pack(luce.ingest.SLOT_FORM_VERSION, mut hdr.items)
     bind.Pack.pack(compiler.WIRE_VERSION, mut hdr.items)
-    bind.Pack.pack(blood.store_v2.WAL_FORMAT, mut hdr.items)
-    bind.Pack.pack(blood_core.CACHE_FORMAT, mut hdr.items)
-    bind.Pack.pack(blood.query.LIBRARY_WRITER, mut hdr.items)
-    bind.Pack.pack(blood.query.K2_WRITER, mut hdr.items)
-    bind.Pack.pack(blood.query.IMAGE_WRITER, mut hdr.items)
-    bind.Pack.pack(blood.query.IMAGE_BRANCH, mut hdr.items)
-    bind.Pack.pack(blood.store_v2.STD_DIRECTORY_DOMAIN, mut hdr.items)
-    bind.Pack.pack(blood.store_v2.PART_DOMAIN, mut hdr.items)
-    bind.Pack.pack(blood.drive.STD_NAMES_DOMAIN, mut hdr.items)
-    bind.Pack.pack(blood.drive.STD_SOURCES_DOMAIN, mut hdr.items)
-    bind.Pack.pack(blood.query.SEAL_DOMAIN, mut hdr.items)
+    bind.Pack.pack(luce.store_v2.WAL_FORMAT, mut hdr.items)
+    bind.Pack.pack(luce_core.CACHE_FORMAT, mut hdr.items)
+    bind.Pack.pack(luce.query.LIBRARY_WRITER, mut hdr.items)
+    bind.Pack.pack(luce.query.K2_WRITER, mut hdr.items)
+    bind.Pack.pack(luce.query.IMAGE_WRITER, mut hdr.items)
+    bind.Pack.pack(luce.query.IMAGE_BRANCH, mut hdr.items)
+    bind.Pack.pack(luce.store_v2.STD_DIRECTORY_DOMAIN, mut hdr.items)
+    bind.Pack.pack(luce.store_v2.PART_DOMAIN, mut hdr.items)
+    bind.Pack.pack(luce.drive.STD_NAMES_DOMAIN, mut hdr.items)
+    bind.Pack.pack(luce.drive.STD_SOURCES_DOMAIN, mut hdr.items)
+    bind.Pack.pack(luce.query.SEAL_DOMAIN, mut hdr.items)
     bind.Pack.pack(vnt_std_meta(), mut hdr.items)
     bind.Pack.pack(files.len(), mut hdr.items)
     hasher.update(hdr.view_of())
     for i in 0..files.len() {
         let (path, raw) = files[i]
         let pbytes = std.bytes.of_str(path)
-        let lens = blood_core.packed((pbytes.len(), raw.len()))
+        let lens = luce_core.packed((pbytes.len(), raw.len()))
         hasher.update(lens.view_of())
         hasher.update(pbytes.view_of())
         hasher.update(raw.view_of())
     }
     let sum = hasher.finish()
-    blood_core.ContentDigest {
+    luce_core.ContentDigest {
         a: std.bytes.load_u64_le(sum, 0), b: std.bytes.load_u64_le(sum, 8),
         c: std.bytes.load_u64_le(sum, 16), d: std.bytes.load_u64_le(sum, 24),
     }
 }
 
-priv fn vnt_read_std_files() -> Vec<(str, Vec<u8>)> needs { std.sys.LuceOs } fails { NotFound, blood.drive_core.IoFailed } {
-    let fs = blood.drive_core.system_disk()
+priv fn vnt_read_std_files() -> Vec<(str, Vec<u8>)> needs { std.sys.LuceOs } fails { NotFound, luce.drive_core.IoFailed } {
+    let fs = luce.drive_core.system_disk()
     let paths: Vec<str> = []
-    let std_files = try { blood.drive_core.pkg_discover_for(mut fs, "std", blood.drive_core.LoadPurpose.Ordinary)?.files } catch {
-        blood.drive_core.WorkspaceFault.Missing { .. } => fail NotFound {}
-        _ => fail blood.drive_core.io("std", std.os.EIO)
+    let std_files = try { luce.drive_core.pkg_discover_for(mut fs, "std", luce.drive_core.LoadPurpose.Ordinary)?.files } catch {
+        luce.drive_core.WorkspaceFault.Missing { .. } => fail NotFound {}
+        _ => fail luce.drive_core.io("std", std.os.EIO)
     }
     for mf in std_files {
         let path = "std/${mf.path}"
-        if path.ends_with("_tests.blood") || path.ends_with("/tests.blood") || path.starts_with("std/abi/") || path.starts_with("std/cli/") || path.starts_with("std/ws/") { continue }
+        if path.ends_with("_tests.luce") || path.ends_with("/tests.luce") || path.starts_with("std/abi/") || path.starts_with("std/cli/") || path.starts_with("std/ws/") { continue }
         paths.push(path)
     }
     paths.sort()
     let files: Vec<(str, Vec<u8>)> = Vec.with_capacity(paths.len())
     for path in paths {
-        let raw = blood.drive_core.disk_read(mut fs, path)?
+        let raw = luce.drive_core.disk_read(mut fs, path)?
         files.push((path.clone(), move raw))
     }
     move files
 }
 
 priv fn vnt_shared_root_in(base_dir: str) -> Option<str> needs { std.sys.LuceOs, std.sys.Fs } {
-    let base = blood.drive_core.trim_trailing_seps(base_dir)
+    let base = luce.drive_core.trim_trailing_seps(base_dir)
     if base == "" { return .None }
     if std.os.target_os() == 2u8 {
-        let root = blood.drive_core.path_join_sep(base, "vnt-k2-std")
+        let root = luce.drive_core.path_join_sep(base, "vnt-k2-std")
         std.sys.Fs.make_dir_all(root) ?? return .None
         let st = std.sys.Fs.lstat(root) ?? return .None
         if st.kind is .Dir { .Some(root) } else { .None }
     } else if std.os.target_os() <= 1u8 {
         std.sys.Fs.make_dir_all(base) ?? return .None
-        let root = blood.drive_core.path_join_sep(base, "vnt-k2-std-u${blood.dev.worker_uid().to_u64()}")
-        (try blood.dev.ensure_private_dir(root)).ok()
+        let root = luce.drive_core.path_join_sep(base, "vnt-k2-std-u${luce.dev.worker_uid().to_u64()}")
+        (try luce.dev.ensure_private_dir(root)).ok()
     } else {
         .None
     }
 }
 
-priv fn vnt_build_std_snapshot(stage: str, parent: str, key: blood_core.ContentDigest, raw_files: Vec<(str, Vec<u8>)>) -> bool needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
+priv fn vnt_build_std_snapshot(stage: str, parent: str, key: luce_core.ContentDigest, raw_files: Vec<(str, Vec<u8>)>) -> bool needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
     let work = std.os.temp_dir(parent, "vnt-k2-std-work") ?? return false
     defer { let _ = try std.os.remove_all(work) }
-    let .Ok(owner) = blood.drive.qv2_open_writer("$work/k2", blood.query.K2_WRITER, "library") else { return false }
+    let .Ok(owner) = luce.drive.qv2_open_writer("$work/k2", luce.query.K2_WRITER, "library") else { return false }
     let std_meta = vnt_std_meta()
-    let names = Map.new<blood.PackageId, str>()
+    let names = Map.new<luce.PackageId, str>()
     names.insert(std_meta.id, "std")
-    let ops: Vec<blood.ingest.DeltaOp> = Vec.with_capacity(raw_files.len())
+    let ops: Vec<luce.ingest.DeltaOp> = Vec.with_capacity(raw_files.len())
     for (path, raw) in raw_files {
         let text = std.bytes.to_str(raw.view_of()) ?? return false
-        ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: path.clone(), batch: "std", text } })
+        ops.push(.Upsert { unit: luce.ingest.SourceUnit { path: path.clone(), batch: "std", text } })
     }
-    let delta = blood.ingest.IngestDelta { pkgs: [std_meta], ops }
-    let index = blood.query.MethodIndex {}
-    let sites = blood.drive.ImportSites {}
-    let decls: Vec<blood.drive.V2Decl> = []
-    let edits = blood.drive.import_query_batch(mut owner, blood.drive.QueryStd {}, delta, .WhenClean, [], blood.drive.ingest_workers(), names, mut decls, mut sites, mut index, .None) ?? return false
-    let _ = blood.query.ingest_k2(mut owner, move edits) ?? return false
-    let packed_names = blood.drive.std_names(mut owner, stage, decls, index, sites) ?? return false
+    let delta = luce.ingest.IngestDelta { pkgs: [std_meta], ops }
+    let index = luce.query.MethodIndex {}
+    let sites = luce.drive.ImportSites {}
+    let decls: Vec<luce.drive.V2Decl> = []
+    let edits = luce.drive.import_query_batch(mut owner, luce.drive.QueryStd {}, delta, .WhenClean, [], luce.drive.ingest_workers(), names, mut decls, mut sites, mut index, .None) ?? return false
+    let _ = luce.query.ingest_k2(mut owner, move edits) ?? return false
+    let packed_names = luce.drive.std_names(mut owner, stage, decls, index, sites) ?? return false
     if packed_names.len() > VNT_STD_NAMES_LIMIT { return false }
     std.sys.Fs.write("$stage/std.names", packed_names) ?? return false
-    owner.save_genesis(stage, key, blood.query.LIBRARY_WRITER, blood_core.digest(blood.drive.STD_NAMES_DOMAIN, packed_names)) ?? return false
+    owner.save_genesis(stage, key, luce.query.LIBRARY_WRITER, luce_core.digest(luce.drive.STD_NAMES_DOMAIN, packed_names)) ?? return false
     true
 }
 
-priv fn vnt_build_private_snapshot(dir: str, key: blood_core.ContentDigest, raw_files: Vec<(str, Vec<u8>)>, disk: blood.drive_core.Disk) -> Option<(str, (blood.drive.StdOverlay, blood.drive.StdNames))> needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
+priv fn vnt_build_private_snapshot(dir: str, key: luce_core.ContentDigest, raw_files: Vec<(str, Vec<u8>)>, disk: luce.drive_core.Disk) -> Option<(str, (luce.drive.StdOverlay, luce.drive.StdNames))> needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
     let stage = std.os.temp_dir(dir, "vnt-k2-std-tmp") ?? return .None
     if !vnt_build_std_snapshot(stage, dir, key, raw_files) {
         let _ = try std.os.remove_all(stage)
         return .None
     }
-    match blood.drive.open_genesis(stage, key, false, disk) {
+    match luce.drive.open_genesis(stage, key, false, disk) {
         .Some(hit) => .Some((stage, move hit))
         .None => {
             let _ = try std.os.remove_all(stage)
@@ -753,30 +753,30 @@ priv fn vnt_build_private_snapshot(dir: str, key: blood_core.ContentDigest, raw_
     }
 }
 
-priv fn vnt_ensure_std_snapshot(root: str, shared: str, key: blood_core.ContentDigest, raw_files: Vec<(str, Vec<u8>)>, disk: blood.drive_core.Disk) -> Option<(blood.drive.StdOverlay, blood.drive.StdNames)> needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
+priv fn vnt_ensure_std_snapshot(root: str, shared: str, key: luce_core.ContentDigest, raw_files: Vec<(str, Vec<u8>)>, disk: luce.drive_core.Disk) -> Option<(luce.drive.StdOverlay, luce.drive.StdNames)> needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
     let lock = std.sys.Fs.open("$shared.lock", .ReadWriteCreateNoFollow) ?? return .None
     defer std.sys.close_quiet(move lock)
     std.sys.Fs.lock(lock, .Exclusive) ?? return .None
-    if blood.drive.open_genesis(shared, key, false, disk) is .Some(hit) { return .Some(move hit) }
+    if luce.drive.open_genesis(shared, key, false, disk) is .Some(hit) { return .Some(move hit) }
     let stage = std.os.temp_dir(root, "vnt-k2-std-tmp") ?? return .None
     defer { let _ = try std.os.remove_all(stage) }
     if !vnt_build_std_snapshot(stage, root, key, raw_files) { return .None }
-    if blood.drive.open_genesis(stage, key, false, disk) is .None { return .None }
+    if luce.drive.open_genesis(stage, key, false, disk) is .None { return .None }
     if (try std.sys.Fs.lstat(shared)).ok() is .Some(_) {
         std.os.remove_all(shared) ?? return .None
     }
     std.sys.Fs.rename(stage, shared) ?? return .None
-    blood.drive.open_genesis(shared, key, false, disk)
+    luce.drive.open_genesis(shared, key, false, disk)
 }
 
 priv fn vnt_shared_root_matches(root: str) -> bool needs { std.sys.LuceOs, std.sys.Fs } {
-    root != "" && vnt_shared_root_in(blood.drive_core.host_temp_dir()) is .Some(sr) && sr == root
+    root != "" && vnt_shared_root_in(luce.drive_core.host_temp_dir()) is .Some(sr) && sr == root
 }
 
-priv fn vnt_resolve_std_snapshot(shared_base: str, dir: str, producer_opt: Option<blood_core.ContentDigest>, key: blood_core.ContentDigest, raw_files: Vec<(str, Vec<u8>)>, disk: blood.drive_core.Disk) -> Option<(str, str)> needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
+priv fn vnt_resolve_std_snapshot(shared_base: str, dir: str, producer_opt: Option<luce_core.ContentDigest>, key: luce_core.ContentDigest, raw_files: Vec<(str, Vec<u8>)>, disk: luce.drive_core.Disk) -> Option<(str, str)> needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
     if producer_opt is .Some(_) && vnt_shared_root_in(shared_base) is .Some(sr) {
-        let hex = std.text.to_hex(blood_core.packed(key))
-        let cand = blood.drive_core.path_join_sep(sr, "vnt-k2-std-$hex")
+        let hex = std.text.to_hex(luce_core.packed(key))
+        let cand = luce.drive_core.path_join_sep(sr, "vnt-k2-std-$hex")
         let ready = (std.sys.Fs.exists("$cand/genesis.k2") ?? false) && (std.sys.Fs.exists("$cand/std.names") ?? false)
         if ready || vnt_ensure_std_snapshot(sr, cand, key, raw_files, disk) is .Some(_) {
             return .Some((cand, sr))
@@ -787,17 +787,17 @@ priv fn vnt_resolve_std_snapshot(shared_base: str, dir: str, producer_opt: Optio
 }
 
 /// Opens a fresh per-test scratch directory backed by a shared, content-keyed sealed K2 `std` snapshot.
-pub fn vnt_k2_open_std() -> VntK2 needs { std.sys.LuceOs } fails { NotFound, blood.drive_core.IoFailed, blood.drive_core.Corrupt, std.os.Errno, std.sys.IoError, blood.store_v2.DiskFault } {
+pub fn vnt_k2_open_std() -> VntK2 needs { std.sys.LuceOs } fails { NotFound, luce.drive_core.IoFailed, luce.drive_core.Corrupt, std.os.Errno, std.sys.IoError, luce.store_v2.DiskFault } {
     let raw_files = vnt_read_std_files()?
     let producer_opt = vnt_producer_digest()
-    let producer = producer_opt ?? blood_core.ContentDigest.zero()
+    let producer = producer_opt ?? luce_core.ContentDigest.zero()
     let key = vnt_std_snapshot_key(producer, raw_files)
-    let dir = blood.drive_core.scratch_work_dir("vnt-k2")?
+    let dir = luce.drive_core.scratch_work_dir("vnt-k2")?
     let (snap, root) = provide { std.sys.SystemFs, std.sys.SystemProcess } {
-        let disk = blood.drive_core.system_disk()
-        vnt_resolve_std_snapshot(blood.drive_core.host_temp_dir(), dir, producer_opt, key, raw_files, disk) ?? {
+        let disk = luce.drive_core.system_disk()
+        vnt_resolve_std_snapshot(luce.drive_core.host_temp_dir(), dir, producer_opt, key, raw_files, disk) ?? {
             vnt_k2_close_std(dir)
-            fail blood.drive_core.Corrupt { what: "vnt std snapshot $dir", at: 0 }
+            fail luce.drive_core.Corrupt { what: "vnt std snapshot $dir", at: 0 }
         }
     }
     VntK2 { dir, snap, root, producer, key }
@@ -809,26 +809,26 @@ pub fn vnt_k2_close_std(dir: str) needs { std.sys.LuceOs } {
 }
 
 /// Mounts the shared sealed `std` snapshot, imports `user_files` into a per-call K2 store, checks and closes `entry_name`.
-pub fn vnt_k2_close_files(f: VntK2, user_files: Vec<(str, str)>, entry_name: str) -> blood.query.ClosedBundle needs { std.sys.LuceOs } fails { NotFound, std.sys.IoError, blood.store_v2.DiskFault, blood.query.QueryFault, blood.Rejected, blood.drive.CloseFault } {
+pub fn vnt_k2_close_files(f: VntK2, user_files: Vec<(str, str)>, entry_name: str) -> luce.query.ClosedBundle needs { std.sys.LuceOs } fails { NotFound, std.sys.IoError, luce.store_v2.DiskFault, luce.query.QueryFault, luce.Rejected, luce.drive.CloseFault } {
     provide { std.sys.SystemFs, std.sys.SystemProcess } {
-        let disk = blood.drive_core.system_disk()
+        let disk = luce.drive_core.system_disk()
         let ephem_snap = ""
         defer { if ephem_snap != "" { let _ = (try std.os.remove_all(ephem_snap)).ok() } }
         let shared_ok = f.root != "" && vnt_shared_root_matches(f.root)
-        let initial: Option<(blood.drive.StdOverlay, blood.drive.StdNames)> = if f.root == "" || shared_ok { blood.drive.open_genesis(f.snap, f.key, false, disk) } else { .None }
+        let initial: Option<(luce.drive.StdOverlay, luce.drive.StdNames)> = if f.root == "" || shared_ok { luce.drive.open_genesis(f.snap, f.key, false, disk) } else { .None }
         let (overlay, table) = match move initial {
             .Some(hit) => move hit
             .None => {
-                let raw_files = (try vnt_read_std_files()).ok() ?? fail blood.store_v2.DiskFault.Corrupt
-                if vnt_std_snapshot_key(f.producer, raw_files) != f.key { fail blood.store_v2.DiskFault.Corrupt }
-                let rebuilt: Option<(blood.drive.StdOverlay, blood.drive.StdNames)> = if shared_ok && vnt_shared_root_matches(f.root) {
+                let raw_files = (try vnt_read_std_files()).ok() ?? fail luce.store_v2.DiskFault.Corrupt
+                if vnt_std_snapshot_key(f.producer, raw_files) != f.key { fail luce.store_v2.DiskFault.Corrupt }
+                let rebuilt: Option<(luce.drive.StdOverlay, luce.drive.StdNames)> = if shared_ok && vnt_shared_root_matches(f.root) {
                     vnt_ensure_std_snapshot(f.root, f.snap, f.key, raw_files, disk)
                 } else { .None }
                 match move rebuilt {
                     .Some(hit) => move hit
                     .None => {
                         if f.root == "" && f.snap != "" { let _ = (try std.os.remove_all(f.snap)).ok() }
-                        let (priv_snap, hit) = vnt_build_private_snapshot(f.dir, f.key, raw_files, disk) ?? fail blood.store_v2.DiskFault.Corrupt
+                        let (priv_snap, hit) = vnt_build_private_snapshot(f.dir, f.key, raw_files, disk) ?? fail luce.store_v2.DiskFault.Corrupt
                         ephem_snap = priv_snap
                         move hit
                     }
@@ -838,52 +838,52 @@ pub fn vnt_k2_close_files(f: VntK2, user_files: Vec<(str, str)>, entry_name: str
         let call_dir = try { std.os.temp_dir(f.dir, "run")? } catch { std.os.Errno { code } => fail std.sys.io_of(code, f.dir) }
         defer { let _ = (try std.os.remove_all(call_dir)).ok() }
         std.sys.Fs.make_dir_all("$call_dir/cache")?
-        let cuts = blood.store_v2.Cuts {}
-        blood.store_v2.initialize("$call_dir/store", blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH, mut cuts)?
-        let owner = blood.store_v2.recover_tip("$call_dir/store")?
+        let cuts = luce.store_v2.Cuts {}
+        luce.store_v2.initialize("$call_dir/store", luce.query.IMAGE_WRITER, luce.query.IMAGE_BRANCH, mut cuts)?
+        let owner = luce.store_v2.recover_tip("$call_dir/store")?
         let std_meta = vnt_std_meta()
-        let app_meta = blood.PkgMeta {
-            id: blood.PackageId.of_root("src"), trust: .User, allow_ffi: true, is_root: true,
-            is_external: false, caps: blood.drive_core.pkg_derived_caps() | blood.Cap.Ffi.bit(),
+        let app_meta = luce.PkgMeta {
+            id: luce.PackageId.of_root("src"), trust: .User, allow_ffi: true, is_root: true,
+            is_external: false, caps: luce.drive_core.pkg_derived_caps() | luce.Cap.Ffi.bit(),
             test_caps: 0u32, root: "src", entry: "",
         }
-        let names: Map<blood.PackageId, str> = Map.new()
+        let names: Map<luce.PackageId, str> = Map.new()
         names.insert(std_meta.id, "std")
         names.insert(app_meta.id, "app")
-        let pkgs: Vec<blood.PkgMeta> = [std_meta, app_meta]
-        let ops: Vec<blood.ingest.DeltaOp> = Vec.with_capacity(user_files.len())
+        let pkgs: Vec<luce.PkgMeta> = [std_meta, app_meta]
+        let ops: Vec<luce.ingest.DeltaOp> = Vec.with_capacity(user_files.len())
         for (path, text) in user_files {
-            ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: path.clone(), batch: "app", text: text.clone() } })
+            ops.push(.Upsert { unit: luce.ingest.SourceUnit { path: path.clone(), batch: "app", text: text.clone() } })
         }
-        let delta = blood.ingest.IngestDelta { pkgs: pkgs.clone(), ops }
-        let registry: Vec<blood.drive.V2Decl> = []
-        let sites = blood.drive.ImportSites {}
-        let index = blood.query.MethodIndex { library: move table.methods }
+        let delta = luce.ingest.IngestDelta { pkgs: pkgs.clone(), ops }
+        let registry: Vec<luce.drive.V2Decl> = []
+        let sites = luce.drive.ImportSites {}
+        let index = luce.query.MethodIndex { library: move table.methods }
         let edits = try {
-            blood.drive.import_query_batch(mut owner, blood.drive.QueryStd {}, delta, .WhenClean, [], 4, names.clone(), mut registry, mut sites, mut index, .Some(move table.names))?
+            luce.drive.import_query_batch(mut owner, luce.drive.QueryStd {}, delta, .WhenClean, [], 4, names.clone(), mut registry, mut sites, mut index, .Some(move table.names))?
         } catch {
-            blood.drive.ImportFault.Rejected(fs) => {
-                let diags: Vec<blood.Diag> = []
+            luce.drive.ImportFault.Rejected(fs) => {
+                let diags: Vec<luce.Diag> = []
                 for lf in fs { for d in lf.diags { diags.push(d.clone()) } }
-                fail blood.Rejected { diags }
+                fail luce.Rejected { diags }
             }
-            blood.drive.ImportFault.Duplicate(_) => fail blood.Rejected { diags: [] }
-            blood.drive.ImportFault.Query(qf) => fail qf
-            blood.drive.ImportFault.Malformed(_) => fail blood.query.QueryFault.Invalid
+            luce.drive.ImportFault.Duplicate(_) => fail luce.Rejected { diags: [] }
+            luce.drive.ImportFault.Query(qf) => fail qf
+            luce.drive.ImportFault.Malformed(_) => fail luce.query.QueryFault.Invalid
         }
-        let _ = blood.query.ingest_mounted(mut owner, move edits, move overlay.prefix)?
+        let _ = luce.query.ingest_mounted(mut owner, move edits, move overlay.prefix)?
         let catalog = owner.admit_catalog()?
-        let by_id = Map.new<blood_core.DefId, str>()
-        let entry_id: Option<blood_core.DefId> = .None
+        let by_id = Map.new<luce_core.DefId, str>()
+        let entry_id: Option<luce_core.DefId> = .None
         for entry in catalog {
-            let full = blood.ingest.vis_label(blood.declared_join(entry.name.ns.clone(), entry.name.label.clone()))
+            let full = luce.ingest.vis_label(luce.declared_join(entry.name.ns.clone(), entry.name.label.clone()))
             by_id.insert(entry.id, full.clone())
             if full == entry_name { entry_id = .Some(entry.id) }
         }
         let id = entry_id ?? fail NotFound {}
-        let prod = blood.query.member_product(id, .Link)
-        let target = blood.drive.qv2_runtime(mut owner, registry, blood.query.CloseTarget { triple: blood.drive_core.host_target_triple(), runtime: move table.summary.runtime })
-        let req = blood.drive.evidence_request()
+        let prod = luce.query.member_product(id, .Link)
+        let target = luce.drive.qv2_runtime(mut owner, registry, luce.query.CloseTarget { triple: luce.drive_core.host_target_triple(), runtime: move table.summary.runtime })
+        let req = luce.drive.evidence_request()
         req.cache_dir = "$call_dir/cache"
         req.checkout = .None
         req.upstream = .Some(f.key)
@@ -892,52 +892,52 @@ pub fn vnt_k2_close_files(f: VntK2, user_files: Vec<(str, str)>, entry_name: str
         req.workers = 4
         req.mode = .Incremental
         req.copy_answers = false
-        req.parameters.insert(blood.query.close_target_key(), blood_core.packed(target))
+        req.parameters.insert(luce.query.close_target_key(), luce_core.packed(target))
         for meta in pkgs {
             if names.get_cloned(meta.id) is .Some(pname) {
                 if meta.trust is .Std && !req.durable.contains(pname) { req.durable.push(pname.clone()) }
-                req.parameters.insert(blood.query.pkg_meta_key(pname), blood_core.packed(meta))
+                req.parameters.insert(luce.query.pkg_meta_key(pname), luce_core.packed(meta))
             }
         }
-        let cs = blood.query.QuerySession.check(move owner, req)?
+        let cs = luce.query.QuerySession.check(move owner, req)?
         defer cs.close()
         if !cs.is_clean() {
-            for issue in blood.query.reported_issues(cs.result.issues.view_of()) {
-                if (try blood_core.unpacked<blood.drive_core.Fault>(issue.fault.view_of())).ok() is .Some(flt) {
+            for issue in luce.query.reported_issues(cs.result.issues.view_of()) {
+                if (try luce_core.unpacked<luce.drive_core.Fault>(issue.fault.view_of())).ok() is .Some(flt) {
                     let item = match issue.member_id() {
-                        .Some(mid) => by_id.get_cloned(mid) ?? blood.ingest.vis_label(flt.item)
-                        .None => blood.ingest.vis_label(flt.item)
+                        .Some(mid) => by_id.get_cloned(mid) ?? luce.ingest.vis_label(flt.item)
+                        .None => luce.ingest.vis_label(flt.item)
                     }
-                    fail blood.drive.CloseFault.Check { fault: blood.drive_core.Fault { stage: flt.stage, item, why: flt.why } }
+                    fail luce.drive.CloseFault.Check { fault: luce.drive_core.Fault { stage: flt.stage, item, why: flt.why } }
                 }
             }
-            fail blood.query.QueryFault.Invalid
+            fail luce.query.QueryFault.Invalid
         }
         cs.closed(prod)?
     }
 }
 
 /// Convenience wrapper for a single generated `src/gen.luce` file.
-pub fn vnt_k2_close(f: VntK2, text: str, entry_name: str) -> blood.query.ClosedBundle needs { std.sys.LuceOs } fails { NotFound, std.sys.IoError, blood.store_v2.DiskFault, blood.query.QueryFault, blood.Rejected, blood.drive.CloseFault } {
-    vnt_k2_close_files(f, [("src/gen.blood", text.clone())], entry_name)?
+pub fn vnt_k2_close(f: VntK2, text: str, entry_name: str) -> luce.query.ClosedBundle needs { std.sys.LuceOs } fails { NotFound, std.sys.IoError, luce.store_v2.DiskFault, luce.query.QueryFault, luce.Rejected, luce.drive.CloseFault } {
+    vnt_k2_close_files(f, [("src/gen.luce", text.clone())], entry_name)?
 }
 
 /// Emits and links a K2 `ClosedBundle` into a native executable using `ObjectReceipts`.
-pub fn vnt_k2_build(move closed: blood.query.ClosedBundle, out_bin: str, objs_dir: str, purpose: blood.drive_core.EmitPurpose, seed: u64) needs { std.sys.LuceOs } fails { std.os.Errno, NotFound, blood.drive_core.IoFailed, blood.drive_core.LinkFault, blood.emit.EmitFault, blood.emit.NativeFault, blood.drive_core.TargetInvalid } {
+pub fn vnt_k2_build(move closed: luce.query.ClosedBundle, out_bin: str, objs_dir: str, purpose: luce.drive_core.EmitPurpose, seed: u64) needs { std.sys.LuceOs } fails { std.os.Errno, NotFound, luce.drive_core.IoFailed, luce.drive_core.LinkFault, luce.emit.EmitFault, luce.emit.NativeFault, luce.drive_core.TargetInvalid } {
     std.os.mkdir_all(objs_dir.clone())?
-    let id = blood.emit.BinaryIdentity.from_hash(vnt_hash(seed), "")?
-    let cc_path = blood.drive_core.cc_program()
-    let receipts = blood.emit.ObjectReceipts.at(objs_dir.clone())
-    let (res, cc) = blood.emit.emit_with_sources_sanitized(
-        move closed, purpose, blood.drive_core.LinkKind.Executable,
+    let id = luce.emit.BinaryIdentity.from_hash(vnt_hash(seed), "")?
+    let cc_path = luce.drive_core.cc_program()
+    let receipts = luce.emit.ObjectReceipts.at(objs_dir.clone())
+    let (res, cc) = luce.emit.emit_with_sources_sanitized(
+        move closed, purpose, luce.drive_core.LinkKind.Executable,
         cc_path.clone(), objs_dir.clone(), receipts, id.emitter,
-        Option<str>.None, blood.emit.HostCacheAccess.ReadWrite, Map.new<blood.link.UnitId, compiler.UnitSource>(),
-        compiler.LocateMode.Off, false, Map.new<blood.link.LayoutId, str>(), compiler.Sanitizer.None
+        Option<str>.None, luce.emit.HostCacheAccess.ReadWrite, Map.new<luce.link.UnitId, compiler.UnitSource>(),
+        compiler.LocateMode.Off, false, Map.new<luce.link.LayoutId, str>(), compiler.Sanitizer.None
     )?
-    let target = blood.drive_core.Target.parse_or_host(blood.drive_core.host_target_triple())?
-    let plan = blood.drive_core.LinkPlan { objects: res.objects, out_path: out_bin.clone(), purpose, target, keep_syms: purpose is .Dev }
-    let disk = blood.drive_core.system_disk()
-    let _ = blood.emit.link_package(plan, blood.emit.NativeLinkSpec {}, objs_dir, cc_path, cc, mut disk)?
+    let target = luce.drive_core.Target.parse_or_host(luce.drive_core.host_target_triple())?
+    let plan = luce.drive_core.LinkPlan { objects: res.objects, out_path: out_bin.clone(), purpose, target, keep_syms: purpose is .Dev }
+    let disk = luce.drive_core.system_disk()
+    let _ = luce.emit.link_package(plan, luce.emit.NativeLinkSpec {}, objs_dir, cc_path, cc, mut disk)?
 }
 
 /// Case k on the BIR VM.
@@ -963,7 +963,7 @@ pub fn native_case(o: std.sys.Output) -> GOut {
         for j in 2..o.stdout.len { let c = o.stdout.byte(j); if c < '0' || c > '9' { break }; bits = bits * 10 + (c - 48u8).to_u64() }
         return GOut.Value { bits }
     }
-    for name in compiler.trap_names() { if o.stderr.contains("blood trap: $name in") { return GOut.Trapped { name: name.clone() } } }
+    for name in compiler.trap_names() { if o.stderr.contains("luce trap: $name in") { return GOut.Trapped { name: name.clone() } } }
     GOut.Missing { why: "native: ${o.stdout}${o.stderr}" }
 }
 
@@ -985,11 +985,11 @@ test "48 generated programs and 14 string cases answer bit for bit alike on the 
         defer { vnt_k2_close_std(fx_dir) }
         let t_stage = vnt_ms(t0)
         let closed = try { vnt_k2_close(fx, text.clone(), "gen.main")? } catch {
-            blood.Rejected { diags } => { vnt_say("${text}\n"); for d in diags { vnt_say("diag ${blood.code_name(d.code)}\n") }; fail blood.Rejected { diags } }
-            blood.drive.CloseFault.Check { fault } => { vnt_say("close rejected ${fault.item}: ${blood.drive_core.render_why_human(fault.why)}\n"); fail blood.drive.CloseFault.Check { fault: fault.clone() } }
+            luce.Rejected { diags } => { vnt_say("${text}\n"); for d in diags { vnt_say("diag ${luce.code_name(d.code)}\n") }; fail luce.Rejected { diags } }
+            luce.drive.CloseFault.Check { fault } => { vnt_say("close rejected ${fault.item}: ${luce.drive_core.render_why_human(fault.why)}\n"); fail luce.drive.CloseFault.Check { fault: fault.clone() } }
             _ => ?
         }
-        let m = blood.drive.link_test_main(closed.clone())?
+        let m = luce.drive.link_test_main(closed.clone())?
         let ix = test_index(m)
         let vm: Vec<GOut> = [vm_case(m, ix, k) for k in 0..G_CASES]
         let vs: Vec<GOut> = []
@@ -997,9 +997,9 @@ test "48 generated programs and 14 string cases answer bit for bit alike on the 
         for k in 0..G_LN { vs.push(vm_named(m, ix, "gen.r$k")) }
         let t_vm = vnt_ms(t0)
 
-        let cc = blood.drive_core.cc_program()
-        let dir = blood.drive_core.scratch_work_dir("vnt")?
-        vnt_k2_build(move closed, "$dir/gen.bin", "$dir/objs", blood.drive_core.EmitPurpose.Release, 77)?
+        let cc = luce.drive_core.cc_program()
+        let dir = luce.drive_core.scratch_work_dir("vnt")?
+        vnt_k2_build(move closed, "$dir/gen.bin", "$dir/objs", luce.drive_core.EmitPurpose.Release, 77)?
         let t_build = vnt_ms(t0)
         let cmds: Vec<std.sys.Command> = []
         for k in 0..G_CASES + 2 * G_LN {
@@ -1157,11 +1157,11 @@ test "a consuming for over a Vec takes its items without a copy and frees the re
         let fx_dir = fx.dir.clone()
         defer { vnt_k2_close_std(fx_dir) }
         let closed = try { vnt_k2_close(fx, text.clone(), "gen.main")? } catch {
-            blood.Rejected { diags } => { vnt_say("${text}\n"); for d in diags { vnt_say("diag ${blood.code_name(d.code)}\n") }; fail blood.Rejected { diags } }
-            blood.drive.CloseFault.Check { fault } => { vnt_say("close rejected ${fault.item}: ${blood.drive_core.render_why_human(fault.why)}\n"); fail blood.drive.CloseFault.Check { fault: fault.clone() } }
+            luce.Rejected { diags } => { vnt_say("${text}\n"); for d in diags { vnt_say("diag ${luce.code_name(d.code)}\n") }; fail luce.Rejected { diags } }
+            luce.drive.CloseFault.Check { fault } => { vnt_say("close rejected ${fault.item}: ${luce.drive_core.render_why_human(fault.why)}\n"); fail luce.drive.CloseFault.Check { fault: fault.clone() } }
             _ => ?
         }
-        let m = blood.drive.link_test_main(closed.clone())?
+        let m = luce.drive.link_test_main(closed.clone())?
         // The lowering is the one under test: the module really holds the take and the drop.
         let takes: u64 = 0
         let drops: u64 = 0
@@ -1173,9 +1173,9 @@ test "a consuming for over a Vec takes its items without a copy and frees the re
         let vm: Vec<GOut> = [vm_named(m, ix, "gen.c$k") for k in 0..cases.len()]
         let t_vm = vnt_ms(t0)
 
-        let cc = blood.drive_core.cc_program()
-        let dir = blood.drive_core.scratch_work_dir("vnd")?
-        vnt_k2_build(move closed, "$dir/gen.bin", "$dir/objs", blood.drive_core.EmitPurpose.Release, 115)?
+        let cc = luce.drive_core.cc_program()
+        let dir = luce.drive_core.scratch_work_dir("vnd")?
+        vnt_k2_build(move closed, "$dir/gen.bin", "$dir/objs", luce.drive_core.EmitPurpose.Release, 115)?
         let cmds: Vec<std.sys.Command> = []
         for k in 0..cases.len() {
             let c = std.sys.argv_command(["/usr/bin/env", "LUCE_RT_SCRUB=1", "LUCE_RT_NOCACHE=1", "$dir/gen.bin", "$k"])
@@ -1201,16 +1201,16 @@ test "a consuming for over a Vec takes its items without a copy and frees the re
 }
 /// `body` as its own program beside a linear `Fd` and `Pair`, through ingest and the full close:
 /// "ok", or the first thing that turned it away.
-priv fn linear_close(fx: VntK2, body: str, n: u64) -> str needs { std.sys.LuceOs } fails { std.sys.IoError, blood.store_v2.DiskFault, blood.query.QueryFault, blood.drive.CloseFault } {
+priv fn linear_close(fx: VntK2, body: str, n: u64) -> str needs { std.sys.LuceOs } fails { std.sys.IoError, luce.store_v2.DiskFault, luce.query.QueryFault, luce.drive.CloseFault } {
     let _ = n
     let text = "namespace gen;\nlinear struct Fd { raw: u64 }\nlinear struct Pair { a: Fd, b: u64 }\nfn shut(move f: Fd) -> u64 { let Fd { raw } = f; raw }\n${body}\n"
     try { let _ = vnt_k2_close(fx, text, "gen.main")?; "ok" } catch {
-        blood.Rejected { diags } => "stage:${if diags.len() > 0 { blood.code_name(diags[0].code) } else { "?" }}"
+        luce.Rejected { diags } => "stage:${if diags.len() > 0 { luce.code_name(diags[0].code) } else { "?" }}"
         NotFound { .. } => "no main"
-        blood.drive.CloseFault.Check { fault } => "${fault.item}: ${match fault.why { blood.drive.Why.Rejected { diags } if diags.len() > 0 => blood.code_name(diags[0].code), _ => "?" }}"
-        blood.drive.CloseFault.BodyGap { item, reason } => "body gap ${item}: ${reason}"
-        blood.drive.CloseFault.InvalidBir { item, reason } => "invalid bir ${item}: ${reason}"
-        blood.drive.CloseFault.Unsupported { item, .. } => "unsupported ${item}"
+        luce.drive.CloseFault.Check { fault } => "${fault.item}: ${match fault.why { luce.drive.Why.Rejected { diags } if diags.len() > 0 => luce.code_name(diags[0].code), _ => "?" }}"
+        luce.drive.CloseFault.BodyGap { item, reason } => "body gap ${item}: ${reason}"
+        luce.drive.CloseFault.InvalidBir { item, reason } => "invalid bir ${item}: ${reason}"
+        luce.drive.CloseFault.Unsupported { item, .. } => "unsupported ${item}"
         _ => ?
     }
 }
@@ -1304,11 +1304,11 @@ test "wrap shifts mask their amount bit for bit on the VM, a clang -O3 binary an
         defer { vnt_k2_close_std(fx_dir) }
         let t_stage = vnt_ms(t0)
         let closed = try { vnt_k2_close(fx, text.clone(), "gen.main")? } catch {
-            blood.Rejected { diags } => { vnt_say("${text}\n"); for d in diags { vnt_say("diag ${blood.code_name(d.code)}\n") }; fail blood.Rejected { diags } }
-            blood.drive.CloseFault.Check { fault } => { vnt_say("close rejected ${fault.item}: ${blood.drive_core.render_why_human(fault.why)}\n"); fail blood.drive.CloseFault.Check { fault: fault.clone() } }
+            luce.Rejected { diags } => { vnt_say("${text}\n"); for d in diags { vnt_say("diag ${luce.code_name(d.code)}\n") }; fail luce.Rejected { diags } }
+            luce.drive.CloseFault.Check { fault } => { vnt_say("close rejected ${fault.item}: ${luce.drive_core.render_why_human(fault.why)}\n"); fail luce.drive.CloseFault.Check { fault: fault.clone() } }
             _ => ?
         }
-        let m = blood.drive.link_test_main(closed.clone())?
+        let m = luce.drive.link_test_main(closed.clone())?
         let wrap_ops: u64 = 0
         let checked_ops: u64 = 0
         for f in m.functions { for b in f.function.blocks { for inst in b.insts {
@@ -1321,9 +1321,9 @@ test "wrap shifts mask their amount bit for bit on the VM, a clang -O3 binary an
         let vk: Vec<GOut> = [vm_named(m, ix, "gen.kw0"), vm_named(m, ix, "gen.kw1"), vm_named(m, ix, "gen.kw2"), vm_named(m, ix, "gen.kw3")]
         let t_vm = vnt_ms(t0)
 
-        let cc = blood.drive_core.cc_program()
-        let dir = blood.drive_core.scratch_work_dir("vnw")?
-        vnt_k2_build(move closed, "$dir/gen.bin", "$dir/objs", blood.drive_core.EmitPurpose.Release, 331)?
+        let cc = luce.drive_core.cc_program()
+        let dir = luce.drive_core.scratch_work_dir("vnw")?
+        vnt_k2_build(move closed, "$dir/gen.bin", "$dir/objs", luce.drive_core.EmitPurpose.Release, 331)?
         let t_build = vnt_ms(t0)
         let cmds: Vec<std.sys.Command> = []
         for k in 0..total {
@@ -1362,27 +1362,27 @@ test "wrap shifts mask their amount bit for bit on the VM, a clang -O3 binary an
 }
 
 test "vnt std snapshot key mixes producer identity and shared root rejects symlinks, files and loose modes" {
-    let files: Vec<(str, Vec<u8>)> = [("std/a.blood", [1u8, 2u8, 3u8])]
-    let p1 = blood_core.ContentDigest { a: 1, b: 2, c: 3, d: 4 }
-    let p2 = blood_core.ContentDigest { a: 1, b: 2, c: 3, d: 5 }
+    let files: Vec<(str, Vec<u8>)> = [("std/a.luce", [1u8, 2u8, 3u8])]
+    let p1 = luce_core.ContentDigest { a: 1, b: 2, c: 3, d: 4 }
+    let p2 = luce_core.ContentDigest { a: 1, b: 2, c: 3, d: 5 }
     let k1 = vnt_std_snapshot_key(p1, files)
     assert k1 == vnt_std_snapshot_key(p1, files)
     assert k1 != vnt_std_snapshot_key(p2, files)
     let standalone: Option<Vec<u8>> = .Some(std.bytes.of_str("test-bin\0--case\0foo\0"))
-    let worker_cmd: Option<Vec<u8>> = .Some(std.bytes.of_str("blood\0${blood.dev_x64.WORKER_FLAG}\0/root\0deadbeef\0/sock\0"))
+    let worker_cmd: Option<Vec<u8>> = .Some(std.bytes.of_str("luce\0${luce.dev_x64.WORKER_FLAG}\0/root\0deadbeef\0/sock\0"))
     assert vnt_select_producer(true, standalone, .Some(p1)) == .Some(p1)
     assert vnt_select_producer(true, standalone, .Some(p2)) == .Some(p2)
     assert vnt_select_producer(true, standalone, .None) is .None
     assert vnt_select_producer(true, .Some(std.bytes.of_str("test-bin\0")), .Some(p1)) == .Some(p1)
     assert vnt_select_producer(true, .Some(std.bytes.of_str("test-bin\0\0")), .Some(p1)) == .Some(p1)
-    assert vnt_select_producer(true, .Some(std.bytes.of_str("/tmp/${blood.dev_x64.WORKER_FLAG}/test-bin\00\0")), .Some(p1)) == .Some(p1)
+    assert vnt_select_producer(true, .Some(std.bytes.of_str("/tmp/${luce.dev_x64.WORKER_FLAG}/test-bin\00\0")), .Some(p1)) == .Some(p1)
     assert vnt_select_producer(true, .Some(std.bytes.of_str("test-bin\0--internal\0")), .Some(p1)) == .Some(p1)
     assert vnt_select_producer(true, worker_cmd, .Some(p1)) is .None
-    assert vnt_select_producer(true, .Some(std.bytes.of_str("\0${blood.dev_x64.WORKER_FLAG}\0")), .Some(p1)) is .None
-    assert vnt_select_producer(true, .Some(std.bytes.of_str("blood\0${blood.dev_x64.WORKER_FLAG}")), .Some(p1)) is .None
-    assert vnt_select_producer(true, .Some(std.bytes.of_str("blood\0--internal-comptime-worker\0/sock\01\0")), .Some(p1)) is .None
+    assert vnt_select_producer(true, .Some(std.bytes.of_str("\0${luce.dev_x64.WORKER_FLAG}\0")), .Some(p1)) is .None
+    assert vnt_select_producer(true, .Some(std.bytes.of_str("luce\0${luce.dev_x64.WORKER_FLAG}")), .Some(p1)) is .None
+    assert vnt_select_producer(true, .Some(std.bytes.of_str("luce\0--internal-comptime-worker\0/sock\01\0")), .Some(p1)) is .None
     assert vnt_select_producer(true, .Some([]), .Some(p1)) is .None
-    assert vnt_select_producer(true, .Some(std.bytes.of_str("blood")), .Some(p1)) is .None
+    assert vnt_select_producer(true, .Some(std.bytes.of_str("luce")), .Some(p1)) is .None
     assert vnt_select_producer(true, .None, .Some(p1)) is .None
     assert vnt_select_producer(false, .None, .Some(p1)) == .Some(p1)
     assert vnt_select_producer(false, worker_cmd, .Some(p1)) == .Some(p1)
@@ -1395,34 +1395,34 @@ test "vnt std snapshot key mixes producer identity and shared root rejects symli
         } else {
             assert live is .Some(p) && !p.is_zero()
         }
-        let scratch = blood.drive_core.scratch_work_dir("vnt-root-test")?
+        let scratch = luce.drive_core.scratch_work_dir("vnt-root-test")?
         defer { let _ = (try std.os.remove_all(scratch)).ok() }
         let ok_root = vnt_shared_root_in(scratch)
         assert ok_root is .Some(r) && vnt_shared_root_in(scratch) is .Some(r2) && r2 == r
         if std.os.target_os() <= 1u8 {
-            let uid = blood.dev.worker_uid().to_u64()
+            let uid = luce.dev.worker_uid().to_u64()
             let leaf = "vnt-k2-std-u$uid"
             if ok_root is .Some(r) {
                 let st = std.os.lstat(r)?
-                assert std.sys.stat_mode(st).to_u32() == blood.dev.PRIVATE_DIR_MODE
-                assert std.sys.stat_uid(st) == blood.dev.worker_uid()
+                assert std.sys.stat_mode(st).to_u32() == luce.dev.PRIVATE_DIR_MODE
+                assert std.sys.stat_uid(st) == luce.dev.worker_uid()
             }
             let sym_base = "$scratch/sym"
-            std.os.mkdir(sym_base, blood.dev.PRIVATE_DIR_CREATE_MODE)?
+            std.os.mkdir(sym_base, luce.dev.PRIVATE_DIR_CREATE_MODE)?
             let target = "$scratch/target"
-            std.os.mkdir(target, blood.dev.PRIVATE_DIR_CREATE_MODE)?
+            std.os.mkdir(target, luce.dev.PRIVATE_DIR_CREATE_MODE)?
             let pdir = std.os.DirFd.open_dir(sym_base)?
             defer std.os.DirFd.close_quiet(move pdir)
             std.os.symlinkat(target, pdir, leaf)?
             assert vnt_shared_root_in(sym_base) is .None
 
             let file_base = "$scratch/file"
-            std.os.mkdir(file_base, blood.dev.PRIVATE_DIR_CREATE_MODE)?
+            std.os.mkdir(file_base, luce.dev.PRIVATE_DIR_CREATE_MODE)?
             std.sys.Fs.write("$file_base/$leaf", [1u8])?
             assert vnt_shared_root_in(file_base) is .None
 
             let loose_base = "$scratch/loose"
-            std.os.mkdir(loose_base, blood.dev.PRIVATE_DIR_CREATE_MODE)?
+            std.os.mkdir(loose_base, luce.dev.PRIVATE_DIR_CREATE_MODE)?
             let loose = "$loose_base/$leaf"
             std.os.mkdir(loose, 493u32)?
             let ld = std.os.DirFd.open_dir_nofollow(loose)?
@@ -1430,8 +1430,8 @@ test "vnt std snapshot key mixes producer identity and shared root rejects symli
             std.os.fchmod(ld.raw_fd(), 493u32)?
             assert vnt_shared_root_in(loose_base) is .None
         }
-        let disk = blood.drive_core.system_disk()
-        let tiny: Vec<(str, Vec<u8>)> = [("std/a.blood", std.bytes.of_str("namespace std;\npub fn vnt_probe() -> u64 { 1u64 }\n"))]
+        let disk = luce.drive_core.system_disk()
+        let tiny: Vec<(str, Vec<u8>)> = [("std/a.luce", std.bytes.of_str("namespace std;\npub fn vnt_probe() -> u64 { 1u64 }\n"))]
         let shared_base = "$scratch/shared"
         let d1 = "$scratch/img1"
         let d2 = "$scratch/img2"
@@ -1439,7 +1439,7 @@ test "vnt std snapshot key mixes producer identity and shared root rejects symli
         std.sys.Fs.make_dir_all(d2)?
         let wp1 = vnt_select_producer(true, worker_cmd, .Some(p1))
         let wp2 = vnt_select_producer(true, worker_cmd, .Some(p1))
-        let wkey = vnt_std_snapshot_key(wp1 ?? blood_core.ContentDigest.zero(), tiny)
+        let wkey = vnt_std_snapshot_key(wp1 ?? luce_core.ContentDigest.zero(), tiny)
         let .Some((s1, r1)) = vnt_resolve_std_snapshot(shared_base, d1, wp1, wkey, tiny, disk) else { assert false; return }
         let .Some((s2, r2)) = vnt_resolve_std_snapshot(shared_base, d2, wp2, wkey, tiny, disk) else { assert false; return }
         assert r1 == "" && r2 == "" && s1 != s2 && s1.starts_with(d1) && s2.starts_with(d2)

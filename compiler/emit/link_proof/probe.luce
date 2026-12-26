@@ -1,16 +1,16 @@
 /// Library search-chain probing, Windows CRT absence checks, linker flag allowlists,
 /// and Darwin `ld`/`libtool`/`libLTO.dylib` discovery for `link_proof.luce`.
-namespace blood.emit;
+namespace luce.emit;
 
 @derive(Copy)
 priv enum LpCandidateRead {
-    Hit { digest: blood.Hash }
+    Hit { digest: luce.Hash }
     Absent
     Uncertain
 }
 
 priv fn lp_probe_lib_file_inspect_uncached(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     path: str,
     fmt: compiler.ObjFormat,
     mut deplibs: Vec<str>,
@@ -29,7 +29,7 @@ priv fn lp_probe_lib_file_inspect_uncached(
     }
     let bytes = try { np_disk_read_regular_bounded(mut disk, path, max_bytes)? } catch {
         NotFound { .. } => return .Absent
-        blood.drive_core.IoFailed { code, .. } => return if code == std.os.ENOENT || code == std.os.ENOTDIR { .Absent } else { .Uncertain }
+        luce.drive_core.IoFailed { code, .. } => return if code == std.os.ENOENT || code == std.os.ENOTDIR { .Absent } else { .Uncertain }
     }
     if !lp_inspect_link_input_bytes(
         path, bytes.view_of(), fmt, false,
@@ -37,7 +37,7 @@ priv fn lp_probe_lib_file_inspect_uncached(
     ) {
         return .Uncertain
     }
-    .Hit { digest: blood.digest("b2.native.file.v1", bytes.view_of()) }
+    .Hit { digest: luce.digest("b2.native.file.v1", bytes.view_of()) }
 }
 
 /// Inspect a candidate library/archive/framework/object path on `disk`, failing closed on
@@ -46,7 +46,7 @@ priv fn lp_probe_lib_file_inspect_uncached(
 /// extracting recursive ELF `.deplibs` and Windows `.drectve` CRT dependencies. `lib_cache` stores
 /// only default-cap (`STD_ARCHIVE_FILE_MAX_BYTES`) results; non-default caps bypass lookup and store.
 priv fn lp_probe_lib_file_inspect(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     path: str,
     fmt: compiler.ObjFormat,
     mut deplibs: Vec<str>,
@@ -67,9 +67,9 @@ priv fn lp_probe_lib_file_inspect(
 
 /// Join search directory `dir` and candidate `rel` using `path_join_sep` on Windows system disks
 /// and literal `/` on POSIX or non-system disks (preserving literal backslashes).
-priv fn lp_join_search_cand(dir: str, rel: str, style: blood.drive_core.PathStyle) -> str {
+priv fn lp_join_search_cand(dir: str, rel: str, style: luce.drive_core.PathStyle) -> str {
     if style is .Windows {
-        return blood.drive_core.path_join_sep(dir, rel)
+        return luce.drive_core.path_join_sep(dir, rel)
     }
     if dir == "" { return rel.clone() }
     if dir.ends_with("/") { "$dir$rel" } else { "$dir/$rel" }
@@ -90,7 +90,7 @@ priv struct LpSearchChainCtx {
 /// negative probe ahead of the winner and inspecting the winning archive/object for transitive
 /// autolink directives.
 priv fn lp_hash_search_chain_inspect(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     ctx: LpSearchChainCtx,
     mut ist: LpInspectState,
     mut m: std.bytes.Bytes,
@@ -98,7 +98,7 @@ priv fn lp_hash_search_chain_inspect(
     let tag = ctx.tag
     let name = ctx.name
     if name == "" || ctx.cands.len() == 0 { return false }
-    let style: blood.drive_core.PathStyle = if disk.is_system() { blood.drive_core.host_path_style() } else { .Posix }
+    let style: luce.drive_core.PathStyle = if disk.is_system() { luce.drive_core.host_path_style() } else { .Posix }
     native_field(mut m, "chain:$tag:$name")
     for di in 0..ctx.dirs.len() {
         let d = ctx.dirs[di]
@@ -150,12 +150,12 @@ priv fn lp_hash_search_chain_inspect(
 }
 
 priv fn lp_win_lib_stem(raw_name: str) -> str {
-    let base = match blood.drive_core.link_optional_lib_name(raw_name) {
+    let base = match luce.drive_core.link_optional_lib_name(raw_name) {
         .Some(opt_n) => opt_n
         .None => raw_name.clone()
     }
     let clean = if base.starts_with(":") && base.len() > 1 { base[1..base.len()].clone() } else { base }
-    let low = blood.drive_core.ascii_lower(blood.drive_core.path_basename(clean))
+    let low = luce.drive_core.ascii_lower(luce.drive_core.path_basename(clean))
     if low.ends_with(".lib") && low.len() > 4 {
         low[0..(low.len() - 4)].clone()
     } else if low.ends_with(".a") && low.len() > 2 {
@@ -165,7 +165,7 @@ priv fn lp_win_lib_stem(raw_name: str) -> str {
     }
 }
 
-priv fn lp_file_absent_for_win_crt(mut disk: blood.drive_core.Disk, path: str) -> bool needs { std.sys.LuceOs } {
+priv fn lp_file_absent_for_win_crt(mut disk: luce.drive_core.Disk, path: str) -> bool needs { std.sys.LuceOs } {
     if disk.is_system() {
         let raw = std.bytes.of_str(path)
         return try {
@@ -176,18 +176,18 @@ priv fn lp_file_absent_for_win_crt(mut disk: blood.drive_core.Disk, path: str) -
         }
     }
     try {
-        let _ = blood.drive_core.disk_read(mut disk, path)?
+        let _ = luce.drive_core.disk_read(mut disk, path)?
         false
     } catch {
         NotFound { .. } => true
-        blood.drive_core.IoFailed { code, .. } => code == std.os.ENOENT || code == std.os.ENOTDIR
+        luce.drive_core.IoFailed { code, .. } => code == std.os.ENOENT || code == std.os.ENOTDIR
     }
 }
 
 priv fn lp_push_env_search_dirs(env_name: str, mut dirs: Vec<str>) -> bool needs { std.sys.LuceOs } {
     let .Some(raw) = provide { std.sys.SystemEnv } { std.sys.Env.var_bytes(env_name) } else { return true }
     let .Some(text) = (try std.bytes.to_str(raw.view_of())).ok() else { return false }
-    let sep = if blood.drive_core.host_path_style() is .Windows { ";" } else { ":" }
+    let sep = if luce.drive_core.host_path_style() is .Windows { ";" } else { ":" }
     for part in text.split(sep) {
         let d = if part == "" { "." } else { part.clone() }
         if !dirs.contains(d) { dirs.push(d) }
@@ -245,7 +245,7 @@ priv fn lp_lib_cands(l: str, os: NativeLibOs) -> Vec<str> {
         return if l.len() > 1 { [l[1..l.len()].clone()] } else { [] }
     }
     match os {
-        .Windows => if blood.drive_core.ascii_ends_with_ignore_case(l, ".lib") {
+        .Windows => if luce.drive_core.ascii_ends_with_ignore_case(l, ".lib") {
             [l.clone()]
         } else {
             ["$l.lib"]
@@ -292,7 +292,7 @@ priv fn lp_hash_darwin_tools(
     let (ld_ok, shim_ld_fid) = lp_darwin_shim_fid_checked("/usr/bin/ld")
     let (lt_ok, shim_lt_fid) = lp_darwin_shim_fid_checked("/usr/bin/libtool")
     if !ld_ok || !lt_ok { return false }
-    let dev = blood.drive_core.env_text("DEVELOPER_DIR").trim()
+    let dev = luce.drive_core.env_text("DEVELOPER_DIR").trim()
 
     let seen = Set.new<str>()
     let concrete_hashed: u64 = 0
@@ -303,9 +303,9 @@ priv fn lp_hash_darwin_tools(
     // `/usr/bin/{ld,libtool}` shims), because `clang` searches its `InstalledDir` (after following
     // symlinks) before `DEVELOPER_DIR`.
     let .Some(canon_driver) = lp_resolve_darwin_driver(driver_cc) else { return false }
-    let cc_dir = blood.drive_core.path_parent_dir(canon_driver)
+    let cc_dir = luce.drive_core.path_parent_dir(canon_driver)
     if cc_dir != "" && cc_dir != "/usr/bin" {
-        let sib = blood.drive_core.path_join_sep(cc_dir, tool_name)
+        let sib = luce.drive_core.path_join_sep(cc_dir, tool_name)
         if seen.insert(sib.clone()) && np_regular_file_follow_present(sib, true) {
             let .Some(sth) = tool_content(cache_dir, sib, "darwin-$tool_name-sib") else {
                 return false
@@ -374,10 +374,10 @@ priv fn lp_hash_darwin_tools(
 /// narrowed to the driver (`link_knobs_for_driver`), then [[luce.drive_core.link_cc_program]]. A
 /// non-LTO shared library links through `/usr/bin/clang`; an LTO one through `eff_cc` itself, so
 /// the proof hashes the `ld` and `libLTO.dylib` beside the driver that reads the bitcode.
-priv fn lp_apple_link_program(kind: blood.drive_core.LinkKind, target: blood.drive_core.Target, eff_cc: str, flags: Vec<str>) -> (str, blood.drive_core.LtoMode) {
-    let raw = blood.drive_core.link_knobs_of_flags(flags, false)
-    let eff = blood.drive_core.link_knobs_for_driver(raw, blood.drive_core.link_driver_is_clang(target, kind, eff_cc, raw.lto))
-    (blood.drive_core.link_cc_program(kind, target, eff_cc, eff.lto), eff.lto)
+priv fn lp_apple_link_program(kind: luce.drive_core.LinkKind, target: luce.drive_core.Target, eff_cc: str, flags: Vec<str>) -> (str, luce.drive_core.LtoMode) {
+    let raw = luce.drive_core.link_knobs_of_flags(flags, false)
+    let eff = luce.drive_core.link_knobs_for_driver(raw, luce.drive_core.link_driver_is_clang(target, kind, eff_cc, raw.lto))
+    (luce.drive_core.link_cc_program(kind, target, eff_cc, eff.lto), eff.lto)
 }
 
 priv fn lp_stat_nonempty_regular(path: str) -> Option<std.sys.Stat> needs { std.sys.LuceOs } {
@@ -397,7 +397,7 @@ priv fn lp_stat_nonempty_regular(path: str) -> Option<std.sys.Stat> needs { std.
 /// names without a path separator stay unchanged; broken, looping, or unreadable symlinks and
 /// non-regular or empty targets fail closed (`.None`).
 priv fn lp_resolve_darwin_driver(driver: str) -> Option<str> needs { std.sys.LuceOs } {
-    if !blood.drive_core.path_has_sep_or_drive(driver) {
+    if !luce.drive_core.path_has_sep_or_drive(driver) {
         return .Some(driver.clone())
     }
     let .Some(orig) = lp_stat_nonempty_regular(driver) else { return .None }
@@ -422,9 +422,9 @@ priv fn lp_resolve_darwin_driver(driver: str) -> Option<str> needs { std.sys.Luc
 /// or unreadable.
 priv fn lp_hash_darwin_lto_library(cache_dir: str, driver: str, mut m: std.bytes.Bytes) -> bool needs { std.sys.LuceOs } {
     let .Some(canon_driver) = lp_resolve_darwin_driver(driver) else { return false }
-    let cc_dir = blood.drive_core.path_parent_dir(canon_driver)
+    let cc_dir = luce.drive_core.path_parent_dir(canon_driver)
     if cc_dir == "" { return true }
-    let lib = blood.drive_core.path_join_sep(blood.drive_core.path_join_sep(blood.drive_core.path_join_sep(cc_dir, ".."), "lib"), "libLTO.dylib")
+    let lib = luce.drive_core.path_join_sep(luce.drive_core.path_join_sep(luce.drive_core.path_join_sep(cc_dir, ".."), "lib"), "libLTO.dylib")
     let st = std.sys.zero_stat()
     let code = std.os.lstat_code(lib, mut st)
     if code == std.os.ENOENT {

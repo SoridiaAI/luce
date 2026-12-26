@@ -1,14 +1,14 @@
 /// Staged links, scratch cleanup, the publish lock and end-to-end image checks.
-namespace blood.drive_core;
+namespace luce.drive_core;
 
-pub fn probe_hash() -> blood.Hash { blood.Hash { a: 1, b: 0, c: 0, d: 0 } }
+pub fn probe_hash() -> luce.Hash { luce.Hash { a: 1, b: 0, c: 0, d: 0 } }
 
 test "drive test_runner: link scratch paths sit in the output parent with bounded fixed-width hex names" {
     let s0 = LinkScratch.of("build/app", 42i32, 0u64)
     let s = LinkScratch.of("build/app", 42i32, 77u64)
     let smax = LinkScratch.of("build/app", 42i32, std.u64.MAX)
-    assert s.rsp.starts_with("build/.blood-link-") && s.rsp.ends_with("-42-000000000000004d.rsp")
-    assert s.tmp.starts_with("build/.blood-link-") && s.tmp.ends_with("-42-000000000000004d.tmp")
+    assert s.rsp.starts_with("build/.luce-link-") && s.rsp.ends_with("-42-000000000000004d.rsp")
+    assert s.tmp.starts_with("build/.luce-link-") && s.tmp.ends_with("-42-000000000000004d.tmp")
     assert s.state.ends_with("-42-000000000000004d.state-abi.json")
     assert s.ver == "${s.rsp}.ver"
     assert s0.rsp.ends_with("-0000000000000000.rsp")
@@ -16,7 +16,7 @@ test "drive test_runner: link scratch paths sit in the output parent with bounde
     assert s0.rsp.len() == s.rsp.len() && s.rsp.len() == smax.rsp.len()
     assert LinkScratch.of("build/other", 42i32, 77u64).rsp != s.rsp
     let bare = LinkScratch.of("app", 42i32, 77u64)
-    assert bare.rsp.starts_with(".blood-link-") && !bare.rsp.contains("/")
+    assert bare.rsp.starts_with(".luce-link-") && !bare.rsp.contains("/")
 }
 
 /// The link seam's exit mapping, the shell convention a failed cc or test child reports through.
@@ -51,7 +51,7 @@ test "drive test_runner: CDylib dead-strips hidden unreachable runtime symbols w
         let dir = scratch_work_dir("cdylib-gc")?
         defer { std.os.remove_all(dir) ?? () }
         let cc = cc_program()
-        write_rsp("$dir/lib.c", "int b2_keep_export(int x) { return x + 1; }\nint __blood_dead_rt_probe(int x) { return x + 99; }\n")?
+        write_rsp("$dir/lib.c", "int b2_keep_export(int x) { return x + 1; }\nint __luce_dead_rt_probe(int x) { return x + 99; }\n")?
         let c_argv: Vec<str> = [cc.clone(), "-c", "-O0", "-ffunction-sections", "-fdata-sections"]
         if std.os.target() is .Linux { c_argv.push("-fPIC") }
         let tf = link_target_flag(host)
@@ -67,9 +67,9 @@ test "drive test_runner: CDylib dead-strips hidden unreachable runtime symbols w
         let disk = system_disk()
         let obj_bytes = disk_read(mut disk, "$dir/lib.o")?
         let lib_bytes = disk_read(mut disk, out_lib.clone())?
-        assert link_bytes_has(obj_bytes.view_of(), "__blood_dead_rt_probe")
+        assert link_bytes_has(obj_bytes.view_of(), "__luce_dead_rt_probe")
         assert link_bytes_has(lib_bytes.view_of(), "b2_keep_export")
-        assert !link_bytes_has(lib_bytes.view_of(), "__blood_dead_rt_probe")
+        assert !link_bytes_has(lib_bytes.view_of(), "__luce_dead_rt_probe")
         if link_is_apple(host) {
             // Prove dyld loads the renamed dylib via @rpath/libprobe.dylib instead of the deleted .tmp path.
             write_rsp("$dir/caller.c", "extern int b2_keep_export(int x);\nint main(void) { return b2_keep_export(41) == 42 ? 0 : 1; }\n")?
@@ -202,7 +202,7 @@ test "drive test_runner: wasm32 links with retained symbols are byte-identical a
             if expect_module_name {
                 assert link_bytes_has(b1.view_of(), "module.wasm")
             }
-            assert !link_bytes_has(b1.view_of(), ".blood-link-")
+            assert !link_bytes_has(b1.view_of(), ".luce-link-")
             assert !link_bytes_has(b1.view_of(), "1.wasm")
             assert !link_bytes_has(b1.view_of(), "2.wasm")
 
@@ -326,9 +326,9 @@ test "drive test_runner: the publish lock directory is owner-only" {
             let st: std.sys.CStat = dir_fd.fstatat_bytes(".", 0)?
             assert (std.sys.stat_mode(st) & 511) == 448
         }
-        assert std.os.exists(path_join_sep(base.clone(), "blood-publish-${uid.to_u64()}"))?
+        assert std.os.exists(path_join_sep(base.clone(), "luce-publish-${uid.to_u64()}"))?
         // A path whose parent is missing cannot be made ours, so it returns None rather than claiming it.
-        assert link_test_lock_dir_rejected(path_join_sep(path_join_sep(base, "blood-missing"), "a"), uid)
+        assert link_test_lock_dir_rejected(path_join_sep(path_join_sep(base, "luce-missing"), "a"), uid)
     }
 }
 
@@ -347,7 +347,7 @@ test "drive test_runner: publication leaves no .publish.lock beside the binary a
         assert std.os.exists(out)?
         assert !std.os.exists("$out.publish.lock")?
         assert !std.os.exists("$out.state-abi.json")?
-        let lock_dir = path_join_sep(host_temp_dir(), "blood-publish-${host_geteuid().to_u64()}")
+        let lock_dir = path_join_sep(host_temp_dir(), "luce-publish-${host_geteuid().to_u64()}")
         let lock_path = path_join_sep(lock_dir, link_lock_key_leaf(link_publish_lock_key(out.clone())))
         assert std.os.exists(lock_path)?
         write_rsp(scratch.tmp, "next")?
@@ -449,13 +449,13 @@ test "drive test_runner: publish lock refuses flat temp fallback when lock dir c
         let uid: u32 = host_geteuid()
         let blocked_base = path_join_sep(dir.clone(), "blocked")
         std.os.mkdir_all(blocked_base.clone())?
-        let blocker = path_join_sep(blocked_base.clone(), "blood-publish-${uid.to_u64()}")
+        let blocker = path_join_sep(blocked_base.clone(), "luce-publish-${uid.to_u64()}")
         write_rsp_exclusive(blocker, "not-a-dir")?
 
         let key = link_publish_lock_key_for("/abs/app", Option<str>.None)
         let flat_hex = ""
         flat_hex.push_hex_u64(std.hash.fnv1a(key[0u64..key.len()]), 16u64)
-        let flat_lock = path_join_sep(blocked_base.clone(), "blood-publish-${uid.to_u64()}.$flat_hex.lock")
+        let flat_lock = path_join_sep(blocked_base.clone(), "luce-publish-${uid.to_u64()}.$flat_hex.lock")
         assert link_test_lock_dir_rejected(blocked_base.clone(), uid)
         assert link_test_lock_dir_rejected(path_join_sep(dir.clone(), "missing/sub"), uid)
         assert !std.os.exists(flat_lock.clone())?
@@ -465,7 +465,7 @@ test "drive test_runner: publish lock refuses flat temp fallback when lock dir c
             let sym_target = path_join_sep(dir.clone(), "sym-target")
             std.os.mkdir_all(sym_base.clone())?
             std.os.mkdir_all(sym_target.clone())?
-            std.os.symlink(sym_target, path_join_sep(sym_base.clone(), "blood-publish-${uid.to_u64()}"))?
+            std.os.symlink(sym_target, path_join_sep(sym_base.clone(), "luce-publish-${uid.to_u64()}"))?
             assert link_test_lock_dir_rejected(sym_base, uid)
         }
 
@@ -498,7 +498,7 @@ test "drive test_runner: publish lock refuses flat temp fallback when lock dir c
 
         if std.os.target_os() != 2 {
             let ok_base = path_join_sep(dir.clone(), "ok-base")
-            let lock_dir = path_join_sep(ok_base.clone(), "blood-publish-${uid.to_u64()}")
+            let lock_dir = path_join_sep(ok_base.clone(), "luce-publish-${uid.to_u64()}")
             std.os.mkdir_all(lock_dir.clone())?
             link_test_set_tmp_env(ok_base.clone(), ok_base.clone(), ok_base)
             let lock_path = path_join_sep(lock_dir, link_lock_key_leaf(link_publish_lock_key(out.clone())))
@@ -1026,7 +1026,7 @@ priv layer LinkReplaceClock: std.sys.Clock needs { std.sys.LuceOs, LinkReplaceCt
 }
 
 priv fn link_test_lock_path(out: str) -> str needs { std.sys.LuceOs } {
-    let lock_dir = path_join_sep(host_temp_dir(), "blood-publish-${host_geteuid().to_u64()}")
+    let lock_dir = path_join_sep(host_temp_dir(), "luce-publish-${host_geteuid().to_u64()}")
     path_join_sep(lock_dir, link_lock_key_leaf(link_publish_lock_key(out)))
 }
 
@@ -1551,7 +1551,7 @@ test "drive test_runner: per-DB ThinLTO lock disables cache on symlinks, non-dir
             match tmp_st_opt {
                 Option.Some { value: tmp_st } => {
                     if (std.sys.stat_meta(tmp_st).kind is std.sys.FileKind.Dir) && std.sys.stat_uid(tmp_st) != euid {
-                        let cache_dir = "$sys_tmp/blood-c80-unowned-${std.os.current_pid()}"
+                        let cache_dir = "$sys_tmp/luce-c80-unowned-${std.os.current_pid()}"
                         let lock_path = "${cache_dir}.lock"
                         assert link_test_lock_disabled(cache_dir.clone())
                         assert !std.os.exists(cache_dir)?
@@ -2844,7 +2844,7 @@ test "elf_rosetta_data_anchor_bytes encodes a valid retained x86-64 ELF64 .data 
     assert parsed.shdrs.len() == 6u64
     // [1] .data.__luce_rosetta: SHT_PROGBITS (1), SHF_WRITE | SHF_ALLOC | SHF_GNU_RETAIN (0x0020_0003), 1 byte == 1u8.
     let s_data = parsed.shdrs[1u64]
-    assert binfmt.section_name(bytes.view_of(), parsed, 1u64) == Option.Some(".data.__blood_rosetta")
+    assert binfmt.section_name(bytes.view_of(), parsed, 1u64) == Option.Some(".data.__luce_rosetta")
     assert s_data.sh_type == 1u32 && s_data.sh_flags == 0x0020_0003u64 && s_data.sh_size == 1u64
     assert bytes.byte(s_data.sh_offset) == 1u8
     // [2] .note.gnu.property: SHT_NOTE (7), SHF_ALLOC (2), 8-byte aligned, 32 bytes advertising IBT | SHSTK (0x3).
@@ -2866,7 +2866,7 @@ test "elf_rosetta_data_anchor_bytes encodes a valid retained x86-64 ELF64 .data 
     // [5] .shstrtab: SHT_STRTAB (3).
     let s_str = parsed.shdrs[5u64]
     assert binfmt.section_name(bytes.view_of(), parsed, 5u64) == Option.Some(".shstrtab")
-    assert s_str.sh_type == 3u32 && s_str.sh_size == 76u64
+    assert s_str.sh_type == 3u32 && s_str.sh_size == 75u64
 }
 
 test "link_objects_with fails closed for ELF Release LTO when lld resolves Absent and allows LtoMode.Off" {
@@ -3197,7 +3197,7 @@ test "link_acquire_per_db_thinlto_lock disables cache without blocking on an exc
     }
 }
 
-test "link_objects_with directly sweeps stale dead-PID Blood scratch dirs beside output (#1850)" {
+test "link_objects_with directly sweeps stale dead-PID Luce scratch dirs beside output (#1850)" {
     if std.os.target() is .Windows | .Wasm { return }
     provide { std.sys.LuceOs, std.sys.SystemProcess, std.sys.SystemEnv } {
         let .Some(cur_scope) = link_stage_scope_with() else { assert false; return }

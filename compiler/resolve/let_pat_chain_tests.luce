@@ -1,6 +1,6 @@
 /// Regression tests for flat sequential pattern `let` chains (wildcards, tuples, structs,
 /// `let ... else`, `let assert`, interleaved `let`/statements, and `while`/`for` bodies).
-namespace blood.resolve
+namespace luce.resolve
 
 /// Classification of resolving and sealing a test fixture.
 @derive(Copy)
@@ -13,8 +13,8 @@ priv fn lpc_outcome(src: str, names: Vec<str>) -> ChainOutcome {
         let _ = control_fixture(src, names)?
         .Accepted
     } catch {
-        blood.Rejected { diags } => if ecp_is_depth_reject(diags) { .DepthReject } else { .Other }
-        blood.Unsupported { .. } => .Other
+        luce.Rejected { diags } => if ecp_is_depth_reject(diags) { .DepthReject } else { .Other }
+        luce.Unsupported { .. } => .Other
     }
 }
 
@@ -29,7 +29,7 @@ priv fn lpc_repeat(line: str, count: u64) -> str {
 }
 
 /// Count `ExprNode.Destructure` nodes in a sealed definition.
-priv fn lpc_destructure_count(d: blood.Def) -> u64 {
+priv fn lpc_destructure_count(d: luce.Def) -> u64 {
     let n = 0
     for node in d.exprs {
         if node is std.meta.ExprNode.Destructure { .. } { n += 1 }
@@ -38,7 +38,7 @@ priv fn lpc_destructure_count(d: blood.Def) -> u64 {
 }
 
 /// Count `ExprNode.Param` references to `index` in a sealed definition.
-priv fn lpc_param_count(d: blood.Def, index: u32) -> u64 {
+priv fn lpc_param_count(d: luce.Def, index: u32) -> u64 {
     let n = 0
     for node in d.exprs {
         if node is std.meta.ExprNode.Param { index: got } && got == index { n += 1 }
@@ -52,9 +52,9 @@ priv fn lpc_direct_outcome(
     src: str,
     names: Vec<str>,
     start_wire: u64,
-) -> ChainOutcome fails { blood.Rejected, blood.Unsupported } {
+) -> ChainOutcome fails { luce.Rejected, luce.Unsupported } {
     let f = fixture(src, names)?
-    let blood.SurfaceExprKind.Block { tail: .Some(root), .. } =
+    let luce.SurfaceExprKind.Block { tail: .Some(root), .. } =
         f.c.s.exprs[f.body.index()].kind else { return .Other }
     f.c.wire_extra = start_wire
     let out: ChainOutcome = try {
@@ -63,8 +63,8 @@ priv fn lpc_direct_outcome(
         let _ = fixture_seal(f, body)?
         return .Accepted
     } catch {
-        blood.Rejected { diags } => if ecp_is_depth_reject(diags) { .DepthReject } else { .Other }
-        blood.Unsupported { .. } => .Other
+        luce.Rejected { diags } => if ecp_is_depth_reject(diags) { .DepthReject } else { .Other }
+        luce.Unsupported { .. } => .Other
     }
     if f.c.depth != 0 || f.c.wire_extra != start_wire { return .Other }
     out
@@ -329,72 +329,72 @@ test "pattern let chains respect wire depth, else depth, independent pat/ty dept
     // Explicit empty blocks (interleaved or trailing) still spend resolver depth.
     for interleave in [false, true] {
         let f_blk = fixture("namespace t\nfn f() { () }", [])?
-        let at = blood.TextSpan { lo: 0, hi: 0 }
-        let p_id: blood.SurfacePatId = blood.Ordinal.of(f_blk.c.s.pats.len())
-        f_blk.c.s.pats.push(blood.SurfacePat { span: at, kind: blood.SurfacePatKind.Wildcard })
-        let lit = blood.SurfaceExprKind.Lit { spelling: "1u64" }
-        let v_id = blood.push_expr(mut f_blk.c.s, at, lit)
+        let at = luce.TextSpan { lo: 0, hi: 0 }
+        let p_id: luce.SurfacePatId = luce.Ordinal.of(f_blk.c.s.pats.len())
+        f_blk.c.s.pats.push(luce.SurfacePat { span: at, kind: luce.SurfacePatKind.Wildcard })
+        let lit = luce.SurfaceExprKind.Lit { spelling: "1u64" }
+        let v_id = luce.push_expr(mut f_blk.c.s, at, lit)
         let chain = f_blk.body
         for _ in 0..MAX_RESOLVE_DEPTH + 4 {
-            let blk = blood.SurfaceExprKind.Block { stmts: [], tail: .Some(chain) }
-            chain = blood.push_expr(mut f_blk.c.s, at, blk)
+            let blk = luce.SurfaceExprKind.Block { stmts: [], tail: .Some(chain) }
+            chain = luce.push_expr(mut f_blk.c.s, at, blk)
             if interleave {
-                let lp = blood.SurfaceExprKind.LetPat {
+                let lp = luce.SurfaceExprKind.LetPat {
                     pat: p_id, ty: .None, value: v_id, otherwise: .None, body: chain,
                 }
-                chain = blood.push_expr(mut f_blk.c.s, at, lp)
+                chain = luce.push_expr(mut f_blk.c.s, at, lp)
             }
         }
         if !interleave {
             for _ in 0..2 {
-                let lp = blood.SurfaceExprKind.LetPat {
+                let lp = luce.SurfaceExprKind.LetPat {
                     pat: p_id, ty: .None, value: v_id, otherwise: .None, body: chain,
                 }
-                chain = blood.push_expr(mut f_blk.c.s, at, lp)
+                chain = luce.push_expr(mut f_blk.c.s, at, lp)
             }
         }
         let blk_refused = try { let _ = expr(mut f_blk.c, f_blk.scope, chain)?; false } catch {
-            blood.Rejected { diags } => ecp_is_depth_reject(diags)
-            blood.Unsupported { .. } => false
+            luce.Rejected { diags } => ecp_is_depth_reject(diags)
+            luce.Unsupported { .. } => false
         }
         assert blk_refused
     }
 
     // Synthetic cycles (`LetPat -> LetPat` and `while` `Block -> LetPat -> Block`) reject cleanly.
     let f_cyc = fixture("namespace t\nfn f() { () }", [])?
-    let cat = blood.TextSpan { lo: 0, hi: 0 }
-    let cp: blood.SurfacePatId = blood.Ordinal.of(f_cyc.c.s.pats.len())
-    f_cyc.c.s.pats.push(blood.SurfacePat { span: cat, kind: blood.SurfacePatKind.Wildcard })
-    let cv = blood.push_expr(mut f_cyc.c.s, cat, blood.SurfaceExprKind.Lit { spelling: "1u64" })
-    let clp_id: blood.SurfaceExprId = blood.Ordinal.of(f_cyc.c.s.exprs.len())
-    let self_lp = blood.SurfaceExprKind.LetPat {
+    let cat = luce.TextSpan { lo: 0, hi: 0 }
+    let cp: luce.SurfacePatId = luce.Ordinal.of(f_cyc.c.s.pats.len())
+    f_cyc.c.s.pats.push(luce.SurfacePat { span: cat, kind: luce.SurfacePatKind.Wildcard })
+    let cv = luce.push_expr(mut f_cyc.c.s, cat, luce.SurfaceExprKind.Lit { spelling: "1u64" })
+    let clp_id: luce.SurfaceExprId = luce.Ordinal.of(f_cyc.c.s.exprs.len())
+    let self_lp = luce.SurfaceExprKind.LetPat {
         pat: cp, ty: .None, value: cv, otherwise: .None, body: clp_id,
     }
-    let _ = blood.push_expr(mut f_cyc.c.s, cat, self_lp)
+    let _ = luce.push_expr(mut f_cyc.c.s, cat, self_lp)
     let cyc_ok = try { let _ = expr(mut f_cyc.c, f_cyc.scope, clp_id)?; false } catch {
-        blood.Rejected { diags } => ecp_is_depth_reject(diags)
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => ecp_is_depth_reject(diags)
+        luce.Unsupported { .. } => false
     }
     assert cyc_ok
     assert f_cyc.c.depth == 0
     assert f_cyc.c.wire_extra == 0
 
-    let ccond = blood.push_expr(mut f_cyc.c.s, cat, blood.SurfaceExprKind.Lit { spelling: "true" })
-    let cblk_id: blood.SurfaceExprId = blood.Ordinal.of(f_cyc.c.s.exprs.len())
-    let cblk_lp_id: blood.SurfaceExprId = blood.Ordinal.of(f_cyc.c.s.exprs.len() + 1)
-    let _ = blood.push_expr(
-        mut f_cyc.c.s, cat, blood.SurfaceExprKind.Block { stmts: [], tail: .Some(cblk_lp_id) },
+    let ccond = luce.push_expr(mut f_cyc.c.s, cat, luce.SurfaceExprKind.Lit { spelling: "true" })
+    let cblk_id: luce.SurfaceExprId = luce.Ordinal.of(f_cyc.c.s.exprs.len())
+    let cblk_lp_id: luce.SurfaceExprId = luce.Ordinal.of(f_cyc.c.s.exprs.len() + 1)
+    let _ = luce.push_expr(
+        mut f_cyc.c.s, cat, luce.SurfaceExprKind.Block { stmts: [], tail: .Some(cblk_lp_id) },
     )
-    let cblk_lp = blood.SurfaceExprKind.LetPat {
+    let cblk_lp = luce.SurfaceExprKind.LetPat {
         pat: cp, ty: .None, value: cv, otherwise: .None, body: cblk_id,
     }
-    let _ = blood.push_expr(mut f_cyc.c.s, cat, cblk_lp)
-    let cw = blood.push_expr(
-        mut f_cyc.c.s, cat, blood.SurfaceExprKind.While { cond: ccond, body: cblk_id },
+    let _ = luce.push_expr(mut f_cyc.c.s, cat, cblk_lp)
+    let cw = luce.push_expr(
+        mut f_cyc.c.s, cat, luce.SurfaceExprKind.While { cond: ccond, body: cblk_id },
     )
     let wcyc_ok = try { let _ = expr(mut f_cyc.c, f_cyc.scope, cw)?; false } catch {
-        blood.Rejected { diags } => ecp_is_depth_reject(diags)
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => ecp_is_depth_reject(diags)
+        luce.Unsupported { .. } => false
     }
     assert wcyc_ok
     assert f_cyc.c.depth == 0
@@ -403,7 +403,7 @@ test "pattern let chains respect wire depth, else depth, independent pat/ty dept
     // Direct `control` calls on success, unbound failure, and depth refusal restore span/wire.
     let w220 = lpc_repeat("    let _ = 1u64", 220)
     let fc = fixture("namespace t\nfn f() {\n${w220}}", [])?
-    let blood.SurfaceExprKind.Block { tail: .Some(root), .. } =
+    let luce.SurfaceExprKind.Block { tail: .Some(root), .. } =
         fc.c.s.exprs[fc.body.index()].kind else {
         assert false
         return
@@ -423,7 +423,7 @@ test "pattern let chains respect wire depth, else depth, independent pat/ty dept
     ]
     for (fsrc, start_w) in fail_cases {
         let ff = fixture(fsrc, [])?
-        let blood.SurfaceExprKind.Block { tail: .Some(froot), .. } =
+        let luce.SurfaceExprKind.Block { tail: .Some(froot), .. } =
             ff.c.s.exprs[ff.body.index()].kind else {
             assert false
             return
@@ -433,8 +433,8 @@ test "pattern let chains respect wire depth, else depth, independent pat/ty dept
         ff.c.expr_offset = 13
         ff.c.expr_end = 29
         let failed = try { let _ = control(mut ff.c, ff.scope, froot)?; false } catch {
-            blood.Rejected { .. } => true
-            blood.Unsupported { .. } => false
+            luce.Rejected { .. } => true
+            luce.Unsupported { .. } => false
         }
         assert failed
         assert ff.c.wire_extra == start_w
@@ -480,8 +480,8 @@ test "pattern let chains restore depth, wire_extra, and expr span on every failu
         f.c.expr_offset = 11
         f.c.expr_end = 27
         let ok = try { let _ = expr(mut f.c, f.scope, f.body)?; true } catch {
-            blood.Rejected { .. } => false
-            blood.Unsupported { .. } => false
+            luce.Rejected { .. } => false
+            luce.Unsupported { .. } => false
         }
         assert !ok
         assert f.c.depth == 4
@@ -495,29 +495,29 @@ test "downstream print, type check, and ownership check accept 250+ pattern lets
     let wild_250 = lpc_repeat("    let _ = 1u64", 250)
     let wild_src = "namespace t\npub fn main() {\n${wild_250}}\n"
     let d_wild = control_fixture(wild_src, [])?
-    let pres = blood.Presentation { name: "t.main", docs: "", slots: [], locals: [] }
-    let p_wild = blood.print.print(d_wild, pres)?
+    let pres = luce.Presentation { name: "t.main", docs: "", slots: [], locals: [] }
+    let p_wild = luce.print.print(d_wild, pres)?
     assert p_wild.text.len() > 0
 
     let tup_250 = lpc_repeat("    let (a, b) = (1u64, 2u64)", 250)
     let tup_src = "namespace t\npub fn main() {\n${tup_250}}\n"
     let d_tup = control_fixture(tup_src, [])?
-    let p_tup = blood.print.print(d_tup, pres)?
+    let p_tup = luce.print.print(d_tup, pres)?
     assert p_tup.text.len() > 0
 
-    let probe_wild = "${blood.own.STRICT_STD}${wild_src}"
-    assert blood.own.compile_probe_closed(probe_wild, "t.main")?.verdict == "accepted"
+    let probe_wild = "${luce.own.STRICT_STD}${wild_src}"
+    assert luce.own.compile_probe_closed(probe_wild, "t.main")?.verdict == "accepted"
 
-    let probe_tup = "${blood.own.STRICT_STD}${tup_src}"
-    assert blood.own.compile_probe_closed(probe_tup, "t.main")?.verdict == "accepted"
+    let probe_tup = "${luce.own.STRICT_STD}${tup_src}"
+    assert luce.own.compile_probe_closed(probe_tup, "t.main")?.verdict == "accepted"
 
     let wild_400 = lpc_repeat("    let _ = 1u64", 400)
-    let probe_400 = "${blood.own.STRICT_STD}namespace t\npub fn main() {\n${wild_400}}\n"
-    assert blood.own.compile_probe_closed(probe_400, "t.main")?.verdict == "accepted"
+    let probe_400 = "${luce.own.STRICT_STD}namespace t\npub fn main() {\n${wild_400}}\n"
+    assert luce.own.compile_probe_closed(probe_400, "t.main")?.verdict == "accepted"
 
     // `while` + `LetPat` lowering across linear bindings, `break`, `continue`, and `let ... else`.
     let w_body = lpc_repeat("        let _ = 1u64", 220)
-    let w_src = "${blood.own.STRICT_STD}namespace t\n"
+    let w_src = "${luce.own.STRICT_STD}namespace t\n"
     w_src.push("enum Maybe { Some { v: u64 }, None }\n")
     w_src.push("pub fn main(mut n: u64) -> u64 {\n")
     w_src.push("    while n > 0u64 {\n")
@@ -529,9 +529,9 @@ test "downstream print, type check, and ownership check accept 250+ pattern lets
     w_src.push("        if n == 5u64 { continue }\n")
     w_src.push("    }\n")
     w_src.push("    n\n}\n")
-    assert blood.own.compile_probe_closed(w_src, "t.main")?.verdict == "accepted"
+    assert luce.own.compile_probe_closed(w_src, "t.main")?.verdict == "accepted"
 
-    let lin_ok = "${blood.own.STRICT_STD}namespace t\n"
+    let lin_ok = "${luce.own.STRICT_STD}namespace t\n"
     lin_ok.push("pub fn main(flag: bool) {\n")
     lin_ok.push("    let i = 0u64\n")
     lin_ok.push("    while i < 1u64 {\n")
@@ -544,5 +544,5 @@ test "downstream print, type check, and ownership check accept 250+ pattern lets
     lin_ok.push("        if flag { i = 1u64; continue }\n")
     lin_ok.push("        i = 1u64\n")
     lin_ok.push("    }\n}\n")
-    assert blood.own.compile_probe_closed(lin_ok, "t.main")?.verdict == "accepted"
+    assert luce.own.compile_probe_closed(lin_ok, "t.main")?.verdict == "accepted"
 }

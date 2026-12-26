@@ -39,7 +39,7 @@ git clone https://github.com/SoridiaAI/luce.git
 cd luce
 
 # 1. Self-host compile the Luce compiler from .luce sources
-luce build blood.drive.main --db .luce/selfhost_db -o luce_stage2
+luce build luce.drive.main --db .luce/selfhost_db -o luce_stage2
 strip --strip-all -o luce_stage2_stripped luce_stage2
 
 # 2. Seal the matching precompiled standard library sysroot

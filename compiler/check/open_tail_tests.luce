@@ -5,62 +5,62 @@
 /// let handed back at the tail (`luce.prove.Body.mint`), a closed comprehension giving the hint to
 /// a list on the other side (`luce.values lists every variant`), and a match whose arms are all
 /// still open. The fixture's std is the Vec a comprehension expands to.
-namespace blood.check;
+namespace luce.check;
 
-priv fn otail_slots(env: blood.Sigs, d: blood.Def) -> Vec<u32> fails { blood.Unsupported } {
+priv fn otail_slots(env: luce.Sigs, d: luce.Def) -> Vec<u32> fails { luce.Unsupported } {
     let out: Vec<u32> = []
     for slot in d.slots {
-        if slot.target == blood.zero_hash() { out.push(std.u32.MAX) } else {
-            let row = env.defs.index_of(slot.target) ?? fail missing(blood.Site.Whole, blood.Construct.Malformed)
+        if slot.target == luce.zero_hash() { out.push(std.u32.MAX) } else {
+            let row = env.defs.index_of(slot.target) ?? fail missing(luce.Site.Whole, luce.Construct.Malformed)
             out.push(row.to_u32())
         }
     }
     out
 }
 
-priv fn otail_add(mut env: blood.Sigs, d: blood.Def, span: blood.TextSpan) fails { blood.Rejected, blood.Unsupported } {
+priv fn otail_add(mut env: luce.Sigs, d: luce.Def, span: luce.TextSpan) fails { luce.Rejected, luce.Unsupported } {
     env.slot = otail_slots(env, d)?
     let edges: Vec<Option<u32>> = []
     for row in env.slot { edges.push(if row == std.u32.MAX { Option<u32>.None } else { Option<u32>.Some(row) }) }
     let sig = sig_of(d, env)?
-    let h = blood.resolve.group_plain_hash(d, span)?
-    blood.Sigs.push_instance(mut env, h, sig, edges)
+    let h = luce.resolve.group_plain_hash(d, span)?
+    luce.Sigs.push_instance(mut env, h, sig, edges)
     ()
 }
 
-priv fn otail_fixture(ret: str, body: str) -> (blood.Draft, blood.Sigs) fails { blood.Rejected, blood.Unsupported } {
-    let names = blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: [] }
-    let env = blood.Sigs.empty()
-    let std_tree = blood.parse("namespace std; struct Vec<T> { items: buf<T> }\nfn Vec.new<T>() -> Vec<T> { $$v: Vec<T> }\nfn Vec.push<T>(mut v: Vec<T>, x: T) { () }\nfn Vec.len<T>(v: Vec<T>) -> u64 { 0 }")?
-    let std_rows = blood.resolve.resolve_items(std_tree, [0, 1, 2, 3], names)?
+priv fn otail_fixture(ret: str, body: str) -> (luce.Draft, luce.Sigs) fails { luce.Rejected, luce.Unsupported } {
+    let names = luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: [] }
+    let env = luce.Sigs.empty()
+    let std_tree = luce.parse("namespace std; struct Vec<T> { items: buf<T> }\nfn Vec.new<T>() -> Vec<T> { $$v: Vec<T> }\nfn Vec.push<T>(mut v: Vec<T>, x: T) { () }\nfn Vec.len<T>(v: Vec<T>) -> u64 { 0 }")?
+    let std_rows = luce.resolve.resolve_items(std_tree, [0, 1, 2, 3], names)?
     let std_names: Vec<str> = ["std.Vec", "std.Vec.new", "std.Vec.push", "std.Vec.len"]
     for i in 0..4 {
         otail_add(mut env, std_rows[i].draft.def, std_tree.items[i].span)?
         names.bindings.insert(std_names[i].clone(), env.defs[i])
     }
     let text = "namespace t; struct Id { raw: u64 }\ntrait Ordinal { fn of(value: u64) -> Self }\nimpl Ordinal for Id { fn of(value: u64) -> Self { Id { raw: value } } }\nfn twice(x: u64) -> u64 { x + x }\nfn probe(n: u64, mut xs: std.Vec<u32>) -> $ret { $body }"
-    let tree = blood.parse(text)?
-    let rows = blood.resolve.resolve_items(tree, [0, 1, 2, 3, 4], names)?
+    let tree = luce.parse(text)?
+    let rows = luce.resolve.resolve_items(tree, [0, 1, 2, 3, 4], names)?
     for i in 0..4 { otail_add(mut env, rows[i].draft.def, tree.items[i].span)? }
     let probe = rows[4].draft.clone()
     env.slot = otail_slots(env, probe.def)?
     for dot in probe.dots {
-        let row = env.defs.index_of(dot.target) ?? fail missing(blood.Site.Whole, blood.Construct.Malformed)
+        let row = env.defs.index_of(dot.target) ?? fail missing(luce.Site.Whole, luce.Construct.Malformed)
         if !env.slot.contains(row.to_u32()) { env.slot.push(row.to_u32()) }
     }
     env.slot.push(6)
     (probe, env)
 }
 
-priv fn otail_checks(ret: str, body: str) -> bool fails { blood.Rejected, blood.Unsupported } {
+priv fn otail_checks(ret: str, body: str) -> bool fails { luce.Rejected, luce.Unsupported } {
     let (draft, env) = otail_fixture(ret, body)?
     check_draft(draft, env, [0, 1, 2, 3])?.cfg.ops.rows.len() != 0
 }
 
 priv fn otail_refused(ret: str, body: str) -> bool {
     try { otail_checks(ret, body)?; false } catch {
-        blood.Rejected { .. } => true
-        blood.Unsupported { .. } => false
+        luce.Rejected { .. } => true
+        luce.Unsupported { .. } => false
     }
 }
 

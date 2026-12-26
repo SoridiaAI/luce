@@ -1,6 +1,6 @@
 /// Bucket-level tests for `clmul_shard_plan`, `clmul_unit_plan_for`, and
 /// `clmul_record_emitted_leaf_twins` under `emit_direct_run_bucket`.
-namespace blood.emit
+namespace luce.emit
 
 priv fn edc_count(move f: compiler.BirFunction) -> compiler.BirFunction {
     let no_rc = compiler.RcFlags { borrowed: false, needs_zero: false }
@@ -52,16 +52,16 @@ priv fn edc_u64_types() -> Vec<compiler.BirTypeNode> {
     [.Scalar { scalar: .U64 }, .Bool]
 }
 
-priv fn edc_abi_u64_1(id: blood.link.UnitId) -> blood.link.CalleeAbi {
-    blood.link.CalleeAbi {
+priv fn edc_abi_u64_1(id: luce.link.UnitId) -> luce.link.CalleeAbi {
+    luce.link.CalleeAbi {
         id,
         params: [compiler.BirFnParam { ty: 0, convention: .Read }],
         return_type: 0, caller_site: false, types: edc_u64_types(), defs: [],
     }
 }
 
-priv fn edc_abi_u64_2(id: blood.link.UnitId) -> blood.link.CalleeAbi {
-    blood.link.CalleeAbi {
+priv fn edc_abi_u64_2(id: luce.link.UnitId) -> luce.link.CalleeAbi {
+    luce.link.CalleeAbi {
         id,
         params: [
             compiler.BirFnParam { ty: 0, convention: .Read },
@@ -75,11 +75,11 @@ priv fn edc_unit(
     name: str,
     seed: u64,
     move f: compiler.BirFunction,
-    refs: Vec<Option<blood.link.DefRef>>,
+    refs: Vec<Option<luce.link.DefRef>>,
 ) -> DirectFnUnit fails { std.Malformed } {
-    let urefs: Vec<blood.UnitRef> = [blood.UnitRef.Here for _ in 0..refs.len()]
+    let urefs: Vec<luce.UnitRef> = [luce.UnitRef.Here for _ in 0..refs.len()]
     let h = ed_hash(seed)
-    let uhashes: Vec<Option<blood.Hash>> = [
+    let uhashes: Vec<Option<luce.Hash>> = [
         if i == 0 { .Some(h) } else { .None } for i in 0..refs.len()
     ]
     ed_fn_unit_of(name, seed, f, urefs, uhashes, refs, edc_u64_types())?
@@ -209,8 +209,8 @@ priv fn edc_sym(name: str) -> str {
     compiler.fn_symbol(compiler.symbol_hash(compiler.public_symbol(name)))
 }
 
-priv fn edc_uid(name: str) -> blood.link.UnitId {
-    blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(name)))
+priv fn edc_uid(name: str) -> luce.link.UnitId {
+    luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(name)))
 }
 
 
@@ -218,15 +218,15 @@ test "clmul shard planner emits loop, same-shard helper, and shared leaf twins i
     let target = "x86_64-unknown-linux-gnu"
     // Find one straight-line caller whose hashed bucket filename sorts before fold (attaching the
     // shared leaf first) and one that sorts after fold (fold attaches the shared leaf first).
-    let fold_name = "blood.demo.clm_fold"
-    let onto_name = "blood.demo.clm_onto"
+    let fold_name = "luce.demo.clm_fold"
+    let onto_name = "luce.demo.clm_onto"
     let fold_fn = compiler.symbol_fn_file_name(
         compiler.symbol_hash(compiler.public_symbol(fold_name)),
     )
     let str_before = ""
     let str_after = ""
     for k in 0..64 {
-        let cand = "blood.demo.clm_str_${k}"
+        let cand = "luce.demo.clm_str_${k}"
         let cfn = compiler.symbol_fn_file_name(compiler.symbol_hash(compiler.public_symbol(cand)))
         if str_before == "" && cfn < fold_fn { str_before = cand }
         else if str_after == "" && cfn > fold_fn { str_after = cand }
@@ -235,7 +235,7 @@ test "clmul shard planner emits loop, same-shard helper, and shared leaf twins i
     assert str_after != ""
     let cases = [(str_before, false), (str_after, true)]
     for (str_name, reverse_input) in cases {
-        let leaf_name = "blood.demo.clm_shared_leaf"
+        let leaf_name = "luce.demo.clm_shared_leaf"
         let sid = edc_uid(str_name)
         let fid = edc_uid(fold_name)
         let oid = edc_uid(onto_name)
@@ -324,36 +324,36 @@ test "clmul shard planner handles inline_never, always_inline, opt_mode, and twi
     }
 
     // clmul_record_emitted_leaf_twins requires BOTH .pclmul and .sw Define rows.
-    let lid = edc_uid("blood.demo.clm_rec_leaf")
+    let lid = edc_uid("luce.demo.clm_rec_leaf")
     let sym = "@leaf_x"
     let def_hw = compiler.text_def_row("@leaf_x.pclmul", "", true)
     let def_sw = compiler.text_def_row("@leaf_x.sw", "", true)
     let decl_sw = compiler.decl_row("@leaf_x.sw", "")
-    let cands: Vec<(blood.link.UnitId, str)> = [(lid, sym)]
+    let cands: Vec<(luce.link.UnitId, str)> = [(lid, sym)]
 
-    let e1: Set<blood.link.UnitId> = Set.new()
+    let e1: Set<luce.link.UnitId> = Set.new()
     clmul_record_emitted_leaf_twins([def_hw.clone()], cands.view_of(), mut e1)
     assert !e1.contains(lid)
 
-    let e2: Set<blood.link.UnitId> = Set.new()
+    let e2: Set<luce.link.UnitId> = Set.new()
     clmul_record_emitted_leaf_twins([def_sw.clone()], cands.view_of(), mut e2)
     assert !e2.contains(lid)
 
-    let e3: Set<blood.link.UnitId> = Set.new()
+    let e3: Set<luce.link.UnitId> = Set.new()
     clmul_record_emitted_leaf_twins([def_hw.clone(), decl_sw], cands.view_of(), mut e3)
     assert !e3.contains(lid)
 
-    let e4: Set<blood.link.UnitId> = Set.new()
+    let e4: Set<luce.link.UnitId> = Set.new()
     clmul_record_emitted_leaf_twins([def_hw, def_sw], cands.view_of(), mut e4)
     assert e4.contains(lid)
 
     // @inline(always) loop is not specialized and does not pull helper twins; @inline(never) loop
     // still specializes with helper twins while an @inline(never) helper stays uncloned.
     let target = "x86_64-unknown-linux-gnu"
-    let leaf_n = "blood.demo.clm_pol_leaf"
-    let nv_h_n = "blood.demo.clm_pol_nv_helper"
-    let ai_l_n = "blood.demo.clm_pol_ai_loop"
-    let nv_l_n = "blood.demo.clm_pol_nv_loop"
+    let leaf_n = "luce.demo.clm_pol_leaf"
+    let nv_h_n = "luce.demo.clm_pol_nv_helper"
+    let ai_l_n = "luce.demo.clm_pol_ai_loop"
+    let nv_l_n = "luce.demo.clm_pol_nv_loop"
     let lid2 = edc_uid(leaf_n)
     let nhid = edc_uid(nv_h_n)
     let alid = edc_uid(ai_l_n)

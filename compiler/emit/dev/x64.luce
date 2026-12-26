@@ -1,11 +1,11 @@
 /// Linux publication from one verified cut, or just the replacement inputs.
 /// The supervisor sees only content addresses and DevUnits.
-namespace blood.emit;
+namespace luce.emit;
 
-pub fn dev_x64_candidate(purpose: blood.drive_core.EmitPurpose, target: str, opts: ConductBuildOptions) -> bool needs { std.sys.LuceOs } {
+pub fn dev_x64_candidate(purpose: luce.drive_core.EmitPurpose, target: str, opts: ConductBuildOptions) -> bool needs { std.sys.LuceOs } {
     // Line tables need the LLVM object path, even with LUCE_DEV_BACKEND=x64.
     !opts.symbols && dev_backend_for(opts) is .X64 && (purpose is .Dev || purpose is .Test)
-        && compiler.target_from_triple(target) is .Some(.X86_64Linux) && blood.dev_x64.supported()
+        && compiler.target_from_triple(target) is .Some(.X86_64Linux) && luce.dev_x64.supported()
         && opts.locate is .Off && opts.kind is .Executable && opts.state_abi is .None && opts.emit_header is .None
 }
 
@@ -21,19 +21,19 @@ pub fn X64Route.tag(route: X64Route) -> str {
 
 /// Strictly opt-in standalone static ELF64 output for `LUCE_DEV_BACKEND=x64` executable builds.
 pub fn x64_standalone_requested() -> bool needs { std.sys.LuceOs } {
-    blood.drive_core.env_is_one("LUCE_DEV_STANDALONE")
+    luce.drive_core.env_is_one("LUCE_DEV_STANDALONE")
 }
 
 priv fn x64_standalone_cc(target: str) -> CcIdentity {
-    CcIdentity { version: "blood-x64-standalone", target: target.clone(), flags: [] }
+    CcIdentity { version: "luce-x64-standalone", target: target.clone(), flags: [] }
 }
 
 priv fn x64_dynamic_cc(target: str) -> CcIdentity {
-    CcIdentity { version: "blood-x64-dynamic", target: target.clone(), flags: [] }
+    CcIdentity { version: "luce-x64-dynamic", target: target.clone(), flags: [] }
 }
 
 priv fn x64_standalone_cold(cache: str, target: str, emitter: compiler.UnitEmitterId) -> DevCold {
-    let source = blood.dev.RuntimeSource {
+    let source = luce.dev.RuntimeSource {
         rt: compiler.RtInput { target: target.clone(), arena_capacity_bytes: 0u64, unchecked_bounds: false, mode: .Resident },
         helpers: [], dependencies: [], bridges: [],
     }
@@ -41,18 +41,18 @@ priv fn x64_standalone_cold(cache: str, target: str, emitter: compiler.UnitEmitt
 }
 
 priv fn x64_layer1_cold(cache: str, target: str, emitter: compiler.UnitEmitterId, clang: str, toolchain: str, workers: u64) -> DevCold {
-    let source = blood.dev.RuntimeSource {
+    let source = luce.dev.RuntimeSource {
         rt: compiler.RtInput { target: target.clone(), arena_capacity_bytes: 0u64, unchecked_bounds: false, mode: .Resident },
-        helpers: [], dependencies: blood.codec.pack(emitter), bridges: [],
+        helpers: [], dependencies: luce.codec.pack(emitter), bridges: [],
     }
     DevCold { source, emitter: emitter.clone(), cache: cache.clone(), clang: clang.clone(), toolchain: toolchain.clone(), workers }
 }
 
-priv fn x64_const_relocs(ptrs: Vec<compiler.ConstPtr>, names: Map<str, str>) -> Vec<blood.dev_x64.StandaloneConstReloc> {
-    let relocs: Vec<blood.dev_x64.StandaloneConstReloc> = Vec.with_capacity(ptrs.len())
+priv fn x64_const_relocs(ptrs: Vec<compiler.ConstPtr>, names: Map<str, str>) -> Vec<luce.dev_x64.StandaloneConstReloc> {
+    let relocs: Vec<luce.dev_x64.StandaloneConstReloc> = Vec.with_capacity(ptrs.len())
     for p in ptrs {
         let target = names.get_cloned(p.sym) ?? compiler.sym_ident(p.sym)
-        relocs.push(blood.dev_x64.StandaloneConstReloc { at: p.at, target: .Const(target), addend: 0i64 })
+        relocs.push(luce.dev_x64.StandaloneConstReloc { at: p.at, target: .Const(target), addend: 0i64 })
     }
     relocs
 }
@@ -61,7 +61,7 @@ priv fn x64_const_relocs(ptrs: Vec<compiler.ConstPtr>, names: Map<str, str>) -> 
 /// literals, scoped side globals, and the root constant), matching `const_unit_rows`
 /// layout: NUL-terminated `align 1` strings, 8-byte trailing zero guard and
 /// `max(align, BUF_DATA_ALIGN)` on `hdr` side rows, and `max(align, 1)` on headerless `cell` side rows.
-priv fn x64_const_unit_blobs(row: ConstShardRow) -> Result<Vec<blood.dev_x64.StandaloneConst>, str> {
+priv fn x64_const_unit_blobs(row: ConstShardRow) -> Result<Vec<luce.dev_x64.StandaloneConst>, str> {
     let input = match (try compiler.check_const_unit_input(row.input)) {
         .Ok(checked) => checked
         .Err(compiler.BodyGap { reason }) => return .Err("invalid const ${row.name}: $reason")
@@ -72,7 +72,7 @@ priv fn x64_const_unit_blobs(row: ConstShardRow) -> Result<Vec<blood.dev_x64.Sta
     if !(target is .X86_64Linux) { return .Err("non-x64 const target ${input.target}") }
     let names = Map.new<str, str>()
     if input.strings.len() > 0u64 || input.side.len() > 0u64 {
-        let scope = compiler.derive_hex64("blood.x64.const.private.v1", row.name)
+        let scope = compiler.derive_hex64("luce.x64.const.private.v1", row.name)
         for s in input.strings {
             if names.contains(s.sym) { return .Err("duplicate local const symbol ${s.sym} in ${row.name}") }
             names.insert_str_view(s.sym, ".u_${scope}_${compiler.sym_ident(s.sym)}")
@@ -82,12 +82,12 @@ priv fn x64_const_unit_blobs(row: ConstShardRow) -> Result<Vec<blood.dev_x64.Sta
             names.insert_str_view(s.sym, ".u_${scope}_${compiler.sym_ident(s.sym)}")
         }
     }
-    let out: Vec<blood.dev_x64.StandaloneConst> = Vec.with_capacity(input.strings.len() + input.side.len() + 1u64)
+    let out: Vec<luce.dev_x64.StandaloneConst> = Vec.with_capacity(input.strings.len() + input.side.len() + 1u64)
     for s in input.strings {
         let sym = names.get_cloned(s.sym) ?? compiler.sym_ident(s.sym)
         let raw = std.bytes.of_str(s.text)
         raw.push(0u8)
-        out.push(blood.dev_x64.StandaloneConst { name: sym, align: 1u64, bytes: raw })
+        out.push(luce.dev_x64.StandaloneConst { name: sym, align: 1u64, bytes: raw })
     }
     for s in input.side {
         let sym = names.get_cloned(s.sym) ?? compiler.sym_ident(s.sym)
@@ -98,17 +98,17 @@ priv fn x64_const_unit_blobs(row: ConstShardRow) -> Result<Vec<blood.dev_x64.Sta
             for _ in 0u64..8u64 { bytes.push(0u8) }
         }
         let relocs = x64_const_relocs(s.ptrs, names)
-        out.push(blood.dev_x64.StandaloneConst { name: sym, align, bytes, relocs })
+        out.push(luce.dev_x64.StandaloneConst { name: sym, align, bytes, relocs })
     }
     let root_name = compiler.sym_ident(compiler.unit_sym_text(input.sym))
     if input.zeroed {
         let m = compiler.nominal_unit_module(input.types, input.structs, input.enums, 1u64)
         let memo = compiler.abi_memo_for(m, target)
         let sa = compiler.type_size_align(m, mut memo, input.ty)
-        out.push(blood.dev_x64.StandaloneConst { name: root_name, align: input.align, size: sa.size, zeroed: true })
+        out.push(luce.dev_x64.StandaloneConst { name: root_name, align: input.align, size: sa.size, zeroed: true })
     } else {
         let relocs = x64_const_relocs(input.ptrs, names)
-        out.push(blood.dev_x64.StandaloneConst { name: root_name, align: input.align, bytes: input.bytes, relocs })
+        out.push(luce.dev_x64.StandaloneConst { name: root_name, align: input.align, bytes: input.bytes, relocs })
     }
     .Ok(out)
 }
@@ -137,7 +137,7 @@ priv fn x64_scan_unit_relocs(units: DevUnits, has_exposures: bool, exposures: Se
                 if x64_runtime_c(raw) && !exposures.contains(raw) { return .Err("requires runtime C import $raw") }
                 continue
             }
-            if if has_exposures { exposures.contains(sym) } else { blood.dev_x64.standalone_trap_name(sym) is .Some } { continue }
+            if if has_exposures { exposures.contains(sym) } else { luce.dev_x64.standalone_trap_name(sym) is .Some } { continue }
             if r.kind is .Plt32 { let _ = called.insert_str_view(sym) }
             let _ = needed.insert_str_view(sym)
         }
@@ -145,7 +145,7 @@ priv fn x64_scan_unit_relocs(units: DevUnits, has_exposures: bool, exposures: Se
     .Ok((native, needed, called))
 }
 
-priv fn x64_standalone_check(prog: blood.query.ClosedBundle, inp: DirectEmitInput, units: DevUnits, simple_main: bool) -> Result<Vec<blood.dev_x64.StandaloneConst>, str> {
+priv fn x64_standalone_check(prog: luce.query.ClosedBundle, inp: DirectEmitInput, units: DevUnits, simple_main: bool) -> Result<Vec<luce.dev_x64.StandaloneConst>, str> {
     let .Main { entry_unit, .. } = prog.entry else { return .Err("not a program entry") }
     if entry_unit >= prog.units.len() { return .Err("unknown entry unit") }
     if !simple_main { return .Err("main signature must be `fn main()` or `fn main() -> u8`") }
@@ -171,11 +171,11 @@ priv fn x64_collect_const_blobs(
     needed: Set<str>,
     called: Set<str>,
     reject_trap_collision: bool,
-) -> Result<(Vec<blood.dev_x64.StandaloneConst>, Vec<ConstShardRow>), str> {
+) -> Result<(Vec<luce.dev_x64.StandaloneConst>, Vec<ConstShardRow>), str> {
     if needed.len() == 0u64 { return .Ok(([], [])) }
     if inp.const_units.len() != 0u64 { return .Err("pre-rendered constant shards unsupported") }
     let .Some(pending) = inp.pending else { return .Err("missing constant inputs") }
-    let all: Vec<blood.dev_x64.StandaloneConst> = []
+    let all: Vec<luce.dev_x64.StandaloneConst> = []
     let blob_row: Vec<u64> = []
     let all_rows: Vec<ConstShardRow> = []
     let by_name = Map.new<str, u64>()
@@ -192,7 +192,7 @@ priv fn x64_collect_const_blobs(
             }
             for blob in move blobs {
                 if blob.name.len == 0u64 { return .Err("empty const symbol") }
-                if native.contains(blob.name) || (reject_trap_collision && blood.dev_x64.standalone_trap_name(blob.name) is .Some) {
+                if native.contains(blob.name) || (reject_trap_collision && luce.dev_x64.standalone_trap_name(blob.name) is .Some) {
                     return .Err("const symbol ${blob.name} collides with function or trap")
                 }
                 if by_name.contains(blob.name) { return .Err("duplicate const symbol ${blob.name}") }
@@ -222,11 +222,11 @@ priv fn x64_collect_const_blobs(
         kept_names.push(all[idx].name.clone())
         let _ = kept_row_ids.insert(blob_row[idx])
     }
-    let out: Vec<blood.dev_x64.StandaloneConst> = Vec.with_capacity(kept_names.len())
+    let out: Vec<luce.dev_x64.StandaloneConst> = Vec.with_capacity(kept_names.len())
     for nm in compiler.sorted_text(kept_names) {
         let idx = by_name.get_cloned(nm) ?? return .Err("missing const $nm")
         let align = all[idx].align
-        if !blood.dev_x64.standalone_const_align_ok(align) {
+        if !luce.dev_x64.standalone_const_align_ok(align) {
             return .Err("invalid const alignment $align for $nm")
         }
         out.push(all[idx].clone())
@@ -247,9 +247,9 @@ priv fn x64_layer1_check(
     simple_main_no_site: bool,
     l1: ResolvedLayer1,
     l1_idx: Layer1Index,
-) -> Result<(Vec<blood.dev_x64.StandaloneConst>, Vec<ConstShardRow>, Vec<str>, Vec<ParGlueRef>), str> {
-    if !blood.dev_x64.layer1_dir_linkable(l1.dir) { return .Err("layer 1 dir not rpath-safe") }
-    if blood.dev_x64.layer1_so_name_digest(l1.manifest.lib_name) is .None { return .Err("layer 1 lib_name is not digest-bound") }
+) -> Result<(Vec<luce.dev_x64.StandaloneConst>, Vec<ConstShardRow>, Vec<str>, Vec<ParGlueRef>), str> {
+    if !luce.dev_x64.layer1_dir_linkable(l1.dir) { return .Err("layer 1 dir not rpath-safe") }
+    if luce.dev_x64.layer1_so_name_digest(l1.manifest.lib_name) is .None { return .Err("layer 1 lib_name is not digest-bound") }
     if l1.manifest.target != bundle.target { return .Err("layer 1 target mismatch") }
     let entry_id = match bundle.entry {
         .NotProgram => return .Err("not a program entry")
@@ -289,39 +289,39 @@ priv fn x64_layer1_check(
     .Ok((consts, const_rows, const_exports, glue_refs))
 }
 
-priv fn x64_entry_slot(roots: DevRoots, entries: Map<str, blood.dev.Entry>) -> u32 fails { blood.dev.Fallback } {
-    let .Main(id) = roots else { fail blood.dev.Fallback { reason: "standalone x64: not a program entry" } }
+priv fn x64_entry_slot(roots: DevRoots, entries: Map<str, luce.dev.Entry>) -> u32 fails { luce.dev.Fallback } {
+    let .Main(id) = roots else { fail luce.dev.Fallback { reason: "standalone x64: not a program entry" } }
     for e in entries.values_view() {
         if e.id == id { return e.slot }
     }
-    fail blood.dev.Fallback { reason: "standalone x64: missing entry slot" }
+    fail luce.dev.Fallback { reason: "standalone x64: missing entry slot" }
 }
 
-priv fn x64_install_standalone(move objects: Vec<compiler.ObjImage>, consts: Vec<blood.dev_x64.StandaloneConst>, dir: DevDirectory, roots: DevRoots, cache: str) -> (blood.dev_x64.Image, Map<str, blood.dev.Entry>, u32, Vec<blood.Hash>) needs { std.sys.LuceOs } fails { blood.dev.Fallback } {
-    x64_install_direct(move objects, consts, dir, roots, cache, blood.dev_x64.standalone_provider())?
+priv fn x64_install_standalone(move objects: Vec<compiler.ObjImage>, consts: Vec<luce.dev_x64.StandaloneConst>, dir: DevDirectory, roots: DevRoots, cache: str) -> (luce.dev_x64.Image, Map<str, luce.dev.Entry>, u32, Vec<luce.Hash>) needs { std.sys.LuceOs } fails { luce.dev.Fallback } {
+    x64_install_direct(move objects, consts, dir, roots, cache, luce.dev_x64.standalone_provider())?
 }
 
-priv fn x64_install_dynamic(move objects: Vec<compiler.ObjImage>, consts: Vec<blood.dev_x64.StandaloneConst>, dir: DevDirectory, roots: DevRoots, cache: str, provider: blood.Hash) -> (blood.dev_x64.Image, Map<str, blood.dev.Entry>, u32, Vec<blood.Hash>) needs { std.sys.LuceOs } fails { blood.dev.Fallback } {
+priv fn x64_install_dynamic(move objects: Vec<compiler.ObjImage>, consts: Vec<luce.dev_x64.StandaloneConst>, dir: DevDirectory, roots: DevRoots, cache: str, provider: luce.Hash) -> (luce.dev_x64.Image, Map<str, luce.dev.Entry>, u32, Vec<luce.Hash>) needs { std.sys.LuceOs } fails { luce.dev.Fallback } {
     x64_install_direct(move objects, consts, dir, roots, cache, provider)?
 }
 
-priv fn x64_install_direct(move objects: Vec<compiler.ObjImage>, consts: Vec<blood.dev_x64.StandaloneConst>, dir: DevDirectory, roots: DevRoots, cache: str, provider: blood.Hash) -> (blood.dev_x64.Image, Map<str, blood.dev.Entry>, u32, Vec<blood.Hash>) needs { std.sys.LuceOs } fails { blood.dev.Fallback } {
-    let entries = Map.new<str, blood.dev.Entry>()
+priv fn x64_install_direct(move objects: Vec<compiler.ObjImage>, consts: Vec<luce.dev_x64.StandaloneConst>, dir: DevDirectory, roots: DevRoots, cache: str, provider: luce.Hash) -> (luce.dev_x64.Image, Map<str, luce.dev.Entry>, u32, Vec<luce.Hash>) needs { std.sys.LuceOs } fails { luce.dev.Fallback } {
+    let entries = Map.new<str, luce.dev.Entry>()
     x64_entries(mut entries, dir.bodies)?
     let exports = Set.new<str>()
     let staged = x64_units(move objects, mut entries, mut exports)?
     let entry_slot = x64_entry_slot(roots, entries)?
-    let image = blood.dev_x64.Image { root: cache.clone(), provider, roots: x64_roots(roots, entries) }
-    blood.dev_x64.stage(mut image, staged)?
-    let const_ids = blood.dev_x64.stage_consts(cache, consts)?
+    let image = luce.dev_x64.Image { root: cache.clone(), provider, roots: x64_roots(roots, entries) }
+    luce.dev_x64.stage(mut image, staged)?
+    let const_ids = luce.dev_x64.stage_consts(cache, consts)?
     (image, entries, entry_slot, const_ids)
 }
 
-priv fn x64_roots(roots: DevRoots, entries: Map<str, blood.dev.Entry>) -> blood.dev_x64.RootPlan {
+priv fn x64_roots(roots: DevRoots, entries: Map<str, luce.dev.Entry>) -> luce.dev_x64.RootPlan {
     match roots {
         .Main(id) => .Program(for e in entries.values_view() { if e.id == id { break true } } else { false })
         .Tests(ids) => {
-            let slots = Map.with_capacity<blood.Hash, u32>(entries.len())
+            let slots = Map.with_capacity<luce.Hash, u32>(entries.len())
             for e in entries.values_view() { slots.insert(e.id, e.slot) }
             .Tests([slots.get_cloned(id) for id in ids])
         }
@@ -332,7 +332,7 @@ priv fn x64_roots(roots: DevRoots, entries: Map<str, blood.dev.Entry>) -> blood.
 /// recursive new siblings. Never recycle an existing entry for a new ID.
 /// Sort by lowered symbol name (with `dev_hash_cmp` tiebreak for collision checks) so slot order
 /// never depends on store-allocated `DefId` keys in `bodies`.
-priv fn x64_entries(mut entries: Map<str, blood.dev.Entry>, bodies: Map<blood.Hash, DevBody>) fails { blood.dev.Fallback } {
+priv fn x64_entries(mut entries: Map<str, luce.dev.Entry>, bodies: Map<luce.Hash, DevBody>) fails { luce.dev.Fallback } {
     let ks = bodies.keys_view()
     let vs = bodies.values_view()
     let order: Vec<u64> = Vec.with_capacity(ks.len())
@@ -350,8 +350,8 @@ priv fn x64_entries(mut entries: Map<str, blood.dev.Entry>, bodies: Map<blood.Ha
         let sym = vs[bi].symbol
         let slot = entries.len().to_u32()
         if entries.get_cloned(sym) is .Some(e) {
-            if e.id != id || e.abi != vs[bi].signature { fail blood.dev.Fallback { reason: "entry identity changed" } }
-        } else { entries.insert_str_view(sym, blood.dev.Entry { id, slot, abi: vs[bi].signature }) }
+            if e.id != id || e.abi != vs[bi].signature { fail luce.dev.Fallback { reason: "entry identity changed" } }
+        } else { entries.insert_str_view(sym, luce.dev.Entry { id, slot, abi: vs[bi].signature }) }
     }
 }
 
@@ -362,15 +362,15 @@ priv fn x64_entries(mut entries: Map<str, blood.dev.Entry>, bodies: Map<blood.Ha
 /// `luce.INTERNAL_EXPORT_HOOKS` (e.g. `luce_rt_pool_hook` / `luce_rt_pool_entry`).
 priv fn x64_runtime_c(sym: str) -> bool {
     if sym == STAGE_RECORD_PTR_SYMBOL { return true }
-    if blood.is_internal_export_hook(sym) { return true }
+    if luce.is_internal_export_hook(sym) { return true }
     compiler.rt_sig("@$sym") is .Some(row) && row.shape is .Function
 }
 
-priv fn x64_units(move objects: Vec<compiler.ObjImage>, mut entries: Map<str, blood.dev.Entry>, mut exports: Set<str>) -> Vec<blood.dev.DevUnit> fails { blood.dev.Fallback } {
-    let moved_entries = std.mem.replace<Map<str, blood.dev.Entry>>(mut entries, Map.new())
-    let symbols = blood.dev.Symbols { entries: move moved_entries }
-    defer { entries = std.mem.replace<Map<str, blood.dev.Entry>>(mut symbols.entries, Map.new()) }
-    let out: Vec<blood.dev.DevUnit> = Vec.with_capacity(objects.len())
+priv fn x64_units(move objects: Vec<compiler.ObjImage>, mut entries: Map<str, luce.dev.Entry>, mut exports: Set<str>) -> Vec<luce.dev.DevUnit> fails { luce.dev.Fallback } {
+    let moved_entries = std.mem.replace<Map<str, luce.dev.Entry>>(mut entries, Map.new())
+    let symbols = luce.dev.Symbols { entries: move moved_entries }
+    defer { entries = std.mem.replace<Map<str, luce.dev.Entry>>(mut symbols.entries, Map.new()) }
+    let out: Vec<luce.dev.DevUnit> = Vec.with_capacity(objects.len())
     let locals = Set.new<str>()
     while objects.len() != 0 {
         let image = objects.pop() ?? break
@@ -381,7 +381,7 @@ priv fn x64_units(move objects: Vec<compiler.ObjImage>, mut entries: Map<str, bl
             if locals.contains(name) || symbols.entries.contains(name) || symbols.imports.contains(name) { continue }
             if name.starts_with(compiler.X64_C_IMPORT) {
                 let raw = name[compiler.X64_C_IMPORT.len..name.len].clone()
-                let provider: blood.dev.Provider = if x64_runtime_c(raw) { .Runtime } else { .System }
+                let provider: luce.dev.Provider = if x64_runtime_c(raw) { .Runtime } else { .System }
                 if provider is .Runtime { let _ = exports.insert_str_view(raw) }
                 symbols.imports.insert_str_view(name, .Import { provider, name: raw })
             } else {
@@ -389,9 +389,9 @@ priv fn x64_units(move objects: Vec<compiler.ObjImage>, mut entries: Map<str, bl
                 symbols.imports.insert_str_view(name, .Import { provider: .Runtime, name: name.clone() })
             }
         }
-        out.push(blood.dev.x64_unit(move image, symbols)?)
+        out.push(luce.dev.x64_unit(move image, symbols)?)
     }
-    out.sort_by(|a: blood.dev.DevUnit, b: blood.dev.DevUnit| -> Ordering { a.entry.slot.cmp(b.entry.slot) })
+    out.sort_by(|a: luce.dev.DevUnit, b: luce.dev.DevUnit| -> Ordering { a.entry.slot.cmp(b.entry.slot) })
     out
 }
 
@@ -403,7 +403,7 @@ priv fn x64_provider_exports(glue: Vec<ParGlueRef>, mut exports: Set<str>) {
         let _ = exports.insert(compiler.sym_ident(row.sym))
     }
     for g in glue { let _ = exports.insert(compiler.sym_ident(g.sym)) }
-    let _ = exports.insert("__blood_dev_check")
+    let _ = exports.insert("__luce_dev_check")
 }
 
 priv fn x64_push_dir(mut dirs: Vec<str>, dir: str) {
@@ -450,7 +450,7 @@ priv fn x64_parse_link_search_args(link_args: Vec<str>) -> Option<(Vec<str>, Vec
         } else if !arg.starts_with("-") {
             rest.push(arg.clone())
             i += 1u64
-        } else if blood.drive_core.link_ld_flag_no_arg(arg) || arg.starts_with("--ld-path=") || arg.starts_with("-fuse-ld=") {
+        } else if luce.drive_core.link_ld_flag_no_arg(arg) || arg.starts_with("--ld-path=") || arg.starts_with("-fuse-ld=") {
             rest.push(arg.clone())
             i += 1u64
         } else {
@@ -746,7 +746,7 @@ priv fn x64_driver_leaf_ok(path: str) -> bool {
 
 priv fn x64_env_name_scrubbed(name: str) -> bool {
     for scrub in NATIVE_SCRUBBED_ENV {
-        if blood.drive_core.ascii_starts_with_ignore_case("$name=", "$scrub=") { return true }
+        if luce.drive_core.ascii_starts_with_ignore_case("$name=", "$scrub=") { return true }
     }
     false
 }
@@ -818,7 +818,7 @@ priv fn x64_driver_env_tag(raw: Vec<(str, str)>, needs_cwd: bool) -> str {
     pairs.sort_by(|a: (str, str), b: (str, str)| -> Ordering {
         a.0.cmp(b.0).then(a.1.cmp(b.1))
     })
-    let hasher = std.hash.Blake3.derive_key("blood.x64.driver-tool-env.v3")
+    let hasher = std.hash.Blake3.derive_key("luce.x64.driver-tool-env.v3")
     let count_hdr: Vec<u8> = []
     count_hdr.items.push_le(pairs.len(), 8)
     hasher.update(count_hdr.view_of())
@@ -834,7 +834,7 @@ priv fn x64_driver_env_tag(raw: Vec<(str, str)>, needs_cwd: bool) -> str {
         hasher.update(vh.view_of())
         hasher.update(vb.view_of())
     }
-    blood.hash_from_bytes(hasher.finish()).hex()
+    luce.hash_from_bytes(hasher.finish()).hex()
 }
 
 /// Build the scrubbed child environment only on a cache miss.
@@ -860,7 +860,7 @@ priv fn x64_optional_path_needs_cwd(opt: Option<str>) -> bool {
     false
 }
 
-priv fn x64_locate_driver_from_env(clang: str, path_env_opt: Option<str>, style: blood.drive_core.PathStyle) -> Option<str> needs { std.sys.LuceOs } {
+priv fn x64_locate_driver_from_env(clang: str, path_env_opt: Option<str>, style: luce.drive_core.PathStyle) -> Option<str> needs { std.sys.LuceOs } {
     let has_path_env = path_env_opt is .Some(_)
     let path_env: str = match path_env_opt {
         .Some(v) => v.clone()
@@ -873,9 +873,9 @@ priv fn x64_locate_driver_from_env(clang: str, path_env_opt: Option<str>, style:
         }
     }
     if has_path_env {
-        blood.drive_core.host_tool_find_in_path_with(clang, path_env, "", [], style)
+        luce.drive_core.host_tool_find_in_path_with(clang, path_env, "", [], style)
     } else {
-        blood.drive_core.host_tool_find_in_path_with(clang, "", "", [], style)
+        luce.drive_core.host_tool_find_in_path_with(clang, "", "", [], style)
     }
 }
 
@@ -1297,7 +1297,7 @@ priv fn x64_driver_tool_cache_key(
             if part == "" || !part.starts_with("/") || !x64_is_existing_dir(part) { return .None }
         }
     }
-    let style = blood.drive_core.host_path_style()
+    let style = luce.drive_core.host_path_style()
     let located = x64_locate_driver_from_env(clang, path_env_opt, style) ?? return .None
     let resolved: str = provide { std.sys.SystemFs } { std.sys.Fs.resolve(located) ?? return .None }
     if !x64_driver_leaf_ok(resolved) { return .None }
@@ -1348,7 +1348,7 @@ priv fn x64_driver_tool_cache_key(
     bind.Pack.pack(cfg_dirs.clone(), mut key_raw.items)
     let policy_tag: u8 = if policy is X64DriverPolicy.Standard { 0u8 } else { 1u8 }
     bind.Pack.pack(policy_tag, mut key_raw.items)
-    let key = blood.digest("blood.x64.driver-tool.v3", key_raw.view_of())
+    let key = luce.digest("luce.x64.driver-tool.v3", key_raw.view_of())
     let memo_name = "x64-drv-${key.hex()}.v3.memo"
     Option.Some { value: X64DriverToolCacheKey {
         clang: clang.clone(), located: located.clone(), resolved: resolved.clone(), driver_gen: driver_gen,
@@ -1370,7 +1370,7 @@ priv fn x64_driver_run(prog: str, args: Vec<str>, env: Vec<str>) -> Option<std.s
     let out: std.sys.Output = provide { std.sys.SystemProcess } {
         try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => return .None }
     }
-    if blood.drive_core.exit_code(out.status) != 0 { return .None }
+    if luce.drive_core.exit_code(out.status) != 0 { return .None }
     Option.Some { value: out }
 }
 
@@ -1444,7 +1444,7 @@ priv fn x64_driver_extra_dirs(programs_dirs: Vec<str>, search_dirs: Vec<str>) ->
 }
 
 /// Run `clang -print-prog-name=<name>` with the verified `-B` directories and validate the answer.
-priv fn x64_probe_driver_tool(prog: str, name: str, prefix_dirs: Vec<str>, env: Vec<str>, style: blood.drive_core.PathStyle) -> Option<str> needs { std.sys.LuceOs } {
+priv fn x64_probe_driver_tool(prog: str, name: str, prefix_dirs: Vec<str>, env: Vec<str>, style: luce.drive_core.PathStyle) -> Option<str> needs { std.sys.LuceOs } {
     let cmd = std.sys.command(prog)
     cmd.env = Option.Some(env.clone())
     for i in 0u64..prefix_dirs.len() {
@@ -1455,12 +1455,12 @@ priv fn x64_probe_driver_tool(prog: str, name: str, prefix_dirs: Vec<str>, env: 
     let out: std.sys.Output = provide { std.sys.SystemProcess } {
         try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => return .None }
     }
-    if blood.drive_core.exit_code(out.status) != 0 { return .None }
+    if luce.drive_core.exit_code(out.status) != 0 { return .None }
     let found = out.stdout.trim()
     if found == "" || !found.contains("/") || found.contains("\n") || found.contains("\r") {
         return .None
     }
-    if !blood.drive_core.host_tool_is_executable(found, style) {
+    if !luce.drive_core.host_tool_is_executable(found, style) {
         return .None
     }
     Option.Some { value: found }
@@ -1679,7 +1679,7 @@ priv fn x64_clang_v_ok(out: std.sys.Output) -> bool {
     out.stderr.contains("clang version ") || out.stdout.contains("clang version ")
 }
 
-priv fn x64_driver_hit_valid(ck: X64DriverToolCacheKey, hit: X64DriverToolProbe, style: blood.drive_core.PathStyle, now_sec: i64) -> bool needs { std.sys.LuceOs } {
+priv fn x64_driver_hit_valid(ck: X64DriverToolCacheKey, hit: X64DriverToolProbe, style: luce.drive_core.PathStyle, now_sec: i64) -> bool needs { std.sys.LuceOs } {
     if hit.clang != ck.clang || hit.located != ck.located || hit.resolved != ck.resolved { return false }
     if !(hit.driver_gen == ck.driver_gen) || !x64_gen_aged(hit.driver_gen, now_sec) { return false }
     if hit.name != ck.name || !(hit.prefix_dirs == ck.prefix_dirs) { return false }
@@ -1721,13 +1721,13 @@ priv fn x64_driver_hit_valid(ck: X64DriverToolCacheKey, hit: X64DriverToolProbe,
     if !(cfg_now == hit.cfg_stamps) { return false }
     if !x64_restamp_matches(hit.dir_stamps, hit.cand_names, now_sec) { return false }
     if !x64_restamp_matches(hit.extra_dirs, hit.cand_names, now_sec) { return false }
-    if !blood.drive_core.host_tool_candidate_executable(hit.found, style) { return false }
+    if !luce.drive_core.host_tool_candidate_executable(hit.found, style) { return false }
     true
 }
 
 priv fn x64_probe_driver_tool_miss(
     ck: X64DriverToolCacheKey, name: str, prefix_dirs: Vec<str>,
-    style: blood.drive_core.PathStyle, now_sec: i64, policy: X64DriverPolicy, snap_env: Vec<str>,
+    style: luce.drive_core.PathStyle, now_sec: i64, policy: X64DriverPolicy, snap_env: Vec<str>,
 ) -> Option<str> needs { std.sys.LuceOs } {
     if !x64_gen_aged(ck.driver_gen, now_sec) {
         return x64_probe_driver_tool(ck.located, name, prefix_dirs, snap_env, style)
@@ -1902,7 +1902,7 @@ priv fn x64_probe_driver_tool_miss(
         .Some(v) => v
         .None => return Option.Some { value: found },
     }
-    x64_drv_write_memo(put, ck.memo_name, blood.codec.pack(X64DriverToolProbe {
+    x64_drv_write_memo(put, ck.memo_name, luce.codec.pack(X64DriverToolProbe {
         clang: ck.clang.clone(), located: ck.located.clone(), resolved: ck.resolved.clone(),
         driver_gen: ck.driver_gen, triple: triple.clone(), name: ck.name.clone(),
         prefix_dirs: ck.prefix_dirs.clone(), env_tag: ck.env_tag.clone(), cwd: ck.cwd.clone(),
@@ -1929,7 +1929,7 @@ priv fn x64_resolve_driver_tool_at(
     now_sec: i64, policy: X64DriverPolicy, etc_clang_dir: str,
 ) -> Option<str> needs { std.sys.LuceOs } {
     if !x64_driver_tool_inputs_ok(clang, name, prefix_dirs) { return .None }
-    let style = blood.drive_core.host_path_style()
+    let style = luce.drive_core.host_path_style()
     if !std.os.linux() {
         if x64_clean_prefix_dirs(prefix_dirs) is .None { return .None }
         return x64_probe_driver_tool(clang, name, prefix_dirs, native_cc_env(), style)
@@ -1945,9 +1945,9 @@ priv fn x64_resolve_driver_tool_at(
                         std.os.DirFd.close_quiet(move dfd)
                         match raw_opt {
                             .Some(raw) => try {
-                                Option<X64DriverToolProbe>.Some { value: blood.codec.unpack<X64DriverToolProbe>(raw)? }
+                                Option<X64DriverToolProbe>.Some { value: luce.codec.unpack<X64DriverToolProbe>(raw)? }
                             } catch {
-                                blood.drive_core.Corrupt { .. } => Option<X64DriverToolProbe>.None
+                                luce.drive_core.Corrupt { .. } => Option<X64DriverToolProbe>.None
                             },
                             .None => Option<X64DriverToolProbe>.None,
                         }
@@ -1988,7 +1988,7 @@ priv fn x64_resolve_driver_tool(clang: str, name: str, prefix_dirs: Vec<str>) ->
     if !x64_driver_tool_inputs_ok(clang, name, prefix_dirs) { return .None }
     if !std.os.linux() {
         if x64_clean_prefix_dirs(prefix_dirs) is .None { return .None }
-        let style = blood.drive_core.host_path_style()
+        let style = luce.drive_core.host_path_style()
         return x64_probe_driver_tool(clang, name, prefix_dirs, native_cc_env(), style)
     }
     x64_resolve_driver_tool_at(clang, name, prefix_dirs, emit_toolchain_cache_dir(), std.rt.wall_ns() / 1000000000i64, .Standard, "/etc/clang")
@@ -2001,16 +2001,16 @@ priv fn x64_lld_choice(clang: str, link_args: Vec<str>) -> (Option<str>, str, Op
 }
 
 priv fn x64_lld_choice_with(clang: str, link_args: Vec<str>, mode: X64LldMode) -> (Option<str>, str, Option<str>) needs { std.sys.LuceOs } {
-    let style = blood.drive_core.host_path_style()
+    let style = luce.drive_core.host_path_style()
     let .Some((prefix_dirs, rest)) = x64_parse_link_search_args(link_args) else {
         return (.None, "explicit", .None)
     }
-    let effective = blood.dev_x64.provider_link_args(.None, [], rest)
-    match blood.drive_core.ld_flags_effective_linker_override(effective) {
+    let effective = luce.dev_x64.provider_link_args(.None, [], rest)
+    match luce.drive_core.ld_flags_effective_linker_override(effective) {
         .Picked { ov: .LdPath { path } } => {
             if path == "" { return (.None, "explicit", .None) }
             let resolved: Option<str> = if path.contains("/") {
-                if blood.drive_core.host_tool_is_executable(path, style) { .Some(path) } else { .None }
+                if luce.drive_core.host_tool_is_executable(path, style) { .Some(path) } else { .None }
             } else {
                 x64_resolve_driver_tool(clang, path, prefix_dirs)
             }
@@ -2019,7 +2019,7 @@ priv fn x64_lld_choice_with(clang: str, link_args: Vec<str>, mode: X64LldMode) -
         .Picked { ov: .FuseLd { value } } => {
             if value == "" { return (.None, "explicit", .None) }
             let resolved: Option<str> = if value.contains("/") {
-                if value.starts_with("/") && blood.drive_core.host_tool_is_executable(value, style) { .Some(value) } else { .None }
+                if value.starts_with("/") && luce.drive_core.host_tool_is_executable(value, style) { .Some(value) } else { .None }
             } else if value == "ld" {
                 x64_resolve_driver_tool(clang, "ld", prefix_dirs)
             } else {
@@ -2030,21 +2030,21 @@ priv fn x64_lld_choice_with(clang: str, link_args: Vec<str>, mode: X64LldMode) -
         .Ambiguous { .. } => return (.None, "explicit", .None)
         .Default => ()
     }
-    if mode is .Literal || !blood.drive_core.link_cc_is_clang(clang) {
+    if mode is .Literal || !luce.drive_core.link_cc_is_clang(clang) {
         return (.None, "default", x64_resolve_driver_tool(clang, "ld", prefix_dirs))
     }
     // Omit `link_args`: `x64_parse_link_search_args` already rejected `@file`/`--config`/`--prefix`
     // and extracted existing `-B` dirs into `prefix_dirs`, and explicit/ambiguous linker overrides
     // already returned above (passing `prefix_dirs` in `search_dirs` avoids re-parsing them).
-    let lld_req = blood.drive_core.ElfLldRequest {
-        target: blood.drive_core.LINUX_X64, cc_path: clang.clone(), search_dirs: prefix_dirs.clone(),
+    let lld_req = luce.drive_core.ElfLldRequest {
+        target: luce.drive_core.LINUX_X64, cc_path: clang.clone(), search_dirs: prefix_dirs.clone(),
     }
-    match blood.drive_core.link_elf_lld(lld_req) {
+    match luce.drive_core.link_elf_lld(lld_req) {
         .Absent => (.None, "default", x64_resolve_driver_tool(clang, "ld", prefix_dirs))
         .Lld => (.Some("-fuse-ld=lld"), "lld", x64_resolve_driver_tool(clang, "ld.lld", prefix_dirs))
         .Versioned { ver } => (.Some("-fuse-ld=lld-$ver"), "lld-$ver", x64_resolve_driver_tool(clang, "ld.lld-$ver", prefix_dirs))
         .At { path } => {
-            let resolved: Option<str> = if blood.drive_core.host_tool_is_executable(path, style) { .Some(path.clone()) } else { .None }
+            let resolved: Option<str> = if luce.drive_core.host_tool_is_executable(path, style) { .Some(path.clone()) } else { .None }
             (.Some("--ld-path=$path"), "at:$path", resolved)
         }
     }
@@ -2058,7 +2058,7 @@ priv fn x64_tool_digest_tag(path: str, lane: str) -> Option<str> needs { std.sys
 
 priv fn x64_linker_env_tag() -> str needs { std.sys.LuceOs } {
     let snap = provide { std.sys.SystemEnv } { std.sys.Env.snapshot() }
-    let hasher = std.hash.Blake3.derive_key("blood.x64.linker-env.v3")
+    let hasher = std.hash.Blake3.derive_key("luce.x64.linker-env.v3")
     for name in ["LIBRARY_PATH", "LD_RUN_PATH", "COMPILER_PATH", "GCC_EXEC_PREFIX"] {
         match snap.get_bytes(name) {
             .Some(val) => {
@@ -2071,7 +2071,7 @@ priv fn x64_linker_env_tag() -> str needs { std.sys.LuceOs } {
             .None => hasher.update([0u8])
         }
     }
-    blood.hash_from_bytes(hasher.finish()).hex()
+    luce.hash_from_bytes(hasher.finish()).hex()
 }
 
 priv fn x64_linker_id(clang: str, lld_tag: str, lld_path: Option<str>) -> Option<str> needs { std.sys.LuceOs } {
@@ -2085,7 +2085,7 @@ priv fn x64_linker_id(clang: str, lld_tag: str, lld_path: Option<str>) -> Option
 /// Package linker arguments forwarded to `dev_x64` linker identification, matching
 /// `dev_has_native` and `dev_native_inputs`.
 pub fn dev_x64_provider_link_args(spec: NativeLinkSpec) -> Vec<str> {
-    blood.drive_core.link_plan_args(spec.inputs)
+    luce.drive_core.link_plan_args(spec.inputs)
 }
 
 /// Effective hashed linker identity for a non-standalone Linux x64 provider link.
@@ -2109,7 +2109,7 @@ priv fn x64_provider_compiler_at(cc: CcIdentity, opt: i32) -> (ObjOptions, bool,
     } else {
         let fraw: Vec<u8> = []
         bind.Pack.pack(compile_flags, mut fraw.items)
-        let fhex = blood.digest("blood.x64.compile-flags.v1", fraw.view_of()).hex()
+        let fhex = luce.digest("luce.x64.compile-flags.v1", fraw.view_of()).hex()
         "clang:$cc_hex:O$opt:pic:flags=$fhex"
     }
     (o, use_libllvm, compiler_id, compile_flags)
@@ -2123,10 +2123,10 @@ priv fn x64_provider_compiler(cc: CcIdentity) -> (ObjOptions, bool, str, Vec<str
 /// build receipt. Shares `x64_provider_compiler` and `luce.dev_x64.provider_compile_identity` with
 /// `plan_provider`, and binds the resolved `libLLVM` path and `ToolGeneration` when in-process
 /// compilation is active (failing closed when unavailable).
-pub fn dev_x64_effective_compiler_id(clang: str, cc: CcIdentity) -> Option<blood.Hash> needs { std.sys.LuceOs } {
+pub fn dev_x64_effective_compiler_id(clang: str, cc: CcIdentity) -> Option<luce.Hash> needs { std.sys.LuceOs } {
     if cc.version == "" { return .None }
     let (_, use_libllvm, compiler_id, compile_flags) = x64_provider_compiler(cc)
-    let module_inputs = blood.dev_x64.provider_compile_identity(clang, cc.version, compile_flags, compiler_id)
+    let module_inputs = luce.dev_x64.provider_compile_identity(clang, cc.version, compile_flags, compiler_id)
     let raw: Vec<u8> = []
     bind.Pack.pack(module_inputs, mut raw.items)
     if use_libllvm {
@@ -2136,7 +2136,7 @@ pub fn dev_x64_effective_compiler_id(clang: str, cc: CcIdentity) -> Option<blood
     } else {
         bind.Pack.pack(Option<(str, ToolGeneration)>.None, mut raw.items)
     }
-    .Some(blood.digest("blood.x64.compiler-id.v1", raw.view_of()))
+    .Some(luce.digest("luce.x64.compiler-id.v1", raw.view_of()))
 }
 
 priv fn x64_clang_flags_at(cc: CcIdentity, opt: i32) -> Vec<str> {
@@ -2157,41 +2157,41 @@ priv fn x64_clang_flags_at(cc: CcIdentity, opt: i32) -> Vec<str> {
     out
 }
 
-priv fn x64_compile_provider_libllvm(modules: Vec<str>, missing: Vec<u64>, o: ObjOptions) -> Vec<Vec<u8>> needs { std.sys.LuceOs } fails { blood.dev.Fallback } {
+priv fn x64_compile_provider_libllvm(modules: Vec<str>, missing: Vec<u64>, o: ObjOptions) -> Vec<Vec<u8>> needs { std.sys.LuceOs } fails { luce.dev.Fallback } {
     if missing.len() == 0u64 { return [] }
     let llvm = try { libllvm_load()? }
-        catch { LlvmFault { msg } => fail blood.dev.Fallback { reason: "load libLLVM for provider: $msg" } }
+        catch { LlvmFault { msg } => fail luce.dev.Fallback { reason: "load libLLVM for provider: $msg" } }
     let units: Vec<EmittedUnit> = Vec.with_capacity(missing.len())
     let indices: Vec<u64> = Vec.with_capacity(missing.len())
     for k in 0u64..missing.len() {
         let idx = missing[k]
         let ir = modules[idx].clone()
         let bh = emit_bytes_hex(ir)
-        let key = blood.Hash.def(blood.digest("blood.x64.module.v2", std.bytes.of_str(ir)))
+        let key = luce.Hash.def(luce.digest("luce.x64.module.v2", std.bytes.of_str(ir)))
         units.push(EmittedUnit { name: "provider-$idx", ir, key, bytes_hex: bh, shared: [] })
         indices.push(k)
     }
     let results = try { libllvm_compile_units_to_bytes(llvm, units.view_of(), indices.view_of(), o)? }
-        catch { LlvmFault { msg } => fail blood.dev.Fallback { reason: "compile provider with libLLVM: $msg" } }
+        catch { LlvmFault { msg } => fail luce.dev.Fallback { reason: "compile provider with libLLVM: $msg" } }
     if results.len() != missing.len() {
-        fail blood.dev.Fallback { reason: "incomplete libLLVM provider modules" }
+        fail luce.dev.Fallback { reason: "incomplete libLLVM provider modules" }
     }
     let compiled: Vec<Vec<u8>> = Vec.with_capacity(results.len())
     let k: u64 = 0u64
     for res in move results {
         match res {
             LlvmEmitResult.Ok { bytes } => compiled.push(std.bytes.Bytes.into_vec(move bytes))
-            LlvmEmitResult.Err { msg } => fail blood.dev.Fallback { reason: "provider module ${missing[k]}: $msg" }
+            LlvmEmitResult.Err { msg } => fail luce.dev.Fallback { reason: "provider module ${missing[k]}: $msg" }
         }
         k += 1u64
     }
     compiled
 }
 
-priv fn x64_verify_provider_tool(clang: str, target: str, link_args: Vec<str>, want: DevProviderTool, reason: str) needs { std.sys.LuceOs } fails { blood.dev.Fallback } {
+priv fn x64_verify_provider_tool(clang: str, target: str, link_args: Vec<str>, want: DevProviderTool, reason: str) needs { std.sys.LuceOs } fails { luce.dev.Fallback } {
     let live = dev_capture_provider_tool_for(true, clang, target, link_args)
-        ?? fail blood.dev.Fallback { reason: "cannot verify x64 provider toolchain" }
-    if live != want { fail blood.dev.Fallback { reason: reason.clone() } }
+        ?? fail luce.dev.Fallback { reason: "cannot verify x64 provider toolchain" }
+    if live != want { fail luce.dev.Fallback { reason: reason.clone() } }
 }
 
 /// Owned modules, toolchain string, and packed dependency bytes moved into
@@ -2218,54 +2218,54 @@ priv fn x64_provision_modules_at_pinned(
     cc: CcIdentity,
     opts: X64ProvisionOpts,
     pinned: Option<DevProviderTool>,
-) -> blood.dev_x64.Provision needs { std.sys.LuceOs } fails { blood.dev.Fallback } {
+) -> luce.dev_x64.Provision needs { std.sys.LuceOs } fails { luce.dev.Fallback } {
     let pin = dev_capture_provider_tool_for(true, clang, cc.target, link_args)
-        ?? fail blood.dev.Fallback { reason: "cannot pin x64 provider toolchain" }
+        ?? fail luce.dev.Fallback { reason: "cannot pin x64 provider toolchain" }
     if pinned is .Some(want) && pin != want {
-        fail blood.dev.Fallback { reason: "provider toolchain changed" }
+        fail luce.dev.Fallback { reason: "provider toolchain changed" }
     }
     let (o, use_libllvm, compiler_id, compile_flags) = x64_provider_compiler_at(cc, opts.opt)
     let (lld_flag, lld_tag, lld_path) = x64_lld_choice(clang, link_args)
-    let linker_id = x64_linker_id(clang, lld_tag, lld_path) ?? fail blood.dev.Fallback { reason: "cannot identify x64 provider linker" }
+    let linker_id = x64_linker_id(clang, lld_tag, lld_path) ?? fail luce.dev.Fallback { reason: "cannot identify x64 provider linker" }
     x64_verify_provider_tool(clang, cc.target, link_args, pin, "provider toolchain changed during recipe probe")?
     let X64ProvisionPayload { modules, toolchain, dependencies } = payload
-    let input = blood.dev_x64.ProviderInput {
+    let input = luce.dev_x64.ProviderInput {
         modules, clang: clang.clone(), toolchain,
         dependencies, link_args: link_args.clone(), workers: opts.workers,
         compile_flags, lld_flag, linker_id, compiler_id, layer1_link: opts.layer1_link,
         tool_target: cc.target.clone(), pinned_tool: .Some(pin.clone()),
     }
     if !use_libllvm {
-        return blood.dev_x64.provision(root, input)?
+        return luce.dev_x64.provision(root, input)?
     }
-    let plan = blood.dev_x64.plan_provider(root, input)?
+    let plan = luce.dev_x64.plan_provider(root, input)?
     if plan.hit is .Some(provider) {
         x64_verify_provider_tool(clang, cc.target, link_args, pin, "provider toolchain changed")?
-        return blood.dev_x64.Provision { provider, tools: 0u64 }
+        return luce.dev_x64.Provision { provider, tools: 0u64 }
     }
-    let lock = blood.dev_x64.lock_provider(root)?
-    let res: Result<blood.dev_x64.Provision, blood.dev.Fallback> = try {
+    let lock = luce.dev_x64.lock_provider(root)?
+    let res: Result<luce.dev_x64.Provision, luce.dev.Fallback> = try {
         x64_verify_provider_tool(clang, cc.target, link_args, pin, "provider toolchain changed")?
-        let locked_plan = blood.dev_x64.plan_provider(root, input)?
+        let locked_plan = luce.dev_x64.plan_provider(root, input)?
         if locked_plan.hit is .Some(provider) {
             x64_verify_provider_tool(clang, cc.target, link_args, pin, "provider toolchain changed")?
-            .Ok(blood.dev_x64.Provision { provider, tools: 0u64 })
+            .Ok(luce.dev_x64.Provision { provider, tools: 0u64 })
         } else {
             let compiled = x64_compile_provider_libllvm(input.modules, locked_plan.missing, o)?
-            .Ok(blood.dev_x64.finish_provider_locked(root, input, locked_plan, move compiled, 0u64)?)
+            .Ok(luce.dev_x64.finish_provider_locked(root, input, locked_plan, move compiled, 0u64)?)
         }
     } catch { e => .Err(e) }
-    let closed = blood.dev_x64.close_provider_lock(move lock)
+    let closed = luce.dev_x64.close_provider_lock(move lock)
     match move res {
         .Ok(prov) => {
-            if !closed { fail blood.dev.Fallback { reason: "close provider lock" } }
+            if !closed { fail luce.dev.Fallback { reason: "close provider lock" } }
             prov
         }
         .Err(e) => fail e
     }
 }
 
-priv fn x64_provision(move req: DevCold, entries: Map<str, blood.dev.Entry>, glue: Vec<ParGlueRef>, move exports: Set<str>, cc: CcIdentity, move pinned: DevProviderTool) -> blood.dev_x64.Provision needs { std.sys.LuceOs } fails { blood.dev.Fallback } {
+priv fn x64_provision(move req: DevCold, entries: Map<str, luce.dev.Entry>, glue: Vec<ParGlueRef>, move exports: Set<str>, cc: CcIdentity, move pinned: DevProviderTool) -> luce.dev_x64.Provision needs { std.sys.LuceOs } fails { luce.dev.Fallback } {
     let names: Vec<str> = Vec.filled(entries.len(), "")
     let entry_keys = entries.keys_view()
     let entry_vals = entries.values_view()
@@ -2273,11 +2273,11 @@ priv fn x64_provision(move req: DevCold, entries: Map<str, blood.dev.Entry>, glu
         names[entry_vals[i].slot.to_u64()] = entry_keys[i].clone()
     }
     x64_provider_exports(glue, mut exports)
-    let boundary = blood.dev_x64.boundary_ir(names, compiler.sorted_text(exports.items_view()))?
+    let boundary = luce.dev_x64.boundary_ir(names, compiler.sorted_text(exports.items_view()))?
     let runtime = try { compiler.dev_program_rt_ir(req.source.rt)? }
-        catch { compiler.BodyGap { reason } => fail blood.dev.Fallback { reason } }
-    let bridges = try { blood.dev.dev_helper_ir(req.source.bridges)? }
-        catch { e => fail blood.dev.Fallback { reason: blood.dev.fault_text(e) } }
+        catch { compiler.BodyGap { reason } => fail luce.dev.Fallback { reason } }
+    let bridges = try { luce.dev.dev_helper_ir(req.source.bridges)? }
+        catch { e => fail luce.dev.Fallback { reason: luce.dev.fault_text(e) } }
     let modules = req.source.helpers
     modules.push(runtime)
     modules.push(bridges)
@@ -2291,17 +2291,17 @@ priv fn x64_provision(move req: DevCold, entries: Map<str, blood.dev.Entry>, glu
     )?
 }
 
-priv fn x64_project_delta(move inputs: Vec<compiler.UnitInput>, graph: DevGraphStamps, mut dir: DevDirectory, mut entries: Map<str, blood.dev.Entry>, mut image: blood.dev_x64.Image) -> bool needs { std.sys.LuceOs } fails { EmitFault } {
+priv fn x64_project_delta(move inputs: Vec<compiler.UnitInput>, graph: DevGraphStamps, mut dir: DevDirectory, mut entries: Map<str, luce.dev.Entry>, mut image: luce.dev_x64.Image) -> bool needs { std.sys.LuceOs } fails { EmitFault } {
     if inputs.len() == 0 { return graph.changes.len() == 0 && dev_delta_fits(dir, graph) }
     let (plan, staged) = dev_stage_units(move inputs, graph, dir, entries, false)? ?? return dev_patch_miss("incompatible delta")
     for gd in plan.pool.defs.values_view() {
-        let raw = blood.codec.pack(gd)
+        let raw = luce.codec.pack(gd)
         if dir.glue.get_cloned(gd.sym) != .Some(emit_glue_def_key(raw.view_of())) { return dev_patch_miss("new glue") }
     }
     x64_entries(mut entries, staged) ?? return dev_patch_miss("slot collision")
     let imports = Set.new<str>()
     let units = x64_units(move plan.objects, mut entries, mut imports) ?? return dev_patch_miss("invalid fixups")
-    blood.dev_x64.stage(mut image, units) ?? return dev_patch_miss("stage edit")
+    luce.dev_x64.stage(mut image, units) ?? return dev_patch_miss("stage edit")
     for id in staged.keys_view() {
         if staged.get_cloned(id) is .Some(body) { dir.bodies.insert(id, body) }
     }
@@ -2310,7 +2310,7 @@ priv fn x64_project_delta(move inputs: Vec<compiler.UnitInput>, graph: DevGraphS
 
 priv fn x64_provision_thin_shim(
     move req: DevCold,
-    entries: Map<str, blood.dev.Entry>,
+    entries: Map<str, luce.dev.Entry>,
     roots: DevRoots,
     ret_u8: bool,
     l1: ResolvedLayer1,
@@ -2318,7 +2318,7 @@ priv fn x64_provision_thin_shim(
     const_exports: Vec<str>,
     cc: CcIdentity,
     move pinned: DevProviderTool,
-) -> blood.dev_x64.Provision needs { std.sys.LuceOs } fails { blood.dev.Fallback } {
+) -> luce.dev_x64.Provision needs { std.sys.LuceOs } fails { luce.dev.Fallback } {
     let names: Vec<str> = Vec.filled(entries.len(), "")
     let entry_keys = entries.keys_view()
     let entry_vals = entries.values_view()
@@ -2326,14 +2326,14 @@ priv fn x64_provision_thin_shim(
         names[entry_vals[i].slot.to_u64()] = entry_keys[i].clone()
     }
     let entry_slot = x64_entry_slot(roots, entries)?
-    let binding = blood.dev_x64.Layer1Binding {
+    let binding = luce.dev_x64.Layer1Binding {
         dir: l1.dir.clone(),
         lib_name: l1.manifest.lib_name.clone(),
         lib_digest: l1.manifest.lib_digest,
         require_private: !l1.from_std_store,
     }
-    let shim = blood.dev_x64.thin_shim_ir(entry_slot, ret_u8, names, const_exports, l1.manifest.has_arena_release, l1.manifest.has_buf_flush, binding)?
-    let link_args = blood.dev_x64.thin_shim_link_args(l1.dir, l1.manifest.lib_name)?
+    let shim = luce.dev_x64.thin_shim_ir(entry_slot, ret_u8, names, const_exports, l1.manifest.has_arena_release, l1.manifest.has_buf_flush, binding)?
+    let link_args = luce.dev_x64.thin_shim_link_args(l1.dir, l1.manifest.lib_name)?
     let deps = req.source.dependencies
     bind.Pack.pack(l1.manifest.key, mut deps.items)
     bind.Pack.pack(l1.manifest.lib_name, mut deps.items)
@@ -2350,13 +2350,13 @@ priv fn x64_provision_thin_shim(
     )?
 }
 
-priv fn x64_install(move projection: DevProjection, dir: DevDirectory, roots: DevRoots, cc: CcIdentity, move pinned: DevProviderTool) -> (blood.dev_x64.Image, Map<str, blood.dev.Entry>, u64, Option<ResolvedLayer1>) needs { std.sys.LuceOs } fails { blood.dev.Fallback } {
-    let entries = Map.new<str, blood.dev.Entry>()
+priv fn x64_install(move projection: DevProjection, dir: DevDirectory, roots: DevRoots, cc: CcIdentity, move pinned: DevProviderTool) -> (luce.dev_x64.Image, Map<str, luce.dev.Entry>, u64, Option<ResolvedLayer1>) needs { std.sys.LuceOs } fails { luce.dev.Fallback } {
+    let entries = Map.new<str, luce.dev.Entry>()
     x64_entries(mut entries, dir.bodies)?
     let exports = projection.exports
     let staged = x64_units(move projection.objects, mut entries, mut exports)?
     let root = projection.request.cache.clone()
-    let (built, used_l1): (blood.dev_x64.Provision, Option<ResolvedLayer1>) = match move projection.layer1 {
+    let (built, used_l1): (luce.dev_x64.Provision, Option<ResolvedLayer1>) = match move projection.layer1 {
         .Some(l1) if projection.simple_main_no_site => {
             let prov = x64_provision_thin_shim(
                 move projection.request, entries, roots, projection.layer1_ret_u8,
@@ -2366,20 +2366,20 @@ priv fn x64_install(move projection: DevProjection, dir: DevDirectory, roots: De
         }
         _ => (x64_provision(move projection.request, entries, projection.glue, move exports, cc, move pinned)?, .None)
     }
-    let image = blood.dev_x64.Image { root, provider: built.provider, roots: x64_roots(roots, entries) }
-    blood.dev_x64.stage(mut image, staged)?
+    let image = luce.dev_x64.Image { root, provider: built.provider, roots: x64_roots(roots, entries) }
+    luce.dev_x64.stage(mut image, staged)?
     (image, entries, built.tools, used_l1)
 }
 
-priv fn x64_publish_digest(image: blood.dev_x64.Image, path: str) -> (blood.dev_x64.Ack, Option<blood.Hash>) needs { std.sys.LuceOs } fails { blood.dev.Fallback } {
-    let ack = blood.dev_x64.preflight(image)?
+priv fn x64_publish_digest(image: luce.dev_x64.Image, path: str) -> (luce.dev_x64.Ack, Option<luce.Hash>) needs { std.sys.LuceOs } fails { luce.dev.Fallback } {
+    let ack = luce.dev_x64.preflight(image)?
     if path != "" {
-        return (ack, .Some(blood.dev_x64.publish_launcher_digest(path, image, OUTPUT_FILE_DOMAIN)?))
+        return (ack, .Some(luce.dev_x64.publish_launcher_digest(path, image, OUTPUT_FILE_DOMAIN)?))
     }
     (ack, .None)
 }
 
-priv fn x64_report(image: blood.dev_x64.Image, ack: blood.dev_x64.Ack, lowered: u64, route: X64Route, tools: u64, indexed: bool, watch: bool, extra: str, start: u64) needs { std.sys.LuceOs } {
+priv fn x64_report(image: luce.dev_x64.Image, ack: luce.dev_x64.Ack, lowered: u64, route: X64Route, tools: u64, indexed: bool, watch: bool, extra: str, start: u64) needs { std.sys.LuceOs } {
     let mode = if route is .Cold || ((route is .Standalone || route is .Dynamic) && lowered == image.bodies.len()) { "cold" } else if lowered == 0 { "warm" } else { "patch" }
     let kept = image.bodies.len() - lowered
     let a = ack.stats

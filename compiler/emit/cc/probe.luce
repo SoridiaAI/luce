@@ -1,6 +1,6 @@
 /// Toolchain discovery, version/target normalization, GNU2 TLS and native CPU probing,
 /// PATH resolution, and macOS deployment-target parsing for `cc.luce`.
-namespace blood.emit;
+namespace luce.emit;
 
 /// `clang --version` without the lines that name a toolchain rather than a compiler: `InstalledDir:`
 /// (Xcode app vs Command Line Tools prefix) and `Target:` (the host's Darwin kernel version, which
@@ -62,16 +62,16 @@ priv fn cc_target_normalized(raw: str) -> str {
 /// `target`'s [[luce.drive_core.link_tls_gnu2_needed]] (only a Linux musl `--cdylib` on x86_64),
 /// so the compile and the LTO link read one answer. A blank `target` resolves to the host
 /// (honoring `LUCE_NATIVE_TARGET`); a non-blank unparseable target answers false.
-pub fn cc_tls_gnu2_needed(kind: blood.drive_core.LinkKind, target: str) -> bool {
+pub fn cc_tls_gnu2_needed(kind: luce.drive_core.LinkKind, target: str) -> bool {
     let Option.Some { value: pt } = cc_target_resolved(target) else { return false }
-    blood.drive_core.link_tls_gnu2_needed(kind, pt)
+    luce.drive_core.link_tls_gnu2_needed(kind, pt)
 }
 
 /// Whether a Clang version string names a driver that accepts `-mtls-dialect=gnu2`: the option
 /// arrived in Clang 19 and earlier drivers reject it even on x86_64 Linux. A non-Clang driver or
 /// unknown version answers false so the build keeps default `-fPIC` TLS instead of failing.
 pub fn cc_tls_gnu2_supported_version(version: str) -> bool {
-    match blood.drive_core.clang_version_major(version) {
+    match luce.drive_core.clang_version_major(version) {
         Option.Some { value: major } => major >= 19,
         Option.None => false,
     }
@@ -88,7 +88,7 @@ priv fn emit_cc_stdout(cc_path: str, flag: str) -> str needs { std.sys.LuceOs } 
             std.sys.IoError { path, .. } => fail EmitFault.CcSpawn { at: flag.clone(), path }
         }
     }
-    let ec = blood.drive_core.exit_code(out.status)
+    let ec = luce.drive_core.exit_code(out.status)
     if ec != 0 { fail EmitFault.CcFailed { at: flag.clone(), exit: ec, stderr: out.stderr } }
     out.stdout
 }
@@ -102,11 +102,11 @@ pub fn cc_is_native_cpu_override(cpu_override: str) -> bool {
 
 /// Whether `target` (trimmed, without defaulting blank to the host) names a WebAssembly triple.
 priv fn cc_target_is_wasm(target: str) -> bool {
-    blood.drive_core.target_spelling_is_wasm(target)
+    luce.drive_core.target_spelling_is_wasm(target)
 }
 
 /// Whether `target` (blank meaning the host target) resolves to the exact same `Target` as `host`.
-priv fn cc_target_matches_host(target: str, host: blood.drive_core.Target) -> bool {
+priv fn cc_target_matches_host(target: str, host: luce.drive_core.Target) -> bool {
     match cc_target_resolved(target) {
         Option.Some { value: pt } => pt == host,
         Option.None => false,
@@ -116,7 +116,7 @@ priv fn cc_target_matches_host(target: str, host: blood.drive_core.Target) -> bo
 /// Whether `target` (blank meaning the host target) compiles for the same CPU architecture as
 /// `host`. Unrecognized triples (including `wasm64*`) return `false` so a host `LUCE_CPU`
 /// never leaks into a cross-architecture compile.
-priv fn cc_target_matches_host_arch(target: str, host: blood.drive_core.Target) -> bool {
+priv fn cc_target_matches_host_arch(target: str, host: luce.drive_core.Target) -> bool {
     cc_target_resolved(target) is .Some(pt) && pt.arch() == host.arch()
 }
 
@@ -411,7 +411,7 @@ priv fn cc_xclang_target_feature_at(flags: Vec<str>, i: u64) -> Option<str> {
 priv fn parse_clang_native_target(stderr: str) -> Option<NativeCpuSpec> {
     for raw_line: str in std.text.split(stderr, "\n") {
         if !cc_dry_run_line_quotes_ok(raw_line) { continue }
-        let tokens = blood.drive_core.tokenize_clang_dry_run_line(raw_line)
+        let tokens = luce.drive_core.tokenize_clang_dry_run_line(raw_line)
         if tokens.len() < 2u64 || tokens[1u64] != "-cc1" { continue }
         let cpu: Option<str> = Option<str>.None
         let features: Vec<str> = []
@@ -447,7 +447,7 @@ priv fn parse_clang_native_target(stderr: str) -> Option<NativeCpuSpec> {
 /// so a wrapper's default target cannot skew the probe. Only invoked when `LUCE_CPU`
 /// requests `"native"`. Never persisted to disk: host CPU masks can change across reboots, live
 /// migration, or shared cache directories with identical compiler binaries.
-priv fn cc_probe_native_cpu(cc_path: str, host: blood.drive_core.Target) -> Option<NativeCpuSpec> needs { std.sys.LuceOs } {
+priv fn cc_probe_native_cpu(cc_path: str, host: luce.drive_core.Target) -> Option<NativeCpuSpec> needs { std.sys.LuceOs } {
     if std.text.trim(cc_path) == "" { return Option<NativeCpuSpec>.None }
     let flag: str = match host.arch() {
         compiler.TargetArch.Aarch64 => "-mcpu=native",
@@ -471,7 +471,7 @@ priv fn cc_probe_native_cpu(cc_path: str, host: blood.drive_core.Target) -> Opti
         }
     }
     match out {
-        Option.Some { value: o } if blood.drive_core.exit_code(o.status) == 0 => parse_clang_native_target("${o.stdout}\n${o.stderr}"),
+        Option.Some { value: o } if luce.drive_core.exit_code(o.status) == 0 => parse_clang_native_target("${o.stdout}\n${o.stderr}"),
         _ => Option<NativeCpuSpec>.None,
     }
 }
@@ -484,7 +484,7 @@ priv fn cc_probe_native_cpu(cc_path: str, host: blood.drive_core.Target) -> Opti
 /// untouched (zero subprocesses); cross-targets drop `"native"` to the target default; a failed
 /// host `"native"` probe falls back conservatively to `"generic"` so Clang, `libLLVM`, IR, LTO,
 /// and `SimdIsa` stay on baseline without retaining literal `"native"`.
-priv fn cc_resolve_cpu_override_for_host(cc_path: str, target: str, cpu_override: str, host: blood.drive_core.Target) -> ResolvedCpu needs { std.sys.LuceOs } {
+priv fn cc_resolve_cpu_override_for_host(cc_path: str, target: str, cpu_override: str, host: luce.drive_core.Target) -> ResolvedCpu needs { std.sys.LuceOs } {
     let ov = std.text.trim(cpu_override)
     if !cc_target_matches_host_arch(target, host) {
         if cc_cross_arch_cpu_override_ok(target, ov) { return ResolvedCpu.Override { value: ov } }
@@ -499,11 +499,11 @@ priv fn cc_resolve_cpu_override_for_host(cc_path: str, target: str, cpu_override
 }
 
 priv fn cc_cpu_override_for(cc_path: str, target: str) -> ResolvedCpu needs { std.sys.LuceOs } {
-    cc_resolve_cpu_override_for_host(cc_path, target, cc_cpu_override(), blood.drive_core.physical_host_target())
+    cc_resolve_cpu_override_for_host(cc_path, target, cc_cpu_override(), luce.drive_core.physical_host_target())
 }
 
 /// Probe `cc_path` once to build the `CcIdentity` folded into every object key.
-pub fn probe_cc(cc_path: str, purpose: blood.drive_core.EmitPurpose) -> CcIdentity needs { std.sys.LuceOs } fails { EmitFault } {
+pub fn probe_cc(cc_path: str, purpose: luce.drive_core.EmitPurpose) -> CcIdentity needs { std.sys.LuceOs } fails { EmitFault } {
     probe_cc_cached(emit_toolchain_cache_dir(), cc_path, purpose)?
 }
 
@@ -518,7 +518,7 @@ priv fn cc_resolve_darwin_shim(path: str) -> str needs { std.sys.LuceOs } {
         } catch { std.sys.IoError { .. } => Option<std.sys.Output>.None }
     }
     match out {
-        Option.Some { value: o } if blood.drive_core.exit_code(o.status) == 0 => {
+        Option.Some { value: o } if luce.drive_core.exit_code(o.status) == 0 => {
             let found = std.text.trim(o.stdout)
             if found != "" { found } else { path.clone() }
         }
@@ -530,8 +530,8 @@ priv fn cc_resolve_darwin_shim(path: str) -> str needs { std.sys.LuceOs } {
 /// on Windows, a regular file with a native `.exe`/`.com` extension (matching
 /// `winp_resolve_program`); on POSIX, a regular file with `0o111` mode bits and effective `X_OK`
 /// so directories and non-executable files are skipped just as `posix_spawnp` skips them.
-priv fn cc_candidate_executable(cand: str, style: blood.drive_core.PathStyle) -> bool needs { std.sys.LuceOs } {
-    blood.drive_core.host_tool_candidate_executable(cand, style)
+priv fn cc_candidate_executable(cand: str, style: luce.drive_core.PathStyle) -> bool needs { std.sys.LuceOs } {
+    luce.drive_core.host_tool_candidate_executable(cand, style)
 }
 
 priv fn cc_has_byte(s: str, needle: u8) -> bool {
@@ -550,21 +550,21 @@ priv fn cc_entry_absent(path: str) -> bool needs { std.sys.LuceOs } {
 
 /// Test-visible alias of `luce.drive_core.host_tool_win_path_dirs`.
 priv fn cc_win_path_dirs(path_env: str) -> Vec<str> {
-    blood.drive_core.host_tool_win_path_dirs(path_env)
+    luce.drive_core.host_tool_win_path_dirs(path_env)
 }
 
-priv fn cc_find_path_in(cc_path: str, path_env: str, extra_dirs: Vec<str>, style: blood.drive_core.PathStyle) -> Option<str> needs { std.sys.LuceOs } {
+priv fn cc_find_path_in(cc_path: str, path_env: str, extra_dirs: Vec<str>, style: luce.drive_core.PathStyle) -> Option<str> needs { std.sys.LuceOs } {
     if cc_path == "" || cc_has_byte(cc_path, 0u8) { return Option<str>.None }
-    if style is blood.drive_core.PathStyle.Windows && std.sys.win_is_batch_extension(cc_path) { return Option<str>.None }
-    let pathext = if style is blood.drive_core.PathStyle.Windows { blood.drive_core.env_text("PATHEXT") } else { "" }
-    if blood.drive_core.host_tool_find_in_path_with(cc_path, path_env, pathext, extra_dirs, style) is Option.Some { value: found } {
+    if style is luce.drive_core.PathStyle.Windows && std.sys.win_is_batch_extension(cc_path) { return Option<str>.None }
+    let pathext = if style is luce.drive_core.PathStyle.Windows { luce.drive_core.env_text("PATHEXT") } else { "" }
+    if luce.drive_core.host_tool_find_in_path_with(cc_path, path_env, pathext, extra_dirs, style) is Option.Some { value: found } {
         return Option<str>.Some { value: found }
     }
     // Preserve the absent explicit native-binary Windows path contract (e.g.
     // `C:\Program Files\LLVM\bin\clang.exe`) while rejecting existing directories,
     // dangling symlinks, and non-native/extensionless paths (`probe_cc_meta` still
     // fails closed when `tool_content` cannot open the path).
-    if style is blood.drive_core.PathStyle.Windows && blood.drive_core.path_has_sep_or_drive(cc_path) {
+    if style is luce.drive_core.PathStyle.Windows && luce.drive_core.path_has_sep_or_drive(cc_path) {
         if std.sys.win_is_native_binary_extension(cc_path) && cc_entry_absent(cc_path) {
             return Option<str>.Some { value: cc_path.clone() }
         }
@@ -572,15 +572,15 @@ priv fn cc_find_path_in(cc_path: str, path_env: str, extra_dirs: Vec<str>, style
     Option<str>.None
 }
 
-priv fn cc_resolve_path_in(cc_path: str, path_env: str, extra_dirs: Vec<str>, style: blood.drive_core.PathStyle) -> Option<str> needs { std.sys.LuceOs } {
+priv fn cc_resolve_path_in(cc_path: str, path_env: str, extra_dirs: Vec<str>, style: luce.drive_core.PathStyle) -> Option<str> needs { std.sys.LuceOs } {
     let file = cc_find_path_in(cc_path, path_env, extra_dirs, style) ?? return .None
     .Some(cc_resolve_darwin_shim(file))
 }
 
 priv fn cc_resolve_path(cc_path: str) -> Option<str> needs { std.sys.LuceOs } {
-    let style = blood.drive_core.host_path_style()
-    let extra = if style is blood.drive_core.PathStyle.Windows { blood.drive_core.windows_llvm_dirs() } else { [] }
-    cc_resolve_path_in(cc_path, blood.drive_core.env_text("PATH"), extra, style)
+    let style = luce.drive_core.host_path_style()
+    let extra = if style is luce.drive_core.PathStyle.Windows { luce.drive_core.windows_llvm_dirs() } else { [] }
+    cc_resolve_path_in(cc_path, luce.drive_core.env_text("PATH"), extra, style)
 }
 
 priv fn cc_parse_macos_version_part(part: str, max_val: u16) -> Option<u16> {

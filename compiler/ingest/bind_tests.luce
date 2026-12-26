@@ -1,13 +1,13 @@
 /// Unit tests for the M2 projection (`src/ingest/bind.luce`): a private name two sibling files
 /// answer is refused, never silently left to a public or prelude binding of the same spelling.
-namespace blood.ingest;
+namespace luce.ingest;
 
 priv fn bt_unit(path: str, text: str) -> SourceUnit {
     SourceUnit { path: path.clone(), batch: "app", text: text.clone() }
 }
 
 /// Stage `units` cold through the one production path and hand back its `NameIndex`.
-priv fn bt_ix(units: Vec<SourceUnit>) -> NameIndex fails { blood.drive_core.Corrupt, blood.Unsupported } {
+priv fn bt_ix(units: Vec<SourceUnit>) -> NameIndex fails { luce.drive_core.Corrupt, luce.Unsupported } {
     let delta = IngestDelta { ops: [DeltaOp.Upsert { unit: u.clone() } for u in units] }
     (stage_projected(delta, CommitRule.Always, 2)?).index
 }
@@ -17,23 +17,23 @@ priv fn bt_refs(paths: Vec<str>, namespaces: Vec<str>) -> SurfaceRefs {
 }
 
 test "two private siblings fail at the declarations even without a caller" {
-    let a = bt_unit("src/a.blood", "namespace pr; priv fn helper() -> u64 { 1 }")
-    let b = bt_unit("src/b.blood", "namespace pr; priv fn helper() -> u64 { 2 }")
+    let a = bt_unit("src/a.luce", "namespace pr; priv fn helper() -> u64 { 1 }")
+    let b = bt_unit("src/b.luce", "namespace pr; priv fn helper() -> u64 { 2 }")
     let c = stage_projected(sv3_upsert_delta([b, a]), .WhenClean, 2)?
     assert c.faults.len() == 1 && c.moves.len() == 0
     let f = c.faults[0]
-    assert f.path == "src/b.blood" && f.duplicate_owner() == .Some("src/a.blood")
-    assert f.diags[0].code is blood.Code.DuplicateDefinition
-    assert f.diags[0].args[0] is blood.DiagArg.Word { text: "pr.helper" }
+    assert f.path == "src/b.luce" && f.duplicate_owner() == .Some("src/a.luce")
+    assert f.diags[0].code is luce.Code.DuplicateDefinition
+    assert f.diags[0].args[0] is luce.DiagArg.Word { text: "pr.helper" }
 }
 
 test "a unique sibling private is still projected" {
-    let fa = bt_unit("src/a.blood", "namespace pr; priv fn helper() -> u64 { 1 }")
-    let fc = bt_unit("src/c.blood", "namespace pr; fn use_it() -> u64 { helper() }")
+    let fa = bt_unit("src/a.luce", "namespace pr; priv fn helper() -> u64 { 1 }")
+    let fc = bt_unit("src/c.luce", "namespace pr; fn use_it() -> u64 { helper() }")
     let ix = bt_ix([fa, fc])?
     let no_own: Vec<ProjectedName> = []
-    let pf = project_file_packed(bt_refs(["helper"], ["pr"]), "src/c.blood", no_own, ix, build_dot_index(ix), batch_implicit_names(ix), Option.None)
-    let bound = [p.clone() for p in pf if p.key == ProjectedKey.Unqual { key: blood.resolve.UnqualKey { ns: "pr", short: "helper" } }]
+    let pf = project_file_packed(bt_refs(["helper"], ["pr"]), "src/c.luce", no_own, ix, build_dot_index(ix), batch_implicit_names(ix), Option.None)
+    let bound = [p.clone() for p in pf if p.key == ProjectedKey.Unqual { key: luce.resolve.UnqualKey { ns: "pr", short: "helper" } }]
     assert bound.len() == 1
 }
 
@@ -42,15 +42,15 @@ test "a unique sibling private is still projected" {
 /// a `User`-trusted file under `src/` writing `namespace luce.sec;` never projects a compiler `priv fn`,
 /// while a `Compiler`-trusted file does.
 test "project_file_packed blocks User trust from projecting compiler privates" {
-    let owner = bt_unit("compiler/real.blood", "namespace blood.sec; priv fn secret() -> u64 { 1 }")
-    let peer = bt_unit("compiler/evil.blood", "namespace blood.sec; fn use_it() -> u64 { secret() }")
+    let owner = bt_unit("compiler/real.luce", "namespace luce.sec; priv fn secret() -> u64 { 1 }")
+    let peer = bt_unit("compiler/evil.luce", "namespace luce.sec; fn use_it() -> u64 { secret() }")
     let ix = bt_ix([owner, peer])?
     let no_own: Vec<ProjectedName> = []
     let dot_ix = build_dot_index(ix)
     let imp = batch_implicit_names(ix)
-    let pf_user = project_file_packed(bt_refs(["secret"], ["blood.sec"]), "compiler/evil.blood", no_own, ix, dot_ix, imp, Option<blood.PackageTrust>.Some(blood.PackageTrust.User))
-    let pf_comp = project_file_packed(bt_refs(["secret"], ["blood.sec"]), "compiler/evil.blood", no_own, ix, dot_ix, imp, Option<blood.PackageTrust>.Some(blood.PackageTrust.Compiler))
-    let uk = ProjectedKey.Unqual { key: blood.resolve.UnqualKey { ns: "blood.sec", short: "secret" } }
+    let pf_user = project_file_packed(bt_refs(["secret"], ["luce.sec"]), "compiler/evil.luce", no_own, ix, dot_ix, imp, Option<luce.PackageTrust>.Some(luce.PackageTrust.User))
+    let pf_comp = project_file_packed(bt_refs(["secret"], ["luce.sec"]), "compiler/evil.luce", no_own, ix, dot_ix, imp, Option<luce.PackageTrust>.Some(luce.PackageTrust.Compiler))
+    let uk = ProjectedKey.Unqual { key: luce.resolve.UnqualKey { ns: "luce.sec", short: "secret" } }
     assert [p.clone() for p in pf_user if p.key == uk].len() == 0
     assert [p.clone() for p in pf_comp if p.key == uk].len() == 1
 }
@@ -58,7 +58,7 @@ test "project_file_packed blocks User trust from projecting compiler privates" {
 /// An attribute written on a struct field, an enum variant or a parameter names a path like any
 /// other: the surface refs carry it, so the binder resolves the definition it names.
 test "surface refs walk attributes on fields, variants and parameters" {
-    let s = blood.parse("namespace t;\nstruct Row { @skip raw: u64 }\nenum Kind { @tag A { @slot index: u64 }, B }\nfn f(@budget(max_steps: 1) x: u64) -> u64 { x }")?
+    let s = luce.parse("namespace t;\nstruct Row { @skip raw: u64 }\nenum Kind { @tag A { @slot index: u64 }, B }\nfn f(@budget(max_steps: 1) x: u64) -> u64 { x }")?
     let refs = collect_surface_refs(s)
     assert refs.paths.contains("skip") && refs.paths.contains("tag")
     assert refs.paths.contains("slot") && refs.paths.contains("budget")
@@ -70,10 +70,10 @@ test "surface refs walk attributes on fields, variants and parameters" {
 /// builtin dot-call owners (`std.text.len`, `std.u64.to_u32`).
 test "dot index skips unbound namespace fns and keeps nominal and builtin owners" {
     let units: Vec<SourceUnit> = [
-        bt_unit("src/tmp.blood", "namespace tmp; fn get() -> u64 { 1 }"),
-        bt_unit("src/box.blood", "namespace dd; struct Box { n: u64 } fn Box.get(b: Box) -> u64 { b.n }"),
-        bt_unit("std/text_stub.blood", "namespace std.text; fn fake_get(s: str) -> u64 { 1 }"),
-        bt_unit("std/u64_stub.blood", "namespace std.u64; fn fake_get(x: u64) -> u64 { x }"),
+        bt_unit("src/tmp.luce", "namespace tmp; fn get() -> u64 { 1 }"),
+        bt_unit("src/box.luce", "namespace dd; struct Box { n: u64 } fn Box.get(b: Box) -> u64 { b.n }"),
+        bt_unit("std/text_stub.luce", "namespace std.text; fn fake_get(s: str) -> u64 { 1 }"),
+        bt_unit("std/u64_stub.luce", "namespace std.u64; fn fake_get(x: u64) -> u64 { x }"),
     ]
     let ix = bt_ix(units)?
     let dot_ix = build_dot_index(ix)
@@ -89,30 +89,30 @@ test "dot index skips unbound namespace fns and keeps nominal and builtin owners
     let lazy_members: Map<str, Vec<str>> = Map.new()
     lazy_members.insert("get", ["tmp.get", "dd.Box.get"])
     let lazy_dots = DotIndex { by_member: lazy_members }
-    let pf = project_file_packed(SurfaceRefs { dot_members: ["get"] }, "src/use.blood", [], ix, lazy_dots, batch_implicit_names(ix), Option.None)
+    let pf = project_file_packed(SurfaceRefs { dot_members: ["get"] }, "src/use.luce", [], ix, lazy_dots, batch_implicit_names(ix), Option.None)
     let qnames: Vec<str> = [match p.key { ProjectedKey.Qualified { name } => name.clone(), _ => "" } for p in pf]
     assert qnames.contains("dd.Box.get") && qnames.contains("dd.Box")
     assert !qnames.contains("tmp.get") && !qnames.contains("tmp")
 }
 
 test "dot_owner_class classifies builtin and excluded owners including std.simd companions" {
-    assert blood.resolve.dot_owner_class("std.text") is blood.resolve.DotOwnerClass.Builtin
-    assert blood.resolve.dot_owner_class("std.bytes") is blood.resolve.DotOwnerClass.Builtin
-    assert blood.resolve.dot_owner_class("std.slice") is blood.resolve.DotOwnerClass.Builtin
-    assert blood.resolve.dot_owner_class("std.u64") is blood.resolve.DotOwnerClass.Builtin
-    assert blood.resolve.dot_owner_class("std.simd.u8x32") is blood.resolve.DotOwnerClass.Builtin
-    assert blood.resolve.dot_owner_class("std.simd.boolx16") is blood.resolve.DotOwnerClass.Builtin
-    assert blood.resolve.dot_owner_class("std.simd.f32x4") is blood.resolve.DotOwnerClass.Builtin
-    assert blood.resolve.dot_owner_class("") is blood.resolve.DotOwnerClass.Excluded
-    assert blood.resolve.dot_owner_class("std.simd") is blood.resolve.DotOwnerClass.Excluded
-    assert blood.resolve.dot_owner_class("std.simd.u8x3") is blood.resolve.DotOwnerClass.NominalCandidate
-    assert blood.resolve.dot_owner_class("tmp") is blood.resolve.DotOwnerClass.NominalCandidate
+    assert luce.resolve.dot_owner_class("std.text") is luce.resolve.DotOwnerClass.Builtin
+    assert luce.resolve.dot_owner_class("std.bytes") is luce.resolve.DotOwnerClass.Builtin
+    assert luce.resolve.dot_owner_class("std.slice") is luce.resolve.DotOwnerClass.Builtin
+    assert luce.resolve.dot_owner_class("std.u64") is luce.resolve.DotOwnerClass.Builtin
+    assert luce.resolve.dot_owner_class("std.simd.u8x32") is luce.resolve.DotOwnerClass.Builtin
+    assert luce.resolve.dot_owner_class("std.simd.boolx16") is luce.resolve.DotOwnerClass.Builtin
+    assert luce.resolve.dot_owner_class("std.simd.f32x4") is luce.resolve.DotOwnerClass.Builtin
+    assert luce.resolve.dot_owner_class("") is luce.resolve.DotOwnerClass.Excluded
+    assert luce.resolve.dot_owner_class("std.simd") is luce.resolve.DotOwnerClass.Excluded
+    assert luce.resolve.dot_owner_class("std.simd.u8x3") is luce.resolve.DotOwnerClass.NominalCandidate
+    assert luce.resolve.dot_owner_class("tmp") is luce.resolve.DotOwnerClass.NominalCandidate
 }
 
 test "build_dot_index retains std.bytes companion methods" {
     let units: Vec<SourceUnit> = [
-        bt_unit("std/bytes_stub.blood", "namespace std.bytes; fn find_byte(xs: [u8], needle: u8) -> u64 { 0u64 }"),
-        bt_unit("src/tmp_stub.blood", "namespace tmp; fn find_byte(xs: [u8], needle: u8) -> u64 { 0u64 }"),
+        bt_unit("std/bytes_stub.luce", "namespace std.bytes; fn find_byte(xs: [u8], needle: u8) -> u64 { 0u64 }"),
+        bt_unit("src/tmp_stub.luce", "namespace tmp; fn find_byte(xs: [u8], needle: u8) -> u64 { 0u64 }"),
     ]
     let ix = bt_ix(units)?
     let dot_ix = build_dot_index(ix)
@@ -122,7 +122,7 @@ test "build_dot_index retains std.bytes companion methods" {
 }
 
 test "collect_surface_refs registers tagged string begin path and lit/val/finish dot members" {
-    let s = blood.parse("namespace app;\nfn f(x: u64) {\n    let _ = sql\"SELECT 1\"\n    let _ = http.html\"<p>$$x</p>\"\n}\n")?
+    let s = luce.parse("namespace app;\nfn f(x: u64) {\n    let _ = sql\"SELECT 1\"\n    let _ = http.html\"<p>$$x</p>\"\n}\n")?
     let refs = collect_surface_refs(s)
     assert refs.paths.contains("sql") && refs.paths.contains("sql.begin")
     assert refs.paths.contains("http.html") && refs.paths.contains("http.html.begin")
@@ -133,33 +133,33 @@ test "collect_surface_refs registers tagged string begin path and lit/val/finish
     assert refs.dot_members.contains("finish")
 }
 
-priv fn bt_pub_handle(ix: NameIndex, ns: str, name: str) -> blood.Hash {
+priv fn bt_pub_handle(ix: NameIndex, ns: str, name: str) -> luce.Hash {
     match lookup_key(ix, BindKey.Item { scope: .Public, ns: ns.clone(), name: name.clone() }) {
         ProbeHit.Hit { lineage } => slot_target_handle(Target.Follow { lineage }),
-        ProbeHit.Missing => blood.zero_hash(),
+        ProbeHit.Missing => luce.zero_hash(),
     }
 }
 
-priv fn bt_own_qual_handle(own: Vec<ProjectedName>, full: str) -> blood.Hash {
+priv fn bt_own_qual_handle(own: Vec<ProjectedName>, full: str) -> luce.Hash {
     for pn in own {
         if pn.key is ProjectedKey.Qualified { name } && name == full {
             return slot_target_handle(Target.Follow { lineage: pn.lineage })
         }
     }
-    blood.zero_hash()
+    luce.zero_hash()
 }
 
 priv fn bt_stage_and_project(
     units: Vec<SourceUnit>,
-    pkgs: Vec<blood.PkgMeta>,
+    pkgs: Vec<luce.PkgMeta>,
     target_idx: u64,
     ns_override: Option<Vec<str>>,
-) -> (NameIndex, Vec<ProjectedName>, u64, blood.Names) fails { blood.drive_core.Corrupt, blood.Unsupported } {
+) -> (NameIndex, Vec<ProjectedName>, u64, luce.Names) fails { luce.drive_core.Corrupt, luce.Unsupported } {
     let cand = stage_projected(IngestDelta { pkgs: pkgs.clone(), ..sv3_upsert_delta(units) }, .WhenClean, 2)?
     assert cand.faults.len() == 0
     let ix = cand.index
     let u = units[target_idx]
-    let Result.Ok(surf) = cold_parse_unit(u) else { assert false; return (ix, [], 0u64, blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: Map.new() }) }
+    let Result.Ok(surf) = cold_parse_unit(u) else { assert false; return (ix, [], 0u64, luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: Map.new() }) }
     let own_lins = fbt_own_lins(units, ix)
     let own = fb_own_unquals(surf, own_lins[target_idx].clone())
     let refs = collect_surface_refs(surf)
@@ -170,80 +170,80 @@ priv fn bt_stage_and_project(
 }
 
 test "b654: cross-package pub beats same-file priv regardless of order or implicit std" {
-    let make_pkgs: Vec<blood.PkgMeta> = [
-        blood.PkgMeta { id: blood.PackageId.of_root("vendor/a"), trust: .User, allow_ffi: false, root: "vendor/a", entry: "" },
-        blood.PkgMeta { id: blood.PackageId.of_root("vendor/b"), trust: .User, allow_ffi: false, root: "vendor/b", entry: "" },
+    let make_pkgs: Vec<luce.PkgMeta> = [
+        luce.PkgMeta { id: luce.PackageId.of_root("vendor/a"), trust: .User, allow_ffi: false, root: "vendor/a", entry: "" },
+        luce.PkgMeta { id: luce.PackageId.of_root("vendor/b"), trust: .User, allow_ffi: false, root: "vendor/b", entry: "" },
     ]
-    let pub_u = sv3_unit("vendor/a/one.blood", "namespace p; pub fn Foo() -> u64 { 2 } pub fn helper() -> u64 { 4 }")
+    let pub_u = sv3_unit("vendor/a/one.luce", "namespace p; pub fn Foo() -> u64 { 2 } pub fn helper() -> u64 { 4 }")
     // Earlier dotted companion `priv fn Foo.bar` before `priv fn Foo`.
     // `surface_namespaces` adds `p.Foo` for the companion, so explicitly constrain to `["p"]`
     // (as happens when a single-ns file receives dotted `own_pins` from derive synthesis) to test
     // `single_ns == true`, and leave `.None` to test the multi-namespace path.
-    let comp_first = sv3_unit("vendor/b/one.blood", "namespace p; priv fn Foo.bar() -> u64 { 3 } priv fn Foo() -> u64 { 1 } priv fn helper() -> u64 { 5 } fn use_it() -> u64 { p.helper() }")
+    let comp_first = sv3_unit("vendor/b/one.luce", "namespace p; priv fn Foo.bar() -> u64 { 3 } priv fn Foo() -> u64 { 1 } priv fn helper() -> u64 { 5 } fn use_it() -> u64 { p.helper() }")
     let (ix1, own1, ns1, n1) = bt_stage_and_project([pub_u.clone(), comp_first.clone()], make_pkgs, 1, .Some(["p"]))?
     assert ns1 == 1u64
     let pub_foo1 = bt_pub_handle(ix1, "p", "Foo")
     let priv_foo1 = bt_own_qual_handle(own1, "p.Foo")
     let pub_h1 = bt_pub_handle(ix1, "p", "helper")
     let priv_h1 = bt_own_qual_handle(own1, "p.helper")
-    assert pub_foo1 != blood.zero_hash() && priv_foo1 != blood.zero_hash() && pub_foo1 != priv_foo1
-    assert pub_h1 != blood.zero_hash() && priv_h1 != blood.zero_hash() && pub_h1 != priv_h1
-    assert (n1.bindings.get("p.Foo") ?? blood.zero_hash()) == pub_foo1
-    assert (n1.bindings.get(blood.resolve.unqual_key("p", "Foo")) ?? blood.zero_hash()) == priv_foo1
-    assert (n1.bindings.get("p.helper") ?? blood.zero_hash()) == pub_h1
-    assert (n1.bindings.get(blood.resolve.unqual_key("p", "helper")) ?? blood.zero_hash()) == priv_h1
+    assert pub_foo1 != luce.zero_hash() && priv_foo1 != luce.zero_hash() && pub_foo1 != priv_foo1
+    assert pub_h1 != luce.zero_hash() && priv_h1 != luce.zero_hash() && pub_h1 != priv_h1
+    assert (n1.bindings.get("p.Foo") ?? luce.zero_hash()) == pub_foo1
+    assert (n1.bindings.get(luce.resolve.unqual_key("p", "Foo")) ?? luce.zero_hash()) == priv_foo1
+    assert (n1.bindings.get("p.helper") ?? luce.zero_hash()) == pub_h1
+    assert (n1.bindings.get(luce.resolve.unqual_key("p", "helper")) ?? luce.zero_hash()) == priv_h1
 
     // Multi-namespace projection (`["p", "p.Foo"]`) matches the same order-independent precedence.
     let (ix2, own2, ns2, n2) = bt_stage_and_project([pub_u.clone(), comp_first], make_pkgs, 1, .None)?
     assert ns2 == 2u64
     let pub_foo2 = bt_pub_handle(ix2, "p", "Foo")
     let priv_foo2 = bt_own_qual_handle(own2, "p.Foo")
-    assert pub_foo2 != blood.zero_hash() && priv_foo2 != blood.zero_hash() && pub_foo2 != priv_foo2
-    assert (n2.bindings.get("p.Foo") ?? blood.zero_hash()) == pub_foo2
-    assert (n2.bindings.get(blood.resolve.unqual_key("p", "Foo")) ?? blood.zero_hash()) == priv_foo2
+    assert pub_foo2 != luce.zero_hash() && priv_foo2 != luce.zero_hash() && pub_foo2 != priv_foo2
+    assert (n2.bindings.get("p.Foo") ?? luce.zero_hash()) == pub_foo2
+    assert (n2.bindings.get(luce.resolve.unqual_key("p", "Foo")) ?? luce.zero_hash()) == priv_foo2
 
     // Reverse declaration order (`priv fn Foo` before `priv fn Foo.bar`) matches.
-    let foo_first = sv3_unit("vendor/b/one.blood", "namespace p; priv fn Foo() -> u64 { 1 } priv fn Foo.bar() -> u64 { 3 }")
+    let foo_first = sv3_unit("vendor/b/one.luce", "namespace p; priv fn Foo() -> u64 { 1 } priv fn Foo.bar() -> u64 { 3 }")
     let (ix3, own3, ns3, n3) = bt_stage_and_project([pub_u, foo_first], make_pkgs, 1, .None)?
     assert ns3 == 2u64
     let pub_foo3 = bt_pub_handle(ix3, "p", "Foo")
     let priv_foo3 = bt_own_qual_handle(own3, "p.Foo")
-    assert pub_foo3 != blood.zero_hash() && priv_foo3 != blood.zero_hash() && pub_foo3 != priv_foo3
-    assert (n3.bindings.get("p.Foo") ?? blood.zero_hash()) == pub_foo3
-    assert (n3.bindings.get(blood.resolve.unqual_key("p", "Foo")) ?? blood.zero_hash()) == priv_foo3
+    assert pub_foo3 != luce.zero_hash() && priv_foo3 != luce.zero_hash() && pub_foo3 != priv_foo3
+    assert (n3.bindings.get("p.Foo") ?? luce.zero_hash()) == pub_foo3
+    assert (n3.bindings.get(luce.resolve.unqual_key("p", "Foo")) ?? luce.zero_hash()) == priv_foo3
 
     // Implicit std name (`std.dbg` in `implicit_std_names()`): live public `std.dbg` beats same-file `priv fn dbg`
     // in both single-namespace and multi-namespace modes.
-    let std_pkgs: Vec<blood.PkgMeta> = [
-        blood.PkgMeta { id: blood.PackageId.of_root("std"), trust: .Std, allow_ffi: false, root: "std", entry: "" },
-        blood.PkgMeta { id: blood.PackageId.of_root("vendor/b"), trust: .User, allow_ffi: false, root: "vendor/b", entry: "" },
+    let std_pkgs: Vec<luce.PkgMeta> = [
+        luce.PkgMeta { id: luce.PackageId.of_root("std"), trust: .Std, allow_ffi: false, root: "std", entry: "" },
+        luce.PkgMeta { id: luce.PackageId.of_root("vendor/b"), trust: .User, allow_ffi: false, root: "vendor/b", entry: "" },
     ]
-    let std_dbg = sv3_unit("std/dbg.blood", "namespace std; pub fn dbg() -> u64 { 10 }")
-    let user_dbg = sv3_unit("vendor/b/dbg.blood", "namespace std; priv fn dbg() -> u64 { 20 }")
+    let std_dbg = sv3_unit("std/dbg.luce", "namespace std; pub fn dbg() -> u64 { 10 }")
+    let user_dbg = sv3_unit("vendor/b/dbg.luce", "namespace std; priv fn dbg() -> u64 { 20 }")
     let (ix4, own4, ns4, n4) = bt_stage_and_project([std_dbg.clone(), user_dbg.clone()], std_pkgs, 1, .None)?
     assert ns4 == 1u64
     let pub_dbg = bt_pub_handle(ix4, "std", "dbg")
     let priv_dbg = bt_own_qual_handle(own4, "std.dbg")
-    assert pub_dbg != blood.zero_hash() && priv_dbg != blood.zero_hash() && pub_dbg != priv_dbg
-    assert (n4.bindings.get("std.dbg") ?? blood.zero_hash()) == pub_dbg
-    assert (n4.bindings.get(blood.resolve.unqual_key("std", "dbg")) ?? blood.zero_hash()) == priv_dbg
+    assert pub_dbg != luce.zero_hash() && priv_dbg != luce.zero_hash() && pub_dbg != priv_dbg
+    assert (n4.bindings.get("std.dbg") ?? luce.zero_hash()) == pub_dbg
+    assert (n4.bindings.get(luce.resolve.unqual_key("std", "dbg")) ?? luce.zero_hash()) == priv_dbg
 
     let (ix4m, own4m, ns4m, n4m) = bt_stage_and_project([std_dbg, user_dbg.clone()], std_pkgs, 1, .Some(["std", "q"]))?
     assert ns4m == 2u64
     let pub_dbgm = bt_pub_handle(ix4m, "std", "dbg")
     let priv_dbgm = bt_own_qual_handle(own4m, "std.dbg")
-    assert pub_dbgm != blood.zero_hash() && priv_dbgm != blood.zero_hash() && pub_dbgm != priv_dbgm
-    assert (n4m.bindings.get("std.dbg") ?? blood.zero_hash()) == pub_dbgm
-    assert (n4m.bindings.get(blood.resolve.unqual_key("std", "dbg")) ?? blood.zero_hash()) == priv_dbgm
+    assert pub_dbgm != luce.zero_hash() && priv_dbgm != luce.zero_hash() && pub_dbgm != priv_dbgm
+    assert (n4m.bindings.get("std.dbg") ?? luce.zero_hash()) == pub_dbgm
+    assert (n4m.bindings.get(luce.resolve.unqual_key("std", "dbg")) ?? luce.zero_hash()) == priv_dbgm
 
     // When `std.dbg` is absent from the index (still in `imp.implicit_map`, absent from `imp.implicit`),
     // same-file `priv fn dbg` remains visible under its qualified spelling.
-    let only_user: Vec<blood.PkgMeta> = [blood.PkgMeta { id: blood.PackageId.of_root("vendor/b"), trust: .User, allow_ffi: false, root: "vendor/b", entry: "" }]
+    let only_user: Vec<luce.PkgMeta> = [luce.PkgMeta { id: luce.PackageId.of_root("vendor/b"), trust: .User, allow_ffi: false, root: "vendor/b", entry: "" }]
     let (_, own5, ns5, n5) = bt_stage_and_project([user_dbg], only_user, 0, .None)?
     assert ns5 == 1u64
     let priv_dbg5 = bt_own_qual_handle(own5, "std.dbg")
-    assert priv_dbg5 != blood.zero_hash()
-    assert (n5.bindings.get("std.dbg") ?? blood.zero_hash()) == priv_dbg5
+    assert priv_dbg5 != luce.zero_hash()
+    assert (n5.bindings.get("std.dbg") ?? luce.zero_hash()) == priv_dbg5
 }
 
 test "ingest bind: names_from_projected omits testing_alias on repeats and stays order-independent" {
@@ -259,11 +259,11 @@ test "ingest bind: names_from_projected omits testing_alias on repeats and stays
     // Unique `std.test.*` does not synthesize `std.testing.*`.
     let uniq = names_from_projected([
         ProjectedName { key: ProjectedKey.Qualified { name: "std.test.check" }, lineage: l1 },
-        ProjectedName { key: ProjectedKey.Unqual { key: blood.resolve.UnqualKey { ns: "p", short: "x" } }, lineage: l4 },
+        ProjectedName { key: ProjectedKey.Unqual { key: luce.resolve.UnqualKey { ns: "p", short: "x" } }, lineage: l4 },
     ])
     assert uniq.bindings.get("std.test.check")? == h1
     assert uniq.bindings.index_of_str_opt("std.testing.check") is .None
-    assert uniq.bindings.get(blood.resolve.unqual_key("p", "x"))? == h4
+    assert uniq.bindings.get(luce.resolve.unqual_key("p", "x"))? == h4
     assert uniq.by_hash.len() == 0u64
 
     // Same-hash repeat keeps first binding order and does not add `testing_alias`.
@@ -275,15 +275,15 @@ test "ingest bind: names_from_projected omits testing_alias on repeats and stays
     assert same.bindings.index_of_str_opt("std.testing.check") is .None
     assert same.bindings.get("other.first")? == h1 && same.bindings.get("std.test.check")? == h1
     assert same.by_hash.len() == 0u64
-    let probe = blood.codec.empty_def()
+    let probe = luce.codec.empty_def()
     probe.slots = [
-        blood.Slot { target: h1, iface: true, body: false, calls: false },
-        blood.Slot { target: h2, iface: true, body: false, calls: false },
-        blood.Slot { target: h3, iface: true, body: false, calls: false },
-        blood.Slot { target: h4, iface: true, body: false, calls: false },
+        luce.Slot { target: h1, iface: true, body: false, calls: false },
+        luce.Slot { target: h2, iface: true, body: false, calls: false },
+        luce.Slot { target: h3, iface: true, body: false, calls: false },
+        luce.Slot { target: h4, iface: true, body: false, calls: false },
     ]
-    assert blood.resolve.slot_names(probe, uniq) == ["std.test.check", "", "", ""]
-    assert blood.resolve.slot_names(probe, same) == ["other.first", "", "", ""]
+    assert luce.resolve.slot_names(probe, uniq) == ["std.test.check", "", "", ""]
+    assert luce.resolve.slot_names(probe, same) == ["other.first", "", "", ""]
 
     // Rebinding a `std.test.*` key is last-write-wins and never overwrites `std.testing.*` in either order.
     let ord_a = names_from_projected([
@@ -299,8 +299,8 @@ test "ingest bind: names_from_projected omits testing_alias on repeats and stays
     assert ord_a.bindings.get("std.test.check")? == h2 && ord_b.bindings.get("std.test.check")? == h2
     assert ord_a.bindings.get("std.testing.check")? == h3 && ord_b.bindings.get("std.testing.check")? == h3
     assert ord_a.by_hash.len() == 0u64 && ord_b.by_hash.len() == 0u64
-    assert blood.resolve.slot_names(probe, ord_a) == ["", "std.test.check", "std.testing.check", ""]
-    assert blood.resolve.slot_names(probe, ord_b) == ["", "std.test.check", "std.testing.check", ""]
+    assert luce.resolve.slot_names(probe, ord_a) == ["", "std.test.check", "std.testing.check", ""]
+    assert luce.resolve.slot_names(probe, ord_b) == ["", "std.test.check", "std.testing.check", ""]
 }
 
 priv fn bt_packed_eq(a: Vec<ProjectedName>, b: Vec<ProjectedName>) -> bool {
@@ -331,16 +331,16 @@ priv fn bt_pack_bytes<T: bind.Pack>(x: T) -> Vec<u8> {
     out
 }
 
-priv fn bt_diag_arg_eq(a: blood.DiagArg, b: blood.DiagArg) -> bool {
+priv fn bt_diag_arg_eq(a: luce.DiagArg, b: luce.DiagArg) -> bool {
     match (a, b) {
-        (blood.DiagArg.Word { text: x }, blood.DiagArg.Word { text: y }) => x == y,
-        (blood.DiagArg.Num { n: x }, blood.DiagArg.Num { n: y }) => x == y,
-        (blood.DiagArg.Def { slot: x }, blood.DiagArg.Def { slot: y }) => x == y,
-        (blood.DiagArg.Conv { b: x }, blood.DiagArg.Conv { b: y }) => x == y,
-        (blood.DiagArg.Ty { ty: x }, blood.DiagArg.Ty { ty: y }) => bt_pack_bytes<blood.TyTree>(x) == bt_pack_bytes<blood.TyTree>(y),
-        (blood.DiagArg.Refusal { refusal: x }, blood.DiagArg.Refusal { refusal: y }) => bt_pack_bytes<blood.ServiceRefusal>(x) == bt_pack_bytes<blood.ServiceRefusal>(y),
-        (blood.DiagArg.ImplOwner { owner: x, generic: gx },
-            blood.DiagArg.ImplOwner { owner: y, generic: gy }) => x == y && gx == gy,
+        (luce.DiagArg.Word { text: x }, luce.DiagArg.Word { text: y }) => x == y,
+        (luce.DiagArg.Num { n: x }, luce.DiagArg.Num { n: y }) => x == y,
+        (luce.DiagArg.Def { slot: x }, luce.DiagArg.Def { slot: y }) => x == y,
+        (luce.DiagArg.Conv { b: x }, luce.DiagArg.Conv { b: y }) => x == y,
+        (luce.DiagArg.Ty { ty: x }, luce.DiagArg.Ty { ty: y }) => bt_pack_bytes<luce.TyTree>(x) == bt_pack_bytes<luce.TyTree>(y),
+        (luce.DiagArg.Refusal { refusal: x }, luce.DiagArg.Refusal { refusal: y }) => bt_pack_bytes<luce.ServiceRefusal>(x) == bt_pack_bytes<luce.ServiceRefusal>(y),
+        (luce.DiagArg.ImplOwner { owner: x, generic: gx },
+            luce.DiagArg.ImplOwner { owner: y, generic: gy }) => x == y && gx == gy,
         _ => false,
     }
 }
@@ -365,7 +365,7 @@ priv fn bt_faults_eq(a: [LocatedFault], b: [LocatedFault]) -> bool {
     true
 }
 
-priv fn bt_names_eq(a: blood.Names, b: blood.Names) -> bool {
+priv fn bt_names_eq(a: luce.Names, b: luce.Names) -> bool {
     if a.by_hash.len() != 0u64 || b.by_hash.len() != 0u64 { return false }
     let ak = a.bindings.keys_view()
     let bk = b.bindings.keys_view()
@@ -386,14 +386,14 @@ priv fn bt_names_eq(a: blood.Names, b: blood.Names) -> bool {
 }
 
 test "ingest bind: project_file_names_batch matches project_file_packed across single-ns, multi-ns, dotted, alias, and frozen privs" {
-    let pkgs: Vec<blood.PkgMeta> = [
-        blood.PkgMeta { id: blood.PackageId.of_root("pkg/a"), trust: .User, allow_ffi: false, root: "pkg/a", entry: "" },
-        blood.PkgMeta { id: blood.PackageId.of_root("compiler"), trust: .Compiler, allow_ffi: false, root: "compiler", entry: "" },
+    let pkgs: Vec<luce.PkgMeta> = [
+        luce.PkgMeta { id: luce.PackageId.of_root("pkg/a"), trust: .User, allow_ffi: false, root: "pkg/a", entry: "" },
+        luce.PkgMeta { id: luce.PackageId.of_root("compiler"), trust: .Compiler, allow_ffi: false, root: "compiler", entry: "" },
     ]
-    let pkg_a = pkg_id_of_path(pkgs, "pkg/a/use.blood")
-    let pkg_c = pkg_id_of_path(pkgs, "compiler/use.blood")
-    let user = Option<blood.PackageTrust>.Some(blood.PackageTrust.User)
-    let comp = Option<blood.PackageTrust>.Some(blood.PackageTrust.Compiler)
+    let pkg_a = pkg_id_of_path(pkgs, "pkg/a/use.luce")
+    let pkg_c = pkg_id_of_path(pkgs, "compiler/use.luce")
+    let user = Option<luce.PackageTrust>.Some(luce.PackageTrust.User)
+    let comp = Option<luce.PackageTrust>.Some(luce.PackageTrust.Compiler)
 
     let l_box = Lineage { hi: 10u64, lo: 1u64 }
     let l_get = Lineage { hi: 10u64, lo: 2u64 }
@@ -412,20 +412,20 @@ test "ingest bind: project_file_names_batch matches project_file_packed across s
 
     let fkeys: Map<BindKey, Lineage> = Map.new()
     let ffo: Set<BindKey> = Set.new()
-    let k_fo = BindKey.Item { scope: VisScope.Private { unit_path: "pkg/a/use.blood" }, ns: "p", name: "own_frozen" }
+    let k_fo = BindKey.Item { scope: VisScope.Private { unit_path: "pkg/a/use.luce" }, ns: "p", name: "own_frozen" }
     fkeys.insert(k_fo.clone(), l_fo)
     let _ = ffo.insert(k_fo)
     fkeys.insert(BindKey.Item { scope: VisScope.Public, ns: "std.test", name: "only_test" }, l_t_only)
     fkeys.insert(BindKey.Item { scope: VisScope.Public, ns: "p.long_namespace_segment", name: "long_member_name_past_sso" }, l_sub)
     let ix = NameIndex { pkgs, frozen: freeze_names(fkeys, Map.new(), ffo) }
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "dd", name: "Box" }, l_box, "pkg/a/box.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "dd.Box", name: "get" }, l_get, "pkg/a/box.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "tmp", name: "get" }, l_tmp, "pkg/a/tmp.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std.test", name: "eq" }, l_t_eq, "pkg/a/t.blood")
-    ix_priv_add_pkg_vis(mut ix, pkg_a, "pkg/a/sib.blood", "p", "helper", l_priv, user, false)
-    ix_priv_add_pkg_vis(mut ix, pkg_a, "pkg/a/sib.blood", "α:β", "γ", l_priv_utf, user, false)
-    ix_priv_add_pkg_vis(mut ix, pkg_a, "pkg/a/sib.blood", "α", "β:γ", l_priv_col, user, false)
-    ix_priv_add_pkg_vis(mut ix, pkg_c, "compiler/real.blood", "blood.sec", "gate", l_gate, comp, false)
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "dd", name: "Box" }, l_box, "pkg/a/box.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "dd.Box", name: "get" }, l_get, "pkg/a/box.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "tmp", name: "get" }, l_tmp, "pkg/a/tmp.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std.test", name: "eq" }, l_t_eq, "pkg/a/t.luce")
+    ix_priv_add_pkg_vis(mut ix, pkg_a, "pkg/a/sib.luce", "p", "helper", l_priv, user, false)
+    ix_priv_add_pkg_vis(mut ix, pkg_a, "pkg/a/sib.luce", "α:β", "γ", l_priv_utf, user, false)
+    ix_priv_add_pkg_vis(mut ix, pkg_a, "pkg/a/sib.luce", "α", "β:γ", l_priv_col, user, false)
+    ix_priv_add_pkg_vis(mut ix, pkg_c, "compiler/real.luce", "luce.sec", "gate", l_gate, comp, false)
 
     let tbl_opt = batch_name_table_build(ix)
     let Option.Some(tbl) = move tbl_opt else { fail NotFound {} }
@@ -445,19 +445,19 @@ test "ingest bind: project_file_names_batch matches project_file_packed across s
     ]
     let dot_members: Vec<str> = ["get"]
     let own: Vec<ProjectedName> = [
-        ProjectedName { key: ProjectedKey.Unqual { key: blood.resolve.UnqualKey { ns: "p", short: "local" } }, lineage: l_own1 },
-        ProjectedName { key: ProjectedKey.Unqual { key: blood.resolve.UnqualKey { ns: "p", short: "local" } }, lineage: l_own2 },
-        ProjectedName { key: ProjectedKey.Unqual { key: blood.resolve.UnqualKey { ns: "α:β", short: "γ" } }, lineage: l_own1 },
-        ProjectedName { key: ProjectedKey.Unqual { key: blood.resolve.UnqualKey { ns: "α", short: "β:γ" } }, lineage: l_own2 },
+        ProjectedName { key: ProjectedKey.Unqual { key: luce.resolve.UnqualKey { ns: "p", short: "local" } }, lineage: l_own1 },
+        ProjectedName { key: ProjectedKey.Unqual { key: luce.resolve.UnqualKey { ns: "p", short: "local" } }, lineage: l_own2 },
+        ProjectedName { key: ProjectedKey.Unqual { key: luce.resolve.UnqualKey { ns: "α:β", short: "γ" } }, lineage: l_own1 },
+        ProjectedName { key: ProjectedKey.Unqual { key: luce.resolve.UnqualKey { ns: "α", short: "β:γ" } }, lineage: l_own2 },
         ProjectedName { key: ProjectedKey.Qualified { name: "dd.Box" }, lineage: l_ownq },
         ProjectedName { key: ProjectedKey.Qualified { name: "dd.Box" }, lineage: l_own1 },
     ]
     let ns_single: Vec<str> = ["p"]
-    let ns_multi: Vec<str> = ["p", "p.Foo", "α:β", "α", "blood.sec", ""]
+    let ns_multi: Vec<str> = ["p", "p.Foo", "α:β", "α", "luce.sec", ""]
     let refs_s = SurfaceRefs { paths: paths.clone(), namespaces: ns_single, dot_members: dot_members.clone(), has_quote: true }
     let refs_m = SurfaceRefs { paths, namespaces: ns_multi, dot_members, has_quote: false }
-    let trusts: Vec<Option<blood.PackageTrust>> = [Option.None, user, comp]
-    let callers: Vec<str> = ["pkg/a/use.blood", "pkg/a/other.blood", "compiler/use.blood"]
+    let trusts: Vec<Option<luce.PackageTrust>> = [Option.None, user, comp]
+    let callers: Vec<str> = ["pkg/a/use.luce", "pkg/a/other.luce", "compiler/use.luce"]
     for caller in callers {
         for t in trusts {
             assert bt_names_eq(
@@ -478,9 +478,9 @@ test "ingest bind: project_file_names_batch matches project_file_packed across s
     // `frozen_m2_par_inner_list` and `frozen_m2_par_cached_list` match across 1 and 4 workers
     // and match the fallback `NameIndex` path when a frozen slab is malformed.
     let units: Vec<SourceUnit> = [
-        bt_unit("pkg/a/u1.blood", "namespace p; priv fn local_a() -> u64 { 1 } pub struct Box { v: u64 } pub fn Box.get(b: Box) -> u64 { b.v } pub fn f1() -> u64 { local_a() }"),
-        bt_unit("pkg/a/u2.blood", "namespace p; pub fn f2() -> u64 { local_a() }"),
-        bt_unit("pkg/a/u3.blood", "namespace p; pub fn f3(b: Box) -> u64 { b.get() }"),
+        bt_unit("pkg/a/u1.luce", "namespace p; priv fn local_a() -> u64 { 1 } pub struct Box { v: u64 } pub fn Box.get(b: Box) -> u64 { b.v } pub fn f1() -> u64 { local_a() }"),
+        bt_unit("pkg/a/u2.luce", "namespace p; pub fn f2() -> u64 { local_a() }"),
+        bt_unit("pkg/a/u3.luce", "namespace p; pub fn f3(b: Box) -> u64 { b.get() }"),
     ]
     let uix = bt_ix(units)?
     let udot = build_dot_index(uix)
@@ -506,12 +506,12 @@ test "ingest bind: project_file_names_batch matches project_file_packed across s
 
 test "DotIndex.resolved matches uncached pre_sorted projection across nominal, builtin, frozen, and dotted names" {
     let units: Vec<SourceUnit> = [
-        bt_unit("src/d.blood", "namespace dm;\npub struct Box {}\npub fn Box.len(b: Box) -> u64 { 1 }\n"),
-        bt_unit("std/bytes_stub.blood", "namespace std.bytes;\npub fn len(xs: [u8]) -> u64 { 2 }\n"),
+        bt_unit("src/d.luce", "namespace dm;\npub struct Box {}\npub fn Box.len(b: Box) -> u64 { 1 }\n"),
+        bt_unit("std/bytes_stub.luce", "namespace std.bytes;\npub fn len(xs: [u8]) -> u64 { 2 }\n"),
     ]
     let ix = bt_ix(units)?
     let dot_lin = Lineage { hi: 77u64, lo: 88u64 }
-    seed_binding(mut ix, BindKey.Item { scope: VisScope.Public, ns: "dm.Box", name: "sub.len" }, dot_lin, UnitOrigin.Snippet { file: "src/d.blood" }, Option.None)
+    seed_binding(mut ix, BindKey.Item { scope: VisScope.Public, ns: "dm.Box", name: "sub.len" }, dot_lin, UnitOrigin.Snippet { file: "src/d.luce" }, Option.None)
     // Add a frozen std.Vec type + method and a stale frozen duplicate of dm.Box.len to verify add_frozen_dots keeps resolved aligned and live lineages win.
     let f_vec = Lineage { hi: 91u64, lo: 1u64 }
     let f_vlen = Lineage { hi: 92u64, lo: 2u64 }
@@ -527,7 +527,7 @@ test "DotIndex.resolved matches uncached pre_sorted projection across nominal, b
 
     let dot_cached = build_dot_index(ix)
     let refs = SurfaceRefs { paths: [], namespaces: ["dm"], dot_members: ["len", "sub.len", "missing", "fresh_frozen"] }
-    let infos: Vec<M1FileInfo> = [M1FileInfo { origin: UnitOrigin.Snippet { file: "src/d.blood" }, ns: "dm", refs: refs.clone() }]
+    let infos: Vec<M1FileInfo> = [M1FileInfo { origin: UnitOrigin.Snippet { file: "src/d.luce" }, ns: "dm", refs: refs.clone() }]
     add_frozen_dots(ix, infos, mut dot_cached)
     assert dot_cached.resolved.len() == dot_cached.by_member.len()
     let dot_uncached = DotIndex { by_member: dot_cached.by_member.clone(), pre_sorted: true }
@@ -535,15 +535,15 @@ test "DotIndex.resolved matches uncached pre_sorted projection across nominal, b
     finalize_dot_index(ix, mut dot_fin)
     assert dot_fin.resolved.len() == dot_fin.by_member.len()
     let imp = batch_implicit_names(ix)
-    let p_cached = project_file_packed(refs, "src/d.blood", [], ix, dot_cached, imp, Option.None)
-    let p_uncached = project_file_packed(refs, "src/d.blood", [], ix, dot_uncached, imp, Option.None)
-    let p_fin = project_file_packed(refs, "src/d.blood", [], ix, dot_fin, imp, Option.None)
+    let p_cached = project_file_packed(refs, "src/d.luce", [], ix, dot_cached, imp, Option.None)
+    let p_uncached = project_file_packed(refs, "src/d.luce", [], ix, dot_uncached, imp, Option.None)
+    let p_fin = project_file_packed(refs, "src/d.luce", [], ix, dot_fin, imp, Option.None)
     assert bt_packed_eq(p_cached, p_uncached) && bt_packed_eq(p_fin, p_uncached)
     assert p_cached.any(|pn| pn.key is ProjectedKey.Qualified { name } && name == "std.Vec.len" && pn.lineage == f_vlen)
     assert !p_cached.any(|pn| pn.lineage == f_stale)
     let Option.Some(tbl) = batch_name_table_build(ix) else { fail NotFound {} }
-    let pb_cached = project_file_names_batch(refs, "src/d.blood", [], ix, tbl, dot_cached, imp, Option.None, true)
-    let pb_uncached = project_file_names_batch(refs, "src/d.blood", [], ix, tbl, dot_uncached, imp, Option.None, true)
+    let pb_cached = project_file_names_batch(refs, "src/d.luce", [], ix, tbl, dot_cached, imp, Option.None, true)
+    let pb_uncached = project_file_names_batch(refs, "src/d.luce", [], ix, tbl, dot_uncached, imp, Option.None, true)
     let want_names = names_from_projected(p_uncached)
     assert bt_names_eq(pb_cached, pb_uncached) && bt_names_eq(pb_cached, want_names)
 
@@ -560,8 +560,8 @@ test "DotIndex.resolved matches uncached pre_sorted projection across nominal, b
     let l_helper_pub = Lineage { hi: 200u64, lo: 7u64 }
     let l_helper_own = Lineage { hi: 200u64, lo: 8u64 }
     let ix2 = NameIndex {}
-    NameIndex.seed(mut ix2, BindKey.Item { scope: VisScope.Public, ns: "std", name: "Show" }, l_show_pub, "std/show.blood")
-    NameIndex.seed(mut ix2, BindKey.Item { scope: VisScope.Public, ns: "dm", name: "helper" }, l_helper_pub, "src/h.blood")
+    NameIndex.seed(mut ix2, BindKey.Item { scope: VisScope.Public, ns: "std", name: "Show" }, l_show_pub, "std/show.luce")
+    NameIndex.seed(mut ix2, BindKey.Item { scope: VisScope.Public, ns: "dm", name: "helper" }, l_helper_pub, "src/h.luce")
     let Option.Some(tbl2) = batch_name_table_build(ix2) else { fail NotFound {} }
     let imp2 = batch_implicit_names(BatchNameLookup { ix: ix2, tbl: tbl2 })
     let syn_dot = build_dot_index(ix2)
@@ -576,8 +576,8 @@ test "DotIndex.resolved matches uncached pre_sorted projection across nominal, b
     ]
     let refs2 = SurfaceRefs { paths: ["helper", "dm.helper"], namespaces: ["dm"], dot_members: ["Eq"] }
     assert imp2.implicit_has_missing
-    let got2 = project_file_names_batch(refs2, "src/d.blood", own2, ix2, tbl2, syn_dot, imp2, Option.None, true)
-    let want2 = names_from_projected(project_file_packed(refs2, "src/d.blood", own2, ix2, syn_dot, imp2, Option.None))
+    let got2 = project_file_names_batch(refs2, "src/d.luce", own2, ix2, tbl2, syn_dot, imp2, Option.None, true)
+    let want2 = names_from_projected(project_file_packed(refs2, "src/d.luce", own2, ix2, syn_dot, imp2, Option.None))
     assert bt_names_eq(got2, want2)
     assert got2.bindings.get_cloned("std.Show") == Option.Some(slot_target_handle(Target.Follow { lineage: l_show_pub }))
     assert got2.bindings.get_cloned("dm.helper") == Option.Some(slot_target_handle(Target.Follow { lineage: l_helper_pub }))
@@ -587,29 +587,29 @@ test "DotIndex.resolved matches uncached pre_sorted projection across nominal, b
     // Also cover the all-present `implicit_has_missing == false` fast path.
     let ix_all = NameIndex {}
     let k_id: u64 = 1u64
-    for nm in blood.resolve.implicit_std_names() {
+    for nm in luce.resolve.implicit_std_names() {
         let (ns, short) = ing_split_qualified(nm)
-        NameIndex.seed(mut ix_all, BindKey.Item { scope: VisScope.Public, ns, name: short }, Lineage { hi: 300u64, lo: k_id }, "std/all.blood")
+        NameIndex.seed(mut ix_all, BindKey.Item { scope: VisScope.Public, ns, name: short }, Lineage { hi: 300u64, lo: k_id }, "std/all.luce")
         k_id += 1u64
     }
     let Option.Some(tbl_all) = batch_name_table_build(ix_all) else { fail NotFound {} }
     let imp_all = batch_implicit_names(BatchNameLookup { ix: ix_all, tbl: tbl_all })
     assert !imp_all.implicit_has_missing
     let dot_all = build_dot_index(ix_all)
-    let got_all = project_file_names_batch(refs2, "src/d.blood", own2, ix_all, tbl_all, dot_all, imp_all, Option.None, true)
-    let want_all = names_from_projected(project_file_packed(refs2, "src/d.blood", own2, ix_all, dot_all, imp_all, Option.None))
+    let got_all = project_file_names_batch(refs2, "src/d.luce", own2, ix_all, tbl_all, dot_all, imp_all, Option.None, true)
+    let want_all = names_from_projected(project_file_packed(refs2, "src/d.luce", own2, ix_all, dot_all, imp_all, Option.None))
     assert bt_names_eq(got_all, want_all)
 
     // Cover `had_own_qual && !st.has_own_qual` using `std.tasks.CancelToken.wait_timeout`
     // (in `implicit_std_names()`, while its owner `std.tasks.CancelToken` is NOT): draining the sole
     // own_qual_over entry must still trigger the companion-owner probe for `std.tasks.CancelToken`.
     let l_ct_owner = Lineage { hi: 700u64, lo: 7u64 }
-    NameIndex.seed(mut ix_all, BindKey.Item { scope: VisScope.Public, ns: "std.tasks", name: "CancelToken" }, l_ct_owner, "std/tasks.blood")
+    NameIndex.seed(mut ix_all, BindKey.Item { scope: VisScope.Public, ns: "std.tasks", name: "CancelToken" }, l_ct_owner, "std/tasks.luce")
     let Option.Some(tbl_ct) = batch_name_table_build(ix_all) else { fail NotFound {} }
     let own_wt: Vec<ProjectedName> = [ProjectedName { key: ProjectedKey.Qualified { name: "std.tasks.CancelToken.wait_timeout" }, lineage: l_show_own }]
     let refs_empty = SurfaceRefs { paths: [], namespaces: ["dm"], dot_members: [] }
-    let got_hoq = project_file_names_batch(refs_empty, "src/d.blood", own_wt, ix_all, tbl_ct, dot_all, imp_all, Option.None, true)
-    let want_hoq = names_from_projected(project_file_packed(refs_empty, "src/d.blood", own_wt, ix_all, dot_all, imp_all, Option.None))
+    let got_hoq = project_file_names_batch(refs_empty, "src/d.luce", own_wt, ix_all, tbl_ct, dot_all, imp_all, Option.None, true)
+    let want_hoq = names_from_projected(project_file_packed(refs_empty, "src/d.luce", own_wt, ix_all, dot_all, imp_all, Option.None))
     assert got_hoq.bindings.contains_str("std.tasks.CancelToken") && bt_names_eq(got_hoq, want_hoq)
 
     // Cover `include_dots = false` + `batch_implicit_names_with_dots`: dot members are omitted from
@@ -618,35 +618,35 @@ test "DotIndex.resolved matches uncached pre_sorted projection across nominal, b
     // receiverless `.len()` (`ImplicitVariant` absent from `refs.dot_members`), and fault retries.
     let imp_dots = batch_implicit_names_with_dots(BatchNameLookup { ix, tbl }, dot_cached)
     assert imp_dots.batch_dots.contains_str("len") && !imp_dots.batch_dots.contains_str("sub.len")
-    let slim = project_file_names_batch(SurfaceRefs { paths: [], namespaces: ["dm"], dot_members: ["len"] }, "src/use.blood", [], ix, tbl, dot_cached, imp_dots, Option.None, false)
+    let slim = project_file_names_batch(SurfaceRefs { paths: [], namespaces: ["dm"], dot_members: ["len"] }, "src/use.luce", [], ix, tbl, dot_cached, imp_dots, Option.None, false)
     assert !slim.bindings.contains_str("dm.Box.len") && !slim.bindings.contains_str("std.Vec.len")
     let empty_reusable: Set<Lineage> = Set.new<Lineage>()
     // Seed a root-level copy owner + method and std.tasks.CancelToken.{cancel,wait_timeout} to cover
     // real non-vacuous copy/clone companion refusal, receiverless ImplicitVariant + side-effect owner
     // injection (`x.cancel(); .wait_timeout()`), companion-namespace `.make()`, and shadowed priv owner.
     let ix_p = ix.clone()
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "dm.Box", name: "other" }, Lineage { hi: 810u64, lo: 1u64 }, "src/d.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "dm.Box", name: "make" }, Lineage { hi: 810u64, lo: 2u64 }, "src/d.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "dm.Box", name: "foo" }, Lineage { hi: 810u64, lo: 8u64 }, "src/d.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "p", name: "Outer" }, Lineage { hi: 810u64, lo: 9u64 }, "src/p.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "p.Outer", name: "Inner" }, Lineage { hi: 810u64, lo: 10u64 }, "src/p.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "p.Outer.Inner", name: "make" }, Lineage { hi: 810u64, lo: 11u64 }, "src/p.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "p.Outer.Inner", name: "Leaf" }, Lineage { hi: 810u64, lo: 12u64 }, "src/p.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "p.Outer.Inner.Leaf", name: "c" }, Lineage { hi: 810u64, lo: 13u64 }, "src/p.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p", name: "Widget" }, Lineage { hi: 810u64, lo: 14u64 }, "src/deep.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.Widget", name: "make" }, Lineage { hi: 810u64, lo: 15u64 }, "src/deep.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std", name: "Show" }, Lineage { hi: 810u64, lo: 18u64 }, "std/show.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std.Show", name: "show" }, Lineage { hi: 810u64, lo: 19u64 }, "std/show.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std.text", name: "push" }, Lineage { hi: 810u64, lo: 20u64 }, "std/text.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "demo.std", name: "Show" }, Lineage { hi: 810u64, lo: 16u64 }, "src/demo.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "demo.std.Show", name: "show" }, Lineage { hi: 810u64, lo: 17u64 }, "src/demo.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std", name: "test" }, Lineage { hi: 810u64, lo: 22u64 }, "std/test.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std.test", name: "expect" }, Lineage { hi: 810u64, lo: 21u64 }, "std/test.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "", name: "RootBox" }, Lineage { hi: 810u64, lo: 3u64 }, "src/d.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "RootBox", name: "len" }, Lineage { hi: 810u64, lo: 4u64 }, "src/d.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std.tasks", name: "CancelToken" }, Lineage { hi: 810u64, lo: 5u64 }, "std/tasks.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std.tasks.CancelToken", name: "cancel" }, Lineage { hi: 810u64, lo: 6u64 }, "std/tasks.blood")
-    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std.tasks.CancelToken", name: "wait_timeout" }, Lineage { hi: 810u64, lo: 7u64 }, "std/tasks.blood")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "dm.Box", name: "other" }, Lineage { hi: 810u64, lo: 1u64 }, "src/d.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "dm.Box", name: "make" }, Lineage { hi: 810u64, lo: 2u64 }, "src/d.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "dm.Box", name: "foo" }, Lineage { hi: 810u64, lo: 8u64 }, "src/d.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "p", name: "Outer" }, Lineage { hi: 810u64, lo: 9u64 }, "src/p.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "p.Outer", name: "Inner" }, Lineage { hi: 810u64, lo: 10u64 }, "src/p.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "p.Outer.Inner", name: "make" }, Lineage { hi: 810u64, lo: 11u64 }, "src/p.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "p.Outer.Inner", name: "Leaf" }, Lineage { hi: 810u64, lo: 12u64 }, "src/p.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "p.Outer.Inner.Leaf", name: "c" }, Lineage { hi: 810u64, lo: 13u64 }, "src/p.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p", name: "Widget" }, Lineage { hi: 810u64, lo: 14u64 }, "src/deep.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.Widget", name: "make" }, Lineage { hi: 810u64, lo: 15u64 }, "src/deep.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std", name: "Show" }, Lineage { hi: 810u64, lo: 18u64 }, "std/show.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std.Show", name: "show" }, Lineage { hi: 810u64, lo: 19u64 }, "std/show.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std.text", name: "push" }, Lineage { hi: 810u64, lo: 20u64 }, "std/text.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "demo.std", name: "Show" }, Lineage { hi: 810u64, lo: 16u64 }, "src/demo.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "demo.std.Show", name: "show" }, Lineage { hi: 810u64, lo: 17u64 }, "src/demo.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std", name: "test" }, Lineage { hi: 810u64, lo: 22u64 }, "std/test.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std.test", name: "expect" }, Lineage { hi: 810u64, lo: 21u64 }, "std/test.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "", name: "RootBox" }, Lineage { hi: 810u64, lo: 3u64 }, "src/d.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "RootBox", name: "len" }, Lineage { hi: 810u64, lo: 4u64 }, "src/d.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std.tasks", name: "CancelToken" }, Lineage { hi: 810u64, lo: 5u64 }, "std/tasks.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std.tasks.CancelToken", name: "cancel" }, Lineage { hi: 810u64, lo: 6u64 }, "std/tasks.luce")
+    NameIndex.seed(mut ix_p, BindKey.Item { scope: VisScope.Public, ns: "std.tasks.CancelToken", name: "wait_timeout" }, Lineage { hi: 810u64, lo: 7u64 }, "std/tasks.luce")
     let Option.Some(tbl_p) = batch_name_table_build(ix_p) else { fail NotFound {} }
     let dot_p = build_dot_index(ix_p)
     let imp_p_dots = batch_implicit_names_with_dots(BatchNameLookup { ix: ix_p, tbl: tbl_p }, dot_p)
@@ -669,7 +669,7 @@ test "DotIndex.resolved matches uncached pre_sorted projection across nominal, b
     ]
     for ci in 0u64..cases.len() {
         let (case_src, expect_fault) = cases[ci]
-        let cu = bt_unit("src/use.blood", case_src)
+        let cu = bt_unit("src/use.luce", case_src)
         let Result.Ok(cs) = cold_parse_unit(cu) else { fail NotFound {} }
         let crefs = collect_surface_refs(cs)
         assert crefs.dot_members.len() > 0u64
@@ -689,24 +689,24 @@ test "DotIndex.resolved matches uncached pre_sorted projection across nominal, b
             assert bo_b.items[ii].sf_key.eq(bo_f.items[ii].sf_key) && bo_b.items[ii].def_h.eq(bo_f.items[ii].def_h)
         }
     }
-    let Result.Ok(cc_s) = cold_parse_unit(bt_unit("src/cc.blood", "namespace u;\npub fn Box.copy() -> u64 { 0 }\n")) else { fail NotFound {} }
-    let Result.Ok(cl_s) = cold_parse_unit(bt_unit("src/cl.blood", "namespace u;\npub fn Box.clone() -> u64 { 0 }\n")) else { fail NotFound {} }
-    let Result.Ok(no_cc_s) = cold_parse_unit(bt_unit("src/ncc.blood", "namespace u;\npub fn Box.len() -> u64 { 0 }\n")) else { fail NotFound {} }
+    let Result.Ok(cc_s) = cold_parse_unit(bt_unit("src/cc.luce", "namespace u;\npub fn Box.copy() -> u64 { 0 }\n")) else { fail NotFound {} }
+    let Result.Ok(cl_s) = cold_parse_unit(bt_unit("src/cl.luce", "namespace u;\npub fn Box.clone() -> u64 { 0 }\n")) else { fail NotFound {} }
+    let Result.Ok(no_cc_s) = cold_parse_unit(bt_unit("src/ncc.luce", "namespace u;\npub fn Box.len() -> u64 { 0 }\n")) else { fail NotFound {} }
     assert fb_has_copy_clone_decl(cc_s) && fb_has_copy_clone_decl(cl_s) && !fb_has_copy_clone_decl(no_cc_s)
     // Verify batch_dot_alias_names triggers full-projection fallback when a local pin shares a dropped alias name.
     let ix_al = ix.clone()
     let l_al_o = Lineage { hi: 820u64, lo: 1u64 }
     let l_al_f = Lineage { hi: 820u64, lo: 2u64 }
-    NameIndex.seed(mut ix_al, BindKey.Item { scope: VisScope.Public, ns: "a", name: "X" }, l_al_o, "src/al.blood")
-    NameIndex.seed(mut ix_al, BindKey.Item { scope: VisScope.Public, ns: "a.X", name: "ping" }, l_al_f, "src/al.blood")
-    NameIndex.seed(mut ix_al, BindKey.Item { scope: VisScope.Public, ns: "b", name: "Y" }, l_al_o, "src/al.blood")
-    NameIndex.seed(mut ix_al, BindKey.Item { scope: VisScope.Public, ns: "b.Y", name: "ping" }, l_al_f, "src/al.blood")
+    NameIndex.seed(mut ix_al, BindKey.Item { scope: VisScope.Public, ns: "a", name: "X" }, l_al_o, "src/al.luce")
+    NameIndex.seed(mut ix_al, BindKey.Item { scope: VisScope.Public, ns: "a.X", name: "ping" }, l_al_f, "src/al.luce")
+    NameIndex.seed(mut ix_al, BindKey.Item { scope: VisScope.Public, ns: "b", name: "Y" }, l_al_o, "src/al.luce")
+    NameIndex.seed(mut ix_al, BindKey.Item { scope: VisScope.Public, ns: "b.Y", name: "ping" }, l_al_f, "src/al.luce")
     let Option.Some(tbl_al) = batch_name_table_build(ix_al) else { fail NotFound {} }
     let dot_al = build_dot_index(ix_al)
     let imp_al_d = batch_implicit_names_with_dots(BatchNameLookup { ix: ix_al, tbl: tbl_al }, dot_al)
     assert imp_al_d.batch_dot_alias_names.contains_str("b.Y.ping")
     let imp_al_f = batch_implicit_names(BatchNameLookup { ix: ix_al, tbl: tbl_al })
-    let cu_al = bt_unit("src/use_al.blood", "namespace b;\npub fn f(x: str) -> u64 { x.ping() }\n")
+    let cu_al = bt_unit("src/use_al.luce", "namespace b;\npub fn f(x: str) -> u64 { x.ping() }\n")
     let Result.Ok(cs_al) = cold_parse_unit(cu_al) else { fail NotFound {} }
     let crefs_al = collect_surface_refs(cs_al)
     let extra_al: Vec<ProjectedName> = [
@@ -718,16 +718,16 @@ test "DotIndex.resolved matches uncached pre_sorted projection across nominal, b
     let (bo_ab, cs_al2) = fb_m2_surface_batch(ix_al, tbl_al, FbM2Ctx { dot_ix: dot_al, imp: imp_al_d, keep_sealed: false, trust: Option.None, reusable: empty_reusable }, mu_al, move cs_al, crefs_al, source_digest(cu_al.text), extra_al)
     let (bo_af, _) = fb_m2_surface(ix_al, FbM2Ctx { dot_ix: dot_al, imp: imp_al_f, keep_sealed: false, trust: Option.None, reusable: empty_reusable }, mu_al, move cs_al2, crefs_al, source_digest(cu_al.text), extra_al)
     assert bo_ab.items.len() == 1u64 && bo_af.items.len() == 1u64 && bo_ab.items[0].sf_key.eq(bo_af.items[0].sf_key) && bo_ab.items[0].def_h.eq(bo_af.items[0].def_h)
-    let hit_map: Map<str, blood.Hash> = Map.new<str, blood.Hash>()
-    hit_map.insert("b.Y.ping", blood.zero_hash())
+    let hit_map: Map<str, luce.Hash> = Map.new<str, luce.Hash>()
+    hit_map.insert("b.Y.ping", luce.zero_hash())
     assert bd_bindings_hit_set(hit_map, imp_al_d.batch_dot_alias_names)
     // Mutation-killing check: poison batch_dots["ping"] with a sentinel candidate. With batch_dot_alias_names intact, fb_m2_surface_batch falls back to full projection and matches bo_af; with batch_dot_alias_names cleared, it reads the poisoned row and diverges.
     let imp_al_poison = imp_al_d.clone()
-    let poison_row = blood.resolve.DotBatchRow {
+    let poison_row = luce.resolve.DotBatchRow {
         name: "z.Poison.ping",
-        candidate: blood.DotCandidate {
+        candidate: luce.DotCandidate {
             member: "ping",
-            owner: blood.DotOwner.Nominal { hash: slot_target_handle(Target.Follow { lineage: Lineage { hi: 820u64, lo: 77u64 } }) },
+            owner: luce.DotOwner.Nominal { hash: slot_target_handle(Target.Follow { lineage: Lineage { hi: 820u64, lo: 77u64 } }) },
             target: slot_target_handle(Target.Follow { lineage: Lineage { hi: 820u64, lo: 78u64 } }),
         },
     }
@@ -740,18 +740,18 @@ test "DotIndex.resolved matches uncached pre_sorted projection across nominal, b
     assert bo_na.items.len() == 1u64 && (!bo_na.items[0].sf_key.eq(bo_af.items[0].sf_key) || !bo_na.items[0].def_h.eq(bo_af.items[0].def_h))
 
     // Verify needs_full_dots triggers on >= 16-node dotted chains and @deriver, and stays false on short chains.
-    let Result.Ok(cs_deep) = cold_parse_unit(bt_unit("src/deep_use.blood", "namespace u;\npub fn f() -> u64 { a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.Widget.make() }\n")) else { fail NotFound {} }
-    let Result.Ok(cs_drv) = cold_parse_unit(bt_unit("src/drv_use.blood", "namespace u;\n@deriver(gen)\npub fn gen() {}\n")) else { fail NotFound {} }
-    let Result.Ok(cs_short) = cold_parse_unit(bt_unit("src/short_use.blood", "namespace u;\npub fn f(x: str) -> u64 { x.len() }\n")) else { fail NotFound {} }
+    let Result.Ok(cs_deep) = cold_parse_unit(bt_unit("src/deep_use.luce", "namespace u;\npub fn f() -> u64 { a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.Widget.make() }\n")) else { fail NotFound {} }
+    let Result.Ok(cs_drv) = cold_parse_unit(bt_unit("src/drv_use.luce", "namespace u;\n@deriver(gen)\npub fn gen() {}\n")) else { fail NotFound {} }
+    let Result.Ok(cs_short) = cold_parse_unit(bt_unit("src/short_use.luce", "namespace u;\npub fn f(x: str) -> u64 { x.len() }\n")) else { fail NotFound {} }
     assert collect_surface_refs(cs_deep).needs_full_dots && collect_surface_refs(cs_drv).needs_full_dots && !collect_surface_refs(cs_short).needs_full_dots
 
     // Verify demo.std.Show.show and std.test.expect are emitted without poisoning batch_dot_special, and own_qual_over + bd_key_hit tie-breaks (mpos < opos, mpos > opos, mpos == opos) match full projection.
     assert imp_p_dots.batch_dot_special.len() == 1u64 && !bd_hits_special_dot(SurfaceRefs { dot_members: ["show", "expect"] }, dot_p, imp_p_dots)
-    let slim_std = project_file_names_batch(SurfaceRefs { paths: [], namespaces: ["demo"], dot_members: ["show", "expect"] }, "src/d.blood", [], ix_p, tbl_p, dot_p, imp_p_dots, Option.None, false)
+    let slim_std = project_file_names_batch(SurfaceRefs { paths: [], namespaces: ["demo"], dot_members: ["show", "expect"] }, "src/d.luce", [], ix_p, tbl_p, dot_p, imp_p_dots, Option.None, false)
     assert slim_std.bindings.contains_str("demo.std.Show.show") && slim_std.bindings.contains_str("demo.std.Show") && slim_std.bindings.contains_str("std.test.expect")
     let own_oq: Vec<ProjectedName> = [ProjectedName { key: ProjectedKey.Qualified { name: "dm.Box.len" }, lineage: Lineage { hi: 999u64, lo: 1u64 } }]
-    let slim_oq = project_file_names_batch(SurfaceRefs { paths: [], namespaces: ["u"], dot_members: ["len"] }, "src/o.blood", own_oq, ix_p, tbl_p, dot_p, imp_p_dots, Option.None, false)
-    let full_oq = project_file_names_batch(SurfaceRefs { paths: [], namespaces: ["u"], dot_members: ["len"] }, "src/o.blood", own_oq, ix_p, tbl_p, dot_p, imp_p_full, Option.None, true)
+    let slim_oq = project_file_names_batch(SurfaceRefs { paths: [], namespaces: ["u"], dot_members: ["len"] }, "src/o.luce", own_oq, ix_p, tbl_p, dot_p, imp_p_dots, Option.None, false)
+    let full_oq = project_file_names_batch(SurfaceRefs { paths: [], namespaces: ["u"], dot_members: ["len"] }, "src/o.luce", own_oq, ix_p, tbl_p, dot_p, imp_p_full, Option.None, true)
     assert slim_oq.bindings.get_cloned("dm.Box.len") == full_oq.bindings.get_cloned("dm.Box.len")
     assert slim_oq.bindings.get_cloned("dm.Box.len") != Option.Some(slot_target_handle(Target.Follow { lineage: Lineage { hi: 999u64, lo: 1u64 } }))
     let l_tie_m = Lineage { hi: 840u64, lo: 1u64 }
@@ -804,7 +804,7 @@ test "DotIndex.resolved matches uncached pre_sorted projection across nominal, b
         for nw in imp_inc.batch_dot_eager_by_di.values_view()[ei].view_of() { if nw == "p.Outer.Inner.Leaf" { saw_inner = true } }
     }
     assert !saw_inner
-    let cu_inc = bt_unit("src/use_inc.blood", "namespace u;\nenum E { Leaf }\npub fn f(x: str) -> E { let _ = x.Inner(); let _ = x.c(); .Leaf() }\n")
+    let cu_inc = bt_unit("src/use_inc.luce", "namespace u;\nenum E { Leaf }\npub fn f(x: str) -> E { let _ = x.Inner(); let _ = x.c(); .Leaf() }\n")
     let Result.Ok(cs_inc) = cold_parse_unit(cu_inc) else { fail NotFound {} }
     let crefs_inc = collect_surface_refs(cs_inc)
     let lins_inc: Vec<Lineage> = [Lineage { hi: 830u64, lo: k } for k in 0u64..cs_inc.items.len()]
@@ -833,9 +833,9 @@ test "DotIndex.resolved matches uncached pre_sorted projection across nominal, b
 
 test "bind batch dots: impl Self patterns fall back to full projection" {
     let ix = NameIndex {}
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "u", name: "Tr" }, Lineage { hi: 900u64, lo: 1u64 }, "src/u.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "u", name: "Bar" }, Lineage { hi: 900u64, lo: 2u64 }, "src/u.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "u.Bar", name: "V" }, Lineage { hi: 900u64, lo: 3u64 }, "src/u.blood")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "u", name: "Tr" }, Lineage { hi: 900u64, lo: 1u64 }, "src/u.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "u", name: "Bar" }, Lineage { hi: 900u64, lo: 2u64 }, "src/u.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "u.Bar", name: "V" }, Lineage { hi: 900u64, lo: 3u64 }, "src/u.luce")
     let Option.Some(tbl) = batch_name_table_build(ix) else { fail NotFound {} }
     let dot_ix = build_dot_index(ix)
     let imp_dots = batch_implicit_names_with_dots(BatchNameLookup { ix, tbl }, dot_ix)
@@ -844,7 +844,7 @@ test "bind batch dots: impl Self patterns fall back to full projection" {
     let ctx_b = FbM2Ctx { dot_ix, imp: imp_dots, keep_sealed: false, trust: Option.None, reusable }
     let ctx_f = FbM2Ctx { dot_ix, imp: imp_full, keep_sealed: false, trust: Option.None, reusable }
     let src = "namespace u;\nimpl Tr for Bar {\n    fn a(t: Self) -> u64 {\n        match t {\n            Self.V => { let y = t; let _ = y.V(); 0u64 },\n            _ => 1u64,\n        }\n    }\n    fn b(t: Self) -> u64 {\n        match t {\n            Self.V {} => { let y = t; let _ = y.V(); 0u64 },\n            _ => 1u64,\n        }\n    }\n}\n"
-    let cu = bt_unit("src/self_pat.blood", src)
+    let cu = bt_unit("src/self_pat.luce", src)
     let Result.Ok(cs) = cold_parse_unit(cu) else { fail NotFound {} }
     let refs = collect_surface_refs(cs)
     assert refs.needs_full_dots
@@ -858,9 +858,9 @@ test "bind batch dots: impl Self patterns fall back to full projection" {
     for ii in 0u64..bo_b.items.len() {
         assert bo_b.items[ii].sf_key.eq(bo_f.items[ii].sf_key) && bo_b.items[ii].def_h.eq(bo_f.items[ii].def_h)
     }
-    let Result.Ok(cs_plain) = cold_parse_unit(bt_unit("src/plain_self.blood", "namespace u;\npub fn f(x: u64) -> u64 { match x { Self => 0u64, _ => 1u64 } }\n")) else { fail NotFound {} }
+    let Result.Ok(cs_plain) = cold_parse_unit(bt_unit("src/plain_self.luce", "namespace u;\npub fn f(x: u64) -> u64 { match x { Self => 0u64, _ => 1u64 } }\n")) else { fail NotFound {} }
     assert !collect_surface_refs(cs_plain).needs_full_dots
-    let Result.Ok(cs_impl) = cold_parse_unit(bt_unit("src/impl_no_self.blood", "namespace u;\nimpl Tr for Bar { fn a(t: Self) -> u64 { 0u64 } }\n")) else { fail NotFound {} }
+    let Result.Ok(cs_impl) = cold_parse_unit(bt_unit("src/impl_no_self.luce", "namespace u;\nimpl Tr for Bar { fn a(t: Self) -> u64 { 0u64 } }\n")) else { fail NotFound {} }
     assert !collect_surface_refs(cs_impl).needs_full_dots
 }
 
@@ -872,13 +872,13 @@ test "bind batch dots: absolute dotted declarations fall back to full projection
     let l_tr_foo = Lineage { hi: 910u64, lo: 4u64 }
     let l_s = Lineage { hi: 910u64, lo: 5u64 }
     let l_s_foo = Lineage { hi: 910u64, lo: 6u64 }
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "demo.other", name: "Svc" }, l_svc, "src/other.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "demo.other.Svc", name: "foo" }, l_svc_foo, "src/other.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "demo.other", name: "Tr" }, l_tr, "src/other.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "demo.other.Tr", name: "foo" }, l_tr_foo, "src/other.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "demo.other", name: "S" }, l_s, "src/other.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "demo.other.S", name: "foo" }, l_s_foo, "src/other.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std", name: "Eq" }, Lineage { hi: 910u64, lo: 7u64 }, "std/eq.blood")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "demo.other", name: "Svc" }, l_svc, "src/other.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "demo.other.Svc", name: "foo" }, l_svc_foo, "src/other.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "demo.other", name: "Tr" }, l_tr, "src/other.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "demo.other.Tr", name: "foo" }, l_tr_foo, "src/other.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "demo.other", name: "S" }, l_s, "src/other.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "demo.other.S", name: "foo" }, l_s_foo, "src/other.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std", name: "Eq" }, Lineage { hi: 910u64, lo: 7u64 }, "std/eq.luce")
     let Option.Some(tbl) = batch_name_table_build(ix) else { fail NotFound {} }
     let dot_ix = build_dot_index(ix)
     let imp_dots = batch_implicit_names_with_dots(BatchNameLookup { ix, tbl }, dot_ix)
@@ -887,7 +887,7 @@ test "bind batch dots: absolute dotted declarations fall back to full projection
     let ctx_b = FbM2Ctx { dot_ix, imp: imp_dots, keep_sealed: false, trust: Option.None, reusable }
     let ctx_f = FbM2Ctx { dot_ix, imp: imp_full, keep_sealed: false, trust: Option.None, reusable }
     let src = "namespace demo;\npub service other.Svc { fn op(x: str) -> u64 { x.foo() } }\npub trait other.Tr { fn op(x: str) -> u64 { x.foo() } }\n@derive(std.Eq) pub struct other.S {}\npub fn f(x: str) -> u64 { x.foo() }\n"
-    let cu = bt_unit("src/other.blood", src)
+    let cu = bt_unit("src/other.luce", src)
     let Result.Ok(cs) = cold_parse_unit(cu) else { fail NotFound {} }
     let refs = collect_surface_refs(cs)
     assert refs.needs_full_dots
@@ -906,10 +906,10 @@ test "bind batch dots: absolute dotted declarations fall back to full projection
         "namespace demo;\npub trait other.Tr { fn op(x: str) -> u64 { x.foo() } }\n",
         "namespace demo;\n@derive(std.Eq) pub struct other.S {}\n",
     ] {
-        let Result.Ok(cs_one) = cold_parse_unit(bt_unit("src/one.blood", one)) else { fail NotFound {} }
+        let Result.Ok(cs_one) = cold_parse_unit(bt_unit("src/one.luce", one)) else { fail NotFound {} }
         assert collect_surface_refs(cs_one).needs_full_dots
     }
-    let Result.Ok(cs_rel) = cold_parse_unit(bt_unit("src/rel.blood", "namespace demo;\n@derive(std.Eq) pub struct Foo.Bar {}\n")) else { fail NotFound {} }
+    let Result.Ok(cs_rel) = cold_parse_unit(bt_unit("src/rel.luce", "namespace demo;\n@derive(std.Eq) pub struct Foo.Bar {}\n")) else { fail NotFound {} }
     assert !collect_surface_refs(cs_rel).needs_full_dots
 }
 
@@ -917,24 +917,24 @@ test "bind batch dots: std.test.expect owner prefix stays eager and desugars" {
     let ix = NameIndex {}
     let l_expect = Lineage { hi: 920u64, lo: 1u64 }
     let l_ping = Lineage { hi: 920u64, lo: 2u64 }
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std.test", name: "expect" }, l_expect, "std/test.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std.test.expect", name: "ping" }, l_ping, "std/test.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std.test", name: "expect_at" }, Lineage { hi: 920u64, lo: 3u64 }, "std/test.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std", name: "dbg_site" }, Lineage { hi: 920u64, lo: 4u64 }, "std/dbg.blood")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std.test", name: "expect" }, l_expect, "std/test.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std.test.expect", name: "ping" }, l_ping, "std/test.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std.test", name: "expect_at" }, Lineage { hi: 920u64, lo: 3u64 }, "std/test.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std", name: "dbg_site" }, Lineage { hi: 920u64, lo: 4u64 }, "std/dbg.luce")
     let Option.Some(tbl) = batch_name_table_build(ix) else { fail NotFound {} }
     let dot_ix = build_dot_index(ix)
     let imp_dots = batch_implicit_names_with_dots(BatchNameLookup { ix, tbl }, dot_ix)
     let imp_full = batch_implicit_names(BatchNameLookup { ix, tbl })
     let Option.Some(di_ping) = dot_ix.by_member.index_of_str_opt("ping") else { fail NotFound {} }
     assert !imp_dots.batch_dot_special.contains(di_ping)
-    let slim_ping = project_file_names_batch(SurfaceRefs { paths: [], namespaces: ["app"], dot_members: ["ping"] }, "src/use.blood", [], ix, tbl, dot_ix, imp_dots, Option.None, false)
+    let slim_ping = project_file_names_batch(SurfaceRefs { paths: [], namespaces: ["app"], dot_members: ["ping"] }, "src/use.luce", [], ix, tbl, dot_ix, imp_dots, Option.None, false)
     assert slim_ping.bindings.contains_str("std.test.expect")
-    let slim_len = project_file_names_batch(SurfaceRefs { paths: [], namespaces: ["app"], dot_members: ["len"] }, "src/use.blood", [], ix, tbl, dot_ix, imp_dots, Option.None, false)
+    let slim_len = project_file_names_batch(SurfaceRefs { paths: [], namespaces: ["app"], dot_members: ["len"] }, "src/use.luce", [], ix, tbl, dot_ix, imp_dots, Option.None, false)
     assert !slim_len.bindings.contains_str("std.test.expect")
     let reusable: Set<Lineage> = Set.new<Lineage>()
     let ctx_b = FbM2Ctx { dot_ix, imp: imp_dots, keep_sealed: false, trust: Option.None, reusable }
     let ctx_f = FbM2Ctx { dot_ix, imp: imp_full, keep_sealed: false, trust: Option.None, reusable }
-    let cu = bt_unit("src/expect_owner.blood", "namespace app;\npub fn f(x: str) { let _ = x.ping(); std.testing.expect(1, 2) }\n")
+    let cu = bt_unit("src/expect_owner.luce", "namespace app;\npub fn f(x: str) { let _ = x.ping(); std.testing.expect(1, 2) }\n")
     let Result.Ok(cs) = cold_parse_unit(cu) else { fail NotFound {} }
     let refs = collect_surface_refs(cs)
     assert !refs.needs_full_dots
@@ -950,10 +950,10 @@ test "bind batch dots: std.test.expect owner prefix stays eager and desugars" {
 
 test "bind batch dots: self and u.self prefixes match full projection faults" {
     let ix = NameIndex {}
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "u.self", name: "Box" }, Lineage { hi: 930u64, lo: 1u64 }, "src/self_box.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "u.self.Box", name: "bar" }, Lineage { hi: 930u64, lo: 2u64 }, "src/self_box.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "self", name: "Box" }, Lineage { hi: 930u64, lo: 3u64 }, "src/self_box.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "self.Box", name: "rbar" }, Lineage { hi: 930u64, lo: 4u64 }, "src/self_box.blood")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "u.self", name: "Box" }, Lineage { hi: 930u64, lo: 1u64 }, "src/self_box.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "u.self.Box", name: "bar" }, Lineage { hi: 930u64, lo: 2u64 }, "src/self_box.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "self", name: "Box" }, Lineage { hi: 930u64, lo: 3u64 }, "src/self_box.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "self.Box", name: "rbar" }, Lineage { hi: 930u64, lo: 4u64 }, "src/self_box.luce")
     let Option.Some(tbl) = batch_name_table_build(ix) else { fail NotFound {} }
     let dot_ix = build_dot_index(ix)
     let imp_dots = batch_implicit_names_with_dots(BatchNameLookup { ix, tbl }, dot_ix)
@@ -968,7 +968,7 @@ test "bind batch dots: self and u.self prefixes match full projection faults" {
     ]
     for ci in 0u64..cases.len() {
         let case_src = cases[ci]
-        let cu = bt_unit("src/self_prefix.blood", case_src)
+        let cu = bt_unit("src/self_prefix.luce", case_src)
         let Result.Ok(cs) = cold_parse_unit(cu) else { fail NotFound {} }
         let refs = collect_surface_refs(cs)
         assert !refs.needs_full_dots
@@ -987,8 +987,8 @@ test "bind batch dots: priv dotted item with public generic default forces full 
     let ix = NameIndex {}
     let l_bar = Lineage { hi: 940u64, lo: 1u64 }
     let l_ping = Lineage { hi: 940u64, lo: 2u64 }
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std.test.Foo", name: "Bar" }, l_bar, "std/test.blood")
-    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std.test.Foo.Bar", name: "ping" }, l_ping, "std/test.blood")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std.test.Foo", name: "Bar" }, l_bar, "std/test.luce")
+    NameIndex.seed(mut ix, BindKey.Item { scope: VisScope.Public, ns: "std.test.Foo.Bar", name: "ping" }, l_ping, "std/test.luce")
     let Option.Some(tbl) = batch_name_table_build(ix) else { fail NotFound {} }
     let dot_ix = build_dot_index(ix)
     let imp_dots = batch_implicit_names_with_dots(BatchNameLookup { ix, tbl }, dot_ix)
@@ -997,7 +997,7 @@ test "bind batch dots: priv dotted item with public generic default forces full 
     let ctx_b = FbM2Ctx { dot_ix, imp: imp_dots, keep_sealed: false, trust: Option.None, reusable }
     let ctx_f = FbM2Ctx { dot_ix, imp: imp_full, keep_sealed: false, trust: Option.None, reusable }
     let src = "priv struct Foo.Bar {}\nnamespace std.test;\npub struct Wrap<T = std.testing.Foo.Bar> { value: T }\npub fn f(x: std.testing.Foo.Bar) -> u64 { x.ping() }\n"
-    let cu = bt_unit("src/priv_default.blood", src)
+    let cu = bt_unit("src/priv_default.luce", src)
     let Result.Ok(cs) = cold_parse_unit(cu) else { fail NotFound {} }
     let refs = collect_surface_refs(cs)
     assert refs.needs_full_dots
@@ -1008,15 +1008,15 @@ test "bind batch dots: priv dotted item with public generic default forces full 
     let (bo_f, _) = fb_m2_surface(ix, ctx_f, mu, move cs2, refs, digest, [])
     assert bo_b.faults.len() == 1u64 && bo_f.faults.len() == 1u64
     assert bt_faults_eq(bo_b.faults.view_of(), bo_f.faults.view_of())
-    assert bo_b.faults[0].diags[0].code is blood.Code.PrivacyViolation
-    let Result.Ok(cs_trait) = cold_parse_unit(bt_unit("src/priv_default_trait.blood", "priv struct Foo.Bar {}\nnamespace std.test;\npub trait Tr<T = std.testing.Foo.Bar> {}\npub fn f(x: std.testing.Foo.Bar) -> u64 { x.ping() }\n")) else { fail NotFound {} }
+    assert bo_b.faults[0].diags[0].code is luce.Code.PrivacyViolation
+    let Result.Ok(cs_trait) = cold_parse_unit(bt_unit("src/priv_default_trait.luce", "priv struct Foo.Bar {}\nnamespace std.test;\npub trait Tr<T = std.testing.Foo.Bar> {}\npub fn f(x: std.testing.Foo.Bar) -> u64 { x.ping() }\n")) else { fail NotFound {} }
     assert collect_surface_refs(cs_trait).needs_full_dots
     for neg in [
         "priv struct Foo.Bar {}\nnamespace std.test;\npub struct Wrap<T> { value: T }\npub fn f(x: std.testing.Foo.Bar) -> u64 { x.ping() }\n",
         "priv struct Bar {}\nnamespace std.test;\npub struct Wrap<T = std.testing.Foo.Bar> { value: T }\npub fn f(x: std.testing.Foo.Bar) -> u64 { x.ping() }\n",
         "priv struct Foo.Bar {}\nnamespace std.test;\npriv struct Wrap<T = std.testing.Foo.Bar> { value: T }\npub fn f(x: std.testing.Foo.Bar) -> u64 { x.ping() }\n",
     ] {
-        let Result.Ok(cs_neg) = cold_parse_unit(bt_unit("src/priv_default_neg.blood", neg)) else { fail NotFound {} }
+        let Result.Ok(cs_neg) = cold_parse_unit(bt_unit("src/priv_default_neg.luce", neg)) else { fail NotFound {} }
         assert !collect_surface_refs(cs_neg).needs_full_dots
     }
 }
@@ -1049,8 +1049,8 @@ test "bind batch dots: newline and private-prefix entries route to batch_dot_spe
     let eix = NameIndex {}
     let Option.Some(tbl) = batch_name_table_build(eix) else { fail NotFound {} }
     let refs = SurfaceRefs { paths: [], namespaces: [], dot_members: ["z", "p"] }
-    let slim = project_file_names_batch(refs, "src/use.blood", [], eix, tbl, dot_ix, imp, Option.None, false)
-    let full = project_file_names_batch(refs, "src/use.blood", [], eix, tbl, dot_ix, imp, Option.None, true)
+    let slim = project_file_names_batch(refs, "src/use.luce", [], eix, tbl, dot_ix, imp, Option.None, false)
+    let full = project_file_names_batch(refs, "src/use.luce", [], eix, tbl, dot_ix, imp, Option.None, true)
     assert slim.bindings.len() == full.bindings.len()
     assert slim.bindings.len() > 0u64
     let fk = full.bindings.keys_view()

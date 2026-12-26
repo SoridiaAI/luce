@@ -41,7 +41,7 @@ for src_o in sorted(glob.glob(os.path.join(args.cache, "*.o"))):
         sym = parts[2]
         m = re.search(r"luce_rt_export_([a-z0-9_]+)\$[0-9a-f]+$", sym) or re.search(r"luce_rt_export_([a-z0-9_]+)$", sym)
         if m:
-            redefs.append((sym, "blood_dev_" + m.group(1)))
+            redefs.append((sym, "luce_dev_" + m.group(1)))
         else:
             m2 = re.search(r"(luce_rt_raw_[a-z0-9_]+)\$[0-9a-f]+$", sym)
             if m2:

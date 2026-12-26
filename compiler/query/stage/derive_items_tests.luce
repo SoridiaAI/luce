@@ -1,4 +1,4 @@
-namespace blood.query;
+namespace luce.query;
 
 priv const MULTI_DERIVER_SRC: str = """
 namespace std;
@@ -193,26 +193,26 @@ priv fn di_fmt_issues(issues: Vec<QueryIssue>) -> str {
     let msgs: Vec<str> = []
     for iss in issues {
         if iss.blocked { continue }
-        let .Some(f) = (try blood_core.unpacked<blood.drive_core.Fault>(iss.fault.view_of())).ok() else {
+        let .Some(f) = (try luce_core.unpacked<luce.drive_core.Fault>(iss.fault.view_of())).ok() else {
             msgs.push("raw:${iss.member.hi}:${iss.member.lo}")
             continue
         }
         let detail = match f.why {
-            blood.drive.Why.Rejected { diags } => {
+            luce.drive.Why.Rejected { diags } => {
                 let xs: Vec<str> = []
                 for dg in diags {
                     let ws: Vec<str> = []
-                    for a in dg.args { if a is blood.DiagArg.Word { text } { ws.push(text.clone()) } }
+                    for a in dg.args { if a is luce.DiagArg.Word { text } { ws.push(text.clone()) } }
                     xs.push("${dg.code.name()}(${std.text.join(ws, ",")})")
                 }
                 std.text.join(xs, ";")
             }
-            blood.drive.Why.Unsupported { .. } => "unsupported"
-            blood.drive.Why.UnknownIntrinsic { op } => "intrinsic:${op}"
-            blood.drive.Why.MissingDef { .. } => "missing"
-            blood.drive.Why.NeedsCallee { .. } => "needs_callee"
-            blood.drive.Why.Malformed { at } => "malformed:${at}"
-            blood.drive.Why.Cycle => "cycle"
+            luce.drive.Why.Unsupported { .. } => "unsupported"
+            luce.drive.Why.UnknownIntrinsic { op } => "intrinsic:${op}"
+            luce.drive.Why.MissingDef { .. } => "missing"
+            luce.drive.Why.NeedsCallee { .. } => "needs_callee"
+            luce.drive.Why.Malformed { at } => "malformed:${at}"
+            luce.drive.Why.Cycle => "cycle"
         }
         msgs.push("${f.item}:${detail}")
     }
@@ -220,18 +220,18 @@ priv fn di_fmt_issues(issues: Vec<QueryIssue>) -> str {
 }
 
 test "GeneratedBatch codec wraps DefContent with GBT1 trailer, deduplicates slots, and stays disjoint from single-item forms" {
-    let a = blood_core.DefId { hi: 1, lo: 10 }
-    let b = blood_core.DefId { hi: 1, lo: 20 }
-    let c = blood_core.DefId { hi: 1, lo: 30 }
-    let c_prim = blood_core.DefContent { form: [1u8, 2u8, 3u8], slots: [a, b] }
-    let c_e0 = blood_core.DefContent { form: [4u8, 5u8], slots: [b, c] }
+    let a = luce_core.DefId { hi: 1, lo: 10 }
+    let b = luce_core.DefId { hi: 1, lo: 20 }
+    let c = luce_core.DefId { hi: 1, lo: 30 }
+    let c_prim = luce_core.DefContent { form: [1u8, 2u8, 3u8], slots: [a, b] }
+    let c_e0 = luce_core.DefContent { form: [4u8, 5u8], slots: [b, c] }
     let packed = encode_generated_batch(GeneratedBatch {
         primary: .Some(c_prim),
         entries: [GeneratedEntry { index: 2u64, content: c_e0 }],
     })?
-    let outer = blood_core.unpacked<blood_core.DefContent>(packed.view_of())?
+    let outer = luce_core.unpacked<luce_core.DefContent>(packed.view_of())?
     assert outer.slots == [a, b, c]
-    assert (try decode_form_with_buckets(blood.store_v2.named("app", "d", "X"), outer)) is .Err(.Inconsistent)
+    assert (try decode_form_with_buckets(luce.store_v2.named("app", "d", "X"), outer)) is .Err(.Inconsistent)
     let .Some(dec) = decode_generated_batch(outer)? else { assert false; return }
     assert dec.primary is .Some(p) && p.slots == [a, b] && p.form == [1u8, 2u8, 3u8]
     assert dec.entries.len() == 1 && dec.entries[0].index == 2u64 && dec.entries[0].content.form == [4u8, 5u8]
@@ -241,13 +241,13 @@ test "GeneratedBatch codec wraps DefContent with GBT1 trailer, deduplicates slot
 
     let packed_no_prim = encode_generated_batch(GeneratedBatch {
         primary: .None,
-        entries: [GeneratedEntry { index: 0u64, content: blood_core.DefContent { form: [6u8], slots: [c] } }],
+        entries: [GeneratedEntry { index: 0u64, content: luce_core.DefContent { form: [6u8], slots: [c] } }],
     })?
-    let no_prim = decode_generated_contents(blood_core.unpacked<blood_core.DefContent>(packed_no_prim.view_of())?)?
+    let no_prim = decode_generated_contents(luce_core.unpacked<luce_core.DefContent>(packed_no_prim.view_of())?)?
     assert no_prim.len() == 1 && no_prim[0].0 == .Some(0u64) && no_prim[0].1.form == [6u8]
 
-    let plain = blood_core.DefContent {
-        form: blood.store_v2.indexed_form([9u8, 8u8], [])?,
+    let plain = luce_core.DefContent {
+        form: luce.store_v2.indexed_form([9u8, 8u8], [])?,
         slots: [a],
     }
     assert decode_generated_batch(plain)? is .None
@@ -259,8 +259,8 @@ test "K2 DerivePlan.Items expands, contracts, checks companions, default output,
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", 11, "app", mut cuts)?
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", 11, "app", mut cuts)?
             let app_src = """
                 ${MULTI_DERIVER_SRC}
                 namespace d;
@@ -328,8 +328,8 @@ test "K2 DerivePlan.Items expands, contracts, checks companions, default output,
                 member_product(f_sec, .Check),
                 member_product(s_one, .Expand),
             ])
-            q_ok.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime: runtime.clone() }))
-            let cs_ok = QuerySession.inspect(blood.store_v2.recover_tip("/store")?, q_ok)?
+            q_ok.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime: runtime.clone() }))
+            let cs_ok = QuerySession.inspect(luce.store_v2.recover_tip("/store")?, q_ok)?
             if cs_ok.result.issues.len() != 0 {
                 assert di_fmt_issues(cs_ok.result.issues) == ""
             }
@@ -337,21 +337,21 @@ test "K2 DerivePlan.Items expands, contracts, checks companions, default output,
 
             // Primary stub of `Patch` (no `default`) encodes a `GeneratedBatch` with `primary: None` and 3 entries.
             let raw_patch = cs_ok.generated(member_product(p_todo, .Expand)) ?? fail NotFound {}
-            let .Some(bp) = decode_generated_batch(blood_core.unpacked<blood_core.DefContent>(raw_patch.view_of())?)? else { assert false; return }
+            let .Some(bp) = decode_generated_batch(luce_core.unpacked<luce_core.DefContent>(raw_patch.view_of())?)? else { assert false; return }
             assert bp.primary is .None && bp.entries.len() == 3 && bp.entries[0].index == 0u64 && bp.entries[1].index == 1u64 && bp.entries[2].index == 2u64
 
             // Primary stub of `Boxed` (with `default`) has `primary: Some` and 1 entry at index 1.
             let raw_box = cs_ok.generated(member_product(b_item, .Expand)) ?? fail NotFound {}
-            let .Some(bb) = decode_generated_batch(blood_core.unpacked<blood_core.DefContent>(raw_box.view_of())?)? else { assert false; return }
+            let .Some(bb) = decode_generated_batch(luce_core.unpacked<luce_core.DefContent>(raw_box.view_of())?)? else { assert false; return }
             assert bb.primary is .Some(_) && bb.entries.len() == 1 && bb.entries[0].index == 1u64
 
             // `Expand` on a companion stub returns its own plain single-item `DefContent`.
             let raw_comp = cs_ok.generated(member_product(c_struct, .Expand)) ?? fail NotFound {}
-            assert decode_generated_batch(blood_core.unpacked<blood_core.DefContent>(raw_comp.view_of())?)? is .None
+            assert decode_generated_batch(luce_core.unpacked<luce_core.DefContent>(raw_comp.view_of())?)? is .None
 
             // Single-item derive stays plain `DefContent` (no `GBT1` tag).
             let raw_single = cs_ok.generated(member_product(s_one, .Expand)) ?? fail NotFound {}
-            assert decode_generated_batch(blood_core.unpacked<blood_core.DefContent>(raw_single.view_of())?)? is .None
+            assert decode_generated_batch(luce_core.unpacked<luce_core.DefContent>(raw_single.view_of())?)? is .None
 
             // Failure-closed invalid/missing outputs.
             let p_miss = ids.get_cloned("Patch_for_Missing") ?? fail NotFound {}
@@ -365,11 +365,11 @@ test "K2 DerivePlan.Items expands, contracts, checks companions, default output,
                 member_product(p_noout, .Expand),
                 member_product(p_emit, .Expand),
             ])
-            q_bad.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
-            let cs_bad = QuerySession.inspect(blood.store_v2.recover_tip("/store")?, q_bad)?
+            q_bad.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
+            let cs_bad = QuerySession.inspect(luce.store_v2.recover_tip("/store")?, q_bad)?
             for bad in [p_miss, p_wrong, p_noout, p_emit] {
                 let bytes = se_issue_bytes(cs_bad.result.issues, bad)?
-                let f = blood_core.unpacked<blood.drive_core.Fault>(bytes.view_of())?
+                let f = luce_core.unpacked<luce.drive_core.Fault>(bytes.view_of())?
                 assert f.stage is .Expand
             }
         }
@@ -380,8 +380,8 @@ test "K2 DerivePlan.Items preserves target type params on forwarded generic comp
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", 15, "app", mut cuts)?
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", 15, "app", mut cuts)?
             let app_src = """
                 ${MULTI_DERIVER_SRC}
                 namespace d;
@@ -416,8 +416,8 @@ test "K2 DerivePlan.Items preserves target type params on forwarded generic comp
                 member_product(c_fwd, .Check),
                 member_product(f_use, .Check),
             ])
-            q.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
-            let cs = QuerySession.inspect(blood.store_v2.recover_tip("/store")?, q)?
+            q.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
+            let cs = QuerySession.inspect(luce.store_v2.recover_tip("/store")?, q)?
             if cs.result.issues.len() != 0 {
                 assert di_fmt_issues(cs.result.issues) == ""
             }
@@ -425,17 +425,17 @@ test "K2 DerivePlan.Items preserves target type params on forwarded generic comp
 
             // The forwarded impl stub carries Wrap's declared type params and WrapPatch<Param(0)> self type.
             let raw_fwd = cs.generated(member_product(c_fwd, .Expand)) ?? fail NotFound {}
-            let fwd_content = blood_core.unpacked<blood_core.DefContent>(raw_fwd.view_of())?
-            let fwd_member = decode_form(blood.store_v2.named("app", "d", "Json_for_WrapPatch"), fwd_content)?
+            let fwd_content = luce_core.unpacked<luce_core.DefContent>(raw_fwd.view_of())?
+            let fwd_member = decode_form(luce.store_v2.named("app", "d", "Json_for_WrapPatch"), fwd_content)?
             let fwd_def = expand_hydrate(fwd_member) ?? fail QueryFault.Invalid
-            let blood.DefKind.Impl { type_params: fwd_tp, self_type: fwd_self, .. } = fwd_def.kind else { assert false; return }
+            let luce.DefKind.Impl { type_params: fwd_tp, self_type: fwd_self, .. } = fwd_def.kind else { assert false; return }
             assert fwd_tp.len() == 1u64
             assert fwd_tp[0].bounds.len() == 1u64
             let mark_id = ids.get_cloned("Mark") ?? fail NotFound {}
             let has_mark = false
             for b in fwd_tp[0].bounds {
                 let std.meta.Def { id: bound_ref } = b.target
-                let blood.DefRef.External { slot: bound_slot } = fwd_def.refs[bound_ref] else { continue }
+                let luce.DefRef.External { slot: bound_slot } = fwd_def.refs[bound_ref] else { continue }
                 if (fwd_member.targets[bound_slot.to_u64()] is .Follow { lineage } && lineage == as_lineage(mark_id)) {
                     has_mark = true
                 }
@@ -444,7 +444,7 @@ test "K2 DerivePlan.Items preserves target type params on forwarded generic comp
             let std.meta.TyNode.Named { def: self_ref, args: self_args } = fwd_def.types[fwd_self.id] else { assert false; return }
             assert self_args.len() == 1u64
             assert fwd_def.types[self_args[0].id] is std.meta.TyNode.Param { index: 0 }
-            let blood.DefRef.External { slot: self_slot } = fwd_def.refs[self_ref.id] else { assert false; return }
+            let luce.DefRef.External { slot: self_slot } = fwd_def.refs[self_ref.id] else { assert false; return }
             assert match fwd_member.targets[self_slot.to_u64()] {
                 .Follow { lineage } => lineage == as_lineage(c_struct)
                 .Pinned { .. } => false
@@ -453,12 +453,12 @@ test "K2 DerivePlan.Items preserves target type params on forwarded generic comp
     }
 }
 
-priv fn di_fn_derived(hash: blood.Hash) -> blood.eval.Derived fails { blood.eval.Gap } {
-    let d = blood.codec.empty_def()
+priv fn di_fn_derived(hash: luce.Hash) -> luce.eval.Derived fails { luce.eval.Gap } {
+    let d = luce.codec.empty_def()
     d.types.push(std.meta.TyNode.Unit)
     d.exprs.push(std.meta.ExprNode.Lit { lit: std.meta.Literal.Unit })
-    d.kind = blood.DefKind.Fn {
-        func: blood.DefFn {
+    d.kind = luce.DefKind.Fn {
+        func: luce.DefFn {
             type_params: [],
             budget: .None,
             todo: .None,
@@ -474,73 +474,73 @@ priv fn di_fn_derived(hash: blood.Hash) -> blood.eval.Derived fails { blood.eval
             always_inline: false,
         },
     }
-    let (names, def) = blood.eval.names_encode_keep(move d, .None, [[]])?
-    blood.eval.Derived { kind: .Fn, hash, def, bytes: [], names }
+    let (names, def) = luce.eval.names_encode_keep(move d, .None, [[]])?
+    luce.eval.Derived { kind: .Fn, hash, def, bytes: [], names }
 }
 
 test "expand_pack_batch accepts service default Fn with companion, refuses non-default trait with ops, and sig_derived_stub skips non-default primary" {
     let (env, def0, edges) = spine_derive_fixture()
     let def_no_def = def0.clone()
     let def_with_def = def0
-    def_no_def.kind = blood.DefKind.Impl { type_params: [], target: std.meta.Def { id: 0u64 }, args: [], self_type: std.meta.Ty { id: 0u64 }, ops: [], derive_site: .Some("app~outs:1:0=2") }
-    def_with_def.kind = blood.DefKind.Impl { type_params: [], target: std.meta.Def { id: 0u64 }, args: [], self_type: std.meta.Ty { id: 0u64 }, ops: [], derive_site: .Some("app~outs:2:0=2") }
-    let raw = blood.Sig {
-        hash: blood.zero_hash()
+    def_no_def.kind = luce.DefKind.Impl { type_params: [], target: std.meta.Def { id: 0u64 }, args: [], self_type: std.meta.Ty { id: 0u64 }, ops: [], derive_site: .Some("app~outs:1:0=2") }
+    def_with_def.kind = luce.DefKind.Impl { type_params: [], target: std.meta.Def { id: 0u64 }, args: [], self_type: std.meta.Ty { id: 0u64 }, ops: [], derive_site: .Some("app~outs:2:0=2") }
+    let raw = luce.Sig {
+        hash: luce.zero_hash()
         generics: []
-        types: blood.Types { nodes: [.Named { slot: blood.SlotPath { slots: [2] }, args: [] }] }
-        node: .Impl { target: blood.SlotPath { slots: [1] }, args: [], self_ty: blood.Ordinal.of(0), ops: [], op_needs: [], op_inline: [] }
+        types: luce.Types { nodes: [.Named { slot: luce.SlotPath { slots: [2] }, args: [] }] }
+        node: .Impl { target: luce.SlotPath { slots: [1] }, args: [], self_ty: luce.Ordinal.of(0), ops: [], op_needs: [], op_inline: [] }
     }
     let kept = sig_derived_stub(def_no_def, env, edges.view_of(), raw.clone())?
     assert match kept.node { .Impl { ops, .. } => ops.len() == 0, _ => false }
     let synth = sig_derived_stub(def_with_def, env, edges.view_of(), raw)?
     assert match synth.node { .Impl { ops, .. } => ops.len() == 1, _ => false }
 
-    let primary_id = blood_core.DefId { hi: 10u64, lo: 1u64 }
-    let comp_lin = blood.ingest.Lineage { hi: 10u64, lo: 2u64 }
-    let snap = blood_core.SnapshotId { root: blood_core.ContentDigest { a: 0, b: 0, c: 0, d: 0 } }
+    let primary_id = luce_core.DefId { hi: 10u64, lo: 1u64 }
+    let comp_lin = luce.ingest.Lineage { hi: 10u64, lo: 2u64 }
+    let snap = luce_core.SnapshotId { root: luce_core.ContentDigest { a: 0, b: 0, c: 0, d: 0 } }
     let stub = MemberInput {
-        name: blood.store_v2.named("app", "d", "Svc_for_Ping")
-        form: blood.ingest.SlotForm { stem: blood.zero_hash(), iface_stem: blood.zero_hash(), canon: [], uses: [], slots: [] }
+        name: luce.store_v2.named("app", "d", "Svc_for_Ping")
+        form: luce.ingest.SlotForm { stem: luce.zero_hash(), iface_stem: luce.zero_hash(), canon: [], uses: [], slots: [] }
         visibility: .Public
         trust: .User
         sidecar: FormSidecar { owner: .Marker, kinds: [.Follow] }
         targets: [.Follow { lineage: comp_lin }]
     }
-    let ps = blood.ingest.PrimaryOutputsSite { total: 2u64, companions: [(0u64, 0u64)] }
-    let tr_empty = blood.codec.empty_def()
-    tr_empty.kind = blood.DefKind.Trait { origin: [0u8; 16], type_params: [], ops: [], deriver_fn: .None, attrs: .None, uses: [], outputs: [], forward_derives: [] }
-    let outs: Vec<blood.DeriveOutSpec> = [
-        blood.DeriveOutSpec.Named { kind: .Fn, pattern: "{T}.helper", trait_def: .None },
-        blood.DeriveOutSpec.Default,
+    let ps = luce.ingest.PrimaryOutputsSite { total: 2u64, companions: [(0u64, 0u64)] }
+    let tr_empty = luce.codec.empty_def()
+    tr_empty.kind = luce.DefKind.Trait { origin: [0u8; 16], type_params: [], ops: [], deriver_fn: .None, attrs: .None, uses: [], outputs: [], forward_derives: [] }
+    let outs: Vec<luce.DeriveOutSpec> = [
+        luce.DeriveOutSpec.Named { kind: .Fn, pattern: "{T}.helper", trait_def: .None },
+        luce.DeriveOutSpec.Default,
     ]
-    let batch = blood.eval.DerivedBatch {
+    let batch = luce.eval.DerivedBatch {
         items: [
-            blood.eval.DerivedItem { out_kind: .Fn, name: "Svc_for_Ping", derived: di_fn_derived(blood.Hash { a: 1, b: 0, c: 0, d: 0 })? },
-            blood.eval.DerivedItem { out_kind: .Fn, name: "Ping.helper", derived: di_fn_derived(blood.Hash { a: 2, b: 0, c: 0, d: 0 })? },
+            luce.eval.DerivedItem { out_kind: .Fn, name: "Svc_for_Ping", derived: di_fn_derived(luce.Hash { a: 1, b: 0, c: 0, d: 0 })? },
+            luce.eval.DerivedItem { out_kind: .Fn, name: "Ping.helper", derived: di_fn_derived(luce.Hash { a: 2, b: 0, c: 0, d: 0 })? },
         ],
     }
     let rec = WaveRecorder { at: snap, product: member_product(primary_id, .Expand) }
-    let res = expand_pack_batch(mut rec, primary_id, stub.clone(), [], ps, tr_empty, blood.zero_hash(), blood.zero_hash(), "Ping", .Service, .Some([]), outs, move batch)?
+    let res = expand_pack_batch(mut rec, primary_id, stub.clone(), [], ps, tr_empty, luce.zero_hash(), luce.zero_hash(), "Ping", .Service, .Some([]), outs, move batch)?
     assert res.len() == 1
     let .Ready(packed) = res[0].answer else { assert false; return }
-    let .Some(gb) = decode_generated_batch(blood_core.unpacked<blood_core.DefContent>(packed.view_of())?)? else { assert false; return }
+    let .Some(gb) = decode_generated_batch(luce_core.unpacked<luce_core.DefContent>(packed.view_of())?)? else { assert false; return }
     assert gb.primary is .Some(_) && gb.entries.len() == 1 && gb.entries[0].index == 0u64
 
     // Non-default batch for a trait with ops is refused at Expand.
-    let tr_ops = blood.codec.empty_def()
+    let tr_ops = luce.codec.empty_def()
     tr_ops.types.push(std.meta.TyNode.Unit)
-    tr_ops.kind = blood.DefKind.Trait {
+    tr_ops.kind = luce.DefKind.Trait {
         origin: [0u8; 16], type_params: [],
-        ops: [blood.DefOpSig { name: "m", params: [], ret: std.meta.Ty { id: 0u64 }, errors: [], symbol: .None, variadic_from: .None, private: false }],
+        ops: [luce.DefOpSig { name: "m", params: [], ret: std.meta.Ty { id: 0u64 }, errors: [], symbol: .None, variadic_from: .None, private: false }],
         deriver_fn: .None, attrs: .None, uses: [], outputs: [], forward_derives: [],
     }
-    let ps1 = blood.ingest.PrimaryOutputsSite { total: 1u64, companions: [(0u64, 0u64)] }
-    let outs1: Vec<blood.DeriveOutSpec> = [blood.DeriveOutSpec.Named { kind: .Fn, pattern: "{T}.helper", trait_def: .None }]
-    let batch1 = blood.eval.DerivedBatch {
-        items: [blood.eval.DerivedItem { out_kind: .Fn, name: "Ping.helper", derived: di_fn_derived(blood.Hash { a: 3, b: 0, c: 0, d: 0 })? }],
+    let ps1 = luce.ingest.PrimaryOutputsSite { total: 1u64, companions: [(0u64, 0u64)] }
+    let outs1: Vec<luce.DeriveOutSpec> = [luce.DeriveOutSpec.Named { kind: .Fn, pattern: "{T}.helper", trait_def: .None }]
+    let batch1 = luce.eval.DerivedBatch {
+        items: [luce.eval.DerivedItem { out_kind: .Fn, name: "Ping.helper", derived: di_fn_derived(luce.Hash { a: 3, b: 0, c: 0, d: 0 })? }],
     }
     let rec2 = WaveRecorder { at: snap, product: member_product(primary_id, .Expand) }
-    let res2 = expand_pack_batch(mut rec2, primary_id, stub, [], ps1, tr_ops, blood.zero_hash(), blood.zero_hash(), "Ping", .Type, .None, outs1, move batch1)?
+    let res2 = expand_pack_batch(mut rec2, primary_id, stub, [], ps1, tr_ops, luce.zero_hash(), luce.zero_hash(), "Ping", .Type, .None, outs1, move batch1)?
     assert res2.len() == 1 && res2[0].answer is .Rejected(_)
 }
 
@@ -548,8 +548,8 @@ test "K2 DerivePlan.Items expands and checks Item.Layer for target and external 
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", 12, "app", mut cuts)?
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", 12, "app", mut cuts)?
             let app_src = """
                 namespace d;
                 pub struct V<T> { items: buf<T> }
@@ -661,14 +661,14 @@ test "K2 DerivePlan.Items expands and checks Item.Layer for target and external 
                 member_product(app, .Check),
                 member_product(caller, .Check),
             ])
-            q.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
-            let cs = QuerySession.inspect(blood.store_v2.recover_tip("/store")?, q)?
+            q.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
+            let cs = QuerySession.inspect(luce.store_v2.recover_tip("/store")?, q)?
             if cs.result.issues.len() != 0 {
                 assert di_fmt_issues(cs.result.issues) == ""
             }
             assert cs.result.issues.len() == 0
             let raw = cs.generated(member_product(prim, .Expand)) ?? fail NotFound {}
-            let .Some(gb) = decode_generated_batch(blood_core.unpacked<blood_core.DefContent>(raw.view_of())?)? else { assert false; return }
+            let .Some(gb) = decode_generated_batch(luce_core.unpacked<luce_core.DefContent>(raw.view_of())?)? else { assert false; return }
             assert gb.primary is .None && gb.entries.len() == 2 && gb.entries[0].index == 0u64 && gb.entries[1].index == 1u64
         }
     }
@@ -676,30 +676,30 @@ test "K2 DerivePlan.Items expands and checks Item.Layer for target and external 
 
 test "companion_owner_fold and companion_buckets resolve folded, 3-level, and root owners" {
     let n0 = companion_owner("app", "app.todos.Todos.Routes")
-    assert n0 == blood.store_v2.named("app", "app.todos.Todos", "Routes")
+    assert n0 == luce.store_v2.named("app", "app.todos.Todos", "Routes")
     let .Some(n1) = companion_owner_fold(n0) else { assert false; return }
-    assert n1 == blood.store_v2.named("app", "app.todos", "Todos.Routes")
+    assert n1 == luce.store_v2.named("app", "app.todos", "Todos.Routes")
     let .Some(n2) = companion_owner_fold(n1) else { assert false; return }
-    assert n2 == blood.store_v2.named("app", "app", "todos.Todos.Routes")
+    assert n2 == luce.store_v2.named("app", "app", "todos.Todos.Routes")
     let .Some(n3) = companion_owner_fold(n2) else { assert false; return }
-    assert n3 == blood.store_v2.named("app", "", "app.todos.Todos.Routes")
+    assert n3 == luce.store_v2.named("app", "", "app.todos.Todos.Routes")
     assert companion_owner_fold(n3) is .None
 
     let r0 = companion_owner("app", "Todos.Routes")
-    assert r0 == blood.store_v2.named("app", "Todos", "Routes")
+    assert r0 == luce.store_v2.named("app", "Todos", "Routes")
     let .Some(r1) = companion_owner_fold(r0) else { assert false; return }
-    assert r1 == blood.store_v2.named("app", "", "Todos.Routes")
+    assert r1 == luce.store_v2.named("app", "", "Todos.Routes")
     assert companion_owner_fold(r1) is .None
     assert companion_owner_fold(companion_owner("app", "Todos")) is .None
 
-    let o_routes = blood.check.sn_origin([1u8; 16])
-    let o_sub = blood.check.sn_origin([2u8; 16])
-    let o_root = blood.check.sn_origin([3u8; 16])
+    let o_routes = luce.check.sn_origin([1u8; 16])
+    let o_sub = luce.check.sn_origin([2u8; 16])
+    let o_root = luce.check.sn_origin([3u8; 16])
     let ix = MethodIndex {}
-    ix.owners.insert(blood.store_v2.named("app", "app.todos", "Todos.Routes"), o_routes)
-    ix.owners.insert(blood.store_v2.named("app", "app.todos", "Todos.Sub.Routes"), o_sub)
-    ix.owners.insert(blood.store_v2.named("app", "", "Root.Routes"), o_root)
-    let _ = ix.traits.insert(blood.store_v2.named("app", "app.todos", "Todos.Api"))
+    ix.owners.insert(luce.store_v2.named("app", "app.todos", "Todos.Routes"), o_routes)
+    ix.owners.insert(luce.store_v2.named("app", "app.todos", "Todos.Sub.Routes"), o_sub)
+    ix.owners.insert(luce.store_v2.named("app", "", "Root.Routes"), o_root)
+    let _ = ix.traits.insert(luce.store_v2.named("app", "app.todos", "Todos.Api"))
 
     assert companion_buckets(ix, "app", "app.todos.Todos.Routes", "handle") == [method_bucket("handle", qt_head_digest(ImplHead.from_origin(o_routes))).id()]
     assert companion_buckets(ix, "app", "app.todos.Todos.Sub.Routes", "handle") == [method_bucket("handle", qt_head_digest(ImplHead.from_origin(o_sub))).id()]
@@ -713,8 +713,8 @@ test "K2 dot-method lookup, inherent precedence, priv field access, and reach ex
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", 13, "app", mut cuts)?
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", 13, "app", mut cuts)?
             let app_src = """
                 namespace app.todos;
                 pub struct V<T> { items: buf<T> }
@@ -808,33 +808,33 @@ test "K2 dot-method lookup, inherent precedence, priv field access, and reach ex
                     a + b
                 }
             """
-            let owner = blood.store_v2.recover_tip("/store")?
-            let std_pkg = blood.PkgMeta { id: blood.PackageId.of_root("std"), root: "std", entry: "", trust: .Std, allow_ffi: false }
-            let app_pkg = blood.PkgMeta { id: blood.PackageId.of_root("app"), root: "app", entry: "", trust: .User, allow_ffi: false }
-            let cli_pkg = blood.PkgMeta { id: blood.PackageId.of_root("client"), root: "client", entry: "", trust: .User, allow_ffi: false }
-            let names = Map.new<blood.PackageId, str>()
+            let owner = luce.store_v2.recover_tip("/store")?
+            let std_pkg = luce.PkgMeta { id: luce.PackageId.of_root("std"), root: "std", entry: "", trust: .Std, allow_ffi: false }
+            let app_pkg = luce.PkgMeta { id: luce.PackageId.of_root("app"), root: "app", entry: "", trust: .User, allow_ffi: false }
+            let cli_pkg = luce.PkgMeta { id: luce.PackageId.of_root("client"), root: "client", entry: "", trust: .User, allow_ffi: false }
+            let names = Map.new<luce.PackageId, str>()
             names.insert(std_pkg.id, "std")
             names.insert(app_pkg.id, "app")
             names.insert(cli_pkg.id, "client")
-            let delta = blood.ingest.IngestDelta {
+            let delta = luce.ingest.IngestDelta {
                 pkgs: [std_pkg, app_pkg, cli_pkg]
                 ops: [
-                    .Upsert { unit: blood.ingest.SourceUnit { path: "std/probe.blood", batch: "std", text: LIVE_DERIVER_STD_SRC.clone() } }
-                    .Upsert { unit: blood.ingest.SourceUnit { path: "app/main.blood", batch: "app", text: app_src } }
-                    .Upsert { unit: blood.ingest.SourceUnit { path: "client/main.blood", batch: "client", text: client_src } }
+                    .Upsert { unit: luce.ingest.SourceUnit { path: "std/probe.luce", batch: "std", text: LIVE_DERIVER_STD_SRC.clone() } }
+                    .Upsert { unit: luce.ingest.SourceUnit { path: "app/main.luce", batch: "app", text: app_src } }
+                    .Upsert { unit: luce.ingest.SourceUnit { path: "client/main.luce", batch: "client", text: client_src } }
                 ]
             }
-            let registry: Vec<blood.drive.V2Decl> = []
-            let sites = blood.drive.ImportSites {}
-            let edits = blood.drive.import_query_edits(mut owner, blood.drive.QueryStd {}, delta, .WhenClean, [], 1, names, mut registry, mut sites)?
+            let registry: Vec<luce.drive.V2Decl> = []
+            let sites = luce.drive.ImportSites {}
+            let edits = luce.drive.import_query_edits(mut owner, luce.drive.QueryStd {}, delta, .WhenClean, [], 1, names, mut registry, mut sites)?
             let _ = ingest_k2(mut owner, move edits)?
-            let by_name = Map.new<str, blood_core.DefEntry>()
+            let by_name = Map.new<str, luce_core.DefEntry>()
             let runtime: Vec<RuntimeRoot> = []
             for e in owner.admit_catalog()? {
                 by_name.insert("${e.name.pkg}:${e.name.ns}:${e.name.label}", e.clone())
                 if e.name.ns == "std.rt" {
                     let full = "std.rt.${e.name.label}"
-                    if blood.link.rt_known_helper(full) { runtime.push(RuntimeRoot { name: full, id: e.id }) }
+                    if luce.link.rt_known_helper(full) { runtime.push(RuntimeRoot { name: full, id: e.id }) }
                 }
             }
             owner.publish(mut cuts)?
@@ -856,18 +856,18 @@ test "K2 dot-method lookup, inherent precedence, priv field access, and reach ex
                 member_product(use_r.id, .Check),
                 member_product(ext.id, .Check),
             ])
-            q.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
-            let cs = QuerySession.inspect(blood.store_v2.recover_tip("/store")?, q)?
+            q.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
+            let cs = QuerySession.inspect(luce.store_v2.recover_tip("/store")?, q)?
             if cs.result.issues.len() != 0 {
                 assert di_fmt_issues(cs.result.issues) == ""
             }
             assert cs.result.issues.len() == 0
 
-            let tip = blood.store_v2.recover_tip("/store")?
+            let tip = luce.store_v2.recover_tip("/store")?
             let fence = tip.view().fence()
-            let ping_cell = tip.fetch_input(fence, blood.store_v2.member(ping.id, .Form))?
+            let ping_cell = tip.fetch_input(fence, luce.store_v2.member(ping.id, .Form))?
             let ping_raw = ping_cell.bytes ?? fail NotFound {}
-            let ping_body = decode_answer<blood_core.DefContent>(ping_raw)?
+            let ping_body = decode_answer<luce_core.DefContent>(ping_raw)?
             let (exp, tag, is_derive) = reach_member_exposure(mut tip, fence, ping, ping_body)
             assert exp == .Owner { id: routes.id } && tag is .Some(.Fn) && !is_derive
         }
@@ -878,8 +878,8 @@ test "K2 dotted companion OutKind.Impl emits and resolves per owner without coll
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", 14, "app", mut cuts)?
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", 14, "app", mut cuts)?
             let app_src = """
                 namespace app.todos;
                 pub struct V<T> { items: buf<T> }
@@ -966,30 +966,30 @@ test "K2 dotted companion OutKind.Impl emits and resolves per owner without coll
                     Tagged.tag(a) + a.tag() + Tagged.tag(b) + b.tag()
                 }
             """
-            let owner = blood.store_v2.recover_tip("/store")?
-            let std_pkg = blood.PkgMeta { id: blood.PackageId.of_root("std"), root: "std", entry: "", trust: .Std, allow_ffi: false }
-            let app_pkg = blood.PkgMeta { id: blood.PackageId.of_root("app"), root: "app", entry: "", trust: .User, allow_ffi: false }
-            let names = Map.new<blood.PackageId, str>()
+            let owner = luce.store_v2.recover_tip("/store")?
+            let std_pkg = luce.PkgMeta { id: luce.PackageId.of_root("std"), root: "std", entry: "", trust: .Std, allow_ffi: false }
+            let app_pkg = luce.PkgMeta { id: luce.PackageId.of_root("app"), root: "app", entry: "", trust: .User, allow_ffi: false }
+            let names = Map.new<luce.PackageId, str>()
             names.insert(std_pkg.id, "std")
             names.insert(app_pkg.id, "app")
-            let delta = blood.ingest.IngestDelta {
+            let delta = luce.ingest.IngestDelta {
                 pkgs: [std_pkg, app_pkg]
                 ops: [
-                    .Upsert { unit: blood.ingest.SourceUnit { path: "std/probe.blood", batch: "std", text: LIVE_DERIVER_STD_SRC.clone() } }
-                    .Upsert { unit: blood.ingest.SourceUnit { path: "app/main.blood", batch: "app", text: app_src } }
+                    .Upsert { unit: luce.ingest.SourceUnit { path: "std/probe.luce", batch: "std", text: LIVE_DERIVER_STD_SRC.clone() } }
+                    .Upsert { unit: luce.ingest.SourceUnit { path: "app/main.luce", batch: "app", text: app_src } }
                 ]
             }
-            let registry: Vec<blood.drive.V2Decl> = []
-            let sites = blood.drive.ImportSites {}
-            let edits = blood.drive.import_query_edits(mut owner, blood.drive.QueryStd {}, delta, .WhenClean, [], 1, names, mut registry, mut sites)?
+            let registry: Vec<luce.drive.V2Decl> = []
+            let sites = luce.drive.ImportSites {}
+            let edits = luce.drive.import_query_edits(mut owner, luce.drive.QueryStd {}, delta, .WhenClean, [], 1, names, mut registry, mut sites)?
             let _ = ingest_k2(mut owner, move edits)?
-            let by_name = Map.new<str, blood_core.DefEntry>()
+            let by_name = Map.new<str, luce_core.DefEntry>()
             let runtime: Vec<RuntimeRoot> = []
             for e in owner.admit_catalog()? {
                 by_name.insert("${e.name.pkg}:${e.name.ns}:${e.name.label}", e.clone())
                 if e.name.ns == "std.rt" {
                     let full = "std.rt.${e.name.label}"
-                    if blood.link.rt_known_helper(full) { runtime.push(RuntimeRoot { name: full, id: e.id }) }
+                    if luce.link.rt_known_helper(full) { runtime.push(RuntimeRoot { name: full, id: e.id }) }
                 }
             }
             owner.publish(mut cuts)?
@@ -1013,8 +1013,8 @@ test "K2 dotted companion OutKind.Impl emits and resolves per owner without coll
                 member_product(p_impl.id, .Check),
                 member_product(use_t.id, .Check),
             ])
-            q.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
-            let cs = QuerySession.inspect(blood.store_v2.recover_tip("/store")?, q)?
+            q.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
+            let cs = QuerySession.inspect(luce.store_v2.recover_tip("/store")?, q)?
             if cs.result.issues.len() != 0 {
                 assert di_fmt_issues(cs.result.issues) == ""
             }
@@ -1022,9 +1022,9 @@ test "K2 dotted companion OutKind.Impl emits and resolves per owner without coll
 
             // Inspect each expanded impl batch entry to confirm distinct targets (t_routes vs p_routes) and bodies (42 vs 99).
             let raw_t = cs.generated(member_product(t_prim.id, .Expand)) ?? fail NotFound {}
-            let .Some(bt) = decode_generated_batch(blood_core.unpacked<blood_core.DefContent>(raw_t.view_of())?)? else { assert false; return }
+            let .Some(bt) = decode_generated_batch(luce_core.unpacked<luce_core.DefContent>(raw_t.view_of())?)? else { assert false; return }
             let raw_p = cs.generated(member_product(p_prim.id, .Expand)) ?? fail NotFound {}
-            let .Some(bp) = decode_generated_batch(blood_core.unpacked<blood_core.DefContent>(raw_p.view_of())?)? else { assert false; return }
+            let .Some(bp) = decode_generated_batch(luce_core.unpacked<luce_core.DefContent>(raw_p.view_of())?)? else { assert false; return }
             assert bt.primary is .None && bt.entries.len() == 2 && bt.entries[1].index == 1u64
             assert bp.primary is .None && bp.entries.len() == 2 && bp.entries[1].index == 1u64
             let mt = decode_form(t_impl.name.clone(), bt.entries[1].content.clone())?
@@ -1033,8 +1033,8 @@ test "K2 dotted companion OutKind.Impl emits and resolves per owner without coll
             assert bp.entries[1].content.slots.contains(p_routes.id) && !bp.entries[1].content.slots.contains(t_routes.id)
             let .Some(dt) = expand_hydrate(mt) else { assert false; return }
             let .Some(dp) = expand_hydrate(mp) else { assert false; return }
-            assert dt.kind is blood.DefKind.Impl { ops: to, .. } && to.len() == 1 && dt.exprs[to[0].func.body.id] is std.meta.ExprNode.Lit { lit: std.meta.Literal.U64 { value: 42u64 } }
-            assert dp.kind is blood.DefKind.Impl { ops: po, .. } && po.len() == 1 && dp.exprs[po[0].func.body.id] is std.meta.ExprNode.Lit { lit: std.meta.Literal.U64 { value: 99u64 } }
+            assert dt.kind is luce.DefKind.Impl { ops: to, .. } && to.len() == 1 && dt.exprs[to[0].func.body.id] is std.meta.ExprNode.Lit { lit: std.meta.Literal.U64 { value: 42u64 } }
+            assert dp.kind is luce.DefKind.Impl { ops: po, .. } && po.len() == 1 && dp.exprs[po[0].func.body.id] is std.meta.ExprNode.Lit { lit: std.meta.Literal.U64 { value: 99u64 } }
         }
     }
 }
@@ -1121,14 +1121,14 @@ priv fn di_priv_svc_plain(ver: u64, body: u64) -> str {
     "namespace d; priv trait PrivMeta {} @PrivMeta(ver: $ver) priv service S { fn ping() -> u64 { ${body}u64 } }"
 }
 
-priv fn di_load_member(mut o: blood.store_v2.Session, id: blood_core.DefId, label: str) -> MemberInput needs { std.sys.Fs } fails { QueryFault, blood_core.ReadFault } {
-    let raw = fetch_input(mut o, CacheStamp.of(o).fence, blood.store_v2.member(id, .Form))?
-    let content = decode_answer<blood_core.DefContent>(raw.bytes ?? fail QueryFault.Invalid) ?? fail QueryFault.Invalid
-    decode_form(blood.store_v2.named("app", "d", label), content)?
+priv fn di_load_member(mut o: luce.store_v2.Session, id: luce_core.DefId, label: str) -> MemberInput needs { std.sys.Fs } fails { QueryFault, luce_core.ReadFault } {
+    let raw = fetch_input(mut o, CacheStamp.of(o).fence, luce.store_v2.member(id, .Form))?
+    let content = decode_answer<luce_core.DefContent>(raw.bytes ?? fail QueryFault.Invalid) ?? fail QueryFault.Invalid
+    decode_form(luce.store_v2.named("app", "d", label), content)?
 }
 
-priv fn di_assert_iface_attr_ref(member: MemberInput, def: blood.Def, r: std.meta.Def, want_id: blood_core.DefId) {
-    let blood.DefRef.External { slot } = def.refs[r.id] else { assert false; return }
+priv fn di_assert_iface_attr_ref(member: MemberInput, def: luce.Def, r: std.meta.Def, want_id: luce_core.DefId) {
+    let luce.DefRef.External { slot } = def.refs[r.id] else { assert false; return }
     let idx = slot.to_u64()
     assert member.form.slots[idx].iface && !member.form.slots[idx].body
     assert match member.targets[idx] {
@@ -1137,27 +1137,27 @@ priv fn di_assert_iface_attr_ref(member: MemberInput, def: blood.Def, r: std.met
     }
 }
 
-priv fn di_import_app_units(store: str, units: Vec<(str, str, str)>) -> (blood.store_v2.Session, Map<str, blood_core.DefId>) needs { std.sys.Fs, std.sys.Process } fails { QueryFault, blood.store_v2.DiskFault, std.sys.IoError, blood.drive.ImportFault } {
-    let cuts = blood.store_v2.Cuts {}
-    blood.store_v2.initialize(store, 14, "app", mut cuts)?
-    let owner = blood.store_v2.recover_tip(store)?
-    let pkgs: Vec<blood.PkgMeta> = []
-    let names = Map.new<blood.PackageId, str>()
-    let ops: Vec<blood.ingest.DeltaOp> = []
+priv fn di_import_app_units(store: str, units: Vec<(str, str, str)>) -> (luce.store_v2.Session, Map<str, luce_core.DefId>) needs { std.sys.Fs, std.sys.Process } fails { QueryFault, luce.store_v2.DiskFault, std.sys.IoError, luce.drive.ImportFault } {
+    let cuts = luce.store_v2.Cuts {}
+    luce.store_v2.initialize(store, 14, "app", mut cuts)?
+    let owner = luce.store_v2.recover_tip(store)?
+    let pkgs: Vec<luce.PkgMeta> = []
+    let names = Map.new<luce.PackageId, str>()
+    let ops: Vec<luce.ingest.DeltaOp> = []
     for (path, batch, text) in units {
-        let pid = blood.PackageId.of_root(batch)
+        let pid = luce.PackageId.of_root(batch)
         if names.index_of_opt(pid) is .None {
-            pkgs.push(blood.PkgMeta { id: pid, root: batch.clone(), entry: "", trust: .User, allow_ffi: false })
+            pkgs.push(luce.PkgMeta { id: pid, root: batch.clone(), entry: "", trust: .User, allow_ffi: false })
             names.insert(pid, batch.clone())
         }
-        ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: path.clone(), batch: batch.clone(), text: text.clone() } })
+        ops.push(.Upsert { unit: luce.ingest.SourceUnit { path: path.clone(), batch: batch.clone(), text: text.clone() } })
     }
-    let delta = blood.ingest.IngestDelta { pkgs, ops }
-    let registry: Vec<blood.drive.V2Decl> = []
-    let sites = blood.drive.ImportSites {}
-    let edits = blood.drive.import_query_edits(mut owner, blood.drive.QueryStd {}, delta, .WhenClean, [], 1, names, mut registry, mut sites)?
+    let delta = luce.ingest.IngestDelta { pkgs, ops }
+    let registry: Vec<luce.drive.V2Decl> = []
+    let sites = luce.drive.ImportSites {}
+    let edits = luce.drive.import_query_edits(mut owner, luce.drive.QueryStd {}, delta, .WhenClean, [], 1, names, mut registry, mut sites)?
     let _ = ingest_k2(mut owner, move edits)?
-    let ids = Map.new<str, blood_core.DefId>()
+    let ids = Map.new<str, luce_core.DefId>()
     for e in owner.admit_catalog()? { ids.insert(e.name.label.clone(), e.id) }
     owner.publish(mut cuts)?
     (owner, ids)
@@ -1167,8 +1167,8 @@ test "K2 DerivePlan.Items reads DefShape.Service.attrs on service with default o
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", 12, "app", mut cuts)?
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", 12, "app", mut cuts)?
             let app_src = di_service_attr_src("Todos", 1u64, """
                 @derive(ServeApi)
                 @ApiMeta(ver: 42, on_err: hook)
@@ -1185,8 +1185,8 @@ test "K2 DerivePlan.Items reads DefShape.Service.attrs on service with default o
                 member_product(prim, .Check),
                 member_product(client, .Check),
             ])
-            q.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
-            let cs = QuerySession.inspect(blood.store_v2.recover_tip("/store")?, q)?
+            q.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
+            let cs = QuerySession.inspect(luce.store_v2.recover_tip("/store")?, q)?
             if cs.result.issues.len() != 0 {
                 assert di_fmt_issues(cs.result.issues) == ""
             }
@@ -1199,8 +1199,8 @@ test "K2 qv2_private and DerivePlan.Items preserve DefShape.Service.attrs on pri
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", 13, "app", mut cuts)?
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", 13, "app", mut cuts)?
             let app_src = di_service_attr_src("SecretTodos", 2u64, """
                 priv trait PrivMeta {}
                 priv fn priv_hook() -> u64 { 0u64 }
@@ -1215,12 +1215,12 @@ test "K2 qv2_private and DerivePlan.Items preserve DefShape.Service.attrs on pri
             """)
             let (ids, runtime) = se_import_derive(LIVE_DERIVER_STD_SRC, app_src)?
             let svc_id = ids.get_cloned("SecretTodos") ?? fail NotFound {}
-            let owner = blood.store_v2.recover_tip("/store")?
+            let owner = luce.store_v2.recover_tip("/store")?
             let member = di_load_member(mut owner, svc_id, "SecretTodos")?
             assert member.visibility is .Private
             let def = expand_hydrate(member) ?? fail QueryFault.Invalid
-            let blood.DefKind.Service { origin, attrs, defaults, .. } = def.kind else { assert false; return }
-            assert origin == blood.resolve.origin("app:d", "SecretTodos", 1u32)
+            let luce.DefKind.Service { origin, attrs, defaults, .. } = def.kind else { assert false; return }
+            assert origin == luce.resolve.origin("app:d", "SecretTodos", 1u32)
             assert defaults is .Some && attrs.len() == 2
             di_assert_iface_attr_ref(member, def, attrs[0].owner, ids.get_cloned("ApiMeta") ?? fail NotFound {})
             let std.meta.AttrValue.Fn { def: hook_ref } = attrs[0].args[1].value else { assert false; return }
@@ -1239,37 +1239,37 @@ test "K2 qv2_private and DerivePlan.Items preserve DefShape.Service.attrs on pri
                 member_product(prim, .Check),
                 member_product(client, .Check),
             ])
-            q.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
-            let cs = QuerySession.inspect(blood.store_v2.recover_tip("/store")?, q)?
+            q.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
+            let cs = QuerySession.inspect(luce.store_v2.recover_tip("/store")?, q)?
             if cs.result.issues.len() != 0 {
                 assert di_fmt_issues(cs.result.issues) == ""
             }
             assert cs.result.issues.len() == 0
 
             // `iface_stem` tracks header attrs (not default op body), and private attr owners stay file-local across packages.
-            let (o1, i1) = di_import_app_units("/s1", [("app/a.blood", "app", di_priv_svc_plain(1, 10))])?
-            let (o2, i2) = di_import_app_units("/s2", [("app/a.blood", "app", di_priv_svc_plain(1, 20))])?
-            let (o3, i3) = di_import_app_units("/s3", [("app/a.blood", "app", di_priv_svc_plain(2, 10))])?
+            let (o1, i1) = di_import_app_units("/s1", [("app/a.luce", "app", di_priv_svc_plain(1, 10))])?
+            let (o2, i2) = di_import_app_units("/s2", [("app/a.luce", "app", di_priv_svc_plain(1, 20))])?
+            let (o3, i3) = di_import_app_units("/s3", [("app/a.luce", "app", di_priv_svc_plain(2, 10))])?
             let st1 = di_load_member(mut o1, i1.get_cloned("S") ?? fail NotFound {}, "S")?.form.iface_stem
             let st2 = di_load_member(mut o2, i2.get_cloned("S") ?? fail NotFound {}, "S")?.form.iface_stem
             let st3 = di_load_member(mut o3, i3.get_cloned("S") ?? fail NotFound {}, "S")?.form.iface_stem
-            assert !st1.eq(blood.zero_hash()) && st1.eq(st2) && !st1.eq(st3)
+            assert !st1.eq(luce.zero_hash()) && st1.eq(st2) && !st1.eq(st3)
             let _ = di_import_app_units("/s4_ok", [
-                ("app/a.blood", "app", "namespace d; pub trait PubMeta {}"),
-                ("other/b.blood", "other", "namespace other; @d.PubMeta priv service Ok { fn ping(); }"),
+                ("app/a.luce", "app", "namespace d; pub trait PubMeta {}"),
+                ("other/b.luce", "other", "namespace other; @d.PubMeta priv service Ok { fn ping(); }"),
             ])?
             let leaked = try {
                 let _ = di_import_app_units("/s4", [
-                    ("app/a.blood", "app", "namespace d; priv trait PrivMeta {}"),
-                    ("other/b.blood", "other", "namespace other; @d.PrivMeta priv service Leak { fn ping(); }"),
+                    ("app/a.luce", "app", "namespace d; priv trait PrivMeta {}"),
+                    ("other/b.luce", "other", "namespace other; @d.PrivMeta priv service Leak { fn ping(); }"),
                 ])?
                 false
             } catch {
-                blood.drive.ImportFault.Rejected(faults) => faults.len() == 1
-                    && faults[0].path == "other/b.blood"
+                luce.drive.ImportFault.Rejected(faults) => faults.len() == 1
+                    && faults[0].path == "other/b.luce"
                     && faults[0].diags.len() == 1
-                    && faults[0].diags[0].code is blood.Code.UnboundName
-                blood.drive.ImportFault.Duplicate(_) | blood.drive.ImportFault.Query(_) | blood.drive.ImportFault.Malformed(_) => false
+                    && faults[0].diags[0].code is luce.Code.UnboundName
+                luce.drive.ImportFault.Duplicate(_) | luce.drive.ImportFault.Query(_) | luce.drive.ImportFault.Malformed(_) => false
                 _ => ?
             }
             assert leaked
@@ -1277,14 +1277,14 @@ test "K2 qv2_private and DerivePlan.Items preserve DefShape.Service.attrs on pri
             // K2 import rejects self-referential header attrs on both `pub` and `priv` services
             // while allowing a same-short-name attribute in another package (or qualified `pub` owner).
             let self_cases: Vec<(str, Vec<(str, str, str)>)> = [
-                ("/s5_pub", [("app/a.blood", "app", "namespace d; @S pub service S { fn ping(); }")]),
-                ("/s5_pubq", [("app/a.blood", "app", "namespace d; @d.S pub service S { fn ping(); }")]),
-                ("/s5_priv", [("app/a.blood", "app", "namespace d; @PS priv service PS { fn ping(); }")]),
-                ("/s5_privq", [("app/a.blood", "app", "namespace d; @d.PS priv service PS { fn ping(); }")]),
-                ("/s5_dot", [("app/a.blood", "app", "namespace d; pub struct Foo {} @Foo.PS priv service Foo.PS { fn ping(); }")]),
+                ("/s5_pub", [("app/a.luce", "app", "namespace d; @S pub service S { fn ping(); }")]),
+                ("/s5_pubq", [("app/a.luce", "app", "namespace d; @d.S pub service S { fn ping(); }")]),
+                ("/s5_priv", [("app/a.luce", "app", "namespace d; @PS priv service PS { fn ping(); }")]),
+                ("/s5_privq", [("app/a.luce", "app", "namespace d; @d.PS priv service PS { fn ping(); }")]),
+                ("/s5_dot", [("app/a.luce", "app", "namespace d; pub struct Foo {} @Foo.PS priv service Foo.PS { fn ping(); }")]),
                 ("/s5_shad", [
-                    ("b/b.blood", "b", "namespace shared; pub trait PS {}"),
-                    ("a/a.blood", "a", "namespace shared; @PS priv service PS { fn ping(); }"),
+                    ("b/b.luce", "b", "namespace shared; pub trait PS {}"),
+                    ("a/a.luce", "a", "namespace shared; @PS priv service PS { fn ping(); }"),
                 ]),
             ]
             for (store, units) in self_cases {
@@ -1292,26 +1292,26 @@ test "K2 qv2_private and DerivePlan.Items preserve DefShape.Service.attrs on pri
                     let _ = di_import_app_units(store, units)?
                     false
                 } catch {
-                    blood.drive.ImportFault.Rejected(faults) => faults.len() == 1
+                    luce.drive.ImportFault.Rejected(faults) => faults.len() == 1
                         && faults[0].diags.len() == 1
-                        && faults[0].diags[0].code is blood.Code.UnsupportedType
+                        && faults[0].diags[0].code is luce.Code.UnsupportedType
                         && faults[0].diags[0].args.len() == 1
                         && match faults[0].diags[0].args[0] {
-                            blood.DiagArg.Word { text } => text.contains("cannot name the enclosing definition")
+                            luce.DiagArg.Word { text } => text.contains("cannot name the enclosing definition")
                             _ => false
                         }
-                    blood.drive.ImportFault.Duplicate(_) | blood.drive.ImportFault.Query(_) | blood.drive.ImportFault.Malformed(_) => false
+                    luce.drive.ImportFault.Duplicate(_) | luce.drive.ImportFault.Query(_) | luce.drive.ImportFault.Malformed(_) => false
                     _ => ?
                 }
                 assert rejected_self
             }
             let _ = di_import_app_units("/s6_cross", [
-                ("b/b.blood", "b", "namespace b; pub trait PS {}"),
-                ("a/a.blood", "a", "namespace a; @b.PS priv service PS { fn ping(); }"),
+                ("b/b.luce", "b", "namespace b; pub trait PS {}"),
+                ("a/a.luce", "a", "namespace a; @b.PS priv service PS { fn ping(); }"),
             ])?
             let _ = di_import_app_units("/s6_shad_ok", [
-                ("b/b.blood", "b", "namespace shared; pub trait PS {}"),
-                ("a/a.blood", "a", "namespace shared; @shared.PS priv service PS { fn ping(); }"),
+                ("b/b.luce", "b", "namespace shared; pub trait PS {}"),
+                ("a/a.luce", "a", "namespace shared; @shared.PS priv service PS { fn ping(); }"),
             ])?
         }
     }
@@ -1394,8 +1394,8 @@ test "K2 DerivePlan.Items expands Item.Const and checks and bakes generated cons
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", 14, "app", mut cuts)?
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", 14, "app", mut cuts)?
             let app_src = """
                 ${CONST_DERIVER_SRC}
                 namespace d;
@@ -1438,8 +1438,8 @@ test "K2 DerivePlan.Items expands Item.Const and checks and bakes generated cons
                 member_product(runtime_proto, .Check),
                 member_product(runtime_desc, .Check),
             ])
-            q.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
-            let cs = QuerySession.inspect(blood.store_v2.recover_tip("/store")?, q)?
+            q.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
+            let cs = QuerySession.inspect(luce.store_v2.recover_tip("/store")?, q)?
             if cs.result.issues.len() != 0 {
                 assert di_fmt_issues(cs.result.issues) == ""
             }
@@ -1451,42 +1451,42 @@ test "K2 DerivePlan.Items expands Item.Const and checks and bakes generated cons
     }
 }
 
-priv fn di_fn_u64_derived(hash: blood.Hash, val: u64) -> blood.eval.Derived fails { blood.eval.Gap } {
-    let d = blood.codec.empty_def()
+priv fn di_fn_u64_derived(hash: luce.Hash, val: u64) -> luce.eval.Derived fails { luce.eval.Gap } {
+    let d = luce.codec.empty_def()
     d.types.push(std.meta.TyNode.Scalar { kind: .U64 })
     d.exprs.push(std.meta.ExprNode.Lit { lit: std.meta.Literal.U64 { value: val } })
-    d.kind = blood.DefKind.Fn {
-        func: blood.DefFn {
+    d.kind = luce.DefKind.Fn {
+        func: luce.DefFn {
             type_params: [], budget: .None, todo: .None, params: [],
             ret: std.meta.Ty { id: 0u64 }, from_clause: std.meta.FromClause { rows: [] },
             errors: [], services: [], pre: [], post: [],
             body: std.meta.Expr { id: 0u64 }, overflow: .Default, always_inline: false,
         },
     }
-    let (names, def) = blood.eval.names_encode_keep(move d, .None, [[]])?
-    blood.eval.Derived { kind: .Fn, hash, def, bytes: [], names }
+    let (names, def) = luce.eval.names_encode_keep(move d, .None, [[]])?
+    luce.eval.Derived { kind: .Fn, hash, def, bytes: [], names }
 }
 
-priv fn di_impl_default_derived(hash: blood.Hash, trait_h: blood.Hash, target_h: blood.Hash) -> blood.eval.Derived fails { blood.eval.Gap } {
-    let d = blood.codec.empty_def()
-    d.slots.push(blood.Slot { target: trait_h, iface: true, body: false, calls: false })
-    d.slots.push(blood.Slot { target: target_h, iface: true, body: false, calls: false })
-    d.refs.push(blood.DefRef.External { slot: 0u16 })
-    d.refs.push(blood.DefRef.External { slot: 1u16 })
+priv fn di_impl_default_derived(hash: luce.Hash, trait_h: luce.Hash, target_h: luce.Hash) -> luce.eval.Derived fails { luce.eval.Gap } {
+    let d = luce.codec.empty_def()
+    d.slots.push(luce.Slot { target: trait_h, iface: true, body: false, calls: false })
+    d.slots.push(luce.Slot { target: target_h, iface: true, body: false, calls: false })
+    d.refs.push(luce.DefRef.External { slot: 0u16 })
+    d.refs.push(luce.DefRef.External { slot: 1u16 })
     d.types.push(std.meta.TyNode.Named { def: std.meta.Def { id: 1u64 }, args: [] })
-    d.kind = blood.DefKind.Impl {
+    d.kind = luce.DefKind.Impl {
         type_params: [], target: std.meta.Def { id: 0u64 }, args: [],
         self_type: std.meta.Ty { id: 0u64 }, ops: [], derive_site: .None,
     }
-    let (names, def) = blood.eval.names_encode_keep(move d, .None, [])?
-    blood.eval.Derived { kind: .Impl, hash, def, bytes: [], names }
+    let (names, def) = luce.eval.names_encode_keep(move d, .None, [])?
+    luce.eval.Derived { kind: .Impl, hash, def, bytes: [], names }
 }
 
-priv fn di_entry_u64(label: str, content: blood_core.DefContent) -> Option<u64> {
-    let .Some(m) = (try decode_form(blood.store_v2.named("app", "d", label), content)).ok() else { return .None }
+priv fn di_entry_u64(label: str, content: luce_core.DefContent) -> Option<u64> {
+    let .Some(m) = (try decode_form(luce.store_v2.named("app", "d", label), content)).ok() else { return .None }
     let .Some(d) = expand_hydrate(m) else { return .None }
     match d.kind {
-        blood.DefKind.Fn { func } => match d.exprs[func.body.id] {
+        luce.DefKind.Fn { func } => match d.exprs[func.body.id] {
             std.meta.ExprNode.Lit { lit: std.meta.Literal.U64 { value } } => .Some(value)
             _ => .None
         }
@@ -1495,60 +1495,60 @@ priv fn di_entry_u64(label: str, content: blood_core.DefContent) -> Option<u64> 
 }
 
 priv fn di_fault_contains(bytes: [u8], needle: str) -> bool {
-    let .Some(f) = (try blood_core.unpacked<blood.drive_core.Fault>(bytes)).ok() else { return false }
-    let blood.drive.Why.Rejected { diags } = f.why else { return false }
+    let .Some(f) = (try luce_core.unpacked<luce.drive_core.Fault>(bytes)).ok() else { return false }
+    let luce.drive.Why.Rejected { diags } = f.why else { return false }
     for dg in diags {
         for a in dg.args {
-            if a is blood.DiagArg.Word { text } && text.contains(needle) { return true }
+            if a is luce.DiagArg.Word { text } && text.contains(needle) { return true }
         }
     }
     false
 }
 
 test "expand_pack_batch maps per-op {op} outputs by flat index, handles 0-op service, and rejects mismatched total" {
-    let primary_id = blood_core.DefId { hi: 20u64, lo: 1u64 }
-    let trait_h = blood.Hash { a: 7, b: 0, c: 0, d: 0 }
-    let target_h = blood.Hash { a: 8, b: 0, c: 0, d: 0 }
-    let c0 = blood.ingest.Lineage { hi: 20u64, lo: 2u64 }
-    let c1 = blood.ingest.Lineage { hi: 20u64, lo: 3u64 }
-    let c2 = blood.ingest.Lineage { hi: 20u64, lo: 4u64 }
-    let snap = blood_core.SnapshotId { root: blood_core.ContentDigest { a: 0, b: 0, c: 0, d: 0 } }
+    let primary_id = luce_core.DefId { hi: 20u64, lo: 1u64 }
+    let trait_h = luce.Hash { a: 7, b: 0, c: 0, d: 0 }
+    let target_h = luce.Hash { a: 8, b: 0, c: 0, d: 0 }
+    let c0 = luce.ingest.Lineage { hi: 20u64, lo: 2u64 }
+    let c1 = luce.ingest.Lineage { hi: 20u64, lo: 3u64 }
+    let c2 = luce.ingest.Lineage { hi: 20u64, lo: 4u64 }
+    let snap = luce_core.SnapshotId { root: luce_core.ContentDigest { a: 0, b: 0, c: 0, d: 0 } }
     let stub = MemberInput {
-        name: blood.store_v2.named("app", "d", "Api_for_Todos")
-        form: blood.ingest.SlotForm { stem: blood.zero_hash(), iface_stem: blood.zero_hash(), canon: [], uses: [], slots: [] }
+        name: luce.store_v2.named("app", "d", "Api_for_Todos")
+        form: luce.ingest.SlotForm { stem: luce.zero_hash(), iface_stem: luce.zero_hash(), canon: [], uses: [], slots: [] }
         visibility: .Public
         trust: .User
         sidecar: FormSidecar { owner: .Marker, kinds: [.Follow, .Follow, .Follow] }
         targets: [.Follow { lineage: c0 }, .Follow { lineage: c1 }, .Follow { lineage: c2 }]
     }
-    let tr = blood.codec.empty_def()
-    tr.kind = blood.DefKind.Trait { origin: [0u8; 16], type_params: [], ops: [], deriver_fn: .None, attrs: .None, uses: [], outputs: [], forward_derives: [] }
-    let outs: Vec<blood.DeriveOutSpec> = [
-        blood.DeriveOutSpec.Named { kind: .Fn, pattern: "{T}.Client.{op}", trait_def: .None },
-        blood.DeriveOutSpec.Default,
-        blood.DeriveOutSpec.Named { kind: .Fn, pattern: "{T}.Url.of", trait_def: .None },
+    let tr = luce.codec.empty_def()
+    tr.kind = luce.DefKind.Trait { origin: [0u8; 16], type_params: [], ops: [], deriver_fn: .None, attrs: .None, uses: [], outputs: [], forward_derives: [] }
+    let outs: Vec<luce.DeriveOutSpec> = [
+        luce.DeriveOutSpec.Named { kind: .Fn, pattern: "{T}.Client.{op}", trait_def: .None },
+        luce.DeriveOutSpec.Default,
+        luce.DeriveOutSpec.Named { kind: .Fn, pattern: "{T}.Url.of", trait_def: .None },
     ]
-    let ps = blood.ingest.PrimaryOutputsSite { total: 4u64, companions: [(0u64, 0u64), (1u64, 1u64), (3u64, 2u64)] }
-    let batch = blood.eval.DerivedBatch {
+    let ps = luce.ingest.PrimaryOutputsSite { total: 4u64, companions: [(0u64, 0u64), (1u64, 1u64), (3u64, 2u64)] }
+    let batch = luce.eval.DerivedBatch {
         items: [
-            blood.eval.DerivedItem { out_kind: .Fn, name: "Todos.Client.get", derived: di_fn_u64_derived(blood.Hash { a: 11, b: 0, c: 0, d: 0 }, 22u64)? },
-            blood.eval.DerivedItem { out_kind: .Impl, name: "Api_for_Todos", derived: di_impl_default_derived(blood.Hash { a: 12, b: 0, c: 0, d: 0 }, trait_h, target_h)? },
-            blood.eval.DerivedItem { out_kind: .Fn, name: "Todos.Url.of", derived: di_fn_u64_derived(blood.Hash { a: 13, b: 0, c: 0, d: 0 }, 33u64)? },
-            blood.eval.DerivedItem { out_kind: .Fn, name: "Todos.Client.list", derived: di_fn_u64_derived(blood.Hash { a: 10, b: 0, c: 0, d: 0 }, 11u64)? },
+            luce.eval.DerivedItem { out_kind: .Fn, name: "Todos.Client.get", derived: di_fn_u64_derived(luce.Hash { a: 11, b: 0, c: 0, d: 0 }, 22u64)? },
+            luce.eval.DerivedItem { out_kind: .Impl, name: "Api_for_Todos", derived: di_impl_default_derived(luce.Hash { a: 12, b: 0, c: 0, d: 0 }, trait_h, target_h)? },
+            luce.eval.DerivedItem { out_kind: .Fn, name: "Todos.Url.of", derived: di_fn_u64_derived(luce.Hash { a: 13, b: 0, c: 0, d: 0 }, 33u64)? },
+            luce.eval.DerivedItem { out_kind: .Fn, name: "Todos.Client.list", derived: di_fn_u64_derived(luce.Hash { a: 10, b: 0, c: 0, d: 0 }, 11u64)? },
         ],
     }
     let rec = WaveRecorder { at: snap, product: member_product(primary_id, .Expand) }
     let res = expand_pack_batch(mut rec, primary_id, stub.clone(), [], ps, tr.clone(), trait_h, target_h, "Todos", .Service, .Some(["list", "get"]), outs.clone(), batch.clone())?
     assert res.len() == 1
     let .Ready(packed) = res[0].answer else { assert false; return }
-    let .Some(gb) = decode_generated_batch(blood_core.unpacked<blood_core.DefContent>(packed.view_of())?)? else { assert false; return }
+    let .Some(gb) = decode_generated_batch(luce_core.unpacked<luce_core.DefContent>(packed.view_of())?)? else { assert false; return }
     assert gb.primary is .Some(_) && gb.entries.len() == 3
         && gb.entries[0].index == 0u64 && di_entry_u64("Todos.Client.list", gb.entries[0].content) == .Some(11u64)
         && gb.entries[1].index == 1u64 && di_entry_u64("Todos.Client.get", gb.entries[1].content) == .Some(22u64)
         && gb.entries[2].index == 3u64 && di_entry_u64("Todos.Url.of", gb.entries[2].content) == .Some(33u64)
 
     // Count mismatch between planned ps.total and resolved expanded count is rejected even for a valid 4-item batch.
-    let bad_ps = blood.ingest.PrimaryOutputsSite { total: 3u64, companions: [(0u64, 0u64), (1u64, 1u64), (3u64, 2u64)] }
+    let bad_ps = luce.ingest.PrimaryOutputsSite { total: 3u64, companions: [(0u64, 0u64), (1u64, 1u64), (3u64, 2u64)] }
     let rec_bad = WaveRecorder { at: snap, product: member_product(primary_id, .Expand) }
     let res_bad = expand_pack_batch(mut rec_bad, primary_id, stub.clone(), [], bad_ps, tr.clone(), trait_h, target_h, "Todos", .Service, .Some(["list", "get"]), outs, move batch)?
     assert res_bad.len() == 1
@@ -1556,13 +1556,13 @@ test "expand_pack_batch maps per-op {op} outputs by flat index, handles 0-op ser
     assert di_fault_contains(bad_fault.view_of(), "expanded @deriver output count mismatch")
 
     // 0-op service with only `{op}` output produces an empty GeneratedBatch.
-    let only_op: Vec<blood.DeriveOutSpec> = [blood.DeriveOutSpec.Named { kind: .Fn, pattern: "{T}.Client.{op}", trait_def: .None }]
-    let ps0 = blood.ingest.PrimaryOutputsSite { total: 0u64, companions: [] }
+    let only_op: Vec<luce.DeriveOutSpec> = [luce.DeriveOutSpec.Named { kind: .Fn, pattern: "{T}.Client.{op}", trait_def: .None }]
+    let ps0 = luce.ingest.PrimaryOutputsSite { total: 0u64, companions: [] }
     let rec0 = WaveRecorder { at: snap, product: member_product(primary_id, .Expand) }
-    let res0 = expand_pack_batch(mut rec0, primary_id, stub, [], ps0, tr, blood.zero_hash(), blood.zero_hash(), "Empty", .Service, .Some([]), only_op, blood.eval.DerivedBatch { items: [] })?
+    let res0 = expand_pack_batch(mut rec0, primary_id, stub, [], ps0, tr, luce.zero_hash(), luce.zero_hash(), "Empty", .Service, .Some([]), only_op, luce.eval.DerivedBatch { items: [] })?
     assert res0.len() == 1
     let .Ready(packed0) = res0[0].answer else { assert false; return }
-    let .Some(gb0) = decode_generated_batch(blood_core.unpacked<blood_core.DefContent>(packed0.view_of())?)? else { assert false; return }
+    let .Some(gb0) = decode_generated_batch(luce_core.unpacked<luce_core.DefContent>(packed0.view_of())?)? else { assert false; return }
     assert gb0.primary is .None && gb0.entries.len() == 0
 }
 
@@ -1570,8 +1570,8 @@ test "K2 DerivePlan.Items expands and checks per-op {op} companions for multi-op
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", 14, "app", mut cuts)?
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", 14, "app", mut cuts)?
             let app_src = """
                 namespace app.api;
                 pub struct V<T> { items: buf<T> }
@@ -1673,22 +1673,22 @@ test "K2 DerivePlan.Items expands and checks per-op {op} companions for multi-op
                 member_product(t_get, .Check),
                 member_product(call_fn, .Check),
             ])
-            q.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
-            let cs = QuerySession.inspect(blood.store_v2.recover_tip("/store")?, q)?
+            q.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
+            let cs = QuerySession.inspect(luce.store_v2.recover_tip("/store")?, q)?
             if cs.result.issues.len() != 0 {
                 assert di_fmt_issues(cs.result.issues) == ""
             }
             assert cs.result.issues.len() == 0
             let .Some(raw_prim) = cs.generated(member_product(t_prim, .Expand)) else { assert false; return }
-            let .Some(gb) = decode_generated_batch(blood_core.unpacked<blood_core.DefContent>(raw_prim.view_of())?)? else { assert false; return }
+            let .Some(gb) = decode_generated_batch(luce_core.unpacked<luce_core.DefContent>(raw_prim.view_of())?)? else { assert false; return }
             assert gb.primary is .None && gb.entries.len() == 3
                 && gb.entries[0].index == 0u64
                 && gb.entries[1].index == 1u64 && di_entry_u64("Todos.Client.list", gb.entries[1].content) == .Some(11u64)
                 && gb.entries[2].index == 2u64 && di_entry_u64("Todos.Client.get", gb.entries[2].content) == .Some(22u64)
             let .Some(g_list) = cs.generated(member_product(t_list, .Expand)) else { assert false; return }
             let .Some(g_get) = cs.generated(member_product(t_get, .Expand)) else { assert false; return }
-            assert di_entry_u64("Todos.Client.list", blood_core.unpacked<blood_core.DefContent>(g_list.view_of())?) == .Some(11u64)
-                && di_entry_u64("Todos.Client.get", blood_core.unpacked<blood_core.DefContent>(g_get.view_of())?) == .Some(22u64)
+            assert di_entry_u64("Todos.Client.list", luce_core.unpacked<luce_core.DefContent>(g_list.view_of())?) == .Some(11u64)
+                && di_entry_u64("Todos.Client.get", luce_core.unpacked<luce_core.DefContent>(g_get.view_of())?) == .Some(22u64)
         }
     }
 }
@@ -1697,8 +1697,8 @@ test "K2 fallible deriver fails std.meta.Refused into DeriverRefused and unwraps
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             std.sys.Fs.make_dir_all("/cache")?
-            let cuts = blood.store_v2.Cuts {}
-            blood.store_v2.initialize("/store", 15, "app", mut cuts)?
+            let cuts = luce.store_v2.Cuts {}
+            luce.store_v2.initialize("/store", 15, "app", mut cuts)?
             let app_src = """
                 namespace d;
                 pub struct V<T> { items: buf<T> }
@@ -1779,21 +1779,21 @@ pub struct Refused { field: str, reason: str }
                 member_product(p_good, .Expand),
                 member_product(p_bad, .Expand),
             ])
-            q.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
-            let cs = QuerySession.inspect(blood.store_v2.recover_tip("/store")?, q)?
+            q.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: "x86_64-unknown-linux-gnu", runtime }))
+            let cs = QuerySession.inspect(luce.store_v2.recover_tip("/store")?, q)?
             let good_issue = false
             for issue in cs.result.issues { if !issue.blocked && issue.member == p_good { good_issue = true } }
             assert !good_issue
             let .Some(raw_good) = cs.generated(member_product(p_good, .Expand)) else { assert false; return }
-            let .Some(gb) = decode_generated_batch(blood_core.unpacked<blood_core.DefContent>(raw_good.view_of())?)? else { assert false; return }
+            let .Some(gb) = decode_generated_batch(luce_core.unpacked<luce_core.DefContent>(raw_good.view_of())?)? else { assert false; return }
             assert gb.entries.len() == 1u64 && gb.entries[0].index == 1u64
 
             let bad_bytes = se_issue_bytes(cs.result.issues, p_bad)?
             let want_bad = expand_fault_to_fault(ExpandFault {
                 item: "Fallible_for_Bad", why: .DeriverRefused { field: "bad", reason: "nope" }
             })
-            assert bad_bytes == blood_core.packed(want_bad)
-            let f_bad = blood_core.unpacked<blood.drive_core.Fault>(bad_bytes.view_of())?
+            assert bad_bytes == luce_core.packed(want_bad)
+            let f_bad = luce_core.unpacked<luce.drive_core.Fault>(bad_bytes.view_of())?
             assert f_bad.stage is .Expand
             let .Rejected { diags } = f_bad.why else { assert false; return }
             assert diags.len() == 1 && diags[0].args.len() == 2
@@ -1805,15 +1805,15 @@ pub struct Refused { field: str, reason: str }
 
 test "expand_signature poisons on shell-vs-fields LayoutHeader mismatch" {
     let (fence, probe) = spine_probe()
-    let a = blood_core.DefId { hi: 75, lo: 1 }
-    let shell = spine_row(as_lineage(a), .Struct { origin: blood.NominalOrigin { a: 1, b: 2 }, ownership: .Affine, fields: [] })
-    let facts = blood.NominalShellFacts { flags: blood.SHELL_NEEDS_FIELDS, param_roles: [] }
-    let bad = spine_row(as_lineage(a), .Enum { origin: blood.NominalOrigin { a: 1, b: 2 }, ownership: .Copy, variants: [] })
+    let a = luce_core.DefId { hi: 75, lo: 1 }
+    let shell = spine_row(as_lineage(a), .Struct { origin: luce.NominalOrigin { a: 1, b: 2 }, ownership: .Affine, fields: [] })
+    let facts = luce.NominalShellFacts { flags: luce.SHELL_NEEDS_FIELDS, param_roles: [] }
+    let bad = spine_row(as_lineage(a), .Enum { origin: luce.NominalOrigin { a: 1, b: 2 }, ownership: .Copy, variants: [] })
     let r = WaveRecorder { at: fence.head, product: probe.product }
     r.outputs.insert(output_key(member_product(a, .Contract), .Signature), .Some(sig_outputs(shell, facts, false)[0].answer.clone()))
-    r.outputs.insert(output_key(member_product(a, .Contract), .Fields), .Some(.Ready(blood_core.packed(bad))))
+    r.outputs.insert(output_key(member_product(a, .Contract), .Fields), .Some(.Ready(luce_core.packed(bad))))
     assert (try expand_signature(mut r, a)) is .Err(.Inconsistent)
     assert r.invalid
-    let out = blood_core.Output { facet: .TypedCore, answer: .Ready([]) }
+    let out = luce_core.Output { facet: .TypedCore, answer: .Ready([]) }
     assert (try WaveRecorder.finish(move r, fence, probe, [out])) is .Err(.Inconsistent)
 }

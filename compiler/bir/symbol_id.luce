@@ -77,7 +77,7 @@ priv fn est_symbol_pack_bytes(name: SymbolName) -> u64 {
 
 /// `derive_key_cv_short("luce.symbol.v1")`, folded at compile time so `symbol_hash` does not
 /// re-compress its constant domain per symbol.
-priv const SYMBOL_CV: [u32; 8] = std.hash.derive_key_cv_short("blood.symbol.v1")
+priv const SYMBOL_CV: [u32; 8] = std.hash.derive_key_cv_short("luce.symbol.v1")
 
 pub fn symbol_hash(name: SymbolName) -> SymbolHash {
     let out: buf<u8> = std.buf.new()
@@ -85,7 +85,7 @@ pub fn symbol_hash(name: SymbolName) -> SymbolHash {
     bind.Pack.pack(name, mut out)
     let b3 = std.hash.Blake3.derive_key_from_cv(SYMBOL_CV)
     b3.update(out.view_of())
-    let h = blood.hash_from_bytes(b3.finish())
+    let h = luce.hash_from_bytes(b3.finish())
     SymbolHash { a: h.a, b: h.b, c: h.c, d: h.d }
 }
 
@@ -106,7 +106,7 @@ pub fn bir_ref_symbol(r: BirRef) -> Option<SymbolHash> {
 pub const QUOTE_DEF_HOST_BIT: u64 = 0x4000_0000_0000_0000u64
 
 priv const QUOTE_DEF_HOST_MASK: u64 = 0x3FFF_FFFF_FFFF_FFFFu64
-priv const QUOTE_DEF_HOST_CV: [u32; 8] = std.hash.derive_key_cv_short("blood.quote_def.host.v1")
+priv const QUOTE_DEF_HOST_CV: [u32; 8] = std.hash.derive_key_cv_short("luce.quote_def.host.v1")
 
 /// Lineage-keyed host id for a host-direct `BirOp.QuoteDef`, consistent across units
 /// (62-bit truncation of the keyed BLAKE3 digest; birthday bound ~2^31 distinct lineages).
@@ -116,7 +116,7 @@ pub fn quote_def_host_id(lin: BirLineage) -> u64 {
     std.bytes.store_u64_le_slice(mut material, 8, lin.lo)
     let b3 = std.hash.Blake3.derive_key_from_cv(QUOTE_DEF_HOST_CV)
     b3.update(material)
-    let h = blood.hash_from_bytes(b3.finish())
+    let h = luce.hash_from_bytes(b3.finish())
     QUOTE_DEF_HOST_BIT | (h.a & QUOTE_DEF_HOST_MASK)
 }
 
@@ -175,7 +175,7 @@ pub fn symbol_fn_label_with_parent(name: SymbolName, parent_label: Option<str>) 
     match name {
         SymbolName.Public { qualified, .. } => sanitize_label_part(qualified, true, FN_LABEL_MAX_BYTES)
         SymbolName.Private { file, name: item, .. } => {
-            let stem_len = if file.ends_with(".blood") { file.len - 6 } else { file.len }
+            let stem_len = if file.ends_with(".luce") { file.len - 6 } else { file.len }
             let raw_total: u64 = 5 + (if stem_len > 0 { stem_len + 1 } else { 0 }) + item.len
             let lim = if raw_total < FN_LABEL_MAX_BYTES { raw_total } else { FN_LABEL_MAX_BYTES }
             let buf: buf<u8> = std.buf.new()
@@ -222,7 +222,7 @@ priv fn format_symbol_wire(name: SymbolName, label: str) -> str {
     let b: buf<u8> = std.buf.new()
     b.reserve(total)
     b.push_str(SYM_PREFIX)
-    blood.Hash.push_hex(blood.Hash { a: h.a, b: h.b, c: h.c, d: h.d }, mut b)
+    luce.Hash.push_hex(luce.Hash { a: h.a, b: h.b, c: h.c, d: h.d }, mut b)
     if label.len > 0 {
         b.push(58u8)
         b.push_str(label)
@@ -264,7 +264,7 @@ pub fn symbol_from_wire_name(raw: str) -> Option<SymbolHash> {
     if raw.len == 0 { return Option<SymbolHash>.None }
     if raw.starts_with(SYM_PREFIX) {
         if !wire_name_framed(raw) { return Option<SymbolHash>.None }
-        let hash = blood.Hash.from_hex_at(raw, SYM_PREFIX.len()) ?? return .None
+        let hash = luce.Hash.from_hex_at(raw, SYM_PREFIX.len()) ?? return .None
         return .Some(SymbolHash { a: hash.a, b: hash.b, c: hash.c, d: hash.d })
     }
     Option<SymbolHash>.Some(symbol_hash(public_symbol(raw)))
@@ -291,7 +291,7 @@ pub fn derive_key<I: bind.Pack, V: bind.Pack>(domain: str, identity: I, value: V
     out.reserve(128)
     bind.Pack.pack(identity, mut out)
     bind.Pack.pack(value, mut out)
-    blood.Hash.def(blood.digest(domain, out.view_of()))
+    luce.Hash.def(luce.digest(domain, out.view_of()))
 }
 
 /// Little-endian u64 at `off`; delegates to `std.bytes.load_u64_le`.

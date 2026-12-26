@@ -1,5 +1,5 @@
 /// Unit tests for the Scalpel TTY renderer (`highlight.luce` and `human.luce`).
-namespace blood.diag;
+namespace luce.diag;
 
 priv fn has_role(lines: Vec<StyledLine>, needle: str, role: Role) -> bool {
     for ln in lines {
@@ -81,7 +81,7 @@ test "scalpel: rgb_to_256 and SGR emission across Mono, C16, C256, Truecolor" {
 
 test "scalpel: lexer-backed syntax highlighting, scalar accuracy, multi-segment paths, and fallback" {
     let src = "/// Doc line\n@derive(Copy)\npub fn greet(x: u64) -> str needs { std.sys.Clock } fails { Err } {\n    // comment\n    let k = \"hi $$x $${x + 1}\"\n    .Some(k)\n}\n"
-    let lines = highlight_blood(src)
+    let lines = highlight_luce(src)
     assert has_role(lines, "/// Doc line", Role.Doc)
     assert has_role(lines, "@", Role.Att) && has_role(lines, "derive", Role.Att)
     assert has_role(lines, "pub", Role.Kw) && has_role(lines, "fn", Role.Kw)
@@ -94,19 +94,19 @@ test "scalpel: lexer-backed syntax highlighting, scalar accuracy, multi-segment 
     assert has_role(lines, "1", Role.Num)
 
     // Unsupported scalar spellings must stay Role.Txt, while real parser scalars get Role.Ty.
-    let bad_scalars = highlight_blood("let a = usize + isize + u128 + i128 + f128")
+    let bad_scalars = highlight_luce("let a = usize + isize + u128 + i128 + f128")
     assert !has_role(bad_scalars, "usize", Role.Ty)
     assert !has_role(bad_scalars, "isize", Role.Ty)
     assert !has_role(bad_scalars, "u128", Role.Ty)
     assert !has_role(bad_scalars, "i128", Role.Ty)
     assert !has_role(bad_scalars, "f128", Role.Ty)
-    let ok_scalars = highlight_blood("fn f(a: u8, b: f16, c: bool, d: str) {}")
+    let ok_scalars = highlight_luce("fn f(a: u8, b: f16, c: bool, d: str) {}")
     assert has_role(ok_scalars, "u8", Role.Ty) && has_role(ok_scalars, "f16", Role.Ty)
     assert has_role(ok_scalars, "bool", Role.Ty) && has_role(ok_scalars, "str", Role.Ty)
 
     // Unterminated string fails the lexer and must fall back to plain Txt cleanly.
     let broken = "let s = \"unterminated"
-    let fb = highlight_blood(broken)
+    let fb = highlight_luce(broken)
     assert fb.len() == 1u64
     assert render_styled_lines(fb, ColorDepth.Mono) == "let s = \"unterminated\n"
 
@@ -174,7 +174,7 @@ test "scalpel: unicode display width, grapheme slicing, tab expansion, and contr
     // Source comment containing ESC and wide chars in a frame stays sanitized and within width 60.
     let cframe = DiagFrame {
         code: "type_mismatch",
-        loc: "src/\x1b[2Jfile.blood:3:6",
+        loc: "src/\x1b[2Jfile.luce:3:6",
         head: "bad\x1b[31m\nsecond line",
         rows: [
             SourceRow { line_num: 2u64, text: "\t// 界 \x1b]0;pwn\x07" },
@@ -196,14 +196,14 @@ test "scalpel: width clamping, long header loc preservation, unbreakable words, 
     let long_token = std.text.repeat("a", 85u64)
     let frame = DiagFrame {
         code: "type_mismatch",
-        loc: "a/very/deep/nested/directory/structure/that/exceeds/width/mod.blood:42:17",
+        loc: "a/very/deep/nested/directory/structure/that/exceeds/width/mod.luce:42:17",
         head: "expected $long_token",
         notes: ["also $long_token"],
-        end: "blood guide language",
+        end: "luce guide language",
     }
     let out = render_styled_lines(render_human_doc(HumanDoc.Frames { frames: [frame] }, 60u64, ColorDepth.Mono), ColorDepth.Mono)
     assert max_plain_line_cells(out) <= 60u64
-    assert out.contains("mod.blood:42:17")
+    assert out.contains("mod.luce:42:17")
     assert out.contains("type_mismatch")
 
     // Intraline diff works in BOTH bodiless (loc == "") and bordered (loc != "") frames.
@@ -217,7 +217,7 @@ test "scalpel: width clamping, long header loc preservation, unbreakable words, 
 
     let cmp_eq = DiagFrame {
         severity: Severity.Failed,
-        loc: "src/t.blood:5",
+        loc: "src/t.luce:5",
         head: "app.t",
         cmp: Option.Some(CompareBlock { left: "\"same\"", right: "\"same\"", op: "==" }),
     }
@@ -226,30 +226,30 @@ test "scalpel: width clamping, long header loc preservation, unbreakable words, 
 }
 
 test "scalpel: cut-wire respects positional MissingProvider and actual ProviderCycle endpoints" {
-    let pres = blood.Presentation {
+    let pres = luce.Presentation {
         name: "app.main", docs: "", locals: [],
         slots: ["LayerA", "", "SvcB", "SvcC", "SvcD", "SvcE", "SvcF", "SvcG"],
     }
-    let names = blood.drive_core.SlotNames { pres: Option.Some(pres), deep: Map.new<u64, str>() }
+    let names = luce.drive_core.SlotNames { pres: Option.Some(pres), deep: Map.new<u64, str>() }
 
     // MissingProvider with resolved layer (slot 0) and unresolved service (slot 1) -> OMIT diagram.
-    let mp_missing_svc = blood.Diag {
-        code: blood.Code.MissingProvider,
-        site: blood.Site.Text { lo: 0u32, hi: 1u32 },
+    let mp_missing_svc = luce.Diag {
+        code: luce.Code.MissingProvider,
+        site: luce.Site.Text { lo: 0u32, hi: 1u32 },
         args: [
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [0u16] } },
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [1u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [0u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [1u16] } },
         ],
     }
     assert build_service_wire(mp_missing_svc, "app.main", names).len() == 0u64
 
     // MissingProvider with both resolved -> LayerA (requires) -> SvcB (no provider).
-    let mp_both = blood.Diag {
-        code: blood.Code.MissingProvider,
-        site: blood.Site.Text { lo: 0u32, hi: 1u32 },
+    let mp_both = luce.Diag {
+        code: luce.Code.MissingProvider,
+        site: luce.Site.Text { lo: 0u32, hi: 1u32 },
         args: [
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [0u16] } },
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [2u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [0u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [2u16] } },
         ],
     }
     let w_both = build_service_wire(mp_both, "app.main", names)
@@ -258,12 +258,12 @@ test "scalpel: cut-wire respects positional MissingProvider and actual ProviderC
     assert w_both[1].label == "SvcB" && w_both[1].bad
 
     // MissingProvider with unresolved layer and resolved service -> caller -> SvcB.
-    let mp_only_svc = blood.Diag {
-        code: blood.Code.MissingProvider,
-        site: blood.Site.Text { lo: 0u32, hi: 1u32 },
+    let mp_only_svc = luce.Diag {
+        code: luce.Code.MissingProvider,
+        site: luce.Site.Text { lo: 0u32, hi: 1u32 },
         args: [
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [1u16] } },
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [2u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [1u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [2u16] } },
         ],
     }
     let w_only = build_service_wire(mp_only_svc, "app.main", names)
@@ -271,17 +271,17 @@ test "scalpel: cut-wire respects positional MissingProvider and actual ProviderC
 
     // 7-node ProviderCycle (LayerA -> SvcB -> SvcC -> SvcD -> SvcE -> SvcF -> LayerA)
     // must keep actual closing node LayerA (not truncate to SvcE).
-    let cyc7 = blood.Diag {
-        code: blood.Code.ProviderCycle,
-        site: blood.Site.Text { lo: 0u32, hi: 1u32 },
+    let cyc7 = luce.Diag {
+        code: luce.Code.ProviderCycle,
+        site: luce.Site.Text { lo: 0u32, hi: 1u32 },
         args: [
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [0u16] } },
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [2u16] } },
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [3u16] } },
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [4u16] } },
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [5u16] } },
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [6u16] } },
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [0u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [0u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [2u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [3u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [4u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [5u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [6u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [0u16] } },
         ],
     }
     let w_cyc = build_service_wire(cyc7, "app.main", names)
@@ -292,83 +292,83 @@ test "scalpel: cut-wire respects positional MissingProvider and actual ProviderC
     assert w_cyc[4].label == "LayerA" && w_cyc[4].sub == "cycle closes" && w_cyc[4].bad
 
     // ProviderCycle with any unresolved slot -> OMIT diagram.
-    let cyc_bad = blood.Diag {
-        code: blood.Code.ProviderCycle,
-        site: blood.Site.Text { lo: 0u32, hi: 1u32 },
+    let cyc_bad = luce.Diag {
+        code: luce.Code.ProviderCycle,
+        site: luce.Site.Text { lo: 0u32, hi: 1u32 },
         args: [
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [0u16] } },
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [1u16] } },
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [0u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [0u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [1u16] } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [0u16] } },
         ],
     }
     assert build_service_wire(cyc_bad, "app.main", names).len() == 0u64
 
     // ServiceWiring MissingNeeds renders light-rule cut wire; non-service code emits none.
-    let svc_diag = blood.Diag {
-        code: blood.Code.ServiceWiring,
-        site: blood.Site.Text { lo: 0u32, hi: 4u32 },
-        args: [blood.DiagArg.Refusal { refusal: blood.ServiceRefusal.MissingNeeds { service: "std.sys.Clock" } }],
+    let svc_diag = luce.Diag {
+        code: luce.Code.ServiceWiring,
+        site: luce.Site.Text { lo: 0u32, hi: 4u32 },
+        args: [luce.DiagArg.Refusal { refusal: luce.ServiceRefusal.MissingNeeds { service: "std.sys.Clock" } }],
     }
-    let svc_fault = blood.drive_core.Fault.rejected(blood.drive_core.Stage.Check, "demo.stamp", [svc_diag])
+    let svc_fault = luce.drive_core.Fault.rejected(luce.drive_core.Stage.Check, "demo.stamp", [svc_diag])
     let svc_frame = build_fault_frame(svc_fault, Option.None, Map.new<str, DiagSpanContext>())
     let wide = render_styled_lines(render_human_doc(HumanDoc.Frames { frames: [svc_frame] }, 100u64, ColorDepth.Mono), ColorDepth.Mono)
     assert wide.contains("◇ demo.stamp") && wide.contains("╴   ╶") && wide.contains("◆ std.sys.Clock")
     assert !wide.contains("╸") && !wide.contains("╺")
 
-    let host_diag = blood.Diag {
-        code: blood.Code.ServiceWiring,
-        site: blood.Site.Text { lo: 0u32, hi: 4u32 },
-        args: [blood.DiagArg.Refusal { refusal: blood.ServiceRefusal.HostParallel { provider: "std.sys.Host" } }],
+    let host_diag = luce.Diag {
+        code: luce.Code.ServiceWiring,
+        site: luce.Site.Text { lo: 0u32, hi: 4u32 },
+        args: [luce.DiagArg.Refusal { refusal: luce.ServiceRefusal.HostParallel { provider: "std.sys.Host" } }],
     }
     let host_wire = build_service_wire(host_diag, "repro.main", names)
     assert host_wire.len() == 2u64 && host_wire[0].sub == "closure" && host_wire[0].cut_after && host_wire[1].label == "std.sys.Host" && host_wire[1].sub == "not allowed here" && host_wire[1].bad
-    let empty_host_diag = blood.Diag {
-        code: blood.Code.ServiceWiring,
-        site: blood.Site.Whole,
-        args: [blood.DiagArg.Refusal { refusal: blood.ServiceRefusal.HostParallel { provider: "" } }],
+    let empty_host_diag = luce.Diag {
+        code: luce.Code.ServiceWiring,
+        site: luce.Site.Whole,
+        args: [luce.DiagArg.Refusal { refusal: luce.ServiceRefusal.HostParallel { provider: "" } }],
     }
     let empty_host_wire = build_service_wire(empty_host_diag, "repro.main", names)
     assert empty_host_wire.len() == 2u64 && empty_host_wire[1].label == "std.sys.Host"
 
-    let tm_fault = blood.drive_core.Fault.rejected(blood.drive_core.Stage.Check, "demo.f", [
-        blood.Diag { code: blood.Code.UnknownField, site: blood.Site.Text { lo: 0u32, hi: 2u32 }, args: [blood.DiagArg.Word { text: "len" }] },
+    let tm_fault = luce.drive_core.Fault.rejected(luce.drive_core.Stage.Check, "demo.f", [
+        luce.Diag { code: luce.Code.UnknownField, site: luce.Site.Text { lo: 0u32, hi: 2u32 }, args: [luce.DiagArg.Word { text: "len" }] },
     ])
     assert build_fault_frame(tm_fault, Option.None, Map.new<str, DiagSpanContext>()).wire.len() == 0u64
 }
 
 test "scalpel: help, show, guide, lint, test strip, and multi-manifest pkg screens" {
     let help_wide = render_styled_lines(render_human_doc(HumanDoc.Help { version: "0.0.19" }, 100u64, ColorDepth.Mono), ColorDepth.Mono)
-    assert help_wide.contains("--lib --workspace") && help_wide.contains("blood --help-all")
+    assert help_wide.contains("--lib --workspace") && help_wide.contains("luce --help-all")
     let help_narrow = render_styled_lines(render_human_doc(HumanDoc.Help { version: "0.0.19" }, 68u64, ColorDepth.Mono), ColorDepth.Mono)
     assert !help_narrow.contains("--lib --workspace")
 
     let show_out = render_styled_lines(render_human_doc(HumanDoc.Show { text: "fn a() {}\n\tfn b() {}\n" }, 80u64, ColorDepth.Mono), ColorDepth.Mono)
     assert show_out == "1 │ fn a() {}\n2 │     fn b() {}\n"
 
-    let guide_out = render_styled_lines(render_human_doc(HumanDoc.Guide { text: "# Title\n\n## Section\n- item `fn`\n```blood\nlet x = 1\n```\n" }, 80u64, ColorDepth.Mono), ColorDepth.Mono)
+    let guide_out = render_styled_lines(render_human_doc(HumanDoc.Guide { text: "# Title\n\n## Section\n- item `fn`\n```luce\nlet x = 1\n```\n" }, 80u64, ColorDepth.Mono), ColorDepth.Mono)
     assert guide_out.contains("Title\n━━━━━") && guide_out.contains("· item `fn`") && guide_out.contains("│ let x = 1")
 
     let pkg_auth = render_styled_lines(render_human_doc(HumanDoc.PkgAuthority {
-        cmd: "add", manifest: "a/package.blood",
+        cmd: "add", manifest: "a/package.luce",
         caps: ["Net", "ffi", "callbacks"],
         rows: [
-            PkgCapRow { name: "b (a/package.blood)", direct: true, status: "unapproved", cells: [PkgCapCell.Missing, PkgCapCell.Missing, PkgCapCell.None] },
-            PkgCapRow { name: "nat (b/package.blood)", direct: true, status: "unapproved", cells: [PkgCapCell.None, PkgCapCell.Missing, PkgCapCell.Missing], via: "via b -> nat", detail: "ffi: nat: libs=[z] · callbacks: [\"on_ev\"]" },
+            PkgCapRow { name: "b (a/package.luce)", direct: true, status: "unapproved", cells: [PkgCapCell.Missing, PkgCapCell.Missing, PkgCapCell.None] },
+            PkgCapRow { name: "nat (b/package.luce)", direct: true, status: "unapproved", cells: [PkgCapCell.None, PkgCapCell.Missing, PkgCapCell.Missing], via: "via b -> nat", detail: "ffi: nat: libs=[z] · callbacks: [\"on_ev\"]" },
         ],
         snippets: [
-            PkgGrantSnippet { text: "Dep { name: \"b\", caps: [.Net], allow_ffi: true }", flags: "--caps Net --allow-ffi", manifest: "a/package.blood", kind: "manifest", dep: "b" },
-            PkgGrantSnippet { text: "Dep { name: \"nat\", allow_ffi: true }", flags: "--allow-ffi", manifest: "b/package.blood", kind: "manifest", dep: "nat" },
+            PkgGrantSnippet { text: "Dep { name: \"b\", caps: [.Net], allow_ffi: true }", flags: "--caps Net --allow-ffi", manifest: "a/package.luce", kind: "manifest", dep: "b" },
+            PkgGrantSnippet { text: "Dep { name: \"nat\", allow_ffi: true }", flags: "--allow-ffi", manifest: "b/package.luce", kind: "manifest", dep: "nat" },
         ],
     }, 100u64, ColorDepth.Mono), ColorDepth.Mono)
-    assert pkg_auth.contains("fix  update a/package.blood")
-    assert pkg_auth.contains("fix  update b/package.blood")
+    assert pkg_auth.contains("fix  update a/package.luce")
+    assert pkg_auth.contains("fix  update b/package.luce")
     assert pkg_auth.contains("via b -> nat")
     assert pkg_auth.contains("callbacks: [\"on_ev\"]")
     assert pkg_auth.contains("no files changed")
 
     // Tight grid (grid_w <= 60, no room for status on the same row) wraps status onto a continuation row.
     let pkg_tight_grid = render_styled_lines(render_human_doc(HumanDoc.PkgAuthority {
-        cmd: "add", manifest: "package.blood",
+        cmd: "add", manifest: "package.luce",
         caps: ["Clock", "Env", "Fs", "Net"],
         rows: [
             PkgCapRow { name: "alpha-long-pkg-name-x", direct: true, status: "test escalation", cells: [PkgCapCell.Missing, PkgCapCell.Granted, PkgCapCell.None, PkgCapCell.Missing] },
@@ -382,7 +382,7 @@ test "scalpel: help, show, guide, lint, test strip, and multi-manifest pkg scree
 
     // Narrow fallback (grid_w > 60) preserves BOTH missing capabilities and status/scope without cropping.
     let pkg_narrow = render_styled_lines(render_human_doc(HumanDoc.PkgAuthority {
-        cmd: "add", manifest: "package.blood",
+        cmd: "add", manifest: "package.luce",
         caps: ["Clock", "Env", "Fs", "Net", "Process", "Random", "ffi", "callbacks"],
         rows: [
             PkgCapRow { name: "short", direct: true, status: "test escalation", cells: [PkgCapCell.Missing, PkgCapCell.None, PkgCapCell.Missing, PkgCapCell.None, PkgCapCell.None, PkgCapCell.None, PkgCapCell.None, PkgCapCell.None] },
@@ -408,7 +408,7 @@ test "scalpel: colored TTY omits inline backticks and bolds code spans while Mon
     let frame = DiagFrame {
         severity: Severity.Error,
         code: "type_mismatch",
-        loc: "src/main.blood:2:17",
+        loc: "src/main.luce:2:17",
         head: "expected `str`, found `u64`",
         rows: [
             SourceRow {
@@ -653,13 +653,13 @@ test "scalpel: BiDi/separator escaping, bare CR span ends, attr/ns boundaries, a
     assert render_styled_lines([bidi_line], ColorDepth.Mono) == "ok\\u{202e}evil\n"
 
     // 2. hl_split_lines preserves mid-line bare CR at span ends, strips CRLF (incl. cross-span) and EOF CR.
-    let cr_gap = highlight_blood("let a = 1\rlet b = 2")
+    let cr_gap = highlight_luce("let a = 1\rlet b = 2")
     assert cr_gap.len() == 1u64
     assert render_styled_lines(cr_gap, ColorDepth.Mono) == "let a = 1\\rlet b = 2\n"
-    let cr_interp = highlight_blood("let s = \"hi\r$$x\"")
+    let cr_interp = highlight_luce("let s = \"hi\r$$x\"")
     assert cr_interp.len() == 1u64
     assert render_styled_lines(cr_interp, ColorDepth.Mono).contains("hi\\r")
-    let cr_eof = highlight_blood("let a = 1\r")
+    let cr_eof = highlight_luce("let a = 1\r")
     assert cr_eof.len() == 1u64 && render_styled_lines(cr_eof, ColorDepth.Mono) == "let a = 1\n"
     let crlf_split = hl_split_lines([
         StyledSpan { text: "a\r", style: Style.of(Role.Txt) },
@@ -670,19 +670,19 @@ test "scalpel: BiDi/separator escaping, bare CR span ends, attr/ns boundaries, a
     assert cr_dbl.len() == 2u64 && render_styled_lines(cr_dbl, ColorDepth.Mono) == "a\\r\nb\n"
 
     // 3. Attribute and namespace states stop after consecutive whitespace-separated tokens.
-    let attr_lines = highlight_blood("@inline pub fn Foo.bar() {}")
+    let attr_lines = highlight_luce("@inline pub fn Foo.bar() {}")
     assert has_role(attr_lines, "@inline", Role.Att)
     assert !has_role(attr_lines, "pub", Role.Att) && has_role(attr_lines, "pub", Role.Kw)
     assert has_role(attr_lines, "fn", Role.Kw) && has_role(attr_lines, "Foo", Role.Ty) && has_role(attr_lines, "bar", Role.Fnn)
-    let dotted_attr = highlight_blood("@std.meta.tag fn g() {}")
+    let dotted_attr = highlight_luce("@std.meta.tag fn g() {}")
     assert has_role(dotted_attr, "@std.meta.tag", Role.Att) && !has_role(dotted_attr, "fn", Role.Att)
-    let ns_lines = highlight_blood("namespace foo.bar pub fn h() {}")
+    let ns_lines = highlight_luce("namespace foo.bar pub fn h() {}")
     assert has_role(ns_lines, "foo.bar", Role.Pth) && !has_role(ns_lines, "pub", Role.Pth) && has_role(ns_lines, "pub", Role.Kw)
-    let ns_dot = highlight_blood("namespace.foo")
+    let ns_dot = highlight_luce("namespace.foo")
     assert !has_role(ns_dot, "foo", Role.Pth)
 
     // 4. Multi-segment dotted module paths highlight linearly without losing trailing non-type chains.
-    let mp = highlight_blood("let x: a.b.c.d.Type = a.b.c.val")
+    let mp = highlight_luce("let x: a.b.c.d.Type = a.b.c.val")
     assert has_role(mp, "a.b.c.d.", Role.Pth) && has_role(mp, "Type", Role.Ty)
     assert !has_role(mp, "val", Role.Pth)
 }
@@ -721,8 +721,8 @@ test "scalpel: Clean and Build lines clamp to width while keeping timestamps" {
     assert build_untimed.contains("\u{2026}")
 }
 
-test "scalpel: unclosed guide fences highlight Blood and omit trailing blank bars" {
-    let gb_text = "```blood\nlet x = 1"
+test "scalpel: unclosed guide fences highlight Luce and omit trailing blank bars" {
+    let gb_text = "```luce\nlet x = 1"
     let gb_lines = render_human_doc(.Guide { text: gb_text }, 80u64, .Mono)
     assert has_role(gb_lines, "let", .Kw)
     assert render_styled_lines(gb_lines, .Mono) == "\u{2502} let x = 1\n"
@@ -810,7 +810,7 @@ test "scalpel: TestReceipt clamps narrow strips, zero-label rows, and wraps note
 
 test "scalpel: PkgAuthority narrow fallback draws branch glyphs only on transitive rows" {
     let pkg_narrow_rows = render_mono(.PkgAuthority {
-        cmd: "add", manifest: "package.blood", caps: [],
+        cmd: "add", manifest: "package.luce", caps: [],
         rows: [
             PkgCapRow { name: "alpha", direct: true, status: "", cells: [] },
             PkgCapRow { name: "beta", direct: true, status: "", cells: [] },
@@ -997,24 +997,24 @@ test "scalpel views: New, LintFix, LintDead, ShowMany, and Report fit widths and
         dir: "sub/demo",
         kind: "library",
         files: [
-            NewFileRow { path: "lib.blood", note: "library entry and test" },
-            NewFileRow { path: "package.blood", note: "package manifest" },
+            NewFileRow { path: "lib.luce", note: "library entry and test" },
+            NewFileRow { path: "package.luce", note: "package manifest" },
             NewFileRow { path: ".gitignore" },
         ],
         next_steps: [
             NewStepRow { text: "cd sub/demo" },
-            NewStepRow { text: "blood test", note: "runs checks" },
-            NewStepRow { text: "# edit lib.blood", kind: .Comment },
+            NewStepRow { text: "luce test", note: "runs checks" },
+            NewStepRow { text: "# edit lib.luce", kind: .Comment },
         ],
     }
     assert_doc_fits_widths(new_doc)
     let new_mono = render_mono(new_doc, 80)
     assert new_mono.contains("created  demo  library")
     assert new_mono.contains("in sub/demo")
-    assert new_mono.contains("├╴lib.blood")
+    assert new_mono.contains("├╴lib.luce")
     assert new_mono.contains("╰╴.gitignore")
 
-    let new_ws = HumanDoc.New { name: "", dir: "mono", kind: "workspace", files: [NewFileRow { path: "workspace.blood" }], next_steps: [] }
+    let new_ws = HumanDoc.New { name: "", dir: "mono", kind: "workspace", files: [NewFileRow { path: "workspace.luce" }], next_steps: [] }
     let ws_mono = render_mono(new_ws, 80)
     assert ws_mono.contains("created  mono  workspace")
     assert !ws_mono.contains("in mono")
@@ -1022,7 +1022,7 @@ test "scalpel views: New, LintFix, LintDead, ShowMany, and Report fit widths and
     let fix_doc = HumanDoc.LintFix {
         entries: [
             LintFixEntry {
-                path: "main.blood",
+                path: "main.luce",
                 line: .Some(6),
                 rule: "needless_clone",
                 before: "write_out(greeting.clone())?",
@@ -1030,18 +1030,18 @@ test "scalpel views: New, LintFix, LintDead, ShowMany, and Report fit widths and
             },
         ],
         mode: .Applied,
-        written_files: ["main.blood"],
+        written_files: ["main.luce"],
         remaining: 1,
-        remaining_items: ["unused_local  main.blood:5:5"],
+        remaining_items: ["unused_local  main.luce:5:5"],
     }
     assert_doc_fits_widths(fix_doc)
     let fix_wide = render_mono(fix_doc, 100)
-    assert fix_wide.contains("fixed  main.blood:6")
+    assert fix_wide.contains("fixed  main.luce:6")
     assert fix_wide.contains("needless_clone")
     assert fix_wide.contains("│ - 6  write_out(greeting.clone())?")
     assert fix_wide.contains("│+ 6  write_out(greeting)?")
-    assert fix_wide.contains("1 fixed   1 left for you  unused_local  main.blood:5:5")
-    assert count_occurrences(fix_wide, "unused_local  main.blood:5:5") == 1
+    assert fix_wide.contains("1 fixed   1 left for you  unused_local  main.luce:5:5")
+    assert count_occurrences(fix_wide, "unused_local  main.luce:5:5") == 1
     let fix_narrow = render_mono(fix_doc, 68)
     assert fix_narrow.contains("│ - 6  write_out(greeting.clone())?\n│ + 6  write_out(greeting)?")
     let fix_tc = render_styled_lines(render_human_doc(fix_doc, 100, .Truecolor), .Truecolor)
@@ -1052,13 +1052,13 @@ test "scalpel views: New, LintFix, LintDead, ShowMany, and Report fit widths and
         mode: .NothingToChange,
         written_files: [],
         remaining: 1,
-        remaining_items: ["unused_local  main.blood:5:5"],
+        remaining_items: ["unused_local  main.luce:5:5"],
     }
     let fef_mono = render_mono(fix_empty_fit, 80)
-    assert fef_mono.contains("0 fixed   1 left for you  unused_local  main.blood:5:5")
-    assert count_occurrences(fef_mono, "unused_local  main.blood:5:5") == 1
+    assert fef_mono.contains("0 fixed   1 left for you  unused_local  main.luce:5:5")
+    assert count_occurrences(fef_mono, "unused_local  main.luce:5:5") == 1
 
-    let long_rem = "unused_local  packages/very_long_directory_name/nested_module/file.blood:120:14"
+    let long_rem = "unused_local  packages/very_long_directory_name/nested_module/file.luce:120:14"
     let fix_long_rem = HumanDoc.LintFix {
         entries: [],
         mode: .NothingToChange,
@@ -1070,7 +1070,7 @@ test "scalpel views: New, LintFix, LintDead, ShowMany, and Report fit widths and
     let flr_mono = render_mono(fix_long_rem, 60)
     let flr_lines = flr_mono.split("\n")
     assert flr_lines[0].trim() == "0 fixed   1 left for you"
-    assert join_trimmed_lines(flr_mono).contains("packages/very_long_directory_name/nested_module/file.blood:120:14")
+    assert join_trimmed_lines(flr_mono).contains("packages/very_long_directory_name/nested_module/file.luce:120:14")
 
     let fix_unapplied_only = HumanDoc.LintFix {
         entries: [],
@@ -1088,7 +1088,7 @@ test "scalpel views: New, LintFix, LintDead, ShowMany, and Report fit widths and
     assert fuo_mono.contains("expr")
 
     let fix_dry = HumanDoc.LintFix {
-        entries: [LintFixEntry { path: "a.blood", rule: "unmarked_copy", before: "struct P {\n  x: i64\n}", after: "@derive(Copy)\nstruct P {\n  x: i64\n}" }],
+        entries: [LintFixEntry { path: "a.luce", rule: "unmarked_copy", before: "struct P {\n  x: i64\n}", after: "@derive(Copy)\nstruct P {\n  x: i64\n}" }],
         mode: .DryRun,
         written_files: [],
         remaining: 0,
@@ -1103,9 +1103,9 @@ test "scalpel views: New, LintFix, LintDead, ShowMany, and Report fit widths and
     assert fd_mono.contains("unapplied")
 
     let fix_ins = HumanDoc.LintFix {
-        entries: [LintFixEntry { path: "a.blood", line: .Some(3), rule: "unmarked_copy", before: "", after: "@derive(Copy)\n" }],
+        entries: [LintFixEntry { path: "a.luce", line: .Some(3), rule: "unmarked_copy", before: "", after: "@derive(Copy)\n" }],
         mode: .Applied,
-        written_files: ["a.blood"],
+        written_files: ["a.luce"],
         remaining: 0,
     }
     let fi_mono = render_mono(fix_ins, 80)
@@ -1114,9 +1114,9 @@ test "scalpel views: New, LintFix, LintDead, ShowMany, and Report fit widths and
     assert !fi_mono.contains("+ 4")
 
     let fix_del = HumanDoc.LintFix {
-        entries: [LintFixEntry { path: "a.blood", line: .Some(3), rule: "dead_attr", before: "@derive(Copy)\n", after: "" }],
+        entries: [LintFixEntry { path: "a.luce", line: .Some(3), rule: "dead_attr", before: "@derive(Copy)\n", after: "" }],
         mode: .Applied,
-        written_files: ["a.blood"],
+        written_files: ["a.luce"],
         remaining: 0,
     }
     let fdel_mono = render_mono(fix_del, 80)
@@ -1125,9 +1125,9 @@ test "scalpel views: New, LintFix, LintDead, ShowMany, and Report fit widths and
     assert !fdel_mono.contains("- 4")
 
     let fix_blank_ins = HumanDoc.LintFix {
-        entries: [LintFixEntry { path: "a.blood", line: .Some(4), rule: "blank_line", before: "", after: "\n" }],
+        entries: [LintFixEntry { path: "a.luce", line: .Some(4), rule: "blank_line", before: "", after: "\n" }],
         mode: .Applied,
-        written_files: ["a.blood"],
+        written_files: ["a.luce"],
         remaining: 0,
     }
     let fbi_mono = render_mono(fix_blank_ins, 80)
@@ -1135,9 +1135,9 @@ test "scalpel views: New, LintFix, LintDead, ShowMany, and Report fit widths and
     assert !fbi_mono.contains("- 4")
 
     let fix_blank_del = HumanDoc.LintFix {
-        entries: [LintFixEntry { path: "a.blood", line: .Some(4), rule: "blank_line", before: "\n", after: "" }],
+        entries: [LintFixEntry { path: "a.luce", line: .Some(4), rule: "blank_line", before: "\n", after: "" }],
         mode: .Applied,
-        written_files: ["a.blood"],
+        written_files: ["a.luce"],
         remaining: 0,
     }
     let fbd_mono = render_mono(fix_blank_del, 80)
@@ -1154,7 +1154,7 @@ test "scalpel views: New, LintFix, LintDead, ShowMany, and Report fit widths and
             ShowItemDoc { header: "", text: "pub fn b() -> i64", kind: .Signature },
             ShowItemDoc {
                 header: "app.Point",
-                location: "src/app.blood",
+                location: "src/app.luce",
                 signature: "pub struct Point",
                 text: "pub struct Point\nA 2D `point` with \x1b[31minjected\x1b[0m text and enough words to wrap nicely across narrow terminals.\nMembers:\n  x: i64  // horizontal\n    second line",
                 kind: .Docs,
@@ -1202,11 +1202,11 @@ test "scalpel views: New, LintFix, LintDead, ShowMany, and Report fit widths and
     assert join_trimmed_lines(of_mono).contains(long_val)
 
     let lint_dead = HumanDoc.LintDead {
-        frames: [DiagFrame { severity: .Warning, code: "unused_local", loc: "a.blood:1:1", head: "unused `x`" }],
+        frames: [DiagFrame { severity: .Warning, code: "unused_local", loc: "a.luce:1:1", head: "unused `x`" }],
         warnings: 1,
         advices: 0,
         fixable: 0,
-        sections: [.Rows { heading: "dead (1 definition, 3 lines)", rows: [ReportRow { label: "app.old", right: "a.blood:5 (3 lines)", tone: .Warning }] }],
+        sections: [.Rows { heading: "dead (1 definition, 3 lines)", rows: [ReportRow { label: "app.old", right: "a.luce:5 (3 lines)", tone: .Warning }] }],
         summary: "total: 1 dead (3 lines)",
     }
     assert_doc_fits_widths(lint_dead)

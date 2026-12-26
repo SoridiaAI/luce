@@ -1,6 +1,6 @@
 /// CFG loop-block and call-weight scanning, emit flags, Objective-C unwind checks,
 /// and RT/const shard and `EmitFrozenTable` assembly for `shard_plan.luce`.
-namespace blood.emit;
+namespace luce.emit;
 
 priv fn emit_blk_idx(id: u32, nb: u64, dense: bool, by_id: Map<u32, u64>) -> Option<u64> {
     if dense {
@@ -133,17 +133,17 @@ priv fn emit_loop_blocks(f: compiler.BirFunction) -> Vec<bool> {
     in_loop
 }
 
-priv fn emit_add_call_w(refs: Vec<Option<blood.link.DefRef>>, self_id: blood.link.UnitId, idx: u32, w: u64, mut out: Map<blood.link.UnitId, u64>) {
+priv fn emit_add_call_w(refs: Vec<Option<luce.link.DefRef>>, self_id: luce.link.UnitId, idx: u32, w: u64, mut out: Map<luce.link.UnitId, u64>) {
     let at = idx.to_u64()
-    if at < refs.len() && refs[at] is Option.Some(blood.link.DefRef.Unit { id }) && id != self_id {
+    if at < refs.len() && refs[at] is Option.Some(luce.link.DefRef.Unit { id }) && id != self_id {
         out.insert(id, (out.get_cloned(id) ?? 0u64) + w)
     }
 }
 
 /// Each direct callee's weighted call count in `f`; `in_loop` is `emit_loop_blocks(f)`, one flag
 /// per block in `f.blocks`.
-priv fn emit_unit_call_weights(self_id: blood.link.UnitId, f: compiler.BirFunction, refs: Vec<Option<blood.link.DefRef>>, in_loop: [bool]) -> Vec<(blood.link.UnitId, u64)> {
-    let weights = Map.new<blood.link.UnitId, u64>()
+priv fn emit_unit_call_weights(self_id: luce.link.UnitId, f: compiler.BirFunction, refs: Vec<Option<luce.link.DefRef>>, in_loop: [bool]) -> Vec<(luce.link.UnitId, u64)> {
+    let weights = Map.new<luce.link.UnitId, u64>()
     for bi in 0..f.blocks.len() {
         let w: u64 = if in_loop[bi] { EMIT_FN_LOOP_CALL_WEIGHT } else { 1u64 }
         for inst in f.blocks[bi].insts {
@@ -156,7 +156,7 @@ priv fn emit_unit_call_weights(self_id: blood.link.UnitId, f: compiler.BirFuncti
             }
         }
     }
-    let out: Vec<(blood.link.UnitId, u64)> = Vec.with_capacity(weights.len())
+    let out: Vec<(luce.link.UnitId, u64)> = Vec.with_capacity(weights.len())
     for cid in weights.keys_view() { if weights.get_cloned(cid) is Option.Some(w) { out.push((cid, w)) } }
     out
 }
@@ -164,8 +164,8 @@ priv fn emit_unit_call_weights(self_id: blood.link.UnitId, f: compiler.BirFuncti
 /// Each direct callee's `(call sites, call sites inside a natural loop)` in `f`: the counts
 /// `emit_direct_tier2_sites` takes per bucket, stated once per unit so the scan can keep them.
 /// `in_loop` is `emit_loop_blocks(f)`, one flag per block in `f.blocks`.
-priv fn emit_unit_call_sites(f: compiler.BirFunction, refs: Vec<Option<blood.link.DefRef>>, in_loop: [bool]) -> Vec<(blood.link.UnitId, u64, u64)> {
-    let counts = Map.new<blood.link.UnitId, (u64, u64)>()
+priv fn emit_unit_call_sites(f: compiler.BirFunction, refs: Vec<Option<luce.link.DefRef>>, in_loop: [bool]) -> Vec<(luce.link.UnitId, u64, u64)> {
+    let counts = Map.new<luce.link.UnitId, (u64, u64)>()
     for bi in 0..f.blocks.len() {
         for inst in f.blocks[bi].insts {
             if inst.op is compiler.BirOp.Call { callee, .. } && emit_direct_ref_unit(refs, callee) is Option.Some(cid) {
@@ -174,25 +174,25 @@ priv fn emit_unit_call_sites(f: compiler.BirFunction, refs: Vec<Option<blood.lin
             }
         }
     }
-    let out: Vec<(blood.link.UnitId, u64, u64)> = Vec.with_capacity(counts.len())
+    let out: Vec<(luce.link.UnitId, u64, u64)> = Vec.with_capacity(counts.len())
     for cid in counts.keys_view() { if counts.get_cloned(cid) is Option.Some((sc, lc)) { out.push((cid, sc, lc)) } }
     out
 }
 
 /// A decoded unit's call edges and step budget, its `Unsupported` named as an emit fault.
-priv fn emit_unit_edges(id: blood.link.UnitId, f: compiler.BirFunction, refs: Vec<Option<blood.link.DefRef>>) -> blood.link.UnitEdges fails { EmitFault } {
-    try { blood.link.unit_edges_of(id, f, refs)? } catch { blood.Unsupported { feature, site } => fail EmitFault.Unsupported { item: "edges", gap: blood.Unsupported { feature, site } } }
+priv fn emit_unit_edges(id: luce.link.UnitId, f: compiler.BirFunction, refs: Vec<Option<luce.link.DefRef>>) -> luce.link.UnitEdges fails { EmitFault } {
+    try { luce.link.unit_edges_of(id, f, refs)? } catch { luce.Unsupported { feature, site } => fail EmitFault.Unsupported { item: "edges", gap: luce.Unsupported { feature, site } } }
 }
 
-priv fn emit_cache_resolved_from_dec(prog: blood.query.ClosedBundle, cu: blood.query.FinalUnit, dec: blood.link.DecodedClosed, mut cache: Map<blood.link.UnitId, ResolvedCallee>) fails { EmitFault } {
+priv fn emit_cache_resolved_from_dec(prog: luce.query.ClosedBundle, cu: luce.query.FinalUnit, dec: luce.link.DecodedClosed, mut cache: Map<luce.link.UnitId, ResolvedCallee>) fails { EmitFault } {
     if cache.contains(cu.id) || emit_sig_row_for_unit(prog, cu.content) is Option.Some { return }
     let rc = try {
-        let abi = blood.link.callee_abi_of(cu.id, dec.function, dec.refs, dec.types)?
+        let abi = luce.link.callee_abi_of(cu.id, dec.function, dec.refs, dec.types)?
         let marks = emit_body_marks_or_capture(cu.unit)
         // The body is here, so its escape proof and effect summary are stated with the ABI: a
         // cached `false` would answer `May` at every call site for a body that proved `Cannot`, and
         // a missing effect keeps its callers conservative. `callee_abi_of` read its `@cold`.
-        ResolvedCallee { abi: blood.link.CalleeAbi { body_nocapture: marks.nocapture, memory: marks.memory, willreturn: marks.willreturn, ..abi }, failure: blood.link.failure_set_of(dec.function, dec.refs, dec.types)?, switch_arm_inline: marks.switch_arm_inline }
+        ResolvedCallee { abi: luce.link.CalleeAbi { body_nocapture: marks.nocapture, memory: marks.memory, willreturn: marks.willreturn, ..abi }, failure: luce.link.failure_set_of(dec.function, dec.refs, dec.types)?, switch_arm_inline: marks.switch_arm_inline }
     } catch { compiler.BodyGap { reason } => fail EmitFault.BodyGap { item: "#${cu.content.a}", reason } }
     cache.insert(cu.id, rc)
 }
@@ -212,7 +212,7 @@ priv fn emit_target_os_key_byte(triple: str) -> u8 {
 priv fn emit_target_reach_scan(
     f: compiler.BirFunction,
     types: Vec<compiler.BirTypeNode>,
-    refs: Vec<Option<blood.link.DefRef>>,
+    refs: Vec<Option<luce.link.DefRef>>,
     target: Option<compiler.LlvmTarget>,
 ) -> TargetReachScan {
     let export_name = f.export_name.clone()
@@ -237,8 +237,8 @@ priv fn emit_target_reach_scan(
             TargetReachScan { pruned_callees: Option.None, pruned_any: false, c_syms, export_name, binds_objc }
         }
         Option.Some(live) => {
-            let live_callees: Vec<blood.link.UnitId> = []
-            let seen_callees = Set.new<blood.link.UnitId>()
+            let live_callees: Vec<luce.link.UnitId> = []
+            let seen_callees = Set.new<luce.link.UnitId>()
             let ops_buf: Vec<compiler.OpOperand> = []
             let pruned_any = false
             for bi in 0..f.blocks.len() {
@@ -249,7 +249,7 @@ priv fn emit_target_reach_scan(
                     for operand in ops_buf {
                         if operand is compiler.OpOperand.Callee(idx) {
                             let at = idx.to_u64()
-                            if at < refs.len() && refs[at] is Option.Some(blood.link.DefRef.Unit { id }) {
+                            if at < refs.len() && refs[at] is Option.Some(luce.link.DefRef.Unit { id }) {
                                 if is_live {
                                     if seen_callees.insert(id) { live_callees.push(id) }
                                 } else {
@@ -282,7 +282,7 @@ priv fn emit_target_reach_scan(
 /// Whether `cu`'s `@target` OS mask allows `target_bit` (from `luce.target_os_bit`): conservative
 /// `true` for unknown/synthetic targets (`target_bit == 0`) or an undecodable unit (so a real
 /// decode fault still surfaces during lowering, and synthetic test bundles stay intact).
-priv fn emit_target_row_allowed(cu: blood.query.FinalUnit, target_bit: u8) -> bool {
+priv fn emit_target_row_allowed(cu: luce.query.FinalUnit, target_bit: u8) -> bool {
     if target_bit == 0u8 { return true }
     let mask: u8 = try {
         let (f, _) = emit_decode_unit_body_only(cu.unit)?
@@ -299,7 +299,7 @@ priv fn emit_target_row_allowed(cu: blood.query.FinalUnit, target_bit: u8) -> bo
 /// `Set<UnitId>`.
 priv struct TargetDeadWalk {
     priv index: TargetDeadWalk.Index
-    priv export_by_c_name: Map<str, Vec<blood.link.UnitId>>
+    priv export_by_c_name: Map<str, Vec<luce.link.UnitId>>
     priv ir_hook_rows: Vec<u64>
     priv work: std.Worklist
 }
@@ -310,15 +310,15 @@ priv enum TargetDeadWalk.Index {
     Bundle
     /// Fallback for empty or stale synthetic bundles and bundles with duplicate `UnitId` rows.
     Local {
-        by_id: Map<blood.link.UnitId, u64>
-        duplicates: Map<blood.link.UnitId, Vec<u64>>
+        by_id: Map<luce.link.UnitId, u64>
+        duplicates: Map<luce.link.UnitId, Vec<u64>>
     }
 }
 
 /// Whether `prog.unit_by_id` bijects `0..prog.units.len()`. Map keys are pairwise distinct, so
 /// verifying `idx < n && prog.units[idx].id == key` for all `n` entries proves every row index is
 /// hit once (and no duplicate `UnitId` rows exist) without hashing or allocating.
-priv fn TargetDeadWalk.bundle_index_exact(prog: blood.query.ClosedBundle) -> bool {
+priv fn TargetDeadWalk.bundle_index_exact(prog: luce.query.ClosedBundle) -> bool {
     let n = prog.units.len()
     let keys = prog.unit_by_id.keys_view()
     if keys.len() != n { return false }
@@ -331,13 +331,13 @@ priv fn TargetDeadWalk.bundle_index_exact(prog: blood.query.ClosedBundle) -> boo
 }
 
 /// Build the row-index lookup and empty worklist for `prog`.
-priv fn TargetDeadWalk.new(prog: blood.query.ClosedBundle) -> TargetDeadWalk {
+priv fn TargetDeadWalk.new(prog: luce.query.ClosedBundle) -> TargetDeadWalk {
     let n = prog.units.len()
     let index: TargetDeadWalk.Index = if TargetDeadWalk.bundle_index_exact(prog) {
         .Bundle
     } else {
-        let by_id: Map<blood.link.UnitId, u64> = Map.with_capacity(n)
-        let duplicates: Map<blood.link.UnitId, Vec<u64>> = Map.new()
+        let by_id: Map<luce.link.UnitId, u64> = Map.with_capacity(n)
+        let duplicates: Map<luce.link.UnitId, Vec<u64>> = Map.new()
         for i in 0..n {
             let uid = prog.units[i].id
             let before = by_id.len()
@@ -359,8 +359,8 @@ priv fn TargetDeadWalk.new(prog: blood.query.ClosedBundle) -> TargetDeadWalk {
 
 priv fn TargetDeadWalk.mark_live(
     index: TargetDeadWalk.Index,
-    bundle_by_id: Map<blood.link.UnitId, u64>,
-    uid: blood.link.UnitId,
+    bundle_by_id: Map<luce.link.UnitId, u64>,
+    uid: luce.link.UnitId,
     mut work: std.Worklist,
 ) {
     match index {
@@ -378,7 +378,7 @@ priv fn TargetDeadWalk.mark_live(
     }
 }
 
-priv fn TargetDeadWalk.record_export(mut w: TargetDeadWalk, row_index: u64, uid: blood.link.UnitId, reach: TargetReachScan) {
+priv fn TargetDeadWalk.record_export(mut w: TargetDeadWalk, row_index: u64, uid: luce.link.UnitId, reach: TargetReachScan) {
     let .Some(cname) = reach.export_name else { return }
     for hook in compiler.RT_IR_CALLED_HOOKS {
         if cname == hook {
@@ -392,8 +392,8 @@ priv fn TargetDeadWalk.record_export(mut w: TargetDeadWalk, row_index: u64, uid:
 
 priv fn TargetDeadWalk.push_edges(
     mut w: TargetDeadWalk,
-    bundle_by_id: Map<blood.link.UnitId, u64>,
-    edge: blood.link.UnitEdges,
+    bundle_by_id: Map<luce.link.UnitId, u64>,
+    edge: luce.link.UnitEdges,
     reach: TargetReachScan,
 ) {
     match reach.pruned_callees {
@@ -422,7 +422,7 @@ priv fn TargetDeadWalk.push_edges(
     }
 }
 
-priv fn TargetDeadWalk.seed_roots(mut w: TargetDeadWalk, prog: blood.query.ClosedBundle) {
+priv fn TargetDeadWalk.seed_roots(mut w: TargetDeadWalk, prog: luce.query.ClosedBundle) {
     let n = prog.units.len()
     match prog.entry {
         .Main { entry_unit, .. } => {
@@ -453,7 +453,7 @@ priv fn TargetDeadWalk.seed_roots(mut w: TargetDeadWalk, prog: blood.query.Close
         TargetDeadWalk.mark_live(w.index, prog.unit_by_id, uid, mut w.work)
     }
     if !w.ir_hook_rows.is_empty() {
-        let target_bit = blood.target_os_bit(emit_target_os_key_byte(prog.target))
+        let target_bit = luce.target_os_bit(emit_target_os_key_byte(prog.target))
         for k in 0..w.ir_hook_rows.len() {
             let row_index = w.ir_hook_rows[k]
             if w.work.has_seen(row_index) { continue }
@@ -466,7 +466,7 @@ priv fn TargetDeadWalk.seed_roots(mut w: TargetDeadWalk, prog: blood.query.Close
     }
 }
 
-priv fn TargetDeadWalk.dead_units(w: TargetDeadWalk, prog: blood.query.ClosedBundle) -> Set<blood.link.UnitId> {
+priv fn TargetDeadWalk.dead_units(w: TargetDeadWalk, prog: luce.query.ClosedBundle) -> Set<luce.link.UnitId> {
     let dead = Set.new()
     if w.work.seen_len() == prog.units.len() { return dead }
     for i in 0..prog.units.len() {
@@ -481,10 +481,10 @@ priv fn TargetDeadWalk.dead_units(w: TargetDeadWalk, prog: blood.query.ClosedBun
 /// Compiler-emitted LLVM IR calls `compiler.RT_IR_CALLED_HOOKS` directly, so any hook present
 /// in `prog.units` and allowed by its `@target` mask is seeded live.
 priv fn emit_target_dead_units(
-    prog: blood.query.ClosedBundle,
-    unit_edges: [blood.link.UnitEdges],
+    prog: luce.query.ClosedBundle,
+    unit_edges: [luce.link.UnitEdges],
     reaches: [TargetReachScan],
-) -> Set<blood.link.UnitId> {
+) -> Set<luce.link.UnitId> {
     let n = prog.units.len()
     if n == 0 || unit_edges.len() < n || reaches.len() < n { return Set.new() }
     let any_pruned = for i in 0..n { if reaches[i].pruned_any { break true } } else { false }
@@ -501,9 +501,9 @@ priv fn emit_target_dead_units(
 /// Same as [[emit_target_dead_units]], borrowing `edges` and `target_reach` directly from `rows`
 /// without cloning.
 priv fn emit_target_dead_units_rows(
-    prog: blood.query.ClosedBundle,
+    prog: luce.query.ClosedBundle,
     rows: [CachedUnitScan],
-) -> Set<blood.link.UnitId> {
+) -> Set<luce.link.UnitId> {
     let n = prog.units.len()
     if n == 0 || rows.len() < n { return Set.new() }
     let any_pruned = for i in 0..n { if rows[i].target_reach.pruned_any { break true } } else { false }
@@ -519,7 +519,7 @@ priv fn emit_target_dead_units_rows(
 
 /// Per-unit facts staged by uncached `emit_scan_flags` before target-reachability filtering.
 priv struct UncachedScanRow {
-    priv id: blood.link.UnitId
+    priv id: luce.link.UnitId
     priv uses_arena: bool
     priv arena_pre_adopt: bool
     priv process: bool
@@ -529,7 +529,7 @@ priv struct UncachedScanRow {
     priv has_heap_budget: bool
     priv wops: u64
     priv inline_class: ScanInlineClass
-    priv calls: Vec<(blood.link.UnitId, u64)>
+    priv calls: Vec<(luce.link.UnitId, u64)>
     priv leaf: Option<LeafCandSummary>
 }
 
@@ -538,36 +538,36 @@ priv struct UncachedScanRow {
 /// `cache`, so `emit_rt_context`, `emit_build_frozen_table` and the entry never decode it again.
 /// The step cone is then walked over the edges alone, skipping units unreachable after target-OS
 /// branch pruning.
-priv fn emit_scan_flags(prog: blood.query.ClosedBundle, const_by_hash: Map<blood.Hash, blood.link.UnitId>, collect_leaves: bool, mut cache: Map<blood.link.UnitId, ResolvedCallee>) -> (EmitFlags, Vec<LeafCandSummary>, ReleaseShardHints) fails { EmitFault } {
+priv fn emit_scan_flags(prog: luce.query.ClosedBundle, const_by_hash: Map<luce.Hash, luce.link.UnitId>, collect_leaves: bool, mut cache: Map<luce.link.UnitId, ResolvedCallee>) -> (EmitFlags, Vec<LeafCandSummary>, ReleaseShardHints) fails { EmitFault } {
     let n = prog.units.len()
     let target_opt = compiler.target_from_triple(prog.target)
     let key_deps = emit_scan_key_deps(prog)
     let staged: Vec<UncachedScanRow> = Vec.with_capacity(n)
-    let unit_edges: Vec<blood.link.UnitEdges> = Vec.with_capacity(n)
+    let unit_edges: Vec<luce.link.UnitEdges> = Vec.with_capacity(n)
     let reaches: Vec<TargetReachScan> = Vec.with_capacity(n)
     for cu in prog.units {
         let dec = emit_decode_unit_with(cu, prog, const_by_hash, key_deps.const_u8)?
         emit_cache_resolved_from_dec(prog, cu, dec, mut cache)?
-        let alloc_tags = blood.link.unit_refs_alloc_tags(
+        let alloc_tags = luce.link.unit_refs_alloc_tags(
             dec.refs.view_of(), key_deps.nom_reach, key_deps.nom_im, key_deps.static_text,
         )
-        let alloc_facts = blood.link.unit_local_alloc_facts(
+        let alloc_facts = luce.link.unit_local_alloc_facts(
             dec.function, dec.types.view_of(), dec.refs.view_of(), alloc_tags.view_of(),
         )
-        let local = blood.link.unit_local_cones(
+        let local = luce.link.unit_local_cones(
             dec.function, dec.types.view_of(), dec.refs.view_of(), alloc_tags.view_of(),
             alloc_facts,
         )
         let rw: u64 = 0u64
         let ric = ScanInlineClass.Plain
-        let rcalls: Vec<(blood.link.UnitId, u64)> = []
+        let rcalls: Vec<(luce.link.UnitId, u64)> = []
         let rleaf: Option<LeafCandSummary> = Option.None
         if collect_leaves {
             rw = compiler.leaf_weight(dec.function)
             ric = emit_scan_inline_class(dec.function)
             let in_loop = emit_loop_blocks(dec.function)
             rcalls = emit_unit_call_weights(cu.id, dec.function, dec.refs, in_loop.view_of())
-            if cu.id is blood.link.UnitId.Symbol
+            if cu.id is luce.link.UnitId.Symbol
                 && cu.unit.unit.body.len() <= DIRECT_LEAF_MAX_BODY_BYTES
                 && ((dec.function.always_inline || dec.function.inline_hint) || !emit_direct_has_fn_type(cu.unit.unit.types))
                 && emit_direct_leaf_summary(cu.id, dec) is Option.Some(sm)
@@ -582,7 +582,7 @@ priv fn emit_scan_flags(prog: blood.query.ClosedBundle, const_by_hash: Map<blood
             id: cu.id,
             uses_arena: dec.function.uses_arena,
             arena_pre_adopt: emit_arena_pre_adopt(dec.function),
-            process: dec.process is blood.link.ProcessUse.Used,
+            process: dec.process is luce.link.ProcessUse.Used,
             local_arena: local.arena,
             local_frame: local.frame,
             local_may_alloc: alloc_facts.local_may_alloc,
@@ -595,18 +595,18 @@ priv fn emit_scan_flags(prog: blood.query.ClosedBundle, const_by_hash: Map<blood
     }
     let dead = emit_target_dead_units(prog, unit_edges.view_of(), reaches.view_of())
     let has_dead = dead.len() > 0u64
-    let edges = Map.new<blood.link.UnitId, blood.link.UnitEdges>()
-    let local_arena = Map.new<blood.link.UnitId, bool>()
-    let local_frame = Map.new<blood.link.UnitId, bool>()
-    let local_alloc = Map.new<blood.link.UnitId, bool>()
-    let heap_budget_units = Set.new<blood.link.UnitId>()
-    let arena = ArenaUse.Absent; let proc = blood.link.ProcessUse.Absent
+    let edges = Map.new<luce.link.UnitId, luce.link.UnitEdges>()
+    let local_arena = Map.new<luce.link.UnitId, bool>()
+    let local_frame = Map.new<luce.link.UnitId, bool>()
+    let local_alloc = Map.new<luce.link.UnitId, bool>()
+    let heap_budget_units = Set.new<luce.link.UnitId>()
+    let arena = ArenaUse.Absent; let proc = luce.link.ProcessUse.Absent
     let arena_pre_adopt = false
     let unit_binds_objc = false
     let leaves: Vec<LeafCandSummary> = []
-    let wops = Map.new<blood.link.UnitId, u64>()
-    let calls = Map.new<blood.link.UnitId, Vec<(blood.link.UnitId, u64)>>()
-    let inline_class = Map.new<blood.link.UnitId, ScanInlineClass>()
+    let wops = Map.new<luce.link.UnitId, u64>()
+    let calls = Map.new<luce.link.UnitId, Vec<(luce.link.UnitId, u64)>>()
+    let inline_class = Map.new<luce.link.UnitId, ScanInlineClass>()
     let i: u64 = 0u64
     for row in move staged {
         let uid = row.id
@@ -614,7 +614,7 @@ priv fn emit_scan_flags(prog: blood.query.ClosedBundle, const_by_hash: Map<blood
         if reaches[i].binds_objc { unit_binds_objc = true }
         if row.uses_arena { arena = ArenaUse.Used }
         if row.arena_pre_adopt { arena_pre_adopt = true }
-        if row.process { proc = blood.link.ProcessUse.Used }
+        if row.process { proc = luce.link.ProcessUse.Used }
         local_arena.insert(uid, row.local_arena)
         local_frame.insert(uid, row.local_frame)
         let prev_alloc = local_alloc.get_cloned(uid) ?? false
@@ -629,7 +629,7 @@ priv fn emit_scan_flags(prog: blood.query.ClosedBundle, const_by_hash: Map<blood
         edges.insert(uid, unit_edges[i].clone())
         i += 1u64
     }
-    let cones = blood.link.cone_ids_with_alloc(edges, local_arena, local_frame, local_alloc)
+    let cones = luce.link.cone_ids_with_alloc(edges, local_arena, local_frame, local_alloc)
     (EmitFlags {
         arena, process: proc, arena_pre_adopt,
         step_cone: cones.step_cone, arena_cone: cones.arena_cone, frame_cone: cones.frame_cone,
@@ -641,7 +641,7 @@ priv fn emit_scan_flags(prog: blood.query.ClosedBundle, const_by_hash: Map<blood
 /// Whether `value` is an Objective-C binding symbol (prefixed selector, super, class, or block),
 /// `luce_objc_try` guard, `objc_exception_throw`, or Apple block/autorelease-pool hook.
 priv fn emit_symbol_binds_objc(value: str) -> bool {
-    blood.ffi_binding_objc(blood.ffi_binding(value))
+    luce.ffi_binding_objc(luce.ffi_binding(value))
         || compiler.is_objc_try_symbol(value)
         || value == "objc_exception_throw"
         || compiler.objc_block_c_sig(value) is .Some(_)
@@ -650,7 +650,7 @@ priv fn emit_symbol_binds_objc(value: str) -> bool {
 /// `luce.target_os_bit` for `target`, or `0` when `target` is absent/unknown.
 priv fn emit_target_os_bit_opt(target: Option<compiler.LlvmTarget>) -> u8 {
     match target {
-        .Some(on) => blood.target_os_bit(compiler.target_os_tag(on))
+        .Some(on) => luce.target_os_bit(compiler.target_os_tag(on))
         .None => 0u8
     }
 }
@@ -661,12 +661,12 @@ priv fn emit_ccall_binds_objc(sig: compiler.CSignature, target_bit: u8) -> bool 
 }
 
 /// Whether any signature in `sigs` binds an Objective-C symbol.
-pub fn emit_sigs_bind_objc(sigs: blood.Sigs) -> bool {
+pub fn emit_sigs_bind_objc(sigs: luce.Sigs) -> bool {
     for sig in sigs.sig_table().view_of() { if emit_sig_binds_objc(sig) { return true } }
     false
 }
 
-pub fn emit_sig_binds_objc(sig: blood.Sig) -> bool {
+pub fn emit_sig_binds_objc(sig: luce.Sig) -> bool {
     match sig.node {
         .Service { ops, foreign } => if foreign {
             for op in ops {
@@ -677,8 +677,8 @@ pub fn emit_sig_binds_objc(sig: blood.Sig) -> bool {
     }
 }
 
-priv fn emit_build_rt_input(prog: blood.query.ClosedBundle, flags: EmitFlags, apple_objc: bool, move target_attrs: compiler.TargetCpuAttrs, move buf_flush_sym: Option<compiler.UnitSym>, move arena_release_sym: Option<compiler.UnitSym>) -> compiler.RtInput {
-    let arena_bytes: u64 = if prog.rt_mode is compiler.RtMode.HostExport { blood.link.ARENA_CAPACITY_BYTES } else { match flags.arena { ArenaUse.Used => blood.link.ARENA_CAPACITY_BYTES, ArenaUse.Absent => 0 } }
+priv fn emit_build_rt_input(prog: luce.query.ClosedBundle, flags: EmitFlags, apple_objc: bool, move target_attrs: compiler.TargetCpuAttrs, move buf_flush_sym: Option<compiler.UnitSym>, move arena_release_sym: Option<compiler.UnitSym>) -> compiler.RtInput {
+    let arena_bytes: u64 = if prog.rt_mode is compiler.RtMode.HostExport { luce.link.ARENA_CAPACITY_BYTES } else { match flags.arena { ArenaUse.Used => luce.link.ARENA_CAPACITY_BYTES, ArenaUse.Absent => 0 } }
     compiler.RtInput { target: prog.target.clone(), arena_capacity_bytes: arena_bytes, unchecked_bounds: false, mode: prog.rt_mode, apple_objc, target_attrs, buf_flush_sym, arena_release_sym }
 }
 
@@ -693,10 +693,10 @@ priv fn emit_render_rt_unit(rt_in: compiler.RtInput, key: compiler.DefHash) -> E
 
 /// One const's `ConstShard` row, its frozen entry and its bucket: the per-const work
 /// `emit_build_const_shards` does serially or across `PoolTasks` spans.
-priv fn emit_const_shard_prep(c: blood.query.FinalConst, prog: blood.query.ClosedBundle, nom_env: blood.link.DirectEmitEnv, cmode: blood.link.ConstEmitMode, emitter: compiler.UnitEmitterId) -> (ConstShardRow, FrozenConstEntry, u32) fails { EmitFault } {
+priv fn emit_const_shard_prep(c: luce.query.FinalConst, prog: luce.query.ClosedBundle, nom_env: luce.link.DirectEmitEnv, cmode: luce.link.ConstEmitMode, emitter: compiler.UnitEmitterId) -> (ConstShardRow, FrozenConstEntry, u32) fails { EmitFault } {
     let cname = emit_const_file_name(c.id)
-    let cin = try { blood.link.direct_const_unit_input_with_nominals(c.id, c.baked, c.row, prog.sigs, nom_env, prog.target, cmode)? } catch {
-        blood.Unsupported { feature, site } => fail EmitFault.Unsupported { item: cname.clone(), gap: blood.Unsupported { feature, site } }
+    let cin = try { luce.link.direct_const_unit_input_with_nominals(c.id, c.baked, c.row, prog.sigs, nom_env, prog.target, cmode)? } catch {
+        luce.Unsupported { feature, site } => fail EmitFault.Unsupported { item: cname.clone(), gap: luce.Unsupported { feature, site } }
         compiler.BodyGap { reason } => fail EmitFault.BodyGap { item: cname.clone(), reason }
     }
     // Freeze the proof from the actual checked global, never its symbol or initializer alone.
@@ -711,7 +711,7 @@ priv fn emit_const_shard_prep(c: blood.query.FinalConst, prog: blood.query.Close
 }
 
 /// `emit_const_shard_prep` over `prog.consts[span]` in order, stopping at the span's first fault.
-priv fn emit_const_prep_range(prog: blood.query.ClosedBundle, nom_env: blood.link.DirectEmitEnv, cmode: blood.link.ConstEmitMode, emitter: compiler.UnitEmitterId, span: ChunkSpan) -> Result<Vec<(ConstShardRow, FrozenConstEntry, u32)>, EmitFault> {
+priv fn emit_const_prep_range(prog: luce.query.ClosedBundle, nom_env: luce.link.DirectEmitEnv, cmode: luce.link.ConstEmitMode, emitter: compiler.UnitEmitterId, span: ChunkSpan) -> Result<Vec<(ConstShardRow, FrozenConstEntry, u32)>, EmitFault> {
     let out: Vec<(ConstShardRow, FrozenConstEntry, u32)> = Vec.with_capacity(span.end.to_u64() - span.start.to_u64())
     for i in span.start.to_u64()..span.end.to_u64() {
         match (try emit_const_shard_prep(prog.consts[i], prog, nom_env, cmode, emitter)) {
@@ -726,17 +726,17 @@ priv fn emit_const_prep_range(prog: blood.query.ClosedBundle, nom_env: blood.lin
 /// for `emit_render_const_shard` on a miss. Past `emit_buf_worker_count`'s floor each const is
 /// prepared across at most `workers` contiguous `PoolTasks` spans and merged back in
 /// `prog.consts` order, so rows, digests and the first fault are the same at any width.
-priv fn emit_build_const_shards(prog: blood.query.ClosedBundle, emitter: compiler.UnitEmitterId, workers: u64) -> (Map<u8, Vec<ConstShardRow>>, Map<u8, blood.Hash>, Vec<FrozenConstEntry>) fails { EmitFault } {
-    if prog.consts.len() == 0 { return (Map.new<u8, Vec<ConstShardRow>>(), Map.new<u8, blood.Hash>(), []) }
-    emit_build_const_shards_env(prog, blood.link.DirectEmitEnv.of_nominals(prog.nominals), emitter, workers)?
+priv fn emit_build_const_shards(prog: luce.query.ClosedBundle, emitter: compiler.UnitEmitterId, workers: u64) -> (Map<u8, Vec<ConstShardRow>>, Map<u8, luce.Hash>, Vec<FrozenConstEntry>) fails { EmitFault } {
+    if prog.consts.len() == 0 { return (Map.new<u8, Vec<ConstShardRow>>(), Map.new<u8, luce.Hash>(), []) }
+    emit_build_const_shards_env(prog, luce.link.DirectEmitEnv.of_nominals(prog.nominals), emitter, workers)?
 }
 
-priv fn emit_build_const_shards_env(prog: blood.query.ClosedBundle, nom_env: blood.link.DirectEmitEnv, emitter: compiler.UnitEmitterId, workers: u64) -> (Map<u8, Vec<ConstShardRow>>, Map<u8, blood.Hash>, Vec<FrozenConstEntry>) fails { EmitFault } {
-    let out = Map.new<u8, Vec<ConstShardRow>>(); let digests = Map.new<u8, blood.Hash>()
+priv fn emit_build_const_shards_env(prog: luce.query.ClosedBundle, nom_env: luce.link.DirectEmitEnv, emitter: compiler.UnitEmitterId, workers: u64) -> (Map<u8, Vec<ConstShardRow>>, Map<u8, luce.Hash>, Vec<FrozenConstEntry>) fails { EmitFault } {
+    let out = Map.new<u8, Vec<ConstShardRow>>(); let digests = Map.new<u8, luce.Hash>()
     let n = prog.consts.len()
     let consts: Vec<FrozenConstEntry> = Vec.with_capacity(n)
     if n == 0 { return (out, digests, consts) }
-    let cmode = match prog.const_trap { blood.query.ConstTrap.None => blood.link.ConstEmitMode.Value, blood.query.ConstTrap.Trapped { .. } => blood.link.ConstEmitMode.ZeroedTrap }
+    let cmode = match prog.const_trap { luce.query.ConstTrap.None => luce.link.ConstEmitMode.Value, luce.query.ConstTrap.Trapped { .. } => luce.link.ConstEmitMode.ZeroedTrap }
     let by_bucket: Vec<Vec<ConstShardRow>> = [[] for _: u32 in 0..EMIT_CONST_SHARD_COUNT]
     let w_n = emit_buf_worker_count(n, workers)
     let outcomes: Vec<Result<Vec<(ConstShardRow, FrozenConstEntry, u32)>, EmitFault>> = if w_n <= 1u64 {
@@ -767,8 +767,8 @@ priv fn emit_build_const_shards_env(prog: blood.query.ClosedBundle, nom_env: blo
         if rows.len() == 0u64 { continue }
         let sorted = emit_const_rows_sorted(move rows)
         let kbuf: Vec<u8> = Vec.with_capacity_u8(sorted.len() * 104u64)
-        for r in sorted { bind.Pack.pack(r.name, mut kbuf.items); bind.Pack.pack(blood.Hash.of_def(r.key), mut kbuf.items) }
-        digests.insert(b.to_u8(), blood.digest("b2.shard.const.v2", kbuf.view_of())); out.insert(b.to_u8(), sorted)
+        for r in sorted { bind.Pack.pack(r.name, mut kbuf.items); bind.Pack.pack(luce.Hash.of_def(r.key), mut kbuf.items) }
+        digests.insert(b.to_u8(), luce.digest("b2.shard.const.v2", kbuf.view_of())); out.insert(b.to_u8(), sorted)
     }
     (out, digests, consts)
 }
@@ -814,25 +814,25 @@ priv fn emit_render_const_shard_weak(bucket: u8, rows: Vec<ConstShardRow>, targe
     emit_render_const_shard_mode(bucket, rows, target, emitter, true)?
 }
 
-priv fn emit_skip_idx(entry: blood.query.BundleEntry) -> Option<u64> {
+priv fn emit_skip_idx(entry: luce.query.BundleEntry) -> Option<u64> {
     match entry {
-        blood.query.BundleEntry.Main { .. } | blood.query.BundleEntry.Exports { .. } => Option<u64>.None
-        blood.query.BundleEntry.Tests { dispatch_unit, .. } => Option<u64>.Some(dispatch_unit)
+        luce.query.BundleEntry.Main { .. } | luce.query.BundleEntry.Exports { .. } => Option<u64>.None
+        luce.query.BundleEntry.Tests { dispatch_unit, .. } => Option<u64>.Some(dispatch_unit)
     }
 }
 
-priv fn emit_label_map_from_pairs(labels: [(blood.link.UnitId, str)]) -> Map<blood.link.UnitId, str> {
-    let out = Map.with_capacity<blood.link.UnitId, str>(labels.len)
+priv fn emit_label_map_from_pairs(labels: [(luce.link.UnitId, str)]) -> Map<luce.link.UnitId, str> {
+    let out = Map.with_capacity<luce.link.UnitId, str>(labels.len)
     for (uid, lbl) in labels { out.insert(uid, lbl.clone()) }
     out
 }
 
-priv fn emit_collect_nominals(mut prog: blood.query.ClosedBundle, nominal_labels: Map<blood.link.LayoutId, str>, allow_move: bool) -> (Vec<blood.link.NominalLayout>, Vec<(blood.link.LayoutId, str)>) {
+priv fn emit_collect_nominals(mut prog: luce.query.ClosedBundle, nominal_labels: Map<luce.link.LayoutId, str>, allow_move: bool) -> (Vec<luce.link.NominalLayout>, Vec<(luce.link.LayoutId, str)>) {
     let take_noms = allow_move && prog.nominal_order.len() == prog.nominals.len() && {
-        let seen = Set.with_capacity<blood.link.LayoutId>(prog.nominal_order.len())
+        let seen = Set.with_capacity<luce.link.LayoutId>(prog.nominal_order.len())
         for lh in prog.nominal_order { if !seen.insert(lh) { break false } } else { true }
     }
-    let nominals: Vec<blood.link.NominalLayout> = Vec.with_capacity(prog.nominal_order.len()); let nom_label_rows: Vec<(blood.link.LayoutId, str)> = Vec.with_capacity(nominal_labels.len())
+    let nominals: Vec<luce.link.NominalLayout> = Vec.with_capacity(prog.nominal_order.len()); let nom_label_rows: Vec<(luce.link.LayoutId, str)> = Vec.with_capacity(nominal_labels.len())
     for lh in prog.nominal_order {
         if take_noms { if prog.nominals.remove(lh) is Option.Some(nom) { nominals.push(nom) } }
         else if prog.nominals.get_cloned(lh) is Option.Some(nom) { nominals.push(nom) }
@@ -841,7 +841,7 @@ priv fn emit_collect_nominals(mut prog: blood.query.ClosedBundle, nominal_labels
     (nominals, nom_label_rows)
 }
 
-priv fn emit_build_frozen_table(prog: blood.query.ClosedBundle, move consts: Vec<FrozenConstEntry>, const_by_hash: Map<blood.Hash, blood.link.UnitId>, simd_isa: compiler.SimdIsa, move target_attrs: compiler.TargetCpuAttrs, move emitter: compiler.UnitEmitterId, move rt_bindings: Vec<blood.link.UnitRtBinding>, move rt_callees: Vec<blood.link.CalleeAbi>, move rt_failures: Vec<blood.link.CalleeFailure>, move nominals: Vec<blood.link.NominalLayout>, move nom_label_rows: Vec<(blood.link.LayoutId, str)>, move labels: Vec<(blood.link.UnitId, str)>, apple_objc: bool, step_cone: Set<blood.link.UnitId>, drain_cache: bool, mut cache: Map<blood.link.UnitId, ResolvedCallee>) -> EmitFrozenTable fails { EmitFault } {
+priv fn emit_build_frozen_table(prog: luce.query.ClosedBundle, move consts: Vec<FrozenConstEntry>, const_by_hash: Map<luce.Hash, luce.link.UnitId>, simd_isa: compiler.SimdIsa, move target_attrs: compiler.TargetCpuAttrs, move emitter: compiler.UnitEmitterId, move rt_bindings: Vec<luce.link.UnitRtBinding>, move rt_callees: Vec<luce.link.CalleeAbi>, move rt_failures: Vec<luce.link.CalleeFailure>, move nominals: Vec<luce.link.NominalLayout>, move nom_label_rows: Vec<(luce.link.LayoutId, str)>, move labels: Vec<(luce.link.UnitId, str)>, apple_objc: bool, step_cone: Set<luce.link.UnitId>, drain_cache: bool, mut cache: Map<luce.link.UnitId, ResolvedCallee>) -> EmitFrozenTable fails { EmitFault } {
     let rt_by_name: Vec<FrozenRtNameEntry> = Vec.with_capacity(prog.rt_by_name.len())
     for k in compiler.sorted_text(prog.rt_by_name.keys_view()) { if prog.rt_by_name.get_cloned(k) is Option.Some(id) { rt_by_name.push(FrozenRtNameEntry { name: k.clone(), id }) } }
     let callees: Vec<FrozenCalleeEntry> = Vec.with_capacity(prog.units.len()); let has_step = step_cone.len() > 0u64

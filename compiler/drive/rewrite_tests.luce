@@ -1,8 +1,8 @@
 /// CLI parsing, encoding, discovery, git gate, and end-to-end tests for `luce rewrite`.
-namespace blood.drive
+namespace luce.drive
 
 priv fn parse_rewrite_args(args: Vec<str>) -> Result<CliInvocation, CliError> {
-    try { .Ok(parse_args(args, ".blood/store-main", .Tty)?) } catch { err => .Err(err) }
+    try { .Ok(parse_args(args, ".luce/store-main", .Tty)?) } catch { err => .Err(err) }
 }
 
 priv fn init_git_repo(dir: str) needs { std.sys.LuceOs } fails { PkgFault } {
@@ -28,13 +28,13 @@ test "rewrite CLI parses valid flags, hints, and rejects invalid combinations" {
         ..
     })
     assert cli_usage().contains("rewrite")
-    assert cli_help_all().contains("  blood rewrite")
+    assert cli_help_all().contains("  luce rewrite")
     let help = verb_help("rewrite")
     assert help.contains("--pass") && help.contains("--apply") && help.contains("--allow-dirty")
     assert help.contains("--in") && !help.contains("--allow-manifest")
-    assert unknown_verb_hint("migrate") is .Some(h) && h.contains("blood rewrite")
-    assert unknown_verb_hint("upgrade") is .Some(h) && h.contains("blood rewrite")
-    assert unknown_verb_hint("fix") is .Some(h) && h.contains("blood lint --fix")
+    assert unknown_verb_hint("migrate") is .Some(h) && h.contains("luce rewrite")
+    assert unknown_verb_hint("upgrade") is .Some(h) && h.contains("luce rewrite")
+    assert unknown_verb_hint("fix") is .Some(h) && h.contains("luce lint --fix")
 
     let parsed = parse_rewrite_args(["rewrite", "--pass", "namespace-semicolon"])
     assert parsed is .Ok(CliInvocation {
@@ -63,7 +63,7 @@ test "rewrite CLI parses valid flags, hints, and rejects invalid combinations" {
     assert parse_rewrite_args(["rewrite", "--pass", "nope"]) is .Err(.BadOperand)
     assert parse_rewrite_args(["rewrite", "--pass", ""]) is .Err(.BadOperand)
     assert parse_rewrite_args([
-        "rewrite", "--pass", "namespace-semicolon", "extra.blood",
+        "rewrite", "--pass", "namespace-semicolon", "extra.luce",
     ]) is .Err(.ExtraOperand)
     assert parse_rewrite_args([
         "rewrite", "--pass", "namespace-semicolon", "--in", "",
@@ -84,7 +84,7 @@ test "rewrite CLI parses valid flags, hints, and rejects invalid combinations" {
 
 test "rewrite raw-arg guard validates UTF-8 and honors CLI format and stream rules" {
     let ok_arg = std.bytes.Bytes.new()
-    ok_arg.push_str("src/main.blood")
+    ok_arg.push_str("src/main.luce")
     assert validate_raw_args([move ok_arg]) is .Ok(())
 
     let bad_utf8 = std.bytes.Bytes.new()
@@ -113,13 +113,13 @@ test "rewrite raw-arg guard validates UTF-8 and honors CLI format and stream rul
     assert after_dd is .Some((_, false))
 
     assert cli_invalid_rewrite_args(["run", "--", "rewrite"], [bad_utf8.clone()], .Compact) is .None
-    assert cli_invalid_rewrite_args(["script.blood", "rewrite"], [move bad_utf8], .Compact) is .None
+    assert cli_invalid_rewrite_args(["script.luce", "rewrite"], [move bad_utf8], .Compact) is .None
 }
 
 test "rewrite reuses loader discovery, respects boundaries and batches, and rejects bad --in" {
     if std.os.target() is .Windows | .Wasm { return }
     provide { std.sys.LuceOs, std.sys.SystemFs } {
-        let root = blood.drive_core.scratch_work_dir("blood-rewrite-preview")?
+        let root = luce.drive_core.scratch_work_dir("luce-rewrite-preview")?
         defer { run_remove_tree_quiet(root) }
         let ws = "$root/ws"
         let outside = "$root/outside"
@@ -135,37 +135,37 @@ test "rewrite reuses loader discovery, respects boundaries and batches, and reje
         std.os.mkdir_all("$ws/tools")?
         std.os.mkdir_all(outside)?
 
-        b2b_put(ws, "workspace.blood", "Workspace { members: [\"src\", \"pkg\", \"docs\"] }\n")
+        b2b_put(ws, "workspace.luce", "Workspace { members: [\"src\", \"pkg\", \"docs\"] }\n")
         b2b_put(
             ws,
-            "src/package.blood",
+            "src/package.luce",
             "Package { name: \"src\", unloaded: [\"./src/generated/\"] }\n",
         )
-        b2b_put(ws, "pkg/package.blood", "Package { name: \"pkg\" }\n")
+        b2b_put(ws, "pkg/package.luce", "Package { name: \"pkg\" }\n")
         let docs_pkg = "Package { name: \"docs\", batches: ["
         docs_pkg.push("Batch { name: \"d\", include: [\"docs/keep/\"] }] }\n")
-        b2b_put(ws, "docs/package.blood", docs_pkg)
-        b2b_put(ws, "src/a.blood", "namespace demo;\npub fn a() -> u64 { 1 }\n")
-        b2b_put(ws, "src/workspace.blood", "namespace demo;\npub fn mod_ws() {}\n")
-        b2b_put(ws, "src/generated/gen.blood", "namespace gen;\n")
-        b2b_put(ws, "pkg/b.blood", "namespace demo;\npub fn b() -> u64 { 2 }\n")
-        b2b_put(ws, "docs/keep/ok.blood", "namespace d;\npub fn ok() {}\n")
-        b2b_put(ws, "docs/skip/off.blood", "namespace bad;\npub fn (\n")
-        b2b_put(ws, "target/ignored.blood", "namespace t;\n")
-        b2b_put(ws, ".hidden/ignored.blood", "namespace h;\n")
-        b2b_put(ws, "src/nested/workspace.blood", "Workspace { members: [] }\n")
-        b2b_put(ws, "src/nested/sub/inner.blood", "namespace inner;\n")
-        b2b_put(ws, "src/subpkg/package.blood", "Package { name: \"unlisted\" }\n")
-        b2b_put(ws, "src/subpkg/u.blood", "namespace u;\n")
-        b2b_put(ws, "src/subrepo/r.blood", "namespace r;\n")
-        b2b_put(ws, "tools/nonmember.blood", "namespace t;\npub fn (\n")
-        b2b_put(outside, "secret.blood", "namespace secret;\n")
+        b2b_put(ws, "docs/package.luce", docs_pkg)
+        b2b_put(ws, "src/a.luce", "namespace demo;\npub fn a() -> u64 { 1 }\n")
+        b2b_put(ws, "src/workspace.luce", "namespace demo;\npub fn mod_ws() {}\n")
+        b2b_put(ws, "src/generated/gen.luce", "namespace gen;\n")
+        b2b_put(ws, "pkg/b.luce", "namespace demo;\npub fn b() -> u64 { 2 }\n")
+        b2b_put(ws, "docs/keep/ok.luce", "namespace d;\npub fn ok() {}\n")
+        b2b_put(ws, "docs/skip/off.luce", "namespace bad;\npub fn (\n")
+        b2b_put(ws, "target/ignored.luce", "namespace t;\n")
+        b2b_put(ws, ".hidden/ignored.luce", "namespace h;\n")
+        b2b_put(ws, "src/nested/workspace.luce", "Workspace { members: [] }\n")
+        b2b_put(ws, "src/nested/sub/inner.luce", "namespace inner;\n")
+        b2b_put(ws, "src/subpkg/package.luce", "Package { name: \"unlisted\" }\n")
+        b2b_put(ws, "src/subpkg/u.luce", "namespace u;\n")
+        b2b_put(ws, "src/subrepo/r.luce", "namespace r;\n")
+        b2b_put(ws, "tools/nonmember.luce", "namespace t;\npub fn (\n")
+        b2b_put(outside, "secret.luce", "namespace secret;\n")
         // Symlinks inside skipped nested workspace/package/.git subtrees do not abort discovery.
-        std.os.symlink("$outside/secret.blood", "$ws/src/nested/link.blood")?
-        std.os.symlink("$outside/secret.blood", "$ws/src/subpkg/link.blood")?
-        std.os.symlink("$outside/secret.blood", "$ws/src/subrepo/link.blood")?
+        std.os.symlink("$outside/secret.luce", "$ws/src/nested/link.luce")?
+        std.os.symlink("$outside/secret.luce", "$ws/src/subpkg/link.luce")?
+        std.os.symlink("$outside/secret.luce", "$ws/src/subrepo/link.luce")?
 
-        let disk = blood.drive_core.system_disk()
+        let disk = luce.drive_core.system_disk()
 
         let prev = run_rewrite_with(mut disk, .Tty, RewriteOptions {
             pass: .NamespaceSemicolon,
@@ -175,19 +175,19 @@ test "rewrite reuses loader discovery, respects boundaries and batches, and reje
             root_override: .Some(ws.clone()),
         })
         assert prev.code == 0
-        assert prev.text.contains("--- docs/keep/ok.blood")
-        assert prev.text.contains("--- pkg/b.blood") && prev.text.contains("--- src/a.blood")
-        assert prev.text.contains("--- src/workspace.blood")
-        assert !prev.text.contains("src/generated/gen.blood")
-        assert !prev.text.contains("docs/skip/off.blood")
-        assert !prev.text.contains("target/ignored.blood")
-        assert !prev.text.contains(".hidden/ignored.blood")
-        assert !prev.text.contains("src/nested/sub/inner.blood")
-        assert !prev.text.contains("src/subpkg/u.blood")
-        assert !prev.text.contains("src/subrepo/r.blood")
-        assert !prev.text.contains("tools/nonmember.blood")
+        assert prev.text.contains("--- docs/keep/ok.luce")
+        assert prev.text.contains("--- pkg/b.luce") && prev.text.contains("--- src/a.luce")
+        assert prev.text.contains("--- src/workspace.luce")
+        assert !prev.text.contains("src/generated/gen.luce")
+        assert !prev.text.contains("docs/skip/off.luce")
+        assert !prev.text.contains("target/ignored.luce")
+        assert !prev.text.contains(".hidden/ignored.luce")
+        assert !prev.text.contains("src/nested/sub/inner.luce")
+        assert !prev.text.contains("src/subpkg/u.luce")
+        assert !prev.text.contains("src/subrepo/r.luce")
+        assert !prev.text.contains("tools/nonmember.luce")
         assert prev.text.contains("4 files would change. Nothing written")
-        assert b2b_read(ws, "src/a.blood") == "namespace demo;\npub fn a() -> u64 { 1 }\n"
+        assert b2b_read(ws, "src/a.luce") == "namespace demo;\npub fn a() -> u64 { 1 }\n"
 
         // Scoped --in emits JSON with diffs in preview mode and never duplicates repeated roots.
         let scoped = run_rewrite_with(mut disk, .Json, RewriteOptions {
@@ -206,7 +206,7 @@ test "rewrite reuses loader discovery, respects boundaries and batches, and reje
         // Invalid, missing, non-directory, non-member, and nested-boundary --in paths fail exit 2.
         for bad_in in [
             "", "../outside", ".hidden", "target", "src\\sub", "src//a", "C:src", "missing",
-            "src/a.blood", "tools", "src/nested", "src/nested/sub", "src/subpkg", "src/subrepo",
+            "src/a.luce", "tools", "src/nested", "src/nested/sub", "src/subpkg", "src/subrepo",
         ] {
             let res = run_rewrite_with(mut disk, .Tty, RewriteOptions {
                 pass: .NamespaceSemicolon,
@@ -219,7 +219,7 @@ test "rewrite reuses loader discovery, respects boundaries and batches, and reje
         }
 
         // ANSI escapes are sanitized in TTY preview via `k2_sanitize_terminal_text` (`\e`).
-        b2b_put(ws, "src/ansi.blood", "namespace demo;\npub const ESC: str = \"\x1b[31mred\"\n")
+        b2b_put(ws, "src/ansi.luce", "namespace demo;\npub const ESC: str = \"\x1b[31mred\"\n")
         let ansi_prev = run_rewrite_with(mut disk, .Tty, RewriteOptions {
             pass: .NamespaceSemicolon,
             apply: .DryRun,
@@ -229,7 +229,7 @@ test "rewrite reuses loader discovery, respects boundaries and batches, and reje
         })
         assert ansi_prev.code == 0 && !ansi_prev.text.contains("\x1b")
         assert ansi_prev.text.contains("\\e")
-        std.os.unlink("$ws/src/ansi.blood")?
+        std.os.unlink("$ws/src/ansi.luce")?
 
         // Usage refusal escapes newlines in TTY and emits RewriteErrorJson in JSON mode.
         let nl_err = rewrite_error("usage", "bad\nforged", .Tty, 2)
@@ -259,7 +259,7 @@ test "rewrite reuses loader discovery, respects boundaries and batches, and reje
         assert big.text.contains("\"committed\":[]")
 
         // Symlink inside an active member fails closed without reading outside target.
-        std.os.symlink("$outside/secret.blood", "$ws/src/link.blood")?
+        std.os.symlink("$outside/secret.luce", "$ws/src/link.luce")?
         let sym = run_rewrite_with(mut disk, .Json, RewriteOptions {
             pass: .NamespaceSemicolon,
             apply: .DryRun,
@@ -268,7 +268,7 @@ test "rewrite reuses loader discovery, respects boundaries and batches, and reje
             root_override: .Some(ws.clone()),
         })
         assert sym.code == 1 && sym.text.contains("discover_failed")
-        std.os.unlink("$ws/src/link.blood")?
+        std.os.unlink("$ws/src/link.luce")?
 
         // Unreadable subdirectory fails closed (conditional on non-root execution).
         if std.os.current_euid() is .Some(uid) && uid != 0 {
@@ -295,32 +295,32 @@ test "rewrite reuses loader discovery, respects boundaries and batches, and reje
 test "rewrite accepts --in on a nested member declaring its own src directory" {
     if std.os.target() is .Windows | .Wasm { return }
     provide { std.sys.LuceOs, std.sys.SystemFs } {
-        let root = blood.drive_core.scratch_work_dir("blood-rewrite-nested-src")?
+        let root = luce.drive_core.scratch_work_dir("luce-rewrite-nested-src")?
         defer { run_remove_tree_quiet(root) }
         std.os.mkdir_all("$root/pkg/src")?
         std.os.mkdir_all("$root/sub_pkg/.git")?
         std.os.mkdir_all("$root/vpkg/vendor/.git")?
         std.os.mkdir_all("$root/vpkg/vendor/src")?
         b2b_put(
-            root, "workspace.blood",
+            root, "workspace.luce",
             "Workspace { members: [\".\", \"pkg\", \"sub_pkg\", \"vpkg\"] }\n",
         )
-        b2b_put(root, "package.blood", "Package { name: \"root\" }\n")
-        b2b_put(root, "pkg/package.blood", "Package { name: \"pkg\", src: \"src\" }\n")
-        b2b_put(root, "sub_pkg/package.blood", "Package { name: \"sub\" }\n")
-        b2b_put(root, "sub_pkg/s.blood", "namespace sub;\n")
+        b2b_put(root, "package.luce", "Package { name: \"root\" }\n")
+        b2b_put(root, "pkg/package.luce", "Package { name: \"pkg\", src: \"src\" }\n")
+        b2b_put(root, "sub_pkg/package.luce", "Package { name: \"sub\" }\n")
+        b2b_put(root, "sub_pkg/s.luce", "namespace sub;\n")
         b2b_put(
-            root, "vpkg/package.blood",
+            root, "vpkg/package.luce",
             "Package { name: \"vpkg\", src: \"vendor/src\" }\n",
         )
-        b2b_put(root, "vpkg/vendor/src/v.blood", "namespace v;\n")
-        b2b_put(root, "root.blood", "namespace r;\n")
-        b2b_put(root, "pkg/src/lib.blood", "namespace p;\n")
-        let disk = blood.drive_core.system_disk()
+        b2b_put(root, "vpkg/vendor/src/v.luce", "namespace v;\n")
+        b2b_put(root, "root.luce", "namespace r;\n")
+        b2b_put(root, "pkg/src/lib.luce", "namespace p;\n")
+        let disk = luce.drive_core.system_disk()
 
         // Symlink inside root `target/` under a `.` member is pruned during strict discovery.
         std.os.mkdir_all("$root/target")?
-        std.os.symlink("$root/root.blood", "$root/target/link.blood")?
+        std.os.symlink("$root/root.luce", "$root/target/link.luce")?
 
         let scoped = run_rewrite_with(mut disk, .Json, RewriteOptions {
             pass: .NamespaceSemicolon,
@@ -331,10 +331,10 @@ test "rewrite accepts --in on a nested member declaring its own src directory" {
         })
         assert scoped.code == 0
         let decoded = std.json.decode<RewriteSummaryJson>(scoped.text)?
-        assert decoded.files.len() == 1 && decoded.files[0].path == "pkg/src/lib.blood"
+        assert decoded.files.len() == 1 && decoded.files[0].path == "pkg/src/lib.luce"
 
         // Declared `src` under a nested `.git` is pruned before enqueueing (and `--in` rejects it).
-        std.os.symlink("$root/root.blood", "$root/vpkg/vendor/src/link.blood")?
+        std.os.symlink("$root/root.luce", "$root/vpkg/vendor/src/link.luce")?
         let all_prev = run_rewrite_with(mut disk, .Json, RewriteOptions {
             pass: .NamespaceSemicolon,
             apply: .DryRun,
@@ -356,8 +356,8 @@ test "rewrite accepts --in on a nested member declaring its own src directory" {
         // Declared `src: "target"` is also pruned before enqueueing without touching symlinks.
         let troot = "$root/troot"
         std.os.mkdir_all("$troot/target")?
-        b2b_put(troot, "package.blood", "Package { name: \"t\", src: \"target\" }\n")
-        std.os.symlink("$root/root.blood", "$troot/target/link.blood")?
+        b2b_put(troot, "package.luce", "Package { name: \"t\", src: \"target\" }\n")
+        std.os.symlink("$root/root.luce", "$troot/target/link.luce")?
         let t_prev = run_rewrite_with(mut disk, .Json, RewriteOptions {
             pass: .NamespaceSemicolon,
             apply: .DryRun,
@@ -370,26 +370,26 @@ test "rewrite accepts --in on a nested member declaring its own src directory" {
         // Covered member `sub_pkg` climbs to `root` when `.Unbounded`, but stops at `.git` here.
         std.os.mkdir_all("$root/.git")?
         std.os.mkdir_all("$root/sub_bare/.git")?
-        assert blood.drive_core.pkg_root_above(mut disk, "$root/sub_pkg") == .Some(root.clone())
-        assert blood.drive_core.pkg_root_above(mut disk, "$root/sub_pkg", .GitRepo)
+        assert luce.drive_core.pkg_root_above(mut disk, "$root/sub_pkg") == .Some(root.clone())
+        assert luce.drive_core.pkg_root_above(mut disk, "$root/sub_pkg", .GitRepo)
             == .Some("$root/sub_pkg")
-        assert blood.drive_core.pkg_root_above(mut disk, "$root/pkg/src", .GitRepo)
+        assert luce.drive_core.pkg_root_above(mut disk, "$root/pkg/src", .GitRepo)
             == .Some(root.clone())
-        assert blood.drive_core.pkg_root_above(mut disk, "$root/sub_bare", .GitRepo) is .None
+        assert luce.drive_core.pkg_root_above(mut disk, "$root/sub_bare", .GitRepo) is .None
     }
 }
 
 test "rewrite apply enforces git gate fail-closed, omits diff JSON, and reports partial commits" {
     if std.os.target() is .Windows | .Wasm { return }
     provide { std.sys.LuceOs, std.sys.SystemFs } {
-        let root = blood.drive_core.scratch_work_dir("blood-rewrite-apply")?
+        let root = luce.drive_core.scratch_work_dir("luce-rewrite-apply")?
         defer { run_remove_tree_quiet(root) }
         let ws = "$root/ws"
         std.os.mkdir_all("$ws/src")?
-        b2b_put(ws, "workspace.blood", "Workspace { members: [\".\"] }\n")
-        b2b_put(ws, "package.blood", "Package { name: \"demo\" }\n")
-        b2b_put(ws, "src/a.blood", "namespace demo;\npub fn a() -> u64 { 1 }\n")
-        let disk = blood.drive_core.system_disk()
+        b2b_put(ws, "workspace.luce", "Workspace { members: [\".\"] }\n")
+        b2b_put(ws, "package.luce", "Package { name: \"demo\" }\n")
+        b2b_put(ws, "src/a.luce", "namespace demo;\npub fn a() -> u64 { 1 }\n")
+        let disk = luce.drive_core.system_disk()
 
         // Non-empty stderr on exit 0 fails the clean-tree check.
         let warn_out = std.sys.Output {
@@ -444,11 +444,11 @@ test "rewrite apply enforces git gate fail-closed, omits diff JSON, and reports 
         let decoded = std.json.decode<RewriteSummaryJson>(applied.text)?
         assert decoded.ok && decoded.applied && decoded.files.len() == 1
         assert decoded.files[0].diff is .None
-        assert b2b_read(ws, "src/a.blood") == "namespace demo\npub fn a() -> u64 { 1 }\n"
+        assert b2b_read(ws, "src/a.luce") == "namespace demo\npub fn a() -> u64 { 1 }\n"
 
         // Partial commit failure lists committed files and omits "nothing was changed".
-        b2b_put(ws, "src/b.blood", "namespace demo;\npub fn b() {}\n")
-        b2b_put(ws, "src/c.blood", "namespace broken;\npub fn (\n")
+        b2b_put(ws, "src/b.luce", "namespace demo;\npub fn b() {}\n")
+        b2b_put(ws, "src/c.luce", "namespace broken;\npub fn (\n")
         let partial = run_rewrite_with(mut disk, .Json, RewriteOptions {
             pass: .NamespaceSemicolon,
             apply: .Commit,
@@ -458,16 +458,16 @@ test "rewrite apply enforces git gate fail-closed, omits diff JSON, and reports 
         })
         assert partial.code == 1
         let err = std.json.decode<RewriteErrorJson>(partial.text)?
-        assert !err.ok && err.error == "pass_failed" && err.committed == ["src/b.blood"]
+        assert !err.ok && err.error == "pass_failed" && err.committed == ["src/b.luce"]
         assert err.message.contains("stopped after updating 1 file")
         assert !err.message.contains("nothing was changed")
 
         let (_, abort_msg) = format_commit_abort(
-            .Stale { path: "src/c.blood" },
+            .Stale { path: "src/c.luce" },
             [],
             AbortCopy {
                 stale_cause: "changed during rewrite",
-                stale_hint: "re-run `blood rewrite`",
+                stale_hint: "re-run `luce rewrite`",
                 result_adj: "rewritten",
                 prior_changed: 2,
             },
@@ -476,11 +476,11 @@ test "rewrite apply enforces git gate fail-closed, omits diff JSON, and reports 
         assert !abort_msg.contains("nothing was changed")
 
         let (_, unrestored_msg) = format_commit_abort(
-            .WriteFailed { path: "src/c.blood" },
-            ["src/c.blood"],
+            .WriteFailed { path: "src/c.luce" },
+            ["src/c.luce"],
             AbortCopy {
                 stale_cause: "changed during rewrite",
-                stale_hint: "re-run `blood rewrite`",
+                stale_hint: "re-run `luce rewrite`",
                 result_adj: "rewritten",
                 prior_changed: 2,
             },
@@ -492,8 +492,8 @@ test "rewrite apply enforces git gate fail-closed, omits diff JSON, and reports 
         let inner = "$root/outer/inner"
         std.os.mkdir_all("$inner/.git")?
         b2b_put("$root/outer", ".gitignore", "inner/\n")
-        b2b_put(inner, "package.blood", "Package { name: \"inner\" }\n")
-        b2b_put(inner, "a.blood", "namespace inner;\n")
+        b2b_put(inner, "package.luce", "Package { name: \"inner\" }\n")
+        b2b_put(inner, "a.luce", "namespace inner;\n")
         init_git_repo("$root/outer")?
         let empty_git = run_rewrite_with(mut disk, .Json, RewriteOptions {
             pass: .NamespaceSemicolon,
@@ -503,15 +503,15 @@ test "rewrite apply enforces git gate fail-closed, omits diff JSON, and reports 
             root_override: .Some(inner.clone()),
         })
         assert empty_git.code == 2 && empty_git.text.contains("\"error\":\"dirty_worktree\"")
-        assert b2b_read(inner, "a.blood") == "namespace inner;\n"
+        assert b2b_read(inner, "a.luce") == "namespace inner;\n"
 
         // A `core.worktree` redirect pointing at a separate clean checkout must be rejected.
         let wt_dirty = "$root/wt_dirty"
         let wt_clean = "$root/wt_clean"
         std.os.mkdir_all(wt_dirty)?
         std.os.mkdir_all(wt_clean)?
-        b2b_put(wt_dirty, "package.blood", "Package { name: \"dirty\" }\n")
-        b2b_put(wt_dirty, "a.blood", "namespace dirty;\n")
+        b2b_put(wt_dirty, "package.luce", "Package { name: \"dirty\" }\n")
+        b2b_put(wt_dirty, "a.luce", "namespace dirty;\n")
         let _ = pkg_cache_git(["init", "-q", "-b", "main", "--", wt_dirty.clone()], .None)?
         let _ = pkg_cache_git(
             ["-C", wt_dirty.clone(), "config", "core.worktree", wt_clean.clone()], .None,
@@ -524,6 +524,6 @@ test "rewrite apply enforces git gate fail-closed, omits diff JSON, and reports 
             root_override: .Some(wt_dirty.clone()),
         })
         assert redirected.code == 2 && redirected.text.contains("\"error\":\"dirty_worktree\"")
-        assert b2b_read(wt_dirty, "a.blood") == "namespace dirty;\n"
+        assert b2b_read(wt_dirty, "a.luce") == "namespace dirty;\n"
     }
 }

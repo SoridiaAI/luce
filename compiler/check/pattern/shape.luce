@@ -1,22 +1,22 @@
-namespace blood.check;
+namespace luce.check;
 
 /// Peel arbitrary nested `view` wrappers (matching `pat_column` and `resolve.pat_param_owner`).
-priv fn pat_peel_views(types: blood.Types, start: blood.TyId, at: blood.Site) -> blood.TyId fails { blood.Unsupported } {
+priv fn pat_peel_views(types: luce.Types, start: luce.TyId, at: luce.Site) -> luce.TyId fails { luce.Unsupported } {
     let cur = start
     for _ in 0..types.nodes.len() {
-        let idx = blood.Ordinal.index(cur)
-        if idx >= types.nodes.len() { fail missing(at, blood.Construct.Malformed) }
-        if types.nodes[idx] is blood.TyNode.View { elem } { cur = below(cur, elem, at)? }
+        let idx = luce.Ordinal.index(cur)
+        if idx >= types.nodes.len() { fail missing(at, luce.Construct.Malformed) }
+        if types.nodes[idx] is luce.TyNode.View { elem } { cur = below(cur, elem, at)? }
         else { return cur }
     }
-    fail missing(at, blood.Construct.Malformed)
+    fail missing(at, luce.Construct.Malformed)
 }
 
 /// Recursion state for the linear-peel walk: active nominal stack and cleared canonical keys
 /// (modulo active ancestors; any `true` immediately aborts `pat_peel_has_linear` and drops `peel`).
 priv struct PeelState { priv active: Vec<u64>, priv cleared: Set<u64>, priv shapes: BlockerContext }
 
-priv fn pat_peel_fields_have_linear(env: Env, mut s: State, sig: blood.Sig, path: blood.SlotPath, sub: Subst, fields: Vec<blood.SigField>, at: blood.Site, mut peel: PeelState) -> bool fails { blood.Unsupported } {
+priv fn pat_peel_fields_have_linear(env: Env, mut s: State, sig: luce.Sig, path: luce.SlotPath, sub: Subst, fields: Vec<luce.SigField>, at: luce.Site, mut peel: PeelState) -> bool fails { luce.Unsupported } {
     for field in fields {
         let ft = import_inst(env, mut s, sig.types, path, field.ty, sub, at)?
         if pat_peel_walk(env, mut s, ft, at, mut peel)? { return true }
@@ -24,7 +24,7 @@ priv fn pat_peel_fields_have_linear(env: Env, mut s: State, sig: blood.Sig, path
     false
 }
 
-priv fn pat_peel_nominal_key(env: Env, s: State, peeled: blood.TyId, slot: blood.SlotPath, args: Vec<blood.TyId>, only_variant: Option<u32>, at: blood.Site, mut peel: PeelState) -> u64 fails { blood.Unsupported } {
+priv fn pat_peel_nominal_key(env: Env, s: State, peeled: luce.TyId, slot: luce.SlotPath, args: Vec<luce.TyId>, only_variant: Option<u32>, at: luce.Site, mut peel: PeelState) -> u64 fails { luce.Unsupported } {
     if args.len() == 0 && !slot.forwarded {
         let r_tag: u64 = if is_self_slot(slot) { 0 } else { row_of(env, slot, at)? + 1 }
         let v_tag: u64 = match only_variant { .None => 0, .Some(v) => v.to_u64() + 1 }
@@ -35,17 +35,17 @@ priv fn pat_peel_nominal_key(env: Env, s: State, peeled: blood.TyId, slot: blood
     (1u64 << 63) | blocker_shape(env, s, mut peel.shapes, peeled)?
 }
 
-priv fn pat_peel_nominal(env: Env, mut s: State, sig: blood.Sig, peeled: blood.TyId, key: u64, slot: blood.SlotPath, args: Vec<blood.TyId>, only_variant: Option<u32>, at: blood.Site, mut peel: PeelState) -> bool fails { blood.Unsupported } {
+priv fn pat_peel_nominal(env: Env, mut s: State, sig: luce.Sig, peeled: luce.TyId, key: u64, slot: luce.SlotPath, args: Vec<luce.TyId>, only_variant: Option<u32>, at: luce.Site, mut peel: PeelState) -> bool fails { luce.Unsupported } {
     if only_variant is Option.None {
-        if args.len() != sig.generics.len() { fail gap(at, blood.Feature.Generics) }
+        if args.len() != sig.generics.len() { fail gap(at, luce.Feature.Generics) }
         for arg in args { let _ = below(peeled, arg, at)? }
     }
     let sub: Subst = if only_variant is Option.None && sig.generics.len() != 0 { Subst.Concrete { args: args.clone(), self_ty: Option.None } } else { args_subst([]) }
     peel.active.push(key)
     let found = match sig.node {
-        blood.SigNode.Struct { fields, ownership, .. } if only_variant is Option.None =>
+        luce.SigNode.Struct { fields, ownership, .. } if only_variant is Option.None =>
             ownership.is_linear() || pat_peel_fields_have_linear(env, mut s, sig, slot, sub, fields, at, mut peel)?
-        blood.SigNode.Enum { variants, ownership, .. } =>
+        luce.SigNode.Enum { variants, ownership, .. } =>
             if ownership.is_linear() { true } else {
                 match only_variant {
                     Option.Some(variant) => variant.to_u64() < variants.len() && pat_peel_fields_have_linear(env, mut s, sig, slot, sub, variants[variant.to_u64()].fields, at, mut peel)?
@@ -54,7 +54,7 @@ priv fn pat_peel_nominal(env: Env, mut s: State, sig: blood.Sig, peeled: blood.T
                     } else { false }
                 }
             }
-        blood.SigNode.Refined { base, .. } if only_variant is Option.None => {
+        luce.SigNode.Refined { base, .. } if only_variant is Option.None => {
             let bt = import_inst(env, mut s, sig.types, slot, base, sub, at)?
             pat_peel_walk(env, mut s, bt, at, mut peel)?
         }
@@ -66,7 +66,7 @@ priv fn pat_peel_nominal(env: Env, mut s: State, sig: blood.Sig, peeled: blood.T
     found
 }
 
-priv fn pat_peel_nominal_at(env: Env, mut s: State, peeled: blood.TyId, slot: blood.SlotPath, args: Vec<blood.TyId>, only_variant: Option<u32>, at: blood.Site, mut peel: PeelState) -> bool fails { blood.Unsupported } {
+priv fn pat_peel_nominal_at(env: Env, mut s: State, peeled: luce.TyId, slot: luce.SlotPath, args: Vec<luce.TyId>, only_variant: Option<u32>, at: luce.Site, mut peel: PeelState) -> bool fails { luce.Unsupported } {
     let key = pat_peel_nominal_key(env, s, peeled, slot, args, only_variant, at, mut peel)?
     if peel.cleared.contains(key) || peel.active.contains(key) { return false }
     if peel.active.len() >= 128 { fail gap(at, .Ownership) }
@@ -74,33 +74,33 @@ priv fn pat_peel_nominal_at(env: Env, mut s: State, peeled: blood.TyId, slot: bl
     pat_peel_nominal(env, mut s, sig, peeled, key, slot, args, only_variant, at, mut peel)?
 }
 
-priv fn pat_peel_walk(env: Env, mut s: State, start: blood.TyId, at: blood.Site, mut peel: PeelState) -> bool fails { blood.Unsupported } {
+priv fn pat_peel_walk(env: Env, mut s: State, start: luce.TyId, at: luce.Site, mut peel: PeelState) -> bool fails { luce.Unsupported } {
     let peeled = pat_peel_views(s.b.g.types, start, at)?
     match pat_node(s.b.g.types, peeled, at)? {
-        blood.TyNode.Int | blood.TyNode.Float | blood.TyNode.Bool | blood.TyNode.Unit | blood.TyNode.Never | blood.TyNode.Str | blood.TyNode.Fn | blood.TyNode.Closure | blood.TyNode.Simd => false
-        blood.TyNode.Param { index } => !call_param_discardable(env, index, at)?
-        blood.TyNode.Slice { elem } | blood.TyNode.Array { elem, .. } | blood.TyNode.Buf { elem } =>
+        luce.TyNode.Int | luce.TyNode.Float | luce.TyNode.Bool | luce.TyNode.Unit | luce.TyNode.Never | luce.TyNode.Str | luce.TyNode.Fn | luce.TyNode.Closure | luce.TyNode.Simd => false
+        luce.TyNode.Param { index } => !call_param_discardable(env, index, at)?
+        luce.TyNode.Slice { elem } | luce.TyNode.Array { elem, .. } | luce.TyNode.Buf { elem } =>
             pat_peel_walk(env, mut s, below(peeled, elem, at)?, at, mut peel)?
-        blood.TyNode.Tuple { items } => {
+        luce.TyNode.Tuple { items } => {
             for it in items {
                 if pat_peel_walk(env, mut s, below(peeled, it, at)?, at, mut peel)? { return true }
             }
             false
         }
-        blood.TyNode.Named { slot, args } => pat_peel_nominal_at(env, mut s, peeled, slot, args, Option.None, at, mut peel)?
-        blood.TyNode.Variant { slot, variant } => pat_peel_nominal_at(env, mut s, peeled, slot, [], Option.Some(variant), at, mut peel)?
+        luce.TyNode.Named { slot, args } => pat_peel_nominal_at(env, mut s, peeled, slot, args, Option.None, at, mut peel)?
+        luce.TyNode.Variant { slot, variant } => pat_peel_nominal_at(env, mut s, peeled, slot, [], Option.Some(variant), at, mut peel)?
         _ => false
     }
 }
 
 /// Whether `start` reaches a linear type (including through nested `view`, slice, array, buffer,
 /// tuple, refined, or non-linear nominal fields), so pattern bindings borrow instead of moving.
-pub fn pat_peel_has_linear(env: Env, mut s: State, start: blood.TyId, at: blood.Site) -> bool fails { blood.Unsupported } {
+pub fn pat_peel_has_linear(env: Env, mut s: State, start: luce.TyId, at: luce.Site) -> bool fails { luce.Unsupported } {
     let peeled = pat_peel_views(s.b.g.types, start, at)?
-    let idx = blood.Ordinal.index(peeled)
-    if idx >= s.b.g.types.nodes.len() { fail missing(at, blood.Construct.Malformed) }
+    let idx = luce.Ordinal.index(peeled)
+    if idx >= s.b.g.types.nodes.len() { fail missing(at, luce.Construct.Malformed) }
     match s.b.g.types.nodes[idx] {
-        blood.TyNode.Int | blood.TyNode.Float | blood.TyNode.Bool | blood.TyNode.Unit | blood.TyNode.Never | blood.TyNode.Str | blood.TyNode.Fn | blood.TyNode.Closure | blood.TyNode.Simd => return false
+        luce.TyNode.Int | luce.TyNode.Float | luce.TyNode.Bool | luce.TyNode.Unit | luce.TyNode.Never | luce.TyNode.Str | luce.TyNode.Fn | luce.TyNode.Closure | luce.TyNode.Simd => return false
         _ => ()
     }
     let cut = ty_cut(s)
@@ -225,7 +225,7 @@ priv fn PatInhabState.evict(mut st: PatInhabState, saved: u64) {
     }
 }
 
-priv fn pat_inhab_nominal(env: Env, mut s: State, sig: blood.Sig, t: blood.TyId, slot: blood.SlotPath, args: Vec<blood.TyId>, at: blood.Site, depth: u64, mut row_memo: Map<u64, PatInhabMemo>, mut st: PatInhabState) -> PatInhab fails { blood.Unsupported } {
+priv fn pat_inhab_nominal(env: Env, mut s: State, sig: luce.Sig, t: luce.TyId, slot: luce.SlotPath, args: Vec<luce.TyId>, at: luce.Site, depth: u64, mut row_memo: Map<u64, PatInhabMemo>, mut st: PatInhabState) -> PatInhab fails { luce.Unsupported } {
     let sub: Subst = if sig.generics.len() != 0 || args.len() != 0 { nominal_subst(env, s, t, at)? } else { args_subst([]) }
     match sig.node {
         .Struct { repr: .Union, .. } => .Inhabited { anc: PatInhabMask {}, height: 0 }
@@ -261,7 +261,7 @@ priv fn pat_inhab_nominal(env: Env, mut s: State, sig: blood.Sig, t: blood.TyId,
     }
 }
 
-priv fn pat_inhab_fields(env: Env, mut s: State, sig: blood.Sig, path: blood.SlotPath, sub: Subst, fields: Vec<blood.SigField>, at: blood.Site, depth: u64, mut row_memo: Map<u64, PatInhabMemo>, mut st: PatInhabState) -> PatInhab fails { blood.Unsupported } {
+priv fn pat_inhab_fields(env: Env, mut s: State, sig: luce.Sig, path: luce.SlotPath, sub: Subst, fields: Vec<luce.SigField>, at: luce.Site, depth: u64, mut row_memo: Map<u64, PatInhabMemo>, mut st: PatInhabState) -> PatInhab fails { luce.Unsupported } {
     if fields.len() == 0 { return .Inhabited { anc: PatInhabMask {}, height: 0 } }
     if depth + 1 >= INHABITED_MAX_DEPTH || st.fuel == 0 { return .Unknown }
     let anc = PatInhabMask {}
@@ -284,7 +284,7 @@ priv fn pat_inhab_fields(env: Env, mut s: State, sig: blood.Sig, path: blood.Slo
     if saw_unknown { .Unknown } else { .Inhabited { anc, height: max_h + 1 } }
 }
 
-priv fn pat_inhab_walk(env: Env, mut s: State, t: blood.TyId, at: blood.Site, depth: u64, mut row_memo: Map<u64, PatInhabMemo>, mut st: PatInhabState) -> PatInhab fails { blood.Unsupported } {
+priv fn pat_inhab_walk(env: Env, mut s: State, t: luce.TyId, at: luce.Site, depth: u64, mut row_memo: Map<u64, PatInhabMemo>, mut st: PatInhabState) -> PatInhab fails { luce.Unsupported } {
     let peeled = pat_peel_views(s.b.g.types, t, at)?
     if depth >= INHABITED_MAX_DEPTH || !take_fuel(mut st.fuel) { return .Unknown }
     match pat_node(s.b.g.types, peeled, at)? {
@@ -385,7 +385,7 @@ priv fn pat_inhab_walk(env: Env, mut s: State, t: blood.TyId, at: blood.Site, de
     }
 }
 
-priv fn pat_untested_col(env: Env, mut s: State, t: blood.TyId, at: blood.Site, mut row_memo: Map<u64, PatInhabMemo>) -> ColTy fails { blood.Unsupported } {
+priv fn pat_untested_col(env: Env, mut s: State, t: luce.TyId, at: luce.Site, mut row_memo: Map<u64, PatInhabMemo>) -> ColTy fails { luce.Unsupported } {
     let cut = ty_cut(s)
     defer { ty_cut_back(mut s, cut) }
     let st = PatInhabState { shapes: BlockerContext { rule: .Discardable, at } }
@@ -395,24 +395,24 @@ priv fn pat_untested_col(env: Env, mut s: State, t: blood.TyId, at: blood.Site, 
     }
 }
 
-pub fn column(env: Env, mut s: State, ty: blood.TyId, at: blood.Site) -> ColTy fails { blood.Unsupported } {
+pub fn column(env: Env, mut s: State, ty: luce.TyId, at: luce.Site) -> ColTy fails { luce.Unsupported } {
     pat_column(env, mut s, ty, at, [], [])?
 }
 
-pub fn column_for(env: Env, mut s: State, t: blood.TyId, patterns: Vec<Pat>, at: blood.Site) -> ColTy fails { blood.Unsupported } {
+pub fn column_for(env: Env, mut s: State, t: luce.TyId, patterns: Vec<Pat>, at: luce.Site) -> ColTy fails { luce.Unsupported } {
     let row_memo = Map.new<u64, PatInhabMemo>()
     pat_column_in(env, mut s, t, at, [], patterns, .CollapseRoot, mut row_memo)?
 }
 
 /// `column_for` over the arms of a match: each arm's pattern moves into the pattern list
 /// `pat_column` reads and moves back in place, so no pattern is copied.
-pub fn column_for_arms(env: Env, mut s: State, t: blood.TyId, mut arms: Vec<Arm>, at: blood.Site) -> ColTy fails { blood.Unsupported } {
+pub fn column_for_arms(env: Env, mut s: State, t: luce.TyId, mut arms: Vec<Arm>, at: luce.Site) -> ColTy fails { luce.Unsupported } {
     let patterns: Vec<Pat> = Vec.with_capacity(arms.len())
     for arm in mut arms {
         patterns.push(std.mem.replace(mut arm.pattern, Pat.Wild))
     }
     let row_memo = Map.new<u64, PatInhabMemo>()
-    let res: Result<ColTy, blood.Unsupported> = try { pat_column_in(env, mut s, t, at, [], patterns, .CollapseRoot, mut row_memo)? }
+    let res: Result<ColTy, luce.Unsupported> = try { pat_column_in(env, mut s, t, at, [], patterns, .CollapseRoot, mut row_memo)? }
     for i in 0..arms.len() {
         arms[i].pattern = std.mem.replace(mut patterns[i], Pat.Wild)
     }
@@ -447,18 +447,18 @@ priv fn pat_demands(patterns: Vec<Pat>, ctor: Ctor, index: u64) -> Vec<Pat> {
 /// Build the column shape for `t`: a refined unsigned integer's reachable interval (`IntSpan`) or
 /// empty domain (`Empty`), and recursive nominals unfolded only where `patterns` test a
 /// constructor.
-pub fn pat_column(env: Env, mut s: State, t: blood.TyId, at: blood.Site, trail: Vec<u64>, patterns: Vec<Pat>) -> ColTy fails { blood.Unsupported } {
+pub fn pat_column(env: Env, mut s: State, t: luce.TyId, at: luce.Site, trail: Vec<u64>, patterns: Vec<Pat>) -> ColTy fails { luce.Unsupported } {
     let row_memo = Map.new<u64, PatInhabMemo>()
     pat_column_in(env, mut s, t, at, trail, patterns, .Full, mut row_memo)?
 }
 
-priv fn pat_column_in(env: Env, mut s: State, t: blood.TyId, at: blood.Site, trail: Vec<u64>, patterns: Vec<Pat>, mode: PatColMode, mut row_memo: Map<u64, PatInhabMemo>) -> ColTy fails { blood.Unsupported } {
+priv fn pat_column_in(env: Env, mut s: State, t: luce.TyId, at: luce.Site, trail: Vec<u64>, patterns: Vec<Pat>, mode: PatColMode, mut row_memo: Map<u64, PatInhabMemo>) -> ColTy fails { luce.Unsupported } {
     let n = pat_node(s.b.g.types, t, at)?
     match n {
-        blood.TyNode.Bool => ColTy.Bool
-        blood.TyNode.Unit => ColTy.Unit
+        luce.TyNode.Bool => ColTy.Bool
+        luce.TyNode.Unit => ColTy.Unit
         .View { elem } => pat_column_in(env, mut s, below(t, elem, at)?, at, trail, patterns, mode, mut row_memo)?
-        blood.TyNode.Tuple { items } => {
+        luce.TyNode.Tuple { items } => {
             if mode is .CollapseNested && items.len() != 0 && !pat_tested(patterns) {
                 return pat_untested_col(env, mut s, t, at, mut row_memo)?
             }
@@ -467,7 +467,7 @@ priv fn pat_column_in(env: Env, mut s: State, t: blood.TyId, at: blood.Site, tra
             for i in 0..items.len() { args.push(pat_column_in(env, mut s, below(t, items[i], at)?, at, trail, pat_demands(patterns, .Tuple { arity: items.len() }, i), child_mode, mut row_memo)?) }
             ColTy.Tuple { args }
         }
-        blood.TyNode.Named { slot, args } => {
+        luce.TyNode.Named { slot, args } => {
             let key = if slot.slots.len() == 0 { env.sigs.sig_count() } else { row_of(env, slot, at)? }
             if !pat_tested(patterns) {
                 if trail.contains(key) { return .Open }
@@ -481,28 +481,28 @@ priv fn pat_column_in(env: Env, mut s: State, t: blood.TyId, at: blood.Site, tra
                 pat_column_nominal(env, mut s, env.sigs.sig_view(key), t, slot, args, at, next, patterns, mode, mut row_memo)?
             }
         }
-        blood.TyNode.Variant => fail missing(at, blood.Construct.VariantType)
+        luce.TyNode.Variant => fail missing(at, luce.Construct.VariantType)
         // An unsigned scalar's own domain bounds a range test: `0..=255u8` covers every `u8`, so
         // the trailing wildcard probe is dead and the match exhaustive. A signed scalar keeps
         // the open column, whose bit patterns do not order as its values do.
-        blood.TyNode.Int { signed: false, bits } => ColTy.IntSpan { lo: 0, hi: blood.prove.unsigned_max(bits) }
+        luce.TyNode.Int { signed: false, bits } => ColTy.IntSpan { lo: 0, hi: luce.prove.unsigned_max(bits) }
         _ => ColTy.Open
     }
 }
 
-priv fn pat_column_nominal(env: Env, mut s: State, sig: blood.Sig, t: blood.TyId, slot: blood.SlotPath, args: Vec<blood.TyId>, at: blood.Site, next: Vec<u64>, patterns: Vec<Pat>, mode: PatColMode, mut row_memo: Map<u64, PatInhabMemo>) -> ColTy fails { blood.Unsupported } {
+priv fn pat_column_nominal(env: Env, mut s: State, sig: luce.Sig, t: luce.TyId, slot: luce.SlotPath, args: Vec<luce.TyId>, at: luce.Site, next: Vec<u64>, patterns: Vec<Pat>, mode: PatColMode, mut row_memo: Map<u64, PatInhabMemo>) -> ColTy fails { luce.Unsupported } {
     let sub: Subst = if sig.generics.len() != 0 || args.len() != 0 { nominal_subst(env, s, t, at)? } else { args_subst([]) }
-    let id = blood.Ordinal.index(t)
+    let id = luce.Ordinal.index(t)
     match sig.node {
-        blood.SigNode.Enum { variants: vs, .. } => {
+        luce.SigNode.Enum { variants: vs, .. } => {
             let variants: Vec<Vec<ColTy>> = []
             for i in 0..vs.len() { variants.push(pat_column_fields(env, mut s, sig, slot, sub, vs[i].fields, at, next, patterns, .Variant { id, index: i }, mode, mut row_memo)?) }
             ColTy.Enum { id, variants }
         }
         // A `@repr(C, union)` cannot be destructured and a literal writes only one member.
-        blood.SigNode.Struct { repr: blood.StructRepr.Union, .. } => ColTy.Open
+        luce.SigNode.Struct { repr: luce.StructRepr.Union, .. } => ColTy.Open
         .Struct { fields, .. } => .Struct { id, fields: pat_column_fields(env, mut s, sig, slot, sub, fields, at, next, patterns, .Struct { id }, mode, mut row_memo)? }
-        blood.SigNode.Refined { base, .. } => match refine_domain(env, mut s, t, .Unsigned, at)? {
+        luce.SigNode.Refined { base, .. } => match refine_domain(env, mut s, t, .Unsigned, at)? {
             RefineDomain.Span { lo, hi } => ColTy.IntSpan { lo, hi }
             RefineDomain.Empty => ColTy.Empty
             RefineDomain.Open => {
@@ -510,11 +510,11 @@ priv fn pat_column_nominal(env: Env, mut s: State, sig: blood.Sig, t: blood.TyId
                 pat_column_in(env, mut s, base_ty, at, next, patterns, mode, mut row_memo)?
             }
         }
-        _ => fail missing(at, blood.Construct.DefKind)
+        _ => fail missing(at, luce.Construct.DefKind)
     }
 }
 
-priv fn pat_column_fields(env: Env, mut s: State, sig: blood.Sig, path: blood.SlotPath, sub: Subst, fields: Vec<blood.SigField>, at: blood.Site, trail: Vec<u64>, patterns: Vec<Pat>, ctor: Ctor, mode: PatColMode, mut row_memo: Map<u64, PatInhabMemo>) -> Vec<ColTy> fails { blood.Unsupported } {
+priv fn pat_column_fields(env: Env, mut s: State, sig: luce.Sig, path: luce.SlotPath, sub: Subst, fields: Vec<luce.SigField>, at: luce.Site, trail: Vec<u64>, patterns: Vec<Pat>, ctor: Ctor, mode: PatColMode, mut row_memo: Map<u64, PatInhabMemo>) -> Vec<ColTy> fails { luce.Unsupported } {
     let out: Vec<ColTy> = []
     let child_mode = mode.child()
     for i in 0..fields.len() {
@@ -532,42 +532,42 @@ priv fn pat_column_fields(env: Env, mut s: State, sig: blood.Sig, path: blood.Sl
     out
 }
 
-priv fn pat_coverage_report(dead: Vec<u64>, probe: u64, sites: Vec<blood.Site>, at: blood.Site, missing: Vec<blood.DiagArg>) fails { blood.Rejected } {
-    if !dead.contains(probe) { fail reject(at, blood.Code.NonExhaustiveMatch, missing) }
+priv fn pat_coverage_report(dead: Vec<u64>, probe: u64, sites: Vec<luce.Site>, at: luce.Site, missing: Vec<luce.DiagArg>) fails { luce.Rejected } {
+    if !dead.contains(probe) { fail reject(at, luce.Code.NonExhaustiveMatch, missing) }
     for i in dead {
         if i < probe {
-            if i >= sites.len() { fail reject(at, blood.Code.InternalError, [blood.DiagArg.Num { n: i }]) }
-            fail reject(sites[i], blood.Code.UnreachableMatchArm, [])
+            if i >= sites.len() { fail reject(at, luce.Code.InternalError, [luce.DiagArg.Num { n: i }]) }
+            fail reject(sites[i], luce.Code.UnreachableMatchArm, [])
         }
     }
 }
 
 /// The one coverage verdict for a match or a catch: `unreachable_arms` over the column
 /// `pat_column` built, with a trailing wildcard probe standing for "is any value left".
-pub fn coverage(ty: ColTy, arms: Vec<Arm>, sites: Vec<blood.Site>, at: blood.Site) fails { blood.Rejected } {
+pub fn coverage(ty: ColTy, arms: Vec<Arm>, sites: Vec<luce.Site>, at: luce.Site) fails { luce.Rejected } {
     coverage_naming(ty, arms, sites, at, [])?
 }
 
 /// `coverage` whose refusal names the variants of the scrutinee's own enum (or the `bool`
 /// values) no arm reaches, from `names` (the enum's variant names in order; empty names none).
-pub fn coverage_naming(ty: ColTy, arms: Vec<Arm>, sites: Vec<blood.Site>, at: blood.Site, names: Vec<str>) fails { blood.Rejected } {
+pub fn coverage_naming(ty: ColTy, arms: Vec<Arm>, sites: Vec<luce.Site>, at: luce.Site, names: Vec<str>) fails { luce.Rejected } {
     coverage_naming_owned(ty, move arms.clone(), sites, at, names)?
 }
 
 /// `coverage_naming` over arms it owns: the wildcard probe is appended in place, so the arms
 /// are not copied.
-pub fn coverage_naming_owned(ty: ColTy, move arms: Vec<Arm>, sites: Vec<blood.Site>, at: blood.Site, names: Vec<str>) fails { blood.Rejected } {
+pub fn coverage_naming_owned(ty: ColTy, move arms: Vec<Arm>, sites: Vec<luce.Site>, at: luce.Site, names: Vec<str>) fails { luce.Rejected } {
     let probe = arms.len()
     arms.push(Arm { pattern: Pat.Wild, guarded: false })
     let dead = unreachable_arms(arms, ty)
     arms.truncate(probe)
-    let missing: Vec<blood.DiagArg> = if dead.len() > 0 && dead[dead.len() - 1] == probe { [] } else { pat_missing_arg(ty, pat_missing_ctors_owned(ty, move arms), names) }
+    let missing: Vec<luce.DiagArg> = if dead.len() > 0 && dead[dead.len() - 1] == probe { [] } else { pat_missing_arg(ty, pat_missing_ctors_owned(ty, move arms), names) }
     pat_coverage_report(dead, probe, sites, at, missing)?
 }
 
 /// A match's coverage verdict over its scrutinee type `t`, naming what the arms leave out.
 /// The wildcard probe is appended in place, so the arms are not copied.
-pub fn match_coverage(env: Env, s: State, t: blood.TyId, ty: ColTy, move arms: Vec<Arm>, sites: Vec<blood.Site>, at: blood.Site) fails { blood.Rejected } {
+pub fn match_coverage(env: Env, s: State, t: luce.TyId, ty: ColTy, move arms: Vec<Arm>, sites: Vec<luce.Site>, at: luce.Site) fails { luce.Rejected } {
     coverage_naming_owned(ty, move arms, sites, at, pat_variant_names(env, s, t, at))?
 }
 
@@ -587,7 +587,7 @@ pub fn pat_missing_ctors_owned(ty: ColTy, move arms: Vec<Arm>) -> Vec<u64> {
 
 /// The refusal's one Word naming the `missing` constructors of `ty` from `names` (an enum's
 /// variant names in order; `bool` spells its own), or no argument when they cannot all be named.
-pub fn pat_missing_arg(ty: ColTy, missing: Vec<u64>, names: Vec<str>) -> Vec<blood.DiagArg> {
+pub fn pat_missing_arg(ty: ColTy, missing: Vec<u64>, names: Vec<str>) -> Vec<luce.DiagArg> {
     if missing.len() == 0 { return [] }
     let is_bool = ty is ColTy.Bool
     let text = "no arm matches "
@@ -600,23 +600,23 @@ pub fn pat_missing_arg(ty: ColTy, missing: Vec<u64>, names: Vec<str>) -> Vec<blo
         text.push("`")
     }
     text.push("; add an arm for each, or a `_ =>` arm")
-    [blood.DiagArg.Word { text }]
+    [luce.DiagArg.Word { text }]
 }
 
 /// The variant names of the enum `t` (through views), in declaration order; empty for anything else.
-pub fn pat_variant_names(env: Env, s: State, t: blood.TyId, at: blood.Site) -> Vec<str> {
+pub fn pat_variant_names(env: Env, s: State, t: luce.TyId, at: luce.Site) -> Vec<str> {
     try {
         match pat_node(s.b.g.types, t, at)? {
-            blood.TyNode.View { elem } => pat_variant_names(env, s, below(t, elem, at)?, at)
-            blood.TyNode.Named { slot, .. } => {
+            luce.TyNode.View { elem } => pat_variant_names(env, s, below(t, elem, at)?, at)
+            luce.TyNode.Named { slot, .. } => {
                 let sig = nominal_sig_view(env, slot, at)?
                 match sig.node {
-                    blood.SigNode.Enum { variants, .. } => [v.name.clone() for v in variants]
+                    luce.SigNode.Enum { variants, .. } => [v.name.clone() for v in variants]
                     _ => []
                 }
             }
             _ => []
         }
-    } catch { blood.Unsupported { .. } => [] }
+    } catch { luce.Unsupported { .. } => [] }
 }
 

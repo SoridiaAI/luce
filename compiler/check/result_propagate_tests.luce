@@ -1,7 +1,7 @@
 /// Exact `?` on `std.Result<T, E>` inside `fails { ... }` functions, `try` blocks,
 /// and `test` bodies (unwrapping `Ok(v) => v` / `Err(e) => fail e` with zero implicit conversion).
 /// All snippets live in strings so the bootstrap compiler never has to read the new form directly.
-namespace blood.check;
+namespace luce.check;
 
 priv const RP_STD: str = """
 namespace std;
@@ -41,31 +41,31 @@ fn str_free_val(data: u64, cap: u64) {}
 """
 
 priv fn rp_run_in(source: str, with_owned: bool) -> str {
-    let std_files: Vec<(str, str)> = [("core.blood", RP_STD)]
+    let std_files: Vec<(str, str)> = [("core.luce", RP_STD)]
     if with_owned {
-        std_files.push(("vec.blood", RP_VEC_STD))
-        std_files.push(("rt.blood", RP_RT))
+        std_files.push(("vec.luce", RP_VEC_STD))
+        std_files.push(("rt.luce", RP_RT))
     }
     try { "ok ${check_k2_run(std_files, source, "rp.entry", 200000)?}" } catch {
-        blood.drive.CloseFault.Check { fault } => match fault.why {
-            blood.drive.Why.Unsupported { gap } => "unsupported ${blood.feature_name(gap.feature)} in ${fault.item}"
-            blood.drive.Why.Rejected { diags } => "rejected ${if diags.len() != 0 { blood.code_name(diags[0].code) } else { "" }} in ${fault.item}"
+        luce.drive.CloseFault.Check { fault } => match fault.why {
+            luce.drive.Why.Unsupported { gap } => "unsupported ${luce.feature_name(gap.feature)} in ${fault.item}"
+            luce.drive.Why.Rejected { diags } => "rejected ${if diags.len() != 0 { luce.code_name(diags[0].code) } else { "" }} in ${fault.item}"
             _ => "check fault in ${fault.item}"
         }
-        blood.drive.CloseFault.Unsupported { item, gap } => "unsupported ${blood.feature_name(gap.feature)} in $item"
-        blood.Unsupported { feature, .. } => "unsupported ${blood.feature_name(feature)}"
-        blood.Rejected { diags } => "rejected ${if diags.len() != 0 { blood.code_name(diags[0].code) } else { "" }}"
-        blood.eval.Trap { .. } => "trap"
-        blood.eval.Gap { what } => "eval gap $what"
-        blood.drive.CloseFault.InvalidBir { item, reason } => "invalid bir $reason in $item"
-        blood.drive.CloseFault.BodyGap { item, reason } => "body gap $reason in $item"
-        blood.drive.CloseFault.MissingRuntime { missing } => "missing runtime ${missing.len()}"
-        blood.drive.CloseFault.Malformed { item, at } => "close malformed $at in $item"
+        luce.drive.CloseFault.Unsupported { item, gap } => "unsupported ${luce.feature_name(gap.feature)} in $item"
+        luce.Unsupported { feature, .. } => "unsupported ${luce.feature_name(feature)}"
+        luce.Rejected { diags } => "rejected ${if diags.len() != 0 { luce.code_name(diags[0].code) } else { "" }}"
+        luce.eval.Trap { .. } => "trap"
+        luce.eval.Gap { what } => "eval gap $what"
+        luce.drive.CloseFault.InvalidBir { item, reason } => "invalid bir $reason in $item"
+        luce.drive.CloseFault.BodyGap { item, reason } => "body gap $reason in $item"
+        luce.drive.CloseFault.MissingRuntime { missing } => "missing runtime ${missing.len()}"
+        luce.drive.CloseFault.Malformed { item, at } => "close malformed $at in $item"
         NotFound { .. } => "not found"
-        blood.drive.CloseFault.ConstEval { item, what } => "const eval $what in $item"
-        blood.drive.CloseFault.SymbolCollision { symbol } => "symbol collision $symbol"
-        blood.drive.CloseFault.InvalidTarget { target } => "invalid target $target"
-        blood.drive.CloseFault.EmptyTests => "empty tests"
+        luce.drive.CloseFault.ConstEval { item, what } => "const eval $what in $item"
+        luce.drive.CloseFault.SymbolCollision { symbol } => "symbol collision $symbol"
+        luce.drive.CloseFault.InvalidTarget { target } => "invalid target $target"
+        luce.drive.CloseFault.EmptyTests => "empty tests"
     }
 }
 
@@ -74,18 +74,18 @@ priv fn rp_run(source: str) -> str { rp_run_in(source, false) }
 priv fn rp_run_owned(source: str) -> str { rp_run_in(source, true) }
 
 priv fn rp_check_code(src: str) -> str {
-    try { let _ = ct_check_program_at(src, "std.probe", "src/main.blood")?; "ok" } catch {
-        blood.Rejected { diags } => if diags.len() != 0 { "rej:${blood.code_name(diags[0].code)}" } else { "rej:empty" }
-        blood.Unsupported { feature, .. } => "unsup:${blood.feature_name(feature)}"
+    try { let _ = ct_check_program_at(src, "std.probe", "src/main.luce")?; "ok" } catch {
+        luce.Rejected { diags } => if diags.len() != 0 { "rej:${luce.code_name(diags[0].code)}" } else { "rej:empty" }
+        luce.Unsupported { feature, .. } => "unsup:${luce.feature_name(feature)}"
     }
 }
 
-priv fn rp_count_returns(c: blood.Checked) -> u64 {
-    [1u8 for block in c.cfg.blocks.rows if block.term is blood.cfg.Term.Return].len()
+priv fn rp_count_returns(c: luce.Checked) -> u64 {
+    [1u8 for block in c.cfg.blocks.rows if block.term is luce.cfg.Term.Return].len()
 }
 
-priv fn rp_count_raises(c: blood.Checked) -> u64 {
-    [1u8 for block in c.cfg.blocks.rows if block.term is blood.cfg.Term.Raise].len()
+priv fn rp_count_raises(c: luce.Checked) -> u64 {
+    [1u8 for block in c.cfg.blocks.rows if block.term is luce.cfg.Term.Raise].len()
 }
 
 test "Result? raises exact E in fails functions and runs defer and errdefer on Err" {
@@ -271,10 +271,10 @@ fn mk(k: u64) -> Result<i64, MyErr> {
     if k == 0u64 { Result.Err { error: MyErr { code: 1u64 } } } else { Result.Ok { value: 2i64 } }
 }
 """
-    let in_fn = ct_check_program_at("${head}fn probe(k: u64) -> i64 fails { MyErr } { mk(k)? }", "std.probe", "src/main.blood")?
+    let in_fn = ct_check_program_at("${head}fn probe(k: u64) -> i64 fails { MyErr } { mk(k)? }", "std.probe", "src/main.luce")?
     assert in_fn.cfg.header.fails.len() == 1 && rp_count_returns(in_fn) == 1 && rp_count_raises(in_fn) == 1
 
-    let in_test = ct_check_program_at("${head}test \"unwraps\" { let _ = mk(1u64)?; () }", "std.probe", "src/main_tests.blood")?
+    let in_test = ct_check_program_at("${head}test \"unwraps\" { let _ = mk(1u64)?; () }", "std.probe", "src/main_tests.luce")?
     assert in_test.cfg.header.fails.len() == 1 && rp_count_returns(in_test) == 1 && rp_count_raises(in_test) == 1
 }
 
@@ -327,8 +327,8 @@ $RP_STD
 priv fn mk() -> Result<i64, u64> { Result.Ok { value: 1i64 } }
 priv fn probe() -> Result<i64, bool> { let v = mk()?; .Ok(v) }
 """
-    assert try { let _ = ct_check_program_at(src, "std.probe", "src/main.blood")?; false } catch {
-        blood.Rejected { diags } => {
+    assert try { let _ = ct_check_program_at(src, "std.probe", "src/main.luce")?; false } catch {
+        luce.Rejected { diags } => {
             assert diags.len() == 1 && diags[0].code is .TypeMismatch
             coerce_diag_ty_root(diags[0], 0) is .Some(.Bool) && coerce_diag_ty_root(diags[0], 1) is .Some(.Int { signed: false, bits: 64 })
         }
@@ -343,27 +343,27 @@ $RP_STD
 priv fn count() -> u64 { 1u64 }
 priv fn probe() -> u64 { $body }
 """
-        assert fs_refusal_word(src, "std.probe", "src/main.blood")
+        assert fs_refusal_word(src, "std.probe", "src/main.luce")
             == "`?` needs a call that can fail, or an `Option`- or `Result`-shaped value: if this can't fail, drop the `?` or `catch`"
     }
 }
 
 test "Result? remains rejected inside a concurrent arm" {
     let env = fs_wrapper(true)
-    env.own = fx_sig([blood.TyNode.Bool], blood.SigNode.Fn {
-        params: [], ret: blood.Ordinal.of(0), needs: [], fails: [blood.SlotPath { slots: [0] }],
+    env.own = fx_sig([luce.TyNode.Bool], luce.SigNode.Fn {
+        params: [], ret: luce.Ordinal.of(0), needs: [], fails: [luce.SlotPath { slots: [0] }],
         has_requires: false, intrinsic: Option.None, inline: false, budget: Option.None, from: [],
     })
     let s = fs_state(env)
     s.in_conc_arm = true
-    let res_ty = ty(mut s, blood.TyNode.Named { slot: blood.SlotPath { slots: [2] }, args: [] }, fx_at(0))?
+    let res_ty = ty(mut s, luce.TyNode.Named { slot: luce.SlotPath { slots: [2] }, args: [] }, fx_at(0))?
     let loc = new_view_local(mut s, res_ty)
     let n = v_local_use(mut s, loc, move [], res_ty, fx_e(1))
     assert try {
         let _ = propagate_shaped(env, mut s, fs_root(), fx_e(1), n)?
         false
     } catch {
-        blood.Rejected { diags } => diags.len() >= 1 && diags[0].code is blood.Code.JumpOutOfDefer,
+        luce.Rejected { diags } => diags.len() >= 1 && diags[0].code is luce.Code.JumpOutOfDefer,
         _ => ?,
     }
 }

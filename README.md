@@ -158,7 +158,7 @@ This repository contains the complete self-hosted Luce compiler (`compiler/`), s
 ```sh
 git clone https://github.com/SoridiaAI/luce.git
 cd luce
-luce build blood.drive.main --db .luce/selfhost_db -o luce_stage2
+luce build luce.drive.main --db .luce/selfhost_db -o luce_stage2
 strip --strip-all -o luce_stage2_stripped luce_stage2
 ./luce_stage2_stripped build --std-store .luce/std_store
 ```

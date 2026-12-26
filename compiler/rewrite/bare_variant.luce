@@ -3,9 +3,9 @@
 /// `let assert`, `quote`, expressions, comments, non-leading-dot patterns (which may name a struct
 /// without type info), and any `is` pattern where dropping braces could let the parser absorb a
 /// following `{` block.
-namespace blood.rewrite
+namespace luce.rewrite
 
-priv fn empty_brace_open_index(toks: [blood.LexToken], tlo: u64, thi: u64) -> Option<u64> {
+priv fn empty_brace_open_index(toks: [luce.LexToken], tlo: u64, thi: u64) -> Option<u64> {
     if thi < tlo + 2 || !(toks[thi - 1].kind is .Punct { p: .RBrace }) { return .None }
     let i = thi - 2
     if toks[i].kind is .Punct { p: .Comma } {
@@ -35,7 +35,7 @@ priv fn next_code_byte(text: str, at: u64) -> Option<(u64, u8)> {
     .None
 }
 
-priv fn token_at_or_after(toks: [blood.LexToken], byte: u64) -> u64 {
+priv fn token_at_or_after(toks: [luce.LexToken], byte: u64) -> u64 {
     let lo: u64 = 0
     let hi = toks.len()
     while lo < hi {
@@ -50,8 +50,8 @@ priv fn token_at_or_after(toks: [blood.LexToken], byte: u64) -> u64 {
 /// are never followed directly by `{`, so we do not skip on a leading `(` (which also starts
 /// `if (x) is .A { .. } { ... }`).
 priv fn mark_cond_tail_pats(
-    tree: blood.Surface,
-    root: blood.SurfaceExprId,
+    tree: luce.Surface,
+    root: luce.SurfaceExprId,
     mut in_cond: Vec<bool>,
 ) {
     let cur = root
@@ -60,7 +60,7 @@ priv fn mark_cond_tail_pats(
         if idx >= tree.exprs.len() { return }
         match tree.exprs[idx].kind {
             .Is { pat, .. } => {
-                let stack: Vec<blood.SurfacePatId> = [pat]
+                let stack: Vec<luce.SurfacePatId> = [pat]
                 while stack.len() > 0 {
                     let pid = stack.pop() ?? break
                     let pidx = pid.index()
@@ -82,9 +82,9 @@ priv fn mark_cond_tail_pats(
 }
 
 priv fn push_pat_root(
-    pat_id: blood.SurfacePatId,
+    pat_id: luce.SurfacePatId,
     mut seen: Vec<bool>,
-    mut stack: Vec<blood.SurfacePatId>,
+    mut stack: Vec<luce.SurfacePatId>,
 ) {
     let idx = pat_id.index()
     if idx < seen.len() && !seen[idx] {
@@ -95,7 +95,7 @@ priv fn push_pat_root(
 
 priv fn strip_bare_match_variants(
     text: str,
-    tree: blood.Surface,
+    tree: luce.Surface,
 ) -> Vec<SpanEdit> fails { Error } {
     let quotes = collect_quote_spans(tree)
     let seen: Vec<bool> = []
@@ -104,7 +104,7 @@ priv fn strip_bare_match_variants(
         seen.push(false)
         in_cond.push(false)
     }
-    let stack: Vec<blood.SurfacePatId> = []
+    let stack: Vec<luce.SurfacePatId> = []
     for e in tree.exprs {
         if span_in_ranges(e.span, quotes.view_of()) { continue }
         match e.kind {
@@ -126,7 +126,7 @@ priv fn strip_bare_match_variants(
     }
     // `pat_fields_follow` is monotonic in `if_cond_direct_pat` and `if_cond_prefer_fields`, so
     // `depth: 2, if_cond_depth: 1, if_cond_prefer_fields: true` gives its conservative upper bound.
-    let cursor = blood.ParseCursor {
+    let cursor = luce.ParseCursor {
         tokens: [],
         pos: 0,
         depth: 2,
@@ -165,8 +165,8 @@ priv fn strip_bare_match_variants(
                     .Some((brace_at, '{')) => {
                         if !in_cond[pidx] { continue }
                         if cursor.tokens.len() == 0 {
-                            cursor.tokens = try { blood.parse_lex_for_parse(text)? } catch {
-                                blood.Rejected { .. } => fail syntax_error()
+                            cursor.tokens = try { luce.parse_lex_for_parse(text)? } catch {
+                                luce.Rejected { .. } => fail syntax_error()
                             }
                         }
                         // Require an exact byte match: `parse_lex_for_parse` keeps interpolated
@@ -179,7 +179,7 @@ priv fn strip_bare_match_variants(
                             continue
                         }
                         cursor.pos = next_i
-                        if blood.pat_fields_follow(mut cursor) { continue }
+                        if luce.pat_fields_follow(mut cursor) { continue }
                     }
                     _ => ()
                 }

@@ -1,5 +1,5 @@
 /// An element has two possible lenders: the storage it sits in and the references it holds.
-namespace blood.own;
+namespace luce.own;
 
 priv const ELEMENT_VIEWS: str = """
 namespace p;
@@ -7,7 +7,7 @@ fn writable<T>(mut v: std.Vec<T>) -> [T] { std.buf.slice_mut<T>(mut v.items, 0u6
 fn pop<T>(mut v: std.Vec<T>) -> T { std.buf_pop<T>(mut v.items) }
 """
 
-priv fn element_verdict(src: str) -> str fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
+priv fn element_verdict(src: str) -> str fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported } {
     compile_probe_closed("${STRICT_STD}${P0_STD}${ELEMENT_VIEWS}\n${src}", ".probe")?.verdict
 }
 
@@ -71,7 +71,7 @@ fn probe(other: buf<u8>) -> u8 {
     let p = compile_probe_closed("${STRICT_STD}${P0_STD}${ELEMENT_VIEWS}\n${swap}", ".swap_slot")?
     assert p.verdict == "accepted"
     let sig = check_body_full(p.cfg.clone(), p.env, p.callees, .None)?.facts.sig
-    let source = blood.OriginSource.Storage { input: 1, steps: [] }
+    let source = luce.OriginSource.Storage { input: 1, steps: [] }
     assert sig.escapes.any({ r => r.transfer is .MoveWhole && r.into_param == 0 && r.into_steps.len() == 0 && r.sources.len() == 1 && r.sources[0] == source })
     let ordinary = sig.clone()
     for row in mut ordinary.escapes { if row.transfer is .MoveWhole { row.transfer = .Borrow } }
@@ -85,18 +85,18 @@ test "BufCopyBytes widened copied-read-only results keep owned storage" {
     assert p.verdict == "accepted"
     let checked = check_body_full(p.cfg.clone(), p.env, p.callees, .None)?
     let (oi, dst) = for i in 0..checked.cfg.ops.rows.len() {
-        if checked.cfg.ops.rows[i] is blood.cfg.Op.Call { dst } { break (i, dst) }
+        if checked.cfg.ops.rows[i] is luce.cfg.Op.Call { dst } { break (i, dst) }
     } else { fail NotFound {} }
     let si = oracle_sig_idx(checked.oracle, oi)
     assert si != std.u32.MAX
-    let child = blood.ResultOrigin { out_steps: [blood.PathStep.Element], kind: .View, sources: [blood.OriginSource.CopiedReadOnly] }
+    let child = luce.ResultOrigin { out_steps: [luce.PathStep.Element], kind: .View, sources: [luce.OriginSource.CopiedReadOnly] }
     checked.oracle.summaries[si.to_u64()].result_origins = [sg_collapse_result_exit([child], false)]
     let mode = build_mode_with(checked.cfg, p.env, checked.domains, checked.oracle)?
-    assert mode.temp_mode[blood.Ordinal.index(dst)] == ValMode.Own
+    assert mode.temp_mode[luce.Ordinal.index(dst)] == ValMode.Own
     assert mode.local_storage[1] == StorageMode.Owned
-    checked.oracle.summaries[si.to_u64()].result_origins[0][0].sources.push(blood.OriginSource.Storage { input: 0, steps: [] })
+    checked.oracle.summaries[si.to_u64()].result_origins[0][0].sources.push(luce.OriginSource.Storage { input: 0, steps: [] })
     let lent = build_mode_with(checked.cfg, p.env, checked.domains, checked.oracle)?
-    assert lent.temp_mode[blood.Ordinal.index(dst)] == ValMode.Lent
+    assert lent.temp_mode[luce.Ordinal.index(dst)] == ValMode.Lent
     assert lent.local_storage[1] == StorageMode.Borrowed
     assert element_verdict("fn probe(mut dst: buf<[u8]>) { let local = std.buf_new<u8>(); std.buf_push<[u8]>(mut dst, std.buf.slice<u8>(local, 0u64, 1u64)) }")? == "view_escapes"
 }
@@ -136,15 +136,15 @@ fn probe() -> u8 {
     let helper = compile_probe_closed("${STRICT_STD}${P0_STD}${ELEMENT_VIEWS}\n${ELEMENT_COPY}\n${pair}", ".copy_fields")?
     assert helper.verdict == "accepted"
     let pair_sig = check_body_full(helper.cfg.clone(), helper.env, helper.callees, .None)?.facts.sig
-    let src = blood.OriginSource.Held { input: 0, steps: [blood.PathStep.Field { index: 0 }, blood.PathStep.Element] }
-    assert pair_sig.escapes.any({ r => r.into_param == 0 && r.into_steps == [blood.PathStep.Field { index: 1 }, blood.PathStep.Element] && r.sources.contains(src) && r.transfer is .CopyHeld })
+    let src = luce.OriginSource.Held { input: 0, steps: [luce.PathStep.Field { index: 0 }, luce.PathStep.Element] }
+    assert pair_sig.escapes.any({ r => r.into_param == 0 && r.into_steps == [luce.PathStep.Field { index: 1 }, luce.PathStep.Element] && r.sources.contains(src) && r.transfer is .CopyHeld })
     assert element_verdict("${ELEMENT_COPY}\n${pair}\n${paired}\nlocal = std.buf_new<u8>()\n${read}")? == "live_view"
     assert element_verdict("${ELEMENT_COPY}\n${pair}\n${paired}\n${read}")? == "accepted"
     let p = compile_probe_closed("${STRICT_STD}${P0_STD}${ELEMENT_VIEWS}\n${ELEMENT_COPY}", ".copy")?
     assert p.verdict == "accepted"
     let sig = check_body_full(p.cfg.clone(), p.env, p.callees, .None)?.facts.sig
-    let held = blood.OriginSource.Held { input: 1, steps: [blood.PathStep.Element] }
-    assert sig.escapes.any({ r => r.into_param == 0 && r.into_steps == [blood.PathStep.Element] && r.sources.contains(held) && r.transfer is .CopyHeld })
+    let held = luce.OriginSource.Held { input: 1, steps: [luce.PathStep.Element] }
+    assert sig.escapes.any({ r => r.into_param == 0 && r.into_steps == [luce.PathStep.Element] && r.sources.contains(held) && r.transfer is .CopyHeld })
     assert !sig.escapes.any({ r => r.sources.any({ s => s is .Storage { input: 1, .. } }) })
     let ordinary = sig.clone()
     for row in mut ordinary.escapes { if row.transfer is .CopyHeld { row.transfer = .Borrow } }
@@ -166,19 +166,19 @@ test "BufCopyBytes leaves scratch backing free and keeps prior destination lende
     let p = compile_probe_closed("${STRICT_STD}${P0_STD}${ELEMENT_VIEWS}\n${ELEMENT_COPY}\n${view}", ".view_of")?
     assert p.verdict == "accepted"
     let sig = check_body_full(p.cfg.clone(), p.env, p.callees, .None)?.facts.sig
-    assert sg_direct_slice(sig) is .Some((blood.ParamPath { input: 0, steps }, _, _)) && steps.len() == 0
+    assert sg_direct_slice(sig) is .Some((luce.ParamPath { input: 0, steps }, _, _)) && steps.len() == 0
     let ordinary = sig.clone()
     for row in mut ordinary.result_origins[0] { row.direct_slice = .None }
     assert !sig_hash(sig).eq(sig_hash(ordinary))
     let state = sg_widen_state(p.cfg)
     assert sg_direct_slice(sg_join(p.cfg, p.env, sig, ordinary, false, false, mut state)) is .None
-    let sibling = blood.ResultOrigin { out_steps: [blood.PathStep.Element], kind: .View, sources: [blood.OriginSource.CopiedReadOnly] }
+    let sibling = luce.ResultOrigin { out_steps: [luce.PathStep.Element], kind: .View, sources: [luce.OriginSource.CopiedReadOnly] }
     let root = sig.clone()
     root.result_origins[0] = [r.clone() for r in sig.result_origins[0] if r.out_steps.len() == 0]
     let added = root.clone()
     added.result_origins[0].push(sibling.clone())
     let altered = added.clone()
-    altered.result_origins[0][altered.result_origins[0].len() - 1].sources = [blood.OriginSource.Storage { input: 0, steps: [] }]
+    altered.result_origins[0][altered.result_origins[0].len() - 1].sources = [luce.OriginSource.Storage { input: 0, steps: [] }]
     for widen in [false, true] {
         let joined = sg_widen_state(p.cfg)
         joined.active = widen
@@ -318,28 +318,28 @@ test "BufCopyBytes closes and verifies concrete buffer and Vec wrappers" {
     for (ty, borrows) in [("view str", true), ("MaybeText", true), ("(view str, i64)", true), ("[view str; 2]", true), ("i64", false), ("Plain", false)] {
         let caller = compile_probe_closed("${pre}fn probe(mut dst: buf<${ty}>, src: [${ty}], mut vdst: std.Vec<${ty}>, vsrc: std.Vec<${ty}>) { copy<${ty}>(mut dst, src); copy_vec<${ty}>(mut vdst, vsrc) }", ".probe")?
         assert caller.verdict == "accepted"
-        caller.env.lineages = [blood.DefSubject.Instance { id } for id in caller.env.defs]
+        caller.env.lineages = [luce.DefSubject.Instance { id } for id in caller.env.defs]
         let checked = check_body_full(caller.cfg, caller.env, caller.callees, .None)?
-        let planned = blood.link.plan_unit(checked, [], caller.env)?
+        let planned = luce.link.plan_unit(checked, [], caller.env)?
         for template in templates {
             let ref_id = for i in 0..planned.unit.refs.len() {
-                if planned.unit.refs[i] is blood.UnitRef.Slot { slot } && blood.row_at(caller.env, slot) is .Some(row)
+                if planned.unit.refs[i] is luce.UnitRef.Slot { slot } && luce.row_at(caller.env, slot) is .Some(row)
                     && row.to_u64() == template.env.defs.len() { break i.to_u32() }
             } else { fail NotFound {} }
-            let blood.link.ClosedRef.Code { key } = blood.link.close_unit_ref(planned.unit, ref_id, .None, caller.env)? else { fail NotFound {} }
+            let luce.link.ClosedRef.Code { key } = luce.link.close_unit_ref(planned.unit, ref_id, .None, caller.env)? else { fail NotFound {} }
             let env = caller.env.clone()
             env.slot = template.env.slot.clone()
-            let instance = blood.link.instance_concrete(key, template.cfg.clone(), move env)?
+            let instance = luce.link.instance_concrete(key, template.cfg.clone(), move env)?
             assert !instance.cfg.types.nodes.any({ node => node is .Param { .. } })
             let run = gate_run_body(ProbeBody { name: template.name.clone(), cfg: instance.cfg, env: instance.env, callees: template.callees.clone(), verdict: "accepted" })?
             let memo = compiler.abi_memo(run.module)
-            let bt = blood.prove.own_borrow_types(run.module, memo)
+            let bt = luce.prove.own_borrow_types(run.module, memo)
             let found = false
             for block in run.f.blocks {
                 for inst in block.insts {
                     if inst.op is compiler.BirOp.BufCopyBytes { place } {
                         let compiler.BirTypeNode.Buf { elem } = run.module.types[compiler.place_ty(run.f, place).to_u64()] else { fail NotFound {} }
-                        assert blood.prove.own_ty_borrows(bt, elem) == borrows
+                        assert luce.prove.own_ty_borrows(bt, elem) == borrows
                         found = true
                     }
                 }
@@ -407,9 +407,9 @@ test "a generic pop returns the references held by the element, not the buffer s
     let p = compile_probe_closed("${STRICT_STD}${P0_STD}${ELEMENT_VIEWS}", ".pop")?
     assert p.verdict == "accepted"
     let sig = check_body_full(p.cfg.clone(), p.env, p.callees, Option.None)?.facts.sig
-    let held = blood.OriginSource.Held { input: 0, steps: [blood.PathStep.Field { index: 0 }, blood.PathStep.Element] }
+    let held = luce.OriginSource.Held { input: 0, steps: [luce.PathStep.Field { index: 0 }, luce.PathStep.Element] }
     assert sig.result_origins[0].any(|r| r.sources.contains(held))
-    assert !sig.result_origins[0].any(|r| r.sources.any(|src| src is blood.OriginSource.Storage))
+    assert !sig.result_origins[0].any(|r| r.sources.any(|src| src is luce.OriginSource.Storage))
     assert element_verdict("""
 fn probe(mut w: std.Vec<u64>) -> u64 {
     let stack = std.Vec.new<[u64]>()

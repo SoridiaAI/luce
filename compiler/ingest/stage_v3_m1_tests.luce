@@ -1,7 +1,7 @@
 /// Unit tests for `compiler/ingest/stage_v3/m1.luce`: snippet-to-file ownership takeover
 /// registers the key in `by_file[file]` (and drops any seeded `by_file[""]` entry) so later
 /// `RemoveFile` and `sv3_prune_upserted_files` leave no stale binding.
-namespace blood.ingest;
+namespace luce.ingest;
 
 priv fn m1t_unit(path: str, text: str) -> SourceUnit {
     SourceUnit { path: path.clone(), batch: "app", text: text.clone() }
@@ -30,30 +30,30 @@ test "stage_v3_m1: snippet takeover registers by_file so RemoveFile and Upsert p
     assert UnitOrigin.path(e1.owner) == ""
 
     let c2 = stage_mounted(IngestDelta {
-        ops: [.Upsert { unit: m1t_unit("", "") }, .Upsert { unit: m1t_unit("a.blood", "namespace snip;\npub fn foo() -> u64 { 2 }\n") }],
+        ops: [.Upsert { unit: m1t_unit("", "") }, .Upsert { unit: m1t_unit("a.luce", "namespace snip;\npub fn foo() -> u64 { 2 }\n") }],
     }, .WhenClean, 1, c1.index)?
     assert c2.faults.len() == 0
-    assert c2.index.entries.get_view(foo_key) is .Some(e2) && e2.lineage == foo_lin && UnitOrigin.path(e2.owner) == "a.blood"
-    assert c2.index.by_file.get_view("a.blood") is .Some(ak) && ak.len() == 1 && ak[0] == foo_key
+    assert c2.index.entries.get_view(foo_key) is .Some(e2) && e2.lineage == foo_lin && UnitOrigin.path(e2.owner) == "a.luce"
+    assert c2.index.by_file.get_view("a.luce") is .Some(ak) && ak.len() == 1 && ak[0] == foo_key
 
     let c3 = stage_mounted(IngestDelta {
-        ops: [.RemoveFile { path: "a.blood" }],
+        ops: [.RemoveFile { path: "a.luce" }],
     }, .WhenClean, 1, c2.index.clone())?
     assert c3.faults.len() == 0
     assert m1t_has_remove(c3, "snip.foo")
     assert c3.index.entries.get_view(foo_key) is .None
     assert !c3.index.used_lineages.contains(foo_lin)
-    assert c3.index.by_file.get_view("a.blood") is .None
+    assert c3.index.by_file.get_view("a.luce") is .None
 
     // Replacing `a.luce` without `foo` prunes `foo` via `sv3_prune_upserted_files`.
     let c4 = stage_mounted(IngestDelta {
-        ops: [.Upsert { unit: m1t_unit("a.blood", "namespace snip;\npub fn bar() -> u64 { 3 }\n") }],
+        ops: [.Upsert { unit: m1t_unit("a.luce", "namespace snip;\npub fn bar() -> u64 { 3 }\n") }],
     }, .WhenClean, 1, c2.index)?
     assert c4.faults.len() == 0
     assert m1t_has_remove(c4, "snip.foo")
     assert c4.index.entries.get_view(foo_key) is .None
     assert !c4.index.used_lineages.contains(foo_lin)
-    assert c4.index.by_file.get_view("a.blood") is .Some(ak4) && ak4.len() == 1 && ak4[0] == bar_key
+    assert c4.index.by_file.get_view("a.luce") is .Some(ak4) && ak4.len() == 1 && ak4[0] == bar_key
 
     // Seeded snippet (`NameIndex.seed(..., "")`, which populates `by_file[""]`) taken over between
     // fresh siblings (`bar`, `foo`, `baz`) exercises cached `file_slot` invalidation and reuse.
@@ -67,45 +67,45 @@ test "stage_v3_m1: snippet takeover registers by_file so RemoveFile and Upsert p
     let s1 = stage_mounted(IngestDelta {
         ops: [
             .Upsert { unit: m1t_unit("", "") },
-            .Upsert { unit: m1t_unit("a.blood", "namespace snip;\npub fn bar() -> u64 { 4 }\npub fn foo() -> u64 { 5 }\npub fn baz() -> u64 { 6 }\n") },
+            .Upsert { unit: m1t_unit("a.luce", "namespace snip;\npub fn bar() -> u64 { 4 }\npub fn foo() -> u64 { 5 }\npub fn baz() -> u64 { 6 }\n") },
         ],
     }, .WhenClean, 1, seeded)?
     assert s1.faults.len() == 0
     assert s1.index.by_file.get_view("") is .Some(sk1) && sk1.len() == 1 && sk1[0] == other_key
-    assert s1.index.by_file.get_view("a.blood") is .Some(sak) && sak.len() == 3 && sak.contains(bar_key) && sak.contains(foo_key) && sak.contains(baz_key)
+    assert s1.index.by_file.get_view("a.luce") is .Some(sak) && sak.len() == 3 && sak.contains(bar_key) && sak.contains(foo_key) && sak.contains(baz_key)
 
     // Taking over `other` removes the now-empty `by_file[""]` bucket, and `RemoveFile` drops `a.luce`.
     let s2 = stage_mounted(IngestDelta {
         ops: [
             .Upsert { unit: m1t_unit("", "") },
-            .Upsert { unit: m1t_unit("b.blood", "namespace snip;\npub fn other() -> u64 { 7 }\n") },
+            .Upsert { unit: m1t_unit("b.luce", "namespace snip;\npub fn other() -> u64 { 7 }\n") },
         ],
     }, .WhenClean, 1, s1.index)?
     assert s2.faults.len() == 0
     assert s2.index.by_file.get_view("") is .None
-    assert s2.index.by_file.get_view("b.blood") is .Some(sbk) && sbk.len() == 1 && sbk[0] == other_key
+    assert s2.index.by_file.get_view("b.luce") is .Some(sbk) && sbk.len() == 1 && sbk[0] == other_key
 
     let s3 = stage_mounted(IngestDelta {
-        ops: [.RemoveFile { path: "a.blood" }],
+        ops: [.RemoveFile { path: "a.luce" }],
     }, .WhenClean, 1, s2.index)?
     assert s3.faults.len() == 0
     assert s3.index.entries.get_view(foo_key) is .None
     assert s3.index.entries.get_view(bar_key) is .None
     assert s3.index.entries.get_view(baz_key) is .None
     assert s3.index.entries.get_view(other_key) is .Some
-    assert s3.index.by_file.get_view("a.blood") is .None
+    assert s3.index.by_file.get_view("a.luce") is .None
 
     // A stale duplicate entry already sitting in `by_file["a.luce"]` is not duplicated on takeover.
     let dup_ix = NameIndex.empty()
     let _ = dup_ix.used_lineages.insert(foo_lin)
     dup_ix.entries.insert(foo_key.clone(), NameEntry { lineage: foo_lin, owner: sv3_origin("") })
-    dup_ix.by_file.insert("a.blood", [foo_key.clone()])
+    dup_ix.by_file.insert("a.luce", [foo_key.clone()])
     let d1 = stage_mounted(IngestDelta {
         ops: [
             .Upsert { unit: m1t_unit("", "") },
-            .Upsert { unit: m1t_unit("a.blood", "namespace snip;\npub fn foo() -> u64 { 8 }\n") },
+            .Upsert { unit: m1t_unit("a.luce", "namespace snip;\npub fn foo() -> u64 { 8 }\n") },
         ],
     }, .WhenClean, 1, dup_ix)?
     assert d1.faults.len() == 0
-    assert d1.index.by_file.get_view("a.blood") is .Some(dak) && dak.len() == 1 && dak[0] == foo_key
+    assert d1.index.by_file.get_view("a.luce") is .Some(dak) && dak.len() == 1 && dak[0] == foo_key
 }

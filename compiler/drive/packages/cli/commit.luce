@@ -6,7 +6,7 @@
 /// CLI flags), and write `package.luce` and `package.lock` atomically (rolling back
 /// `package.luce` if writing `package.lock` fails). Read-only commands (`why`, `info`) are
 /// strictly offline.
-namespace blood.drive;
+namespace luce.drive;
 
 /// Exit code emitted when a direct or transitive dependency requests authority (`caps`,
 /// `allow_ffi`, or `allow_callbacks`) not approved by `package.luce` / `workspace.luce`.
@@ -46,7 +46,7 @@ priv fn pkg_cli_path_key_in(flavor: std.path.PathFlavor, p: str, cwd: Option<str
 }
 
 priv fn pkg_cli_path_key(p: str) -> str {
-    pkg_cli_path_key_in(std.path.host_flavor(), p, blood.drive_core.call_cwd())
+    pkg_cli_path_key_in(std.path.host_flavor(), p, luce.drive_core.call_cwd())
 }
 
 priv fn pkg_cli_spec_usage(spec: str) -> PkgFault {
@@ -145,7 +145,7 @@ priv fn pkg_cli_pick_name(explicit: Option<str>, inferred: str, spec: str) -> st
 priv fn pkg_cli_check_no_shadow(
     name: str,
     in_workspace: bool,
-    ws_members: Vec<blood.drive_core.PkgFound>,
+    ws_members: Vec<luce.drive_core.PkgFound>,
     root_name: str,
 ) fails { PkgFault } {
     for m in ws_members {
@@ -165,7 +165,7 @@ priv fn pkg_cli_check_no_shadow(
             why: "cannot add external dependency '$name': the root package is already named '$name'",
         }
     }
-    if blood.drive_core.pkg_external_name_refusal(name) is Option.Some(at) {
+    if luce.drive_core.pkg_external_name_refusal(name) is Option.Some(at) {
         fail PkgFault { why: at }
     }
 }
@@ -186,9 +186,9 @@ priv fn pkg_cli_check_no_shadow(
 priv fn pkg_normalize_add_spec(
     req: PkgAddRequest,
     in_workspace: bool,
-    ws_members: Vec<blood.drive_core.PkgFound>,
+    ws_members: Vec<luce.drive_core.PkgFound>,
     root_name: str,
-) -> blood.drive_core.DepSpec fails { PkgFault } {
+) -> luce.drive_core.DepSpec fails { PkgFault } {
     if req.spec == "" { fail pkg_cli_spec_usage(req.spec) }
     let explicit_name: Option<str> = match req.name {
         Option.Some(n) => {
@@ -201,7 +201,7 @@ priv fn pkg_normalize_add_spec(
     }
     let hash_val = match req.hash {
         Option.Some(h) => {
-            if !blood.drive_core.pkg_pin_hash_ok(h) {
+            if !luce.drive_core.pkg_pin_hash_ok(h) {
                 fail PkgFault { why: "invalid --hash '$h': expected `blake3:` and 64 lower-case hex digits" }
             }
             h.clone()
@@ -225,7 +225,7 @@ priv fn pkg_normalize_add_spec(
     }
     let req_tag = match req.tag {
         Option.Some(t) => {
-            if !blood.drive_core.pkg_git_ref_name_ok(t) {
+            if !luce.drive_core.pkg_git_ref_name_ok(t) {
                 fail PkgFault { why: "invalid --tag '$t': expected a valid Git tag name" }
             }
             t.clone()
@@ -234,7 +234,7 @@ priv fn pkg_normalize_add_spec(
     }
     let req_branch = match req.branch {
         Option.Some(b) => {
-            if b == "HEAD" || !blood.drive_core.pkg_git_ref_name_ok(b) {
+            if b == "HEAD" || !luce.drive_core.pkg_git_ref_name_ok(b) {
                 fail PkgFault { why: "invalid --branch '$b': expected a valid Git branch name" }
             }
             b.clone()
@@ -254,14 +254,14 @@ priv fn pkg_normalize_add_spec(
         fail PkgFault { why: "--allow-callback requires --allow-ffi" }
     }
     for cb in req.allow_callbacks {
-        if !blood.export_name_ok(cb) {
+        if !luce.export_name_ok(cb) {
             fail PkgFault { why: "invalid --allow-callback '$cb': expected a C identifier" }
         }
     }
-    let caps: Vec<blood.drive_core.Cap> = []
+    let caps: Vec<luce.drive_core.Cap> = []
     pkg_merge_caps(mut caps, req.caps)
     caps = pkg_sort_caps(caps)
-    let allow_callbacks = blood.drive_core.lock_names_sorted(req.allow_callbacks)
+    let allow_callbacks = luce.drive_core.lock_names_sorted(req.allow_callbacks)
     let spec = req.spec
 
     if pkg_cli_is_local_path(spec) {
@@ -279,9 +279,9 @@ priv fn pkg_normalize_add_spec(
             }
         }
         let name = pkg_cli_pick_name(explicit_name, pkg_cli_basename(spec), spec)?
-        return blood.drive_core.DepSpec {
+        return luce.drive_core.DepSpec {
             name,
-            source: blood.drive_core.DepSource.Path { path: spec.clone() },
+            source: luce.drive_core.DepSource.Path { path: spec.clone() },
             caps,
             allow_ffi: req.allow_ffi,
             allow_callbacks: [],
@@ -306,9 +306,9 @@ priv fn pkg_normalize_add_spec(
         let inferred = if sub_path != "" { pkg_cli_basename(sub_path) } else { gh.repo.clone() }
         let name = pkg_cli_pick_name(explicit_name, inferred, spec)?
         pkg_cli_check_no_shadow(name, in_workspace, ws_members, root_name)?
-        return blood.drive_core.DepSpec {
+        return luce.drive_core.DepSpec {
             name,
-            source: blood.drive_core.DepSource.Git {
+            source: luce.drive_core.DepSource.Git {
                 url: gh.url,
                 rev,
                 tag,
@@ -332,9 +332,9 @@ priv fn pkg_normalize_add_spec(
         let inferred = if sub_path != "" { pkg_cli_basename(sub_path) } else { pkg_cli_url_repo_name(spec) }
         let name = pkg_cli_pick_name(explicit_name, inferred, spec)?
         pkg_cli_check_no_shadow(name, in_workspace, ws_members, root_name)?
-        return blood.drive_core.DepSpec {
+        return luce.drive_core.DepSpec {
             name,
-            source: blood.drive_core.DepSource.Git {
+            source: luce.drive_core.DepSource.Git {
                 url: spec.clone(),
                 rev: req_rev,
                 tag: req_tag,
@@ -354,7 +354,7 @@ priv fn pkg_normalize_add_spec(
             let base = spec[0..at_pos]
             if pkg_cli_name_ok(base) {
                 fail PkgFault {
-                    why: "official short package name '$base' is pinned to toolchain version v${blood.LUCE_VERSION} and cannot take '@ref'; use 'github:owner/repo@ref' for a custom ref",
+                    why: "official short package name '$base' is pinned to toolchain version v${luce.LUCE_VERSION} and cannot take '@ref'; use 'github:owner/repo@ref' for a custom ref",
                 }
             }
         }
@@ -364,7 +364,7 @@ priv fn pkg_normalize_add_spec(
             }
             if sel_count > 0u64 {
                 fail PkgFault {
-                    why: "official short package name '$spec' is pinned to toolchain version v${blood.LUCE_VERSION} and cannot be combined with --tag, --branch, or --rev; use 'github:owner/repo@ref' for a custom ref",
+                    why: "official short package name '$spec' is pinned to toolchain version v${luce.LUCE_VERSION} and cannot be combined with --tag, --branch, or --rev; use 'github:owner/repo@ref' for a custom ref",
                 }
             }
             if hash_val != "" {
@@ -377,9 +377,9 @@ priv fn pkg_normalize_add_spec(
                 fail PkgFault { why: "cannot pass --name with official short package name '$spec' (package aliases are not supported)" }
             }
             pkg_cli_check_no_shadow(spec, in_workspace, ws_members, root_name)?
-            return blood.drive_core.DepSpec {
+            return luce.drive_core.DepSpec {
                 name: spec.clone(),
-                source: blood.drive_core.DepSource.Blood,
+                source: luce.drive_core.DepSource.Luce,
                 caps,
                 allow_ffi: req.allow_ffi,
                 allow_callbacks,
@@ -391,36 +391,36 @@ priv fn pkg_normalize_add_spec(
 }
 
 priv fn pkg_cli_locate_target(start_dir: str) -> (str, str, str, str) needs { std.sys.LuceOs } fails { PkgFault } {
-    let disk = blood.drive_core.system_disk()
-    let pkg_dir = match blood.drive_core.pkg_enclosing_package(mut disk, start_dir) {
-        blood.drive_core.EnclosingPkg.Package { dir } => dir
-        blood.drive_core.EnclosingPkg.WorkspaceOnly { dir } => {
+    let disk = luce.drive_core.system_disk()
+    let pkg_dir = match luce.drive_core.pkg_enclosing_package(mut disk, start_dir) {
+        luce.drive_core.EnclosingPkg.Package { dir } => dir
+        luce.drive_core.EnclosingPkg.WorkspaceOnly { dir } => {
             fail PkgFault { why: "no package.luce at workspace root '$dir'; run from a workspace member directory" }
         }
-        blood.drive_core.EnclosingPkg.None => {
+        luce.drive_core.EnclosingPkg.None => {
             fail PkgFault { why: "manifest missing: package.luce" }
         }
     }
-    let ws_root = match blood.drive_core.pkg_root_above(mut disk, pkg_dir) {
+    let ws_root = match luce.drive_core.pkg_root_above(mut disk, pkg_dir) {
         Option.Some(value) => value
         Option.None => pkg_dir.clone()
     }
-    let manifest_path = pkg_cli_join(pkg_dir, "package.blood")
+    let manifest_path = pkg_cli_join(pkg_dir, "package.luce")
     let lock_path = pkg_cli_join(ws_root, "package.lock")
     (pkg_dir, manifest_path, ws_root, lock_path)
 }
 
 priv fn pkg_cli_locate_ws(start_dir: str) -> (str, str) needs { std.sys.LuceOs } {
-    let disk = blood.drive_core.system_disk()
-    let ws_root = match blood.drive_core.pkg_root_above(mut disk, start_dir) {
+    let disk = luce.drive_core.system_disk()
+    let ws_root = match luce.drive_core.pkg_root_above(mut disk, start_dir) {
         Option.Some(value) => value
         Option.None => start_dir.clone()
     }
     (ws_root.clone(), pkg_cli_join(ws_root, "package.lock"))
 }
 
-priv fn pkg_cli_read_manifest_text_with(path: str) -> str needs { blood.drive_core.ManifestWorkspaceReader } fails { PkgFault } {
-    let opt = try { blood.drive_core.ManifestWorkspaceReader.read_opt_text(path)? } catch {
+priv fn pkg_cli_read_manifest_text_with(path: str) -> str needs { luce.drive_core.ManifestWorkspaceReader } fails { PkgFault } {
+    let opt = try { luce.drive_core.ManifestWorkspaceReader.read_opt_text(path)? } catch {
         err => fail pkg_workspace_fault(err)
     }
     match opt {
@@ -429,17 +429,17 @@ priv fn pkg_cli_read_manifest_text_with(path: str) -> str needs { blood.drive_co
     }
 }
 
-priv fn pkg_cli_read_opt_lock_with(lock_path: str) -> (bool, str, blood.drive_core.PackageLock) needs { blood.drive_core.ManifestWorkspaceReader } fails { PkgFault } {
-    let opt = try { blood.drive_core.ManifestWorkspaceReader.read_opt_text(lock_path)? } catch {
+priv fn pkg_cli_read_opt_lock_with(lock_path: str) -> (bool, str, luce.drive_core.PackageLock) needs { luce.drive_core.ManifestWorkspaceReader } fails { PkgFault } {
+    let opt = try { luce.drive_core.ManifestWorkspaceReader.read_opt_text(lock_path)? } catch {
         err => fail pkg_workspace_fault(err)
     }
-    let Option.Some(text) = opt else { return (false, "", blood.drive_core.PackageLock {}) }
+    let Option.Some(text) = opt else { return (false, "", luce.drive_core.PackageLock {}) }
     let lock = pkg_parse_lock(lock_path, text)?
     (true, text, lock)
 }
 
-pub fn pkg_cli_read_opt_lock(lock_path: str) -> (bool, str, blood.drive_core.PackageLock) needs { std.sys.LuceOs } fails { PkgFault } {
-    provide { blood.drive_core.SystemManifestWorkspaceReader } {
+pub fn pkg_cli_read_opt_lock(lock_path: str) -> (bool, str, luce.drive_core.PackageLock) needs { std.sys.LuceOs } fails { PkgFault } {
+    provide { luce.drive_core.SystemManifestWorkspaceReader } {
         pkg_cli_read_opt_lock_with(lock_path)?
     }
 }
@@ -453,25 +453,25 @@ priv service PkgCommitStore {
 
 priv layer SystemPkgCommitStore: PkgCommitStore needs { std.sys.LuceOs } {
     fn read_opt(path: str) -> Option<Vec<u8>> fails { PkgFault } {
-        let disk = blood.drive_core.system_disk()
+        let disk = luce.drive_core.system_disk()
         try {
-            Option.Some(blood.drive_core.disk_read(mut disk, path)?)
+            Option.Some(luce.drive_core.disk_read(mut disk, path)?)
         } catch {
             std.NotFound {} => Option.None
-            blood.drive_core.IoFailed { path: p, code } => fail PkgFault { why: "$p: I/O error $code" }
+            luce.drive_core.IoFailed { path: p, code } => fail PkgFault { why: "$p: I/O error $code" }
         }
     }
     fn member_dirs(ws_root: str) -> Vec<str> fails { PkgFault } {
-        let disk = blood.drive_core.system_disk()
-        let (cur_dirs, _) = try { blood.drive_core.pkg_member_dirs(mut disk, pkg_cli_clean_root(ws_root))? } catch {
+        let disk = luce.drive_core.system_disk()
+        let (cur_dirs, _) = try { luce.drive_core.pkg_member_dirs(mut disk, pkg_cli_clean_root(ws_root))? } catch {
             err => fail pkg_workspace_fault(err)
         }
         cur_dirs
     }
     fn replace(path: str, bytes: Vec<u8>) fails { PkgFault } {
-        let disk = blood.drive_core.system_disk()
-        try { blood.drive_core.disk_replace_with_mode(mut disk, path, bytes, std.os.Durability.Synced, PKG_FILE_CREATE_MODE)? } catch {
-            blood.drive_core.IoFailed { path: p, code } => fail PkgFault { why: "$p: I/O error $code" }
+        let disk = luce.drive_core.system_disk()
+        try { luce.drive_core.disk_replace_with_mode(mut disk, path, bytes, std.os.Durability.Synced, PKG_FILE_CREATE_MODE)? } catch {
+            luce.drive_core.IoFailed { path: p, code } => fail PkgFault { why: "$p: I/O error $code" }
         }
     }
     fn remove(path: str) fails { PkgFault } {
@@ -541,10 +541,10 @@ pub struct PkgFileGuard {
 
 /// Consistent workspace and lockfile snapshot taken under `pkg_with_commit_lock`.
 pub struct PkgWsLockSnapshot {
-    ws: blood.drive_core.ManifestWorkspaceSnapshot
+    ws: luce.drive_core.ManifestWorkspaceSnapshot
     had_lock: bool
     prior_text: str
-    prior_lock: blood.drive_core.PackageLock
+    prior_lock: luce.drive_core.PackageLock
     guards: Vec<PkgFileGuard>
     member_dirs: Option<Vec<str>>
 }
@@ -695,7 +695,7 @@ priv fn pkg_cli_commit_files_with(
 /// (`<key>.pkg-mutation.lock`) serializing workspace snapshots and commits. Kept on disk like
 /// `pkg_git_cache`'s sibling `.lock` files to avoid the POSIX `flock` unlink race.
 priv fn pkg_commit_lock_path(ws_root: str) -> str needs { std.sys.LuceOs } fails { PkgFault } {
-    match (try blood.drive_core.resolve_workspace_lock_path(pkg_cli_clean_root(ws_root), "pkg-mutation")) {
+    match (try luce.drive_core.resolve_workspace_lock_path(pkg_cli_clean_root(ws_root), "pkg-mutation")) {
         .Ok(path) => path
         .Err(err) => fail PkgFault { why: err.message() }
     }
@@ -743,8 +743,8 @@ pub fn pkg_with_commit_lock<R>(
 /// `workspace.luce`) report the manifest fault without creating `.luce/` or skipping locking.
 pub fn pkg_cli_require_manifest(ws_root: str) needs { std.sys.LuceOs } fails { PkgFault } {
     let clean = pkg_cli_clean_root(ws_root)
-    let pkg_path = pkg_cli_join(clean, "package.blood")
-    let ws_path = pkg_cli_join(clean, "workspace.blood")
+    let pkg_path = pkg_cli_join(clean, "package.luce")
+    let ws_path = pkg_cli_join(clean, "workspace.luce")
     let has_pkg = std.os.exists(pkg_path) catch { std.os.Errno { .. } => fail PkgFault { why: "cannot read manifest: $pkg_path" } }
     let has_ws = std.os.exists(ws_path) catch { std.os.Errno { .. } => fail PkgFault { why: "cannot read manifest: $ws_path" } }
     if !has_pkg && !has_ws {
@@ -755,7 +755,7 @@ pub fn pkg_cli_require_manifest(ws_root: str) needs { std.sys.LuceOs } fails { P
 /// Derive raw byte guards and wildcard member dirs directly from an already-loaded
 /// `ManifestWorkspaceSnapshot` (deduplicated against `skip_paths`) without re-reading disk.
 priv fn pkg_cli_guards_from_snapshot(
-    snap: blood.drive_core.ManifestWorkspaceSnapshot,
+    snap: luce.drive_core.ManifestWorkspaceSnapshot,
     skip_paths: Vec<str>,
 ) -> (Vec<PkgFileGuard>, Option<Vec<str>>) {
     let seen = Set.new<str>()
@@ -779,9 +779,9 @@ priv fn pkg_cli_snapshot_ws_and_lock_with(
     ws_root: str,
     lock_path: str,
     capture_guards: bool,
-) -> PkgWsLockSnapshot needs { blood.drive_core.ManifestWorkspaceReader } fails { PkgFault } {
+) -> PkgWsLockSnapshot needs { luce.drive_core.ManifestWorkspaceReader } fails { PkgFault } {
     let ws = try {
-        blood.drive_core.manifest_workspace_snapshot_with(ws_root, "", Option.None)?
+        luce.drive_core.manifest_workspace_snapshot_with(ws_root, "", Option.None)?
     } catch {
         err => fail pkg_workspace_fault(err)
     }
@@ -801,7 +801,7 @@ pub fn pkg_cli_snapshot_ws_and_lock(
     lock_path: str,
     capture_guards: bool,
 ) -> PkgWsLockSnapshot needs { std.sys.LuceOs } fails { PkgFault } {
-    provide { blood.drive_core.SystemManifestWorkspaceReader } {
+    provide { luce.drive_core.SystemManifestWorkspaceReader } {
         pkg_cli_snapshot_ws_and_lock_with(ws_root, lock_path, capture_guards)?
     }
 }

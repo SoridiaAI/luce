@@ -1,5 +1,5 @@
 /// Declaration-header `@derive(Copy)` insertion used by `lint --fix`.
-namespace blood.rewrite;
+namespace luce.rewrite;
 
 /// Outcome of inspecting and editing one declaration header.
 pub enum HeaderEditStatus {
@@ -11,21 +11,21 @@ pub enum HeaderEditStatus {
 
 priv fn is_horiz_ws(b: u8) -> bool { b == ' ' || b == '\t' }
 
-priv fn item_kind_name(kind: blood.SurfaceItemKind) -> str {
+priv fn item_kind_name(kind: luce.SurfaceItemKind) -> str {
     match kind {
-        blood.SurfaceItemKind.Fn { .. } | blood.SurfaceItemKind.Sig { .. } => "fn"
-        blood.SurfaceItemKind.Struct { .. } => "struct"
-        blood.SurfaceItemKind.Enum { .. } => "enum"
-        blood.SurfaceItemKind.Const { .. } => "const"
-        blood.SurfaceItemKind.Test { .. } => "test"
-        blood.SurfaceItemKind.Trait { .. } => "trait"
-        blood.SurfaceItemKind.Service { .. } => "service"
-        blood.SurfaceItemKind.Layer { .. } => "layer"
-        blood.SurfaceItemKind.LayerLet { .. } => "let"
-        blood.SurfaceItemKind.Bundle { .. } => "bundle"
-        blood.SurfaceItemKind.Impl { .. } | blood.SurfaceItemKind.DerivedImpl { .. } => "impl"
-        blood.SurfaceItemKind.Alias { .. } => "type"
-        blood.SurfaceItemKind.Cleanup { .. } => "defer"
+        luce.SurfaceItemKind.Fn { .. } | luce.SurfaceItemKind.Sig { .. } => "fn"
+        luce.SurfaceItemKind.Struct { .. } => "struct"
+        luce.SurfaceItemKind.Enum { .. } => "enum"
+        luce.SurfaceItemKind.Const { .. } => "const"
+        luce.SurfaceItemKind.Test { .. } => "test"
+        luce.SurfaceItemKind.Trait { .. } => "trait"
+        luce.SurfaceItemKind.Service { .. } => "service"
+        luce.SurfaceItemKind.Layer { .. } => "layer"
+        luce.SurfaceItemKind.LayerLet { .. } => "let"
+        luce.SurfaceItemKind.Bundle { .. } => "bundle"
+        luce.SurfaceItemKind.Impl { .. } | luce.SurfaceItemKind.DerivedImpl { .. } => "impl"
+        luce.SurfaceItemKind.Alias { .. } => "type"
+        luce.SurfaceItemKind.Cleanup { .. } => "defer"
     }
 }
 
@@ -45,11 +45,11 @@ priv enum DeriveCopy {
 /// Whether one parsed `@derive(..)` attribute has a positional argument naming `Copy` or `std.Copy`.
 /// `luce.parse` already unescapes `r#` identifiers, and `luce.resolve.segments` matches only bare
 /// names or dotted chains (never keyed, call, list, or block expressions).
-priv fn attr_has_derive_copy(tree: blood.Surface, a: blood.SurfaceAttr) -> bool {
-    for arg: blood.SurfaceAttrArg in a.args {
+priv fn attr_has_derive_copy(tree: luce.Surface, a: luce.SurfaceAttr) -> bool {
+    for arg: luce.SurfaceAttrArg in a.args {
         if arg.key != "" { continue }
-        let .Some(parts) = blood.resolve.segments(tree, arg.value) else { continue }
-        if blood.resolve.derive_copy_marker(std.text.join(parts, ".")) { return true }
+        let .Some(parts) = luce.resolve.segments(tree, arg.value) else { continue }
+        if luce.resolve.derive_copy_marker(std.text.join(parts, ".")) { return true }
     }
     false
 }
@@ -59,9 +59,9 @@ priv fn attr_has_derive_copy(tree: blood.Surface, a: blood.SurfaceAttr) -> bool 
 priv fn has_trailing_comma(text: str, lo: u64, hi: u64) -> bool {
     if lo >= hi || hi > text.len() { return false }
     if !std.text.is_char_boundary(text, lo) || !std.text.is_char_boundary(text, hi) { return false }
-    let toks: Vec<blood.LexToken> = try { blood.parse_lex_hole(text[lo..hi])? } catch { blood.Rejected { .. } => return false }
-    for t: blood.LexToken in toks {
-        if t.kind is blood.Tok.Punct { p: blood.Punct.Comma } { return true }
+    let toks: Vec<luce.LexToken> = try { luce.parse_lex_hole(text[lo..hi])? } catch { luce.Rejected { .. } => return false }
+    for t: luce.LexToken in toks {
+        if t.kind is luce.Tok.Punct { p: luce.Punct.Comma } { return true }
     }
     false
 }
@@ -69,17 +69,17 @@ priv fn has_trailing_comma(text: str, lo: u64, hi: u64) -> bool {
 /// Whether any leading attribute is the built-in `interior_mut` marker (`luce.parse` already
 /// unescapes `r#` segments, and dotted names like `@other.interior_mut` belong to user
 /// attributes, matching `luce.resolve.nominal_attrs`).
-priv fn has_interior_mut_attr(attrs: [blood.SurfaceAttr]) -> bool {
-    for a: blood.SurfaceAttr in attrs {
+priv fn has_interior_mut_attr(attrs: [luce.SurfaceAttr]) -> bool {
+    for a: luce.SurfaceAttr in attrs {
         if a.path == "interior_mut" { return true }
     }
     false
 }
 
 /// Walk a declaration's parsed attributes for `@derive(..)` entries.
-priv fn derive_copy_scan(text: str, tree: blood.Surface, attrs: [blood.SurfaceAttr]) -> DeriveCopy {
+priv fn derive_copy_scan(text: str, tree: luce.Surface, attrs: [luce.SurfaceAttr]) -> DeriveCopy {
     let pending = DeriveCopy.Absent
-    for a: blood.SurfaceAttr in attrs {
+    for a: luce.SurfaceAttr in attrs {
         if a.path != "derive" { continue }
         let lo = a.span.lo.to_u64()
         let hi = a.span.hi.to_u64()
@@ -91,7 +91,7 @@ priv fn derive_copy_scan(text: str, tree: blood.Surface, attrs: [blood.SurfaceAt
             let trailing = if empty {
                 false
             } else {
-                let last_idx = blood.Ordinal.index(a.args[a.args.len() - 1].value)
+                let last_idx = luce.Ordinal.index(a.args[a.args.len() - 1].value)
                 last_idx < tree.exprs.len() && has_trailing_comma(text, tree.exprs[last_idx].span.hi.to_u64(), close)
             }
             pending = DeriveCopy.Merge { close, empty, trailing }
@@ -124,12 +124,12 @@ priv fn indent_between(text: str, lo: u64, hi: u64) -> Option<str> {
 /// precedes it on that line). A `linear` head or an `@interior_mut` declaration is refused,
 /// since neither may copy.
 pub fn derive_copy_in_text(text: str) -> HeaderEditStatus {
-    let tree: blood.Surface = try { blood.parse(text)? } catch { blood.Rejected { .. } => return HeaderEditStatus.Unparsed }
+    let tree: luce.Surface = try { luce.parse(text)? } catch { luce.Rejected { .. } => return HeaderEditStatus.Unparsed }
     let .Some(it) = tree.items.get_view(0) else { return HeaderEditStatus.Unparsed }
-    if !(it.kind is blood.SurfaceItemKind.Struct || it.kind is blood.SurfaceItemKind.Enum) {
+    if !(it.kind is luce.SurfaceItemKind.Struct || it.kind is luce.SurfaceItemKind.Enum) {
         return HeaderEditStatus.UnsupportedKind { kind: item_kind_name(it.kind) }
     }
-    if it.ownership is blood.DeclOwnership.Linear { return HeaderEditStatus.UnsupportedKind { kind: "linear" } }
+    if it.ownership is luce.DeclOwnership.Linear { return HeaderEditStatus.UnsupportedKind { kind: "linear" } }
     if has_interior_mut_attr(it.attrs.view_of()) { return HeaderEditStatus.UnsupportedKind { kind: "interior_mut" } }
     match derive_copy_scan(text, tree, it.attrs.view_of()) {
         DeriveCopy.Present => HeaderEditStatus.AlreadyMatches

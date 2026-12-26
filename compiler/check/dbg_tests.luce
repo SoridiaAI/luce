@@ -1,6 +1,6 @@
 /// `dbg(x)` (pain #3): one evaluation, `Show` to stderr as `file:line: <x>`, and the same value
 /// returned with no clone and no `needs`.
-namespace blood.check;
+namespace luce.check;
 
 /// A normal fn with no `needs`: `dbg` adds none, so this compiles and runs.
 pub fn dbg_pure_increment(x: i64) -> i64 {
@@ -54,34 +54,34 @@ test "dbg returns moved values and scalars unchanged after diag_write smoke call
 }
 
 test "DbgInExternal names dbg_in_external" {
-    assert blood.code_name(blood.Code.DbgInExternal) == "dbg_in_external"
+    assert luce.code_name(luce.Code.DbgInExternal) == "dbg_in_external"
 }
 
-priv const DT_EXT_ROOT: str = ".blood/pkgs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+priv const DT_EXT_ROOT: str = ".luce/pkgs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-priv fn dt_ext_pkg() -> blood.PkgMeta {
-    blood.PkgMeta { id: blood.PackageId.of_root(DT_EXT_ROOT), trust: blood.PackageTrust.User, allow_ffi: false, is_root: false, is_external: true, caps: 0u32, test_caps: 0u32, root: DT_EXT_ROOT.clone(), entry: "" }
+priv fn dt_ext_pkg() -> luce.PkgMeta {
+    luce.PkgMeta { id: luce.PackageId.of_root(DT_EXT_ROOT), trust: luce.PackageTrust.User, allow_ffi: false, is_root: false, is_external: true, caps: 0u32, test_caps: 0u32, root: DT_EXT_ROOT.clone(), entry: "" }
 }
 
-priv fn dt_app_pkg() -> blood.PkgMeta {
-    blood.PkgMeta { id: blood.PackageId.of_root("apps/demo"), trust: blood.PackageTrust.User, allow_ffi: false, is_root: true, is_external: false, caps: 0u32, test_caps: 0u32, root: "apps/demo", entry: "app.main" }
+priv fn dt_app_pkg() -> luce.PkgMeta {
+    luce.PkgMeta { id: luce.PackageId.of_root("apps/demo"), trust: luce.PackageTrust.User, allow_ffi: false, is_root: true, is_external: false, caps: 0u32, test_caps: 0u32, root: "apps/demo", entry: "app.main" }
 }
 
 priv const DT_STD_SRC: str = "namespace std;\npub fn dbg(move x: u64, site: u64) -> u64 { x }\npub fn dbg_site() -> u64 = @intrinsic(\"site_here\");\n"
 
 /// A one-row guard env whose slot 0 row has display name `row_name` and package `pkg` (or std
 /// when `row_is_std`), with package metadata stamped as a vouched load carries it.
-priv fn dt_guard_env(row_name: str, pkg: blood.PkgMeta, row_is_std: bool) -> Env {
+priv fn dt_guard_env(row_name: str, pkg: luce.PkgMeta, row_is_std: bool) -> Env {
     let sig = cs_fn_sig([])
     let env = cs_layer_env(sig, sig, sig, Option.None, [row_name.clone(), "other"])
     env.home = "ext.t"
-    env.path = ".blood/pkgs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/t.blood"
+    env.path = ".luce/pkgs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/t.luce"
     env.trust = Option.Some { value: pkg.trust }
     env.pkg = Option.Some { value: pkg.clone() }
     env.own_pkg = Option.Some { value: pkg.id }
-    let std_id = blood.PackageId.of_root("std")
+    let std_id = luce.PackageId.of_root("std")
     let row_pkg = if row_is_std { std_id } else { pkg.id }
-    let rows: Vec<blood.PackageId> = [row_pkg, pkg.id]
+    let rows: Vec<luce.PackageId> = [row_pkg, pkg.id]
     env.row_pkgs = rows.clone()
     env.row_trusts = cs_row_trusts(pkg, rows)
     env
@@ -90,37 +90,37 @@ priv fn dt_guard_env(row_name: str, pkg: blood.PkgMeta, row_is_std: bool) -> Env
 test "dbg_in_external: main_callee_guard rejects std.dbg for an external package only" {
     let ext_pkg = dt_ext_pkg()
     let app_pkg = dt_app_pkg()
-    let path = blood.SlotPath { slots: [0] }
+    let path = luce.SlotPath { slots: [0] }
     let ext_env = dt_guard_env("std.dbg", ext_pkg, true)
-    let rejected = try { main_callee_guard(ext_env, false, path, blood.Site.Whole)?; false } catch {
-        blood.Rejected { diags } => diags.len() == 1
-            && diags[0].code is blood.Code.DbgInExternal
-            && blood.code_name(diags[0].code) == "dbg_in_external"
+    let rejected = try { main_callee_guard(ext_env, false, path, luce.Site.Whole)?; false } catch {
+        luce.Rejected { diags } => diags.len() == 1
+            && diags[0].code is luce.Code.DbgInExternal
+            && luce.code_name(diags[0].code) == "dbg_in_external"
             && diags[0].args.len() == 2
-            && diags[0].args[0] is blood.DiagArg.Def { .. }
-            && diags[0].args[1] is blood.DiagArg.Word { text } && text == "external dependencies may not call `std.dbg`: remove it, or accept `needs { std.Log }` and log through `std.Log`"
+            && diags[0].args[0] is luce.DiagArg.Def { .. }
+            && diags[0].args[1] is luce.DiagArg.Word { text } && text == "external dependencies may not call `std.dbg`: remove it, or accept `needs { std.Log }` and log through `std.Log`"
     }
     assert rejected
     let trunc_env = dt_guard_env("other", ext_pkg, false)
     trunc_env.sigs.names = ["other", "std.dbg"]
-    trunc_env.row_pkgs = [ext_pkg.id, blood.PackageId.of_root("std")]
-    trunc_env.row_trusts = [blood.PackageTrust.User]
-    let trunc_rejected = try { main_callee_guard(trunc_env, false, blood.SlotPath { slots: [1] }, blood.Site.Whole)?; false } catch {
-        blood.Rejected { diags } => diags.len() == 1 && diags[0].code is blood.Code.DbgInExternal
+    trunc_env.row_pkgs = [ext_pkg.id, luce.PackageId.of_root("std")]
+    trunc_env.row_trusts = [luce.PackageTrust.User]
+    let trunc_rejected = try { main_callee_guard(trunc_env, false, luce.SlotPath { slots: [1] }, luce.Site.Whole)?; false } catch {
+        luce.Rejected { diags } => diags.len() == 1 && diags[0].code is luce.Code.DbgInExternal
     }
     assert trunc_rejected
     let own_env = dt_guard_env("ext.dbg", ext_pkg, false)
-    main_callee_guard(own_env, false, path, blood.Site.Whole)?
+    main_callee_guard(own_env, false, path, luce.Site.Whole)?
     let app_env = dt_guard_env("std.dbg", app_pkg, true)
-    main_callee_guard(app_env, false, path, blood.Site.Whole)?
+    main_callee_guard(app_env, false, path, luce.Site.Whole)?
 }
 
 test "dbg_in_external: external packages cannot call std.dbg, and diagnostic sites must come from a trusted producer" {
-    let w = cs_world("std", DT_STD_SRC, "std/dbg.blood")?
-    let std_id = blood.PackageId.of_root("std")
+    let w = cs_world("std", DT_STD_SRC, "std/dbg.luce")?
+    let std_id = luce.PackageId.of_root("std")
     let ext_pkg = dt_ext_pkg()
-    let ext_rows: Vec<blood.PackageId> = [std_id, std_id]
-    let ext_path = "${DT_EXT_ROOT}/t.blood"
+    let ext_rows: Vec<luce.PackageId> = [std_id, std_id]
+    let ext_path = "${DT_EXT_ROOT}/t.luce"
     let raw = cs_status_pkg(w, "namespace ext;\nfn t() -> u64 { dbg(1u64) }", ext_path, "ext.t", ext_pkg, ext_rows)
     assert raw.starts_with("rej:dbg_in_external:")
     assert raw.contains("external dependencies may not call `std.dbg`")
@@ -132,25 +132,25 @@ test "dbg_in_external: external packages cannot call std.dbg, and diagnostic sit
     assert default_dbg.starts_with("rej:dbg_in_external:")
 
     let app_pkg = dt_app_pkg()
-    let app_rows: Vec<blood.PackageId> = [std_id, std_id]
-    assert cs_status_pkg(w, "namespace app;\nfn t() -> u64 { dbg(1u64) }", "apps/demo/t.blood", "app.t", app_pkg, app_rows) == "ok"
-    assert cs_status_pkg(w, "namespace app;\nfn t() -> u64 { std.dbg(1u64, 0u64) }", "apps/demo/t.blood", "app.t", app_pkg, app_rows).starts_with("rej:unsupported_type:")
-    assert cs_status_pkg(w, "namespace app;\nfn t() -> u64 { std.dbg(1u64, std.dbg_site()) }", "apps/demo/t.blood", "app.t", app_pkg, app_rows) == "ok"
+    let app_rows: Vec<luce.PackageId> = [std_id, std_id]
+    assert cs_status_pkg(w, "namespace app;\nfn t() -> u64 { dbg(1u64) }", "apps/demo/t.luce", "app.t", app_pkg, app_rows) == "ok"
+    assert cs_status_pkg(w, "namespace app;\nfn t() -> u64 { std.dbg(1u64, 0u64) }", "apps/demo/t.luce", "app.t", app_pkg, app_rows).starts_with("rej:unsupported_type:")
+    assert cs_status_pkg(w, "namespace app;\nfn t() -> u64 { std.dbg(1u64, std.dbg_site()) }", "apps/demo/t.luce", "app.t", app_pkg, app_rows) == "ok"
 
-    let wd = cs_world("std", DT_STD_SRC, "std/dbg.blood")?
-    cs_world_add(mut wd, "dep", "namespace dep;\nfn dbg(x: u64) -> u64 { x }\n", "${DT_EXT_ROOT}/lib.blood")?
-    let dep_rows: Vec<blood.PackageId> = [std_id, std_id, ext_pkg.id]
+    let wd = cs_world("std", DT_STD_SRC, "std/dbg.luce")?
+    cs_world_add(mut wd, "dep", "namespace dep;\nfn dbg(x: u64) -> u64 { x }\n", "${DT_EXT_ROOT}/lib.luce")?
+    let dep_rows: Vec<luce.PackageId> = [std_id, std_id, ext_pkg.id]
     assert cs_status_pkg(wd, "namespace dep;\nfn t() -> u64 { dbg(1u64) }", ext_path, "dep.t", ext_pkg, dep_rows) == "ok"
     // A diagnostic site cannot be supplied, captured, or materialized as an ordinary word.
-    cs_world_add(mut w, "std.test", "namespace std.r#test;\npub service Asserts { fn check(site: u64, ok: bool); }\npub fn expect(got: str, content: str) needs { Asserts } {}\npub fn expect_at(got: str, content: str, site: u64) needs { Asserts } {}\n", "std/asserts.blood")?
-    cs_world_add(mut w, "ext", "namespace ext;\npub fn apply(f: (str, str, u64) -> ()) { f(\"x\", \"y\", 2u64) }\npub fn site_default(site: u64 = std.dbg_site()) -> u64 { site }\npub fn dbg_default(value: u64 = std.dbg(1u64, 2u64)) -> u64 { value }\npub layer Ignore: std.r#test.Asserts { fn check(_site: u64, _ok: bool) {} }\n", "${DT_EXT_ROOT}/lib.blood")?
+    cs_world_add(mut w, "std.test", "namespace std.r#test;\npub service Asserts { fn check(site: u64, ok: bool); }\npub fn expect(got: str, content: str) needs { Asserts } {}\npub fn expect_at(got: str, content: str, site: u64) needs { Asserts } {}\n", "std/asserts.luce")?
+    cs_world_add(mut w, "ext", "namespace ext;\npub fn apply(f: (str, str, u64) -> ()) { f(\"x\", \"y\", 2u64) }\npub fn site_default(site: u64 = std.dbg_site()) -> u64 { site }\npub fn dbg_default(value: u64 = std.dbg(1u64, 2u64)) -> u64 { value }\npub layer Ignore: std.r#test.Asserts { fn check(_site: u64, _ok: bool) {} }\n", "${DT_EXT_ROOT}/lib.luce")?
     let ext = ext_pkg
-    let rows: Vec<blood.PackageId> = [std_id, std_id, std_id, std_id, std_id, ext.id, ext.id, ext.id, ext.id]
-    cs_world_add(mut w, "std.u64", "namespace std.u64;\npub const MAX: u64 = 18446744073709551615u64\n", "std/num_u64.blood")?
-    cs_world_add(mut w, "std.i64", "namespace std.i64;\npub fn to_u64(x: i64) -> u64 = @intrinsic(\"cast\");\n", "std/num_i64.blood")?
+    let rows: Vec<luce.PackageId> = [std_id, std_id, std_id, std_id, std_id, ext.id, ext.id, ext.id, ext.id]
+    cs_world_add(mut w, "std.u64", "namespace std.u64;\npub const MAX: u64 = 18446744073709551615u64\n", "std/num_u64.luce")?
+    cs_world_add(mut w, "std.i64", "namespace std.i64;\npub fn to_u64(x: i64) -> u64 = @intrinsic(\"cast\");\n", "std/num_i64.luce")?
     rows.push(std_id)
     rows.push(std_id)
-    let path = "${DT_EXT_ROOT}/t.blood"
+    let path = "${DT_EXT_ROOT}/t.luce"
     let head = "namespace ext;\nfn t() needs { std.r#test.Asserts }"
     for word in ["0u64", "1u64", "2u64", "std.u64.MAX", "(-1i64).to_u64()"] {
         let raw_site = cs_status_pkg(w, "$head { std.r#test.expect_at(\"x\", \"y\", $word) }", path, "ext.t", ext, rows)
@@ -166,8 +166,8 @@ test "dbg_in_external: external packages cannot call std.dbg, and diagnostic sit
     let adapter = cs_status_pkg(w, "$head { ext.apply(std.r#test.expect_at) }", path, "ext.t", ext, rows)
     assert adapter.starts_with("rej:second_class_closure:") && adapter.contains("diagnostic site")
     let app = dt_app_pkg()
-    let app_path = "apps/demo/t.blood"
-    cs_world_add(mut w, "app", "namespace app;\npub fn traced(x: u64 = std.dbg(1u64, std.dbg_site())) -> u64 { x }\npub service Probe { fn value() -> u64; }\npub layer Located: Probe needs { std.r#test.Asserts } { defer std.r#test.expect_at(\"x\", \"x\", std.dbg_site()); fn value() -> u64 { 1u64 } }\npub layer Manual(site: u64): Probe needs { std.r#test.Asserts } { defer std.r#test.expect_at(\"x\", \"x\", site); fn value() -> u64 { site } }\n", "apps/demo/lib.blood")?
+    let app_path = "apps/demo/t.luce"
+    cs_world_add(mut w, "app", "namespace app;\npub fn traced(x: u64 = std.dbg(1u64, std.dbg_site())) -> u64 { x }\npub service Probe { fn value() -> u64; }\npub layer Located: Probe needs { std.r#test.Asserts } { defer std.r#test.expect_at(\"x\", \"x\", std.dbg_site()); fn value() -> u64 { 1u64 } }\npub layer Manual(site: u64): Probe needs { std.r#test.Asserts } { defer std.r#test.expect_at(\"x\", \"x\", site); fn value() -> u64 { site } }\n", "apps/demo/lib.luce")?
     for _ in 0..4 { rows.push(app.id) }
     // This small checker fixture needs the signature callees among the direct slots.
     assert cs_status_pkg(w, "namespace app;\nfn t() -> u64 { let _ = std.dbg(0u64, std.dbg_site()); app.traced() }", app_path, "app.t", app, rows) == "ok"

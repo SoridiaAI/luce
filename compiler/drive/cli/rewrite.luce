@@ -5,9 +5,9 @@
 /// `--json`) or commit per file via `span_apply` when `--apply` is passed on a verified clean git
 /// working tree (or with `--allow-dirty`). Unsafe filenames rejected by `check_edit_path` (such as
 /// Windows-reserved device names) fail closed with `path_denied`.
-namespace blood.drive
+namespace luce.drive
 
-priv const REWRITE_TEMP_PREFIX: str = ".blood-rewrite"
+priv const REWRITE_TEMP_PREFIX: str = ".luce-rewrite"
 priv const REWRITE_MAX_FILE_BYTES: u64 = 16 * 1024 * 1024
 
 @derive(std.Json)
@@ -36,7 +36,7 @@ priv struct RewriteErrorJson {
 }
 
 priv struct RewriteOptions {
-    priv pass: blood.rewrite.Pass
+    priv pass: luce.rewrite.Pass
     priv apply: Apply
     priv dirty: DirtyPolicy
     priv in_dirs: Vec<str>
@@ -55,16 +55,16 @@ priv struct RewriteSweep {
 priv fn rewrite_error(
     kind: str,
     message: str,
-    fmt: blood.diag.RenderFormat,
+    fmt: luce.diag.RenderFormat,
     code: u8,
     committed: Vec<str> = [],
-) -> blood.diag.Rendered {
+) -> luce.diag.Rendered {
     match fmt {
         .Tty | .Compact => {
             let safe = k2_sanitize_terminal_text(message.clone(), false)
-            blood.diag.Rendered { text: "rewrite: $safe\n", code }
+            luce.diag.Rendered { text: "rewrite: $safe\n", code }
         }
-        .Json => blood.diag.Rendered.json(
+        .Json => luce.diag.Rendered.json(
             RewriteErrorJson {
                 ok: false,
                 error: kind.clone(),
@@ -80,8 +80,8 @@ priv fn rewrite_sweep_error(
     sweep: RewriteSweep,
     kind: str,
     message: str,
-    fmt: blood.diag.RenderFormat,
-) -> blood.diag.Rendered {
+    fmt: luce.diag.RenderFormat,
+) -> luce.diag.Rendered {
     let n = sweep.committed.len()
     let full = if n > 0 {
         "$message; ${format_prior_changed(n)}"
@@ -108,7 +108,7 @@ priv fn validate_raw_args(raw_args: [std.bytes.Bytes]) -> Result<(), str> {
 priv fn cli_invalid_rewrite_args(
     fast_args: Vec<str>,
     raw_args: [std.bytes.Bytes],
-    default_fmt: blood.diag.RenderFormat,
+    default_fmt: luce.diag.RenderFormat,
 ) -> Option<(str, bool)> {
     if scan_verb(fast_args) != "rewrite" { return .None }
     if validate_raw_args(raw_args) is .Err(msg) {
@@ -140,7 +140,7 @@ priv fn validate_in_raw(raw: str, trimmed: str) -> Result<(), str> {
         return .Err("--in path `$raw` is invalid ($why)")
     }
     for seg in trimmed.split("/") {
-        if blood.drive_core.is_dot_segment(seg) {
+        if luce.drive_core.is_dot_segment(seg) {
             return .Err("--in path `$raw` enters a hidden directory")
         }
     }
@@ -173,7 +173,7 @@ priv fn normalize_in_dirs(root: str, raw_dirs: [str]) -> Result<Vec<(str, str)>,
             }
             let segs = rebased.split("/")
             for i in 0..segs.len() {
-                if blood.drive_core.is_dot_segment(segs[i]) {
+                if luce.drive_core.is_dot_segment(segs[i]) {
                     return .Err("--in path `$raw` enters a hidden directory")
                 }
                 if i == 0 && segs[i] == "target" {
@@ -264,14 +264,14 @@ priv fn run_git_command(
 }
 
 priv fn require_clean_git_tree(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
 ) -> Result<(), str> needs { std.sys.LuceOs } {
     let resolved_root = match provide { std.sys.SystemFs } { try std.sys.Fs.resolve(root) } {
         .Ok(path) => path
         .Err => return .Err("cannot resolve workspace root; pass --allow-dirty to continue")
     }
-    let .Some(nearest) = blood.drive_core.pkg_nearest_git_root(mut disk, resolved_root) else {
+    let .Some(nearest) = luce.drive_core.pkg_nearest_git_root(mut disk, resolved_root) else {
         return .Err("not inside a git repository; pass --allow-dirty to continue")
     }
     let exe = try { pkg_git_exe()? } catch {
@@ -324,13 +324,13 @@ priv fn require_clean_git_tree(
 }
 
 priv fn rewrite_process_file(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
     rel: str,
     opts: RewriteOptions,
-    fmt: blood.diag.RenderFormat,
+    fmt: luce.diag.RenderFormat,
     mut sweep: RewriteSweep,
-) -> Result<(), blood.diag.Rendered> needs { std.sys.LuceOs, std.sys.Fs } {
+) -> Result<(), luce.diag.Rendered> needs { std.sys.LuceOs, std.sys.Fs } {
     let snap = match read_checkout_snapshot(mut disk, root, rel, .Some(opts.max_file_bytes)) {
         .Ready { snap } => FileSnapshot { text: snap.text.clone(), identity: snap.identity }
         .PathDenied { reason: .ManifestDenied } => return .Ok(())
@@ -347,15 +347,15 @@ priv fn rewrite_process_file(
     sweep.files_scanned += 1
     let edits = match (try opts.pass.run(snap.text)) {
         .Ok(list) => list
-        .Err(blood.rewrite.Error { message, .. }) => return .Err(rewrite_sweep_error(
+        .Err(luce.rewrite.Error { message, .. }) => return .Err(rewrite_sweep_error(
             sweep, "pass_failed", "`$rel`: $message", fmt,
         ))
     }
     let edit_count = edits.len()
     if edit_count == 0 { return .Ok(()) }
-    let next = match (try blood.rewrite.apply_span_edits(snap.text, move edits)) {
+    let next = match (try luce.rewrite.apply_span_edits(snap.text, move edits)) {
         .Ok(updated) => updated
-        .Err(blood.rewrite.Error { message, .. }) => return .Err(rewrite_sweep_error(
+        .Err(luce.rewrite.Error { message, .. }) => return .Err(rewrite_sweep_error(
             sweep, "invalid_edit", "`$rel`: $message", fmt,
         ))
     }
@@ -409,10 +409,10 @@ priv fn rewrite_process_file(
 }
 
 priv fn run_rewrite_with(
-    mut disk: blood.drive_core.Disk,
-    fmt: blood.diag.RenderFormat,
+    mut disk: luce.drive_core.Disk,
+    fmt: luce.diag.RenderFormat,
     opts: RewriteOptions,
-) -> blood.diag.Rendered needs { std.sys.LuceOs } {
+) -> luce.diag.Rendered needs { std.sys.LuceOs } {
     if !(edit_io_mode(disk) is .DirFd) {
         return rewrite_error(
             "usage", "`luce rewrite` requires Linux or macOS on a live filesystem", fmt, 2,
@@ -420,7 +420,7 @@ priv fn run_rewrite_with(
     }
     let root = match opts.root_override {
         .Some(dir) => dir.clone()
-        .None => match blood.drive_core.pkg_root_above(mut disk, ".", .GitRepo) {
+        .None => match luce.drive_core.pkg_root_above(mut disk, ".", .GitRepo) {
             .Some(dir) => dir
             .None => return rewrite_error(
                 "no_workspace",
@@ -435,7 +435,7 @@ priv fn run_rewrite_with(
         .Err(msg) => return rewrite_error("usage", msg, fmt, 2)
     }
     let sources = try {
-        blood.drive_core.pkg_local_sources(mut disk, root)?
+        luce.drive_core.pkg_local_sources(mut disk, root)?
     } catch {
         err => return rewrite_error("discover_failed", qv2_workspace_fault_text(err), fmt, 1)
     }
@@ -459,7 +459,7 @@ priv fn run_rewrite_with(
     }
     let sweep = RewriteSweep {}
     let sweep_res = provide { std.sys.SystemFs } {
-        let failed: Option<blood.diag.Rendered> = .None
+        let failed: Option<luce.diag.Rendered> = .None
         for rel in sources.files {
             if !matches_any_filter(rel, filters.view_of()) { continue }
             if rewrite_process_file(mut disk, root, rel, opts, fmt, mut sweep) is .Err(err) {
@@ -472,7 +472,7 @@ priv fn run_rewrite_with(
     if sweep_res is .Some(err) { return err }
     let applied = opts.apply is .Commit
     if fmt is .Json {
-        return blood.diag.Rendered.json(
+        return luce.diag.Rendered.json(
             RewriteSummaryJson {
                 ok: true,
                 pass: opts.pass.name(),
@@ -494,17 +494,17 @@ priv fn run_rewrite_with(
     } else {
         out.push("0 files would change.\n")
     }
-    blood.diag.Rendered { text: move out, code: 0 }
+    luce.diag.Rendered { text: move out, code: 0 }
 }
 
 /// Execute `luce rewrite` (`StorePolicy.NoStore`).
 priv fn exec_rewrite(
-    mut disk: blood.drive_core.Disk,
-    fmt: blood.diag.RenderFormat,
-    pass: blood.rewrite.Pass,
+    mut disk: luce.drive_core.Disk,
+    fmt: luce.diag.RenderFormat,
+    pass: luce.rewrite.Pass,
     apply: Apply,
     dirty: DirtyPolicy,
     move in_dirs: Vec<str>,
-) -> blood.diag.Rendered needs { std.sys.LuceOs } {
+) -> luce.diag.Rendered needs { std.sys.LuceOs } {
     run_rewrite_with(mut disk, fmt, RewriteOptions { pass, apply, dirty, in_dirs })
 }

@@ -1,5 +1,5 @@
 /// Tests for whole-slot drop coalescing of all-dying owned struct and tuple leaf drops.
-namespace blood.own
+namespace luce.own
 
 priv const COALESCE_PAIR_PRE: str = """
 namespace p
@@ -33,7 +33,7 @@ pub fn probe(mut dst: U64Holder, move o: Outer) -> u64 {
 }
 """
 
-priv fn coalesce_plan_counts(p: blood.cfg.Plan, slot: u32) -> (u64, u64) {
+priv fn coalesce_plan_counts(p: luce.cfg.Plan, slot: u32) -> (u64, u64) {
     let whole: u64 = 0
     let proj: u64 = 0
     for a in p.actions {
@@ -44,7 +44,7 @@ priv fn coalesce_plan_counts(p: blood.cfg.Plan, slot: u32) -> (u64, u64) {
     (whole, proj)
 }
 
-priv fn coalesce_prepare(src: str, want: str) -> (CheckedBody, blood.cfg.WriteEnv, blood.cfg.Planned) fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
+priv fn coalesce_prepare(src: str, want: str) -> (CheckedBody, luce.cfg.WriteEnv, luce.cfg.Planned) fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported } {
     let pb = compile_probe_closed("${GATE_STD}${GATE_LINEAR}${src}", want)?
     let checked = check_body_full(move pb.cfg, pb.env, pb.callees, .None)?
     let env = gate_env(checked.cfg, pb.env)?
@@ -52,15 +52,15 @@ priv fn coalesce_prepare(src: str, want: str) -> (CheckedBody, blood.cfg.WriteEn
     (checked, env, planned)
 }
 
-priv fn coalesce_gate(src: str, want: str) -> (GateRun, CheckedBody) fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported, blood.cfg.WriteGap, compiler.InvalidBir, blood.prove.OwnInvalid } {
+priv fn coalesce_gate(src: str, want: str) -> (GateRun, CheckedBody) fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported, luce.cfg.WriteGap, compiler.InvalidBir, luce.prove.OwnInvalid } {
     let (checked, env, planned) = coalesce_prepare(src, want)?
-    let f = blood.cfg.emit_bir(env, planned)?
+    let f = luce.cfg.emit_bir(env, planned)?
     compiler.verify_fn(env.module, f)?
-    blood.prove.verify_bir_own(env.module, f)?
+    luce.prove.verify_bir_own(env.module, f)?
     (GateRun { planned, f, module: env.module }, checked)
 }
 
-priv fn coalesce_run_direct_typed(checked: CheckedBody, mut env: blood.cfg.WriteEnv, move planned: blood.cfg.Planned, move drops: Vec<blood.cfg.Drop>, ownership: Option<compiler.BirSlotOwn>, mut types: PlanTypeCache) -> blood.cfg.Plan fails { blood.Unsupported } {
+priv fn coalesce_run_direct_typed(checked: CheckedBody, mut env: luce.cfg.WriteEnv, move planned: luce.cfg.Planned, move drops: Vec<luce.cfg.Drop>, ownership: Option<compiler.BirSlotOwn>, mut types: PlanTypeCache) -> luce.cfg.Plan fails { luce.Unsupported } {
     let p2 = planned.plan
     p2.actions = []
     if ownership is .Some(value) && env.header.slots.len() > 0 {
@@ -72,30 +72,30 @@ priv fn coalesce_run_direct_typed(checked: CheckedBody, mut env: blood.cfg.Write
     p2
 }
 
-priv fn coalesce_run_direct(checked: CheckedBody, mut env: blood.cfg.WriteEnv, move planned: blood.cfg.Planned, move drops: Vec<blood.cfg.Drop>, ownership: Option<compiler.BirSlotOwn>) -> blood.cfg.Plan fails { blood.Unsupported } {
+priv fn coalesce_run_direct(checked: CheckedBody, mut env: luce.cfg.WriteEnv, move planned: luce.cfg.Planned, move drops: Vec<luce.cfg.Drop>, ownership: Option<compiler.BirSlotOwn>) -> luce.cfg.Plan fails { luce.Unsupported } {
     let types = PlanTypeCache {}
     coalesce_run_direct_typed(checked, mut env, move planned, move drops, ownership, mut types)?
 }
 
-priv fn coalesce_direct_plan(src: str, want: str, move drops: Vec<blood.cfg.Drop>, ownership: Option<compiler.BirSlotOwn>) -> blood.cfg.Plan fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
+priv fn coalesce_direct_plan(src: str, want: str, move drops: Vec<luce.cfg.Drop>, ownership: Option<compiler.BirSlotOwn>) -> luce.cfg.Plan fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported } {
     let (checked, env, planned) = coalesce_prepare(src, want)?
     coalesce_run_direct(checked, mut env, move planned, move drops, ownership)?
 }
 
-priv fn coalesce_two_field_drops(slot: u32, at: blood.cfg.Point) -> Vec<blood.cfg.Drop> {
-    [blood.cfg.Drop { slot, steps: [.Field(idx.to_u32())], at, kind: .Value } for idx in 0..2]
+priv fn coalesce_two_field_drops(slot: u32, at: luce.cfg.Point) -> Vec<luce.cfg.Drop> {
+    [luce.cfg.Drop { slot, steps: [.Field(idx.to_u32())], at, kind: .Value } for idx in 0..2]
 }
 
-priv fn coalesce_join_branch(g: blood.cfg.Cfg) -> Option<u64> {
+priv fn coalesce_join_branch(g: luce.cfg.Cfg) -> Option<u64> {
     let preds = g.incoming_edge_counts()
-    let e0 = blood.Ordinal.index(g.entry)
+    let e0 = luce.Ordinal.index(g.entry)
     for bi in 0..g.blocks.rows.len() {
         if bi != e0 && preds[bi] == 2 && g.blocks.rows[bi].term is .Branch { return .Some(bi) }
     }
     .None
 }
 
-priv fn coalesce_return_succ(g: blood.cfg.Cfg, join: u64) -> Option<u64> {
+priv fn coalesce_return_succ(g: luce.cfg.Cfg, join: u64) -> Option<u64> {
     let (off, ids) = plan_build_succs(g)
     let nb = g.blocks.rows.len()
     for sk in off[join].to_u64()..off[join + 1].to_u64() {
@@ -107,7 +107,7 @@ priv fn coalesce_return_succ(g: blood.cfg.Cfg, join: u64) -> Option<u64> {
 
 /// Runs the entry-state fixpoint alone (recording nothing) and reports whether a coalesced drop
 /// became blocked and forced a rewalk.
-priv fn coalesce_entry_rewalk(g: blood.cfg.Cfg, env: blood.cfg.WriteEnv, p: blood.cfg.Plan, move drops: Vec<blood.cfg.Drop>) -> bool fails { blood.Unsupported } {
+priv fn coalesce_entry_rewalk(g: luce.cfg.Cfg, env: luce.cfg.WriteEnv, p: luce.cfg.Plan, move drops: Vec<luce.cfg.Drop>) -> bool fails { luce.Unsupported } {
     let acts = PlanActs { drops, restores: [], unknown: [] }
     let index = plan_build_drop_index(g.blocks.rows.len(), g.ops.rows.len(), acts.drops)
     let memo = compiler.abi_memo(env.module)
@@ -131,7 +131,7 @@ priv fn coalesce_entry_rewalk(g: blood.cfg.Cfg, env: blood.cfg.WriteEnv, p: bloo
         reached: Vec.filled(nb, false),
         dirty: Vec.filled(nb, false),
     }
-    let e0 = blood.Ordinal.index(g.entry)
+    let e0 = luce.Ordinal.index(g.entry)
     front.entry[e0].states.append_copy(start_states)
     front.reached[e0] = true
     front.dirty[e0] = true
@@ -139,7 +139,7 @@ priv fn coalesce_entry_rewalk(g: blood.cfg.Cfg, env: blood.cfg.WriteEnv, p: bloo
     w.rewalk && w.coalesce.len() > 0 && w.coalesce[0] is .Blocked
 }
 
-priv fn coalesce_projected_fill_op(g: blood.cfg.Cfg, touch_off: Vec<u32>, touches: Vec<blood.cfg.Touch>) -> Option<u32> {
+priv fn coalesce_projected_fill_op(g: luce.cfg.Cfg, touch_off: Vec<u32>, touches: Vec<luce.cfg.Touch>) -> Option<u32> {
     for i in 0..g.ops.rows.len() {
         let lo = touch_off[i].to_u64()
         let hi = touch_off[i + 1].to_u64()
@@ -154,14 +154,14 @@ priv fn coalesce_projected_fill_op(g: blood.cfg.Cfg, touch_off: Vec<u32>, touche
     .None
 }
 
-priv fn coalesce_field_read_op(g: blood.cfg.Cfg, env: blood.cfg.WriteEnv, touch_off: Vec<u32>, touches: Vec<blood.cfg.Touch>, slot: u32, field: u32) -> Option<u32> {
+priv fn coalesce_field_read_op(g: luce.cfg.Cfg, env: luce.cfg.WriteEnv, touch_off: Vec<u32>, touches: Vec<luce.cfg.Touch>, slot: u32, field: u32) -> Option<u32> {
     for i in 0..g.ops.rows.len() {
         let lo = touch_off[i].to_u64()
         let hi = touch_off[i + 1].to_u64()
         for ti in lo..hi {
             let touch = touches[ti]
             if touch.access is .Inspect | .Choose {
-                let found: Option<blood.cfg.PlaceId> = match touch.operand {
+                let found: Option<luce.cfg.PlaceId> = match touch.operand {
                     .Place(place) => .Some(place)
                     .Site(site) => .Some(g.use_site(site).place)
                     _ => .None
@@ -180,7 +180,7 @@ priv fn coalesce_field_read_op(g: blood.cfg.Cfg, env: blood.cfg.WriteEnv, touch_
     .None
 }
 
-priv fn coalesce_whole_fill_op(g: blood.cfg.Cfg, env: blood.cfg.WriteEnv, slot: u32) -> Option<u32> {
+priv fn coalesce_whole_fill_op(g: luce.cfg.Cfg, env: luce.cfg.WriteEnv, slot: u32) -> Option<u32> {
     let found: Option<u32> = .None
     for i in 0..g.ops.rows.len() {
         match g.ops.rows[i] {
@@ -196,28 +196,28 @@ priv fn coalesce_whole_fill_op(g: blood.cfg.Cfg, env: blood.cfg.WriteEnv, slot: 
     found
 }
 
-priv fn coalesce_direct_before_fill(src: str, want: str) -> (u64, u64) fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
+priv fn coalesce_direct_before_fill(src: str, want: str) -> (u64, u64) fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported } {
     let (checked, env, planned) = coalesce_prepare(src, want)?
     let (touch_off, touches, _defs) = own_build_op_touches(planned.graph)
     let .Some(fill_i) = coalesce_projected_fill_op(planned.graph, touch_off, touches) else { fail NotFound {} }
-    let at: blood.cfg.Point = .BeforeOp(blood.Ordinal.of(fill_i.to_u64()))
+    let at: luce.cfg.Point = .BeforeOp(luce.Ordinal.of(fill_i.to_u64()))
     let drops = coalesce_two_field_drops(0, at)
     let p2 = coalesce_run_direct(checked, mut env, move planned, move drops, .None)?
     coalesce_plan_counts(p2, 0)
 }
 
-priv fn coalesce_direct_before_field_read(src: str, want: str, slot: u32, field: u32) -> (u64, u64) fails { std.Malformed, NotFound, blood.Rejected, blood.Unsupported } {
+priv fn coalesce_direct_before_field_read(src: str, want: str, slot: u32, field: u32) -> (u64, u64) fails { std.Malformed, NotFound, luce.Rejected, luce.Unsupported } {
     let (checked, env, planned) = coalesce_prepare(src, want)?
     let (touch_off, touches, _defs) = own_build_op_touches(planned.graph)
     let .Some(read_i) = coalesce_field_read_op(planned.graph, env, touch_off, touches, slot, field) else { fail NotFound {} }
-    let at: blood.cfg.Point = .BeforeOp(blood.Ordinal.of(read_i.to_u64()))
+    let at: luce.cfg.Point = .BeforeOp(luce.Ordinal.of(read_i.to_u64()))
     let drops = coalesce_two_field_drops(slot, at)
     let p2 = coalesce_run_direct(checked, mut env, move planned, move drops, .None)?
     coalesce_plan_counts(p2, slot)
 }
 
 priv fn coalesce_drop_slot(checked: CheckedBody, leaf: LeafId) -> Option<u32> {
-    let lf = checked.domains.leaves[blood.Ordinal.index(leaf)]
+    let lf = checked.domains.leaves[luce.Ordinal.index(leaf)]
     lf.root_local
 }
 
@@ -242,12 +242,12 @@ priv fn coalesce_facts_projected(checked: CheckedBody, slot: u32) -> u64 {
     let best: u64 = 0
     for d in checked.facts.drops {
         let pd = checked.cfg.place_view(d.place)
-        if pd.steps.len() == 0 || !(pd.root is .Local(local) && blood.Ordinal.index(local) == slot.to_u64()) { continue }
+        if pd.steps.len() == 0 || !(pd.root is .Local(local) && luce.Ordinal.index(local) == slot.to_u64()) { continue }
         let same: u64 = 0
         for e in checked.facts.drops {
             let pe = checked.cfg.place_view(e.place)
             if e.at == d.at && pe.steps.len() > 0
-                && pe.root is .Local(local) && blood.Ordinal.index(local) == slot.to_u64() {
+                && pe.root is .Local(local) && luce.Ordinal.index(local) == slot.to_u64() {
                 same += 1
             }
         }
@@ -357,7 +357,7 @@ pub fn probe() -> u64 {
     peek(r)
 }
 """
-    let at: blood.cfg.Point = .BeforeTerm(blood.Ordinal.of(0))
+    let at: luce.cfg.Point = .BeforeTerm(luce.Ordinal.of(0))
     let fresh = coalesce_direct_plan(fresh_src, ".probe", move coalesce_two_field_drops(0, at), .None)?
     let (dw, dp) = coalesce_plan_counts(fresh, 0)
     assert dw == 1 && dp == 0
@@ -469,7 +469,7 @@ pub fn probe() -> u64 {
 """
     let (over_checked, over_env, over_planned) = coalesce_prepare(over_src, ".probe")?
     let .Some(fill_i) = coalesce_whole_fill_op(over_planned.graph, over_env, 0) else { fail NotFound {} }
-    let over_at: blood.cfg.Point = .BeforeOp(blood.Ordinal.of(fill_i.to_u64()))
+    let over_at: luce.cfg.Point = .BeforeOp(luce.Ordinal.of(fill_i.to_u64()))
     let over_drops = coalesce_two_field_drops(0, over_at)
     let over_plan = coalesce_run_direct(over_checked, mut over_env, move over_planned, move over_drops, .None)?
     let (ow, op) = coalesce_plan_counts(over_plan, 0)
@@ -540,7 +540,7 @@ pub fn probe(c: bool) -> u64 {
     assert gate_whole_drops_full(mixed_run)
     let (mixed_checked, mixed_env, mixed_planned) = coalesce_prepare(mixed_src, ".probe")?
     let .Some(mixed_join) = coalesce_join_branch(mixed_planned.graph) else { fail NotFound {} }
-    let mixed_at: blood.cfg.Point = .BeforeTerm(blood.Ordinal.of(mixed_join))
+    let mixed_at: luce.cfg.Point = .BeforeTerm(luce.Ordinal.of(mixed_join))
     let mixed_drops = coalesce_two_field_drops(1, mixed_at)
     let mixed_tracked: Vec<bool> = [i == 1 for i in 0..mixed_env.header.slots.len()]
     let mixed_heads: Vec<bool> = [true, false]
@@ -579,7 +579,7 @@ test "slots coalesce: mut param, borrowed param, live field loan, and linear fie
 namespace p
 pub struct Rec { pub a: str, pub b: str, pub count: u64 }
 """
-    let at: blood.cfg.Point = .BeforeTerm(blood.Ordinal.of(0))
+    let at: luce.cfg.Point = .BeforeTerm(luce.Ordinal.of(0))
     let inout_src = "${rec_pre}pub fn probe(mut r: Rec) -> u64 { r.count }"
     let mut_plan = coalesce_direct_plan(inout_src, ".probe", move coalesce_two_field_drops(0, at), .None)?
     let (mw, mp) = coalesce_plan_counts(mut_plan, 0)
@@ -634,7 +634,7 @@ pub fn probe() -> u64 {
 
 test "slots coalesce: direct plan_slots rewalk and slot/step exclusions" {
     let straight_src = COALESCE_STRAIGHT_PAIR_SRC
-    let at: blood.cfg.Point = .BeforeTerm(blood.Ordinal.of(0))
+    let at: luce.cfg.Point = .BeforeTerm(luce.Ordinal.of(0))
     let base = coalesce_direct_plan(straight_src, ".probe", move coalesce_two_field_drops(0, at), .None)?
     let (bw, bp) = coalesce_plan_counts(base, 0)
     assert bw == 1 && bp == 0
@@ -648,9 +648,9 @@ test "slots coalesce: direct plan_slots rewalk and slot/step exclusions" {
     let lending = coalesce_direct_plan(straight_src, ".probe", move coalesce_two_field_drops(0, at), .Some(.LendingTemp(0)))?
     let (ldw, _) = coalesce_plan_counts(lending, 0)
     assert ldw == 0
-    let union_drops: Vec<blood.cfg.Drop> = [
-        blood.cfg.Drop { slot: 0, steps: [.UnionField(0)], at, kind: .Value },
-        blood.cfg.Drop { slot: 0, steps: [.UnionField(1)], at, kind: .Value },
+    let union_drops: Vec<luce.cfg.Drop> = [
+        luce.cfg.Drop { slot: 0, steps: [.UnionField(0)], at, kind: .Value },
+        luce.cfg.Drop { slot: 0, steps: [.UnionField(1)], at, kind: .Value },
     ]
     let uni = coalesce_direct_plan(straight_src, ".probe", move union_drops, .None)?
     let (uw, up) = coalesce_plan_counts(uni, 0)
@@ -691,7 +691,7 @@ pub fn probe(cond: bool) -> u64 {
     let (rw_checked, rw_env, rw_planned) = coalesce_prepare(rewalk_src, ".probe")?
     let .Some(join) = coalesce_join_branch(rw_planned.graph) else { fail NotFound {} }
     let .Some(exit2) = coalesce_return_succ(rw_planned.graph, join) else { fail NotFound {} }
-    let join_at: blood.cfg.Point = .BeforeTerm(blood.Ordinal.of(join))
+    let join_at: luce.cfg.Point = .BeforeTerm(luce.Ordinal.of(join))
     let hdrops = coalesce_two_field_drops(1, join_at)
     let rw_tracked: Vec<bool> = [i == 1 for i in 0..rw_env.header.slots.len()]
     let rw_heads: Vec<bool> = [true, false]
@@ -874,13 +874,13 @@ pub fn probe() -> u64 {
 }
 """
     let (checked, env, planned) = coalesce_prepare(src, ".probe")?
-    let at: blood.cfg.Point = .BeforeTerm(blood.Ordinal.of(0))
-    let drops: Vec<blood.cfg.Drop> = [
-        blood.cfg.Drop { slot: 0, steps: [.Field(0)], at, kind: .Value },
-        blood.cfg.Drop { slot: 0, steps: [.Field(1)], at, kind: .Value },
-        blood.cfg.Drop { slot: 2, steps: [.Field(0)], at, kind: .Value },
-        blood.cfg.Drop { slot: 3, steps: [.Field(0)], at, kind: .Value },
-        blood.cfg.Drop { slot: 3, steps: [.Field(1)], at, kind: .Value },
+    let at: luce.cfg.Point = .BeforeTerm(luce.Ordinal.of(0))
+    let drops: Vec<luce.cfg.Drop> = [
+        luce.cfg.Drop { slot: 0, steps: [.Field(0)], at, kind: .Value },
+        luce.cfg.Drop { slot: 0, steps: [.Field(1)], at, kind: .Value },
+        luce.cfg.Drop { slot: 2, steps: [.Field(0)], at, kind: .Value },
+        luce.cfg.Drop { slot: 3, steps: [.Field(0)], at, kind: .Value },
+        luce.cfg.Drop { slot: 3, steps: [.Field(1)], at, kind: .Value },
     ]
     let p2 = coalesce_run_direct(checked, mut env, move planned, move drops, .None)?
     let (ow, op) = coalesce_plan_counts(p2, 0)
@@ -902,8 +902,8 @@ pub struct Wide {
 }
 pub fn probe(move w: Wide) -> u64 { std.text.len(w.f0) }
 """
-    let at: blood.cfg.Point = .BeforeTerm(blood.Ordinal.of(0))
-    let drops: Vec<blood.cfg.Drop> = [blood.cfg.Drop { slot: 0, steps: [.Field(i.to_u32())], at, kind: .Value } for i in 0..16]
+    let at: luce.cfg.Point = .BeforeTerm(luce.Ordinal.of(0))
+    let drops: Vec<luce.cfg.Drop> = [luce.cfg.Drop { slot: 0, steps: [.Field(i.to_u32())], at, kind: .Value } for i in 0..16]
     let p2 = coalesce_direct_plan(src, ".probe", move drops, .None)?
     let (w, p) = coalesce_plan_counts(p2, 0)
     assert w == 1 && p == 0
@@ -915,17 +915,17 @@ namespace p
 pub struct One { pub s: str, pub n: u64 }
 pub fn probe(move o: One) -> u64 { o.n }
 """
-    let at: blood.cfg.Point = .BeforeTerm(blood.Ordinal.of(0))
-    let drops: Vec<blood.cfg.Drop> = [
-        blood.cfg.Drop { slot: 0, steps: [.Field(0)], at, kind: .Value },
-        blood.cfg.Drop { slot: 0, steps: [.Field(0)], at, kind: .Value },
+    let at: luce.cfg.Point = .BeforeTerm(luce.Ordinal.of(0))
+    let drops: Vec<luce.cfg.Drop> = [
+        luce.cfg.Drop { slot: 0, steps: [.Field(0)], at, kind: .Value },
+        luce.cfg.Drop { slot: 0, steps: [.Field(0)], at, kind: .Value },
     ]
     let p2 = coalesce_direct_plan(src, ".probe", move drops, .None)?
     let (w, p) = coalesce_plan_counts(p2, 0)
     assert w == 0 && p == 1
-    let pair_drops: Vec<blood.cfg.Drop> = [
-        blood.cfg.Drop { slot: 0, steps: [.Field(0)], at, kind: .Value },
-        blood.cfg.Drop { slot: 0, steps: [.Field(0)], at, kind: .Value },
+    let pair_drops: Vec<luce.cfg.Drop> = [
+        luce.cfg.Drop { slot: 0, steps: [.Field(0)], at, kind: .Value },
+        luce.cfg.Drop { slot: 0, steps: [.Field(0)], at, kind: .Value },
     ]
     let pair_plan = coalesce_direct_plan(COALESCE_STRAIGHT_PAIR_SRC, ".probe", move pair_drops, .None)?
     let (pw, pp) = coalesce_plan_counts(pair_plan, 0)
@@ -936,23 +936,23 @@ test "slots coalesce: plan_s2_coalesce_allowed fails closed and vetoes exit-live
     let src = COALESCE_STRAIGHT_PAIR_SRC
     let (_, env, planned) = coalesce_prepare(src, ".probe")?
     let g0 = planned.graph
-    let e0 = blood.Ordinal.index(g0.entry)
+    let e0 = luce.Ordinal.index(g0.entry)
     let seed_op = g0.blocks.rows[e0].ops[0]
-    let orphan = blood.push_id(mut g0.ops, g0.ops.rows[blood.Ordinal.index(seed_op)].clone())
+    let orphan = luce.push_id(mut g0.ops, g0.ops.rows[luce.Ordinal.index(seed_op)].clone())
     env.set_op(orphan, env.op_at(seed_op))
-    let dead_bb = blood.push_id(mut g0.blocks, blood.cfg.Block { ops: [], term: .Unreachable, loop_head: .None })
+    let dead_bb = luce.push_id(mut g0.blocks, luce.cfg.Block { ops: [], term: .Unreachable, loop_head: .None })
     let ns = env.header.slots.len()
-    let oob_op: blood.cfg.OpId = blood.Ordinal.of(9999)
-    let oob_bb: blood.cfg.BlockId = blood.Ordinal.of(9999)
-    let at: blood.cfg.Point = .BeforeTerm(g0.entry)
-    let drops: Vec<blood.cfg.Drop> = [
-        blood.cfg.Drop { slot: 0, steps: [.Field(0)], at, kind: .Value },
-        blood.cfg.Drop { slot: 0, steps: [.Field(1)], at, kind: .Value },
-        blood.cfg.Drop { slot: 0, steps: [.Field(0)], at: .BeforeOp(oob_op), kind: .Value },
-        blood.cfg.Drop { slot: 0, steps: [.Field(0)], at: .BeforeTerm(oob_bb), kind: .Value },
-        blood.cfg.Drop { slot: 0, steps: [.Field(0)], at: .BeforeTerm(dead_bb), kind: .Value },
-        blood.cfg.Drop { slot: 0, steps: [.Field(0)], at: .BeforeOp(orphan), kind: .Value },
-        blood.cfg.Drop { slot: ns.to_u32(), steps: [.Field(0)], at, kind: .Value },
+    let oob_op: luce.cfg.OpId = luce.Ordinal.of(9999)
+    let oob_bb: luce.cfg.BlockId = luce.Ordinal.of(9999)
+    let at: luce.cfg.Point = .BeforeTerm(g0.entry)
+    let drops: Vec<luce.cfg.Drop> = [
+        luce.cfg.Drop { slot: 0, steps: [.Field(0)], at, kind: .Value },
+        luce.cfg.Drop { slot: 0, steps: [.Field(1)], at, kind: .Value },
+        luce.cfg.Drop { slot: 0, steps: [.Field(0)], at: .BeforeOp(oob_op), kind: .Value },
+        luce.cfg.Drop { slot: 0, steps: [.Field(0)], at: .BeforeTerm(oob_bb), kind: .Value },
+        luce.cfg.Drop { slot: 0, steps: [.Field(0)], at: .BeforeTerm(dead_bb), kind: .Value },
+        luce.cfg.Drop { slot: 0, steps: [.Field(0)], at: .BeforeOp(orphan), kind: .Value },
+        luce.cfg.Drop { slot: ns.to_u32(), steps: [.Field(0)], at, kind: .Value },
     ]
     let heads: Vec<bool> = Vec.filled(drops.len(), true)
     let tracked: Vec<bool> = Vec.filled(ns, false)
@@ -971,10 +971,10 @@ test "slots coalesce: plan_s2_coalesce_allowed fails closed and vetoes exit-live
         if int_planned.graph.blocks.rows[bi].term is .Return { ret_bi = bi; break }
     }
     assert int_planned.graph.blocks.rows[ret_bi].term is .Return
-    let ret_at: blood.cfg.Point = .BeforeTerm(blood.Ordinal.of(ret_bi))
-    let int_drops: Vec<blood.cfg.Drop> = [
-        blood.cfg.Drop { slot: 1, steps: [.Field(1)], at: ret_at, kind: .Value },
-        blood.cfg.Drop { slot: 1, steps: [.Field(2)], at: ret_at, kind: .Value },
+    let ret_at: luce.cfg.Point = .BeforeTerm(luce.Ordinal.of(ret_bi))
+    let int_drops: Vec<luce.cfg.Drop> = [
+        luce.cfg.Drop { slot: 1, steps: [.Field(1)], at: ret_at, kind: .Value },
+        luce.cfg.Drop { slot: 1, steps: [.Field(2)], at: ret_at, kind: .Value },
     ]
     let int_heads: Vec<bool> = [true, true]
     let int_tracked: Vec<bool> = Vec.filled(int_env.header.slots.len(), false)
@@ -984,13 +984,13 @@ test "slots coalesce: plan_s2_coalesce_allowed fails closed and vetoes exit-live
     let ret_allowed = plan_s2_coalesce_allowed(int_planned.graph, int_env, int_planned.plan, int_memo, int_tracked, int_heads, int_drops, mut int_types)
     assert !ret_allowed[0] && !ret_allowed[1]
     let ig = int_planned.graph
-    let ret_vals: Vec<Option<blood.cfg.TempId>> = Vec.filled(ig.blocks.rows.len(), .None)
+    let ret_vals: Vec<Option<luce.cfg.TempId>> = Vec.filled(ig.blocks.rows.len(), .None)
     for bi in 0..ig.blocks.rows.len() {
         if ig.blocks.rows[bi].term is .Return(value) {
             ret_vals[bi] = .Some(value)
             let b = ig.blocks.rows[bi].clone()
             b.term = .Interrupt
-            blood.put(mut ig.blocks, blood.Ordinal.of(bi), move b)?
+            luce.put(mut ig.blocks, luce.Ordinal.of(bi), move b)?
         }
     }
     let int_types2 = PlanTypeCache {}
@@ -1000,9 +1000,9 @@ test "slots coalesce: plan_s2_coalesce_allowed fails closed and vetoes exit-live
         if ret_vals[bi] is .Some(value) {
             let b = ig.blocks.rows[bi].clone()
             b.term = .Raise {
-                row: blood.Ordinal.of(0), value, trace: .New,
+                row: luce.Ordinal.of(0), value, trace: .New,
             }
-            blood.put(mut ig.blocks, blood.Ordinal.of(bi), move b)?
+            luce.put(mut ig.blocks, luce.Ordinal.of(bi), move b)?
         }
     }
     let int_types3 = PlanTypeCache {}
@@ -1012,7 +1012,7 @@ test "slots coalesce: plan_s2_coalesce_allowed fails closed and vetoes exit-live
         if ig.blocks.rows[bi].term is .Raise {
             let b = ig.blocks.rows[bi].clone()
             b.term = .Unreachable
-            blood.put(mut ig.blocks, blood.Ordinal.of(bi), move b)?
+            luce.put(mut ig.blocks, luce.Ordinal.of(bi), move b)?
         }
     }
     let int_types4 = PlanTypeCache {}
@@ -1023,9 +1023,9 @@ test "slots coalesce: plan_s2_coalesce_allowed fails closed and vetoes exit-live
     s2_mark_exit_live(.Interrupt, exit_bits, 1, 0, mut slive)
     assert slive[0] == 1
     let slive_goto: Vec<u64> = [0]
-    s2_mark_exit_live(.Goto(blood.Ordinal.of(0)), exit_bits, 1, 0, mut slive_goto)
+    s2_mark_exit_live(.Goto(luce.Ordinal.of(0)), exit_bits, 1, 0, mut slive_goto)
     assert slive_goto[0] == 0
     let slive_raise: Vec<u64> = [0]
-    s2_mark_exit_live(.Raise { row: blood.Ordinal.of(0), value: blood.Ordinal.of(0), trace: .New }, exit_bits, 1, 0, mut slive_raise)
+    s2_mark_exit_live(.Raise { row: luce.Ordinal.of(0), value: luce.Ordinal.of(0), trace: .New }, exit_bits, 1, 0, mut slive_raise)
     assert slive_raise[0] == 1
 }

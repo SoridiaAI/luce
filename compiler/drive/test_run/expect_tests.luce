@@ -1,19 +1,19 @@
 /// Unit tests for in-source expect snapshot parsing, escaping, path confinement, rewriting,
 /// policy/verdict gating, and stderr marker stripping (`compiler/drive/test_run/expect.luce`).
-namespace blood.drive;
+namespace luce.drive;
 
 priv fn eu_marker_line(file: str, line: u64, got: str) -> str {
     let bytes: [u8] = got
     "${file}:${line}: ${EXPECT_MARKER}${bytes.len()}\x1f${std.enc.hex_str(bytes)}\x1e"
 }
 
-priv fn eu_decode_blood_str(lit: str) -> str fails { blood.Rejected } {
-    let frame = blood.string_frame(lit, 0u64)?
+priv fn eu_decode_luce_str(lit: str) -> str fails { luce.Rejected } {
+    let frame = luce.string_frame(lit, 0u64)?
     let out = ""
     for p in frame.pieces {
         match p {
-            blood.StringPiece.Raw { lo, hi } => out.push(lit[lo..hi])
-            blood.StringPiece.Scalar { value } => out.push(std.text.from_scalar(value))
+            luce.StringPiece.Raw { lo, hi } => out.push(lit[lo..hi])
+            luce.StringPiece.Scalar { value } => out.push(std.text.from_scalar(value))
             _ => out.push("<HOLE>")
         }
     }
@@ -33,56 +33,56 @@ test "expect_decode_hex_utf8 decodes empty, ASCII, and UTF-8 and rejects malform
 
 test "expect_parse_stderr_line handles framed lines, colons in path, CRLF, and malformed markers" {
     assert expect_parse_stderr_line("plain log line") == ExpectParseLine.Ignore
-    let ok = expect_parse_stderr_line(eu_marker_line("src/foo_tests.blood", 42u64, "hello\nworld"))
-    assert ok == ExpectParseLine.Record(ExpectRecord { file: "src/foo_tests.blood", line: 42u64, got: "hello\nworld" })
+    let ok = expect_parse_stderr_line(eu_marker_line("src/foo_tests.luce", 42u64, "hello\nworld"))
+    assert ok == ExpectParseLine.Record(ExpectRecord { file: "src/foo_tests.luce", line: 42u64, got: "hello\nworld" })
     // Empty snapshot (`0\x1f\x1e`).
-    assert expect_parse_stderr_line(eu_marker_line("a.blood", 2u64, "")) == ExpectParseLine.Record(ExpectRecord { file: "a.blood", line: 2u64, got: "" })
+    assert expect_parse_stderr_line(eu_marker_line("a.luce", 2u64, "")) == ExpectParseLine.Record(ExpectRecord { file: "a.luce", line: 2u64, got: "" })
     // Trailing CR and colons inside the file path.
-    let colon = expect_parse_stderr_line("${eu_marker_line("C:/dir:1/a:b.blood", 7u64, "ok")}\r")
-    assert colon == ExpectParseLine.Record(ExpectRecord { file: "C:/dir:1/a:b.blood", line: 7u64, got: "ok" })
+    let colon = expect_parse_stderr_line("${eu_marker_line("C:/dir:1/a:b.luce", 7u64, "ok")}\r")
+    assert colon == ExpectParseLine.Record(ExpectRecord { file: "C:/dir:1/a:b.luce", line: 7u64, got: "ok" })
     // Unlocated site, line 0, bad line, missing closing RS, trailing junk, missing/bad length, mismatch, interleaved.
     assert expect_parse_stderr_line("${EXPECT_MARKER}2\x1f6869\x1e") is ExpectParseLine.Malformed { .. }
-    assert expect_parse_stderr_line("a.blood:0: ${EXPECT_MARKER}2\x1f6869\x1e") is ExpectParseLine.Malformed { .. }
-    assert expect_parse_stderr_line("a.blood:abc: ${EXPECT_MARKER}2\x1f6869\x1e") is ExpectParseLine.Malformed { .. }
-    assert expect_parse_stderr_line("a.blood:3: ${EXPECT_MARKER}2\x1f6869") is ExpectParseLine.Malformed { .. }
-    assert expect_parse_stderr_line("a.blood:3: ${EXPECT_MARKER}2\x1f6869\x1extra") is ExpectParseLine.Malformed { .. }
-    assert expect_parse_stderr_line("a.blood:3: ${EXPECT_MARKER}2\x1f6869\x1e \r") is ExpectParseLine.Malformed { .. }
-    assert expect_parse_stderr_line("a.blood:3: ${EXPECT_MARKER}6869\x1e") is ExpectParseLine.Malformed { .. }
-    assert expect_parse_stderr_line("a.blood:3: ${EXPECT_MARKER}\x1f\x1e") is ExpectParseLine.Malformed { .. }
-    assert expect_parse_stderr_line("a.blood:3: ${EXPECT_MARKER}999999999999999999999999999\x1f6869\x1e") is ExpectParseLine.Malformed { .. }
-    assert expect_parse_stderr_line("a.blood:3: ${EXPECT_MARKER}3\x1f6869\x1e") is ExpectParseLine.Malformed { .. }
-    assert expect_parse_stderr_line("a.blood:3: ${EXPECT_MARKER}2\x1f686961\x1e") is ExpectParseLine.Malformed { .. }
-    assert expect_parse_stderr_line("a.blood:3: ${EXPECT_MARKER}2\x1f123\x1e") is ExpectParseLine.Malformed { .. }
-    assert expect_parse_stderr_line("${eu_marker_line("a.blood", 1u64, "a")}${eu_marker_line("b.blood", 2u64, "b")}") is ExpectParseLine.Malformed { .. }
+    assert expect_parse_stderr_line("a.luce:0: ${EXPECT_MARKER}2\x1f6869\x1e") is ExpectParseLine.Malformed { .. }
+    assert expect_parse_stderr_line("a.luce:abc: ${EXPECT_MARKER}2\x1f6869\x1e") is ExpectParseLine.Malformed { .. }
+    assert expect_parse_stderr_line("a.luce:3: ${EXPECT_MARKER}2\x1f6869") is ExpectParseLine.Malformed { .. }
+    assert expect_parse_stderr_line("a.luce:3: ${EXPECT_MARKER}2\x1f6869\x1extra") is ExpectParseLine.Malformed { .. }
+    assert expect_parse_stderr_line("a.luce:3: ${EXPECT_MARKER}2\x1f6869\x1e \r") is ExpectParseLine.Malformed { .. }
+    assert expect_parse_stderr_line("a.luce:3: ${EXPECT_MARKER}6869\x1e") is ExpectParseLine.Malformed { .. }
+    assert expect_parse_stderr_line("a.luce:3: ${EXPECT_MARKER}\x1f\x1e") is ExpectParseLine.Malformed { .. }
+    assert expect_parse_stderr_line("a.luce:3: ${EXPECT_MARKER}999999999999999999999999999\x1f6869\x1e") is ExpectParseLine.Malformed { .. }
+    assert expect_parse_stderr_line("a.luce:3: ${EXPECT_MARKER}3\x1f6869\x1e") is ExpectParseLine.Malformed { .. }
+    assert expect_parse_stderr_line("a.luce:3: ${EXPECT_MARKER}2\x1f686961\x1e") is ExpectParseLine.Malformed { .. }
+    assert expect_parse_stderr_line("a.luce:3: ${EXPECT_MARKER}2\x1f123\x1e") is ExpectParseLine.Malformed { .. }
+    assert expect_parse_stderr_line("${eu_marker_line("a.luce", 1u64, "a")}${eu_marker_line("b.luce", 2u64, "b")}") is ExpectParseLine.Malformed { .. }
 }
 
 test "expect_scan_stderr requires newline termination and flags trailing truncated markers" {
-    let m1 = eu_marker_line("a.blood", 3u64, "one")
-    let m2 = eu_marker_line("a.blood", 4u64, "two")
+    let m1 = eu_marker_line("a.luce", 3u64, "one")
+    let m2 = eu_marker_line("a.luce", 4u64, "two")
     let both = expect_scan_stderr("${EXPECT_LEAD}\n${m1}\n${EXPECT_LEAD}\r\n${m2}\r\n")
     assert both.malformed.len() == 0u64 && both.records == [
-        ExpectRecord { file: "a.blood", line: 3u64, got: "one" },
-        ExpectRecord { file: "a.blood", line: 4u64, got: "two" },
+        ExpectRecord { file: "a.luce", line: 3u64, got: "one" },
+        ExpectRecord { file: "a.luce", line: 4u64, got: "two" },
     ]
     // Even a syntactically complete trailing record without `\n` must never decode; report malformed.
     let no_nl = expect_scan_stderr("${EXPECT_LEAD}\n${m1}")
     assert no_nl.records.len() == 0u64 && no_nl.malformed.len() == 1u64
     // Truncated trailing fragment after a valid line keeps the valid line and flags the tail.
-    let mixed = expect_scan_stderr("${EXPECT_LEAD}\n${m1}\n${EXPECT_LEAD}\na.blood:5: ${EXPECT_MARKER}10\x1f6869")
-    assert mixed.records == [ExpectRecord { file: "a.blood", line: 3u64, got: "one" }]
+    let mixed = expect_scan_stderr("${EXPECT_LEAD}\n${m1}\n${EXPECT_LEAD}\na.luce:5: ${EXPECT_MARKER}10\x1f6869")
+    assert mixed.records == [ExpectRecord { file: "a.luce", line: 3u64, got: "one" }]
     assert mixed.malformed.len() == 1u64
     // Plain trailing fragment without a marker is ignored.
     let plain_tail = expect_scan_stderr("${EXPECT_LEAD}\n${m1}\npartial log")
     assert plain_tail.records.len() == 1u64 && plain_tail.malformed.len() == 0u64
     // Unterminated prior stderr before EXPECT_LEAD stays separate from the next line's file:line.
     let fused = expect_scan_stderr("foo${EXPECT_LEAD}\n${m1}\n")
-    assert fused.records == [ExpectRecord { file: "a.blood", line: 3u64, got: "one" }] && fused.malformed.len() == 0u64
+    assert fused.records == [ExpectRecord { file: "a.luce", line: 3u64, got: "one" }] && fused.malformed.len() == 0u64
     // A marker line without a preceding EXPECT_LEAD sentinel is rejected as malformed.
     let bare = expect_scan_stderr("foo${m1}\n")
     assert bare.records.len() == 0u64 && bare.malformed.len() == 1u64
 }
 
-test "expect_escape_str emits valid plain Blood literals and round-trips through string_frame" {
+test "expect_escape_str emits valid plain Luce literals and round-trips through string_frame" {
     assert expect_escape_str("") == "\"\""
     assert expect_escape_str("a\\b\"c\nd\re\tf\0g") == "\"a\\\\b\\\"c\\nd\\re\\tf\\0g\""
     // Luce escapes literal `$` as `$$` (never `\$`).
@@ -101,51 +101,51 @@ test "expect_escape_str emits valid plain Blood literals and round-trips through
     for s in samples {
         let lit = expect_escape_str(s)
         let bytes: [u8] = lit
-        assert blood.string_ordinary_no_holes(lit, bytes)?
-        assert eu_decode_blood_str(lit)? == s
+        assert luce.string_ordinary_no_holes(lit, bytes)?
+        assert eu_decode_luce_str(lit)? == s
     }
 }
 
 test "expect_plan_records deduplicates identical sites, rejects conflicts, and sorts bottom-up" {
     let recs: Vec<ExpectRecord> = [
-        ExpectRecord { file: "b.blood", line: 5u64, got: "x" },
-        ExpectRecord { file: "a.blood", line: 10u64, got: "one" },
-        ExpectRecord { file: "a.blood", line: 10u64, got: "one" },
-        ExpectRecord { file: "a.blood", line: 25u64, got: "two" },
-        ExpectRecord { file: "a.blood", line: 15u64, got: "left" },
-        ExpectRecord { file: "a.blood", line: 15u64, got: "right" },
+        ExpectRecord { file: "b.luce", line: 5u64, got: "x" },
+        ExpectRecord { file: "a.luce", line: 10u64, got: "one" },
+        ExpectRecord { file: "a.luce", line: 10u64, got: "one" },
+        ExpectRecord { file: "a.luce", line: 25u64, got: "two" },
+        ExpectRecord { file: "a.luce", line: 15u64, got: "left" },
+        ExpectRecord { file: "a.luce", line: 15u64, got: "right" },
     ]
     let plan = expect_plan_records(recs, [])
     assert plan.warnings.len() == 1u64 && plan.warnings[0].contains("conflicting")
     assert plan.edits == [
-        ExpectRecord { file: "a.blood", line: 25u64, got: "two" },
-        ExpectRecord { file: "a.blood", line: 10u64, got: "one" },
-        ExpectRecord { file: "b.blood", line: 5u64, got: "x" },
+        ExpectRecord { file: "a.luce", line: 25u64, got: "two" },
+        ExpectRecord { file: "a.luce", line: 10u64, got: "one" },
+        ExpectRecord { file: "b.luce", line: 5u64, got: "x" },
     ]
 }
 
 test "expect_resolve_rel confines relative and absolute paths inside root" {
-    assert expect_resolve_rel("/work/repo", "src/a_tests.blood") == Result.Ok("src/a_tests.blood")
-    assert expect_resolve_rel("/work/repo", "./src/sub/../a_tests.blood") == Result.Ok("src/a_tests.blood")
-    assert expect_resolve_rel("/work/repo", "/work/repo/src/a_tests.blood") == Result.Ok("src/a_tests.blood")
-    assert expect_resolve_rel("/work/repo", "../escape.blood") is Result.Err(_)
-    assert expect_resolve_rel("/work/repo", "src/../../escape.blood") is Result.Err(_)
+    assert expect_resolve_rel("/work/repo", "src/a_tests.luce") == Result.Ok("src/a_tests.luce")
+    assert expect_resolve_rel("/work/repo", "./src/sub/../a_tests.luce") == Result.Ok("src/a_tests.luce")
+    assert expect_resolve_rel("/work/repo", "/work/repo/src/a_tests.luce") == Result.Ok("src/a_tests.luce")
+    assert expect_resolve_rel("/work/repo", "../escape.luce") is Result.Err(_)
+    assert expect_resolve_rel("/work/repo", "src/../../escape.luce") is Result.Err(_)
     assert expect_resolve_rel("/work/repo", "/etc/passwd") is Result.Err(_)
-    assert expect_resolve_rel("/work/repo", "/work/repo-other/a.blood") is Result.Err(_)
+    assert expect_resolve_rel("/work/repo", "/work/repo-other/a.luce") is Result.Err(_)
     assert expect_resolve_rel("/work/repo", "") is Result.Err(_)
     assert expect_resolve_rel("/work/repo", ".") is Result.Err(_)
-    assert expect_resolve_rel("/work/repo", "src/a\0b.blood") is Result.Err(_)
+    assert expect_resolve_rel("/work/repo", "src/a\0b.luce") is Result.Err(_)
 }
 
 test "expect_rewrite_source updates positional, labeled, multiline, and multiple sites" {
     let src = "namespace app;\ntest \"a\" {\n    std.test.expect(x, \"old1\")\n    std.test.expect(y, content: \"old2\")\n    std.test.expect(\n        nested([1, 2], (3, \"a, b\")),\n        // keep comment\n        \"old3\",\n    )\n    std.test.expect(content: \"old4\", got: z)\n}\n"
     let edits = expect_plan_records([
-        ExpectRecord { file: "t.blood", line: 3u64, got: "new1" },
-        ExpectRecord { file: "t.blood", line: 4u64, got: "line1\nline2" },
-        ExpectRecord { file: "t.blood", line: 5u64, got: "val $$x" },
-        ExpectRecord { file: "t.blood", line: 10u64, got: "" },
+        ExpectRecord { file: "t.luce", line: 3u64, got: "new1" },
+        ExpectRecord { file: "t.luce", line: 4u64, got: "line1\nline2" },
+        ExpectRecord { file: "t.luce", line: 5u64, got: "val $$x" },
+        ExpectRecord { file: "t.luce", line: 10u64, got: "" },
     ], []).edits
-    let rw = expect_rewrite_source("t.blood", src, edits)
+    let rw = expect_rewrite_source("t.luce", src, edits)
     assert rw.warnings.len() == 0u64 && rw.updated == 4u64
     let want = "namespace app;\ntest \"a\" {\n    std.test.expect(x, \"new1\")\n    std.test.expect(y, content: \"line1\\nline2\")\n    std.test.expect(\n        nested([1, 2], (3, \"a, b\")),\n        // keep comment\n        \"val $$$$x\",\n    )\n    std.test.expect(content: \"\", got: z)\n}\n"
     assert rw.text == want
@@ -155,16 +155,16 @@ test "expect_rewrite_source ignores expect in comments/strings and refuses ambig
     let src = "namespace app;\ntest \"b\" {\n    // expect(x, \"c\")\n    let s = \"expect(x, \\\"s\\\")\"\n    expect(a, \"1\"); expect(b, \"2\")\n    expect(a, \"hi $$name\")\n    expect(a, want_var)\n    expect(a, r\"raw\")\n    expect(a, \"x\" + \"y\")\n    my_expect(a, \"no\"); expect (a, \"real\") // expect(a, \"cmt\")\n}\n"
     // Lines: 3=comment, 4=string, 5=two calls, 6=interpolated, 7=var, 8=raw, 9=expr, 10=comment+real.
     let edits = expect_plan_records([
-        ExpectRecord { file: "t.blood", line: 3u64, got: "x" },
-        ExpectRecord { file: "t.blood", line: 4u64, got: "x" },
-        ExpectRecord { file: "t.blood", line: 5u64, got: "x" },
-        ExpectRecord { file: "t.blood", line: 6u64, got: "x" },
-        ExpectRecord { file: "t.blood", line: 7u64, got: "x" },
-        ExpectRecord { file: "t.blood", line: 8u64, got: "x" },
-        ExpectRecord { file: "t.blood", line: 9u64, got: "x" },
-        ExpectRecord { file: "t.blood", line: 10u64, got: "updated" },
+        ExpectRecord { file: "t.luce", line: 3u64, got: "x" },
+        ExpectRecord { file: "t.luce", line: 4u64, got: "x" },
+        ExpectRecord { file: "t.luce", line: 5u64, got: "x" },
+        ExpectRecord { file: "t.luce", line: 6u64, got: "x" },
+        ExpectRecord { file: "t.luce", line: 7u64, got: "x" },
+        ExpectRecord { file: "t.luce", line: 8u64, got: "x" },
+        ExpectRecord { file: "t.luce", line: 9u64, got: "x" },
+        ExpectRecord { file: "t.luce", line: 10u64, got: "updated" },
     ], []).edits
-    let rw = expect_rewrite_source("t.blood", src, edits)
+    let rw = expect_rewrite_source("t.luce", src, edits)
     assert rw.updated == 1u64 && rw.warnings.len() == 7u64
     assert rw.text.contains("my_expect(a, \"no\"); expect (a, \"updated\") // expect(a, \"cmt\")")
     assert rw.text.contains("// expect(x, \"c\")")
@@ -175,11 +175,11 @@ test "expect_rewrite_source ignores expect in comments/strings and refuses ambig
 }
 
 test "expect_strip_markers hides marker lines in stderr/detail while keeping other output" {
-    let m1 = eu_marker_line("a.blood", 4u64, "got")
+    let m1 = eu_marker_line("a.luce", 4u64, "got")
     assert expect_strip_markers("hello\nworld\n") == "hello\nworld\n"
     assert expect_strip_markers("${m1}\n") == ""
     assert expect_strip_markers(m1) == ""
-    assert expect_strip_markers("${m1}\nblood failure: assert failed\n") == "blood failure: assert failed\n"
+    assert expect_strip_markers("${m1}\nluce failure: assert failed\n") == "luce failure: assert failed\n"
     assert expect_strip_markers("before\n${m1}\nafter") == "before\nafter"
     assert expect_strip_markers("before\n${m1}") == "before"
     assert expect_strip_markers("${EXPECT_LEAD}\n${m1}\n") == ""
@@ -187,11 +187,11 @@ test "expect_strip_markers hides marker lines in stderr/detail while keeping oth
     assert expect_strip_markers("before\n${EXPECT_LEAD}\n${m1}\nafter") == "before\nafter"
     assert expect_strip_markers("foo${EXPECT_LEAD}") == "foo"
     // Also verify `k2_render` strips marker lines in text and JSON, and omits empty `expect_notes`.
-    let obs = blood.runner.TestObservation {
+    let obs = luce.runner.TestObservation {
         engine: .Native,
         stop: .Failed,
         ran: 1u64,
-        detail: "${m1}\nblood failure: assert failed\n",
+        detail: "${m1}\nluce failure: assert failed\n",
         stderr: "${m1}\nkeep stderr",
     }
     let choice = K2Choice {
@@ -207,14 +207,14 @@ test "expect_strip_markers hides marker lines in stderr/detail while keeping oth
     let r = k2_reduce(K2Receipt { choices: [choice] })
     let txt = k2_render(r, .Compact).text
     let js = k2_render(r, .Json).text
-    assert !txt.contains("LUCE_EXPECT_V1") && txt.contains("blood failure: assert failed") && txt.contains("keep stderr")
+    assert !txt.contains("LUCE_EXPECT_V1") && txt.contains("luce failure: assert failed") && txt.contains("keep stderr")
     assert !js.contains("LUCE_EXPECT_V1") && !js.contains("expect_notes")
     r.expect_notes.push("updated 1 expect snapshot(s) in 1 file(s)")
     assert k2_render(r, .Compact).text.contains("updated 1 expect snapshot(s) in 1 file(s)")
     assert k2_render(r, .Json).text.contains("\"expect_notes\":[\"updated 1 expect snapshot(s) in 1 file(s)\"]")
 }
 
-priv fn eu_choice(name: str, stop: blood.runner.TestStop, stderr: str, detail: str, refusal: Option<str>) -> K2Choice {
+priv fn eu_choice(name: str, stop: luce.runner.TestStop, stderr: str, detail: str, refusal: Option<str>) -> K2Choice {
     K2Choice {
         name: name.clone(),
         id: "0:1",
@@ -224,12 +224,12 @@ priv fn eu_choice(name: str, stop: blood.runner.TestStop, stderr: str, detail: s
         engine: .Some(.Native),
         cases: 1u64,
         refusal: refusal.clone(),
-        observation: .Some(blood.runner.TestObservation { engine: .Native, stop, ran: 1u64, stderr: stderr.clone(), detail: detail.clone() }),
+        observation: .Some(luce.runner.TestObservation { engine: .Native, stop, ran: 1u64, stderr: stderr.clone(), detail: detail.clone() }),
     }
 }
 
 test "expect_sanitize_receipt strips markers from stderr and detail while leaving other text intact" {
-    let m1 = eu_marker_line("a.blood", 4u64, "got")
+    let m1 = eu_marker_line("a.luce", 4u64, "got")
     let r = K2Receipt {
         choices: [
             eu_choice("app.a", .Failed, "${m1}\nstderr line\n", "${m1}\ndetail line\n", .None),
@@ -242,10 +242,10 @@ test "expect_sanitize_receipt strips markers from stderr and detail while leavin
 }
 
 test "expect_harvest_receipt harvests only Failed choices and keeps all_failed_expect_only honest" {
-    let m = eu_marker_line("a.blood", 10u64, "next")
-    let only_err = "${EXPECT_LEAD}\n${m}\nblood failure: assert failed\n"
+    let m = eu_marker_line("a.luce", 10u64, "next")
+    let only_err = "${EXPECT_LEAD}\n${m}\nluce failure: assert failed\n"
     // Non-Failed stops (Complete, Timeout, Crash, Gap, Drift) and refused choices never harvest markers.
-    for stop in [blood.runner.TestStop.Complete, .Timeout, .Crash, .Gap, .Drift] {
+    for stop in [luce.runner.TestStop.Complete, .Timeout, .Crash, .Gap, .Drift] {
         let r = K2Receipt { choices: [eu_choice("app.x", stop, only_err, "", .None)] }
         let h = expect_harvest_receipt("/repo", r, false)
         assert h.records.len() == 0u64 && h.warnings.len() == 0u64
@@ -274,19 +274,19 @@ test "expect_harvest_receipt harvests only Failed choices and keeps all_failed_e
 
 test "expect_check_sealed_digest requires matching snapshot digest and fails closed" {
     let text = "namespace app;\n"
-    let digest = blood.query.as_digest(blood.ingest.source_digest(text))
-    let pinned: Map<str, blood_core.ContentDigest> = Map.new()
-    pinned.insert("src/a.blood", digest)
-    assert expect_check_sealed_digest(.Some(pinned.clone()), "src/a.blood", text) is Result.Ok(_)
-    assert expect_check_sealed_digest(.Some(pinned.clone()), "src/missing.blood", text) is Result.Err(w1) && w1.contains("not in the executed workspace snapshot")
-    assert expect_check_sealed_digest(.Some(pinned), "src/a.blood", "namespace app;\n// edited\n") is Result.Err(w2) && w2.contains("modified on disk during test run")
-    assert expect_check_sealed_digest(.None, "src/a.blood", text) is Result.Err(w3) && w3.contains("no captured source snapshot")
+    let digest = luce.query.as_digest(luce.ingest.source_digest(text))
+    let pinned: Map<str, luce_core.ContentDigest> = Map.new()
+    pinned.insert("src/a.luce", digest)
+    assert expect_check_sealed_digest(.Some(pinned.clone()), "src/a.luce", text) is Result.Ok(_)
+    assert expect_check_sealed_digest(.Some(pinned.clone()), "src/missing.luce", text) is Result.Err(w1) && w1.contains("not in the executed workspace snapshot")
+    assert expect_check_sealed_digest(.Some(pinned), "src/a.luce", "namespace app;\n// edited\n") is Result.Err(w2) && w2.contains("modified on disk during test run")
+    assert expect_check_sealed_digest(.None, "src/a.luce", text) is Result.Err(w3) && w3.contains("no captured source snapshot")
 }
 
 test "expect update request policy enables output, switches auto to native, disables cache, and refuses frozen" {
     let upd = TestRequest { update: true }
     assert !k2_verdict_request(upd)
-    assert k2_apply_request_policy(blood.runner.TestPolicy {}, upd, .Default).output
+    assert k2_apply_request_policy(luce.runner.TestPolicy {}, upd, .Default).output
     provide { std.sys.LuceOs } {
         let inv = CliInvocation { db: "/tmp/db", branch: "main", format: .Compact, cmd: .Test { req: upd.clone() } }
         let admitted = k2_test_request(inv)?
@@ -300,32 +300,32 @@ test "expect update request policy enables output, switches auto to native, disa
 
 
 test "expect_strip_markers strips inline fail_tagged prefixes without losing labels" {
-    let raw = "before café\n${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fafter 🚀\nend"
+    let raw = "before café\n${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fafter 🚀\nend"
     assert expect_strip_markers(raw) == "before café\nafter 🚀\nend"
-    assert expect_strip_markers("pre ${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fpost") == "pre post"
+    assert expect_strip_markers("pre ${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fpost") == "pre post"
 
-    let fail_line = blood.format_assert_str_cmp("${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fwalk breaks inv", "", "!=")
-    assert fail_line.contains(blood.runner.FAIL_TAG_MARKER_ESC)
+    let fail_line = luce.format_assert_str_cmp("${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fwalk breaks inv", "", "!=")
+    assert fail_line.contains(luce.runner.FAIL_TAG_MARKER_ESC)
     let stripped_line = expect_strip_markers(fail_line)
     assert stripped_line == "\"walk breaks inv\" != \"\""
     assert !stripped_line.contains("LUCE_FAIL_TAG_V1") && stripped_line.contains("walk breaks inv")
 
     let long_label = "walk breaks inv "
     for _i: u64 in 0..30 { long_label = "${long_label}0123456789" }
-    let long_formatted = blood.format_assert_str_cmp("${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1flong: ${long_label}", "", "!=")
-    assert long_formatted.contains(blood.runner.FAIL_TAG_MARKER_ESC)
+    let long_formatted = luce.format_assert_str_cmp("${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1flong: ${long_label}", "", "!=")
+    assert long_formatted.contains(luce.runner.FAIL_TAG_MARKER_ESC)
     let long_stripped = expect_strip_markers(long_formatted)
     assert !long_stripped.contains("LUCE_FAIL_TAG_V1")
     assert long_stripped.contains("long: walk breaks inv 0123456789")
     assert long_stripped.contains("(len ")
 
-    let bad15 = "${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcde\x1fkeep"
-    let bad17 = "${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef0\x1fkeep"
-    let bad_upper = "${blood.runner.FAIL_TAG_MARKER_RAW}0123456789ABCDEF\x1fkeep"
-    let bad_hex = "${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdeg\x1fkeep"
-    let bad_sep = "${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdefkeep"
-    let bad_mix1 = "${blood.runner.FAIL_TAG_MARKER_ESC}0123456789abcdef\x1fkeep"
-    let bad_mix2 = "${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\\u001fkeep"
+    let bad15 = "${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcde\x1fkeep"
+    let bad17 = "${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef0\x1fkeep"
+    let bad_upper = "${luce.runner.FAIL_TAG_MARKER_RAW}0123456789ABCDEF\x1fkeep"
+    let bad_hex = "${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdeg\x1fkeep"
+    let bad_sep = "${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdefkeep"
+    let bad_mix1 = "${luce.runner.FAIL_TAG_MARKER_ESC}0123456789abcdef\x1fkeep"
+    let bad_mix2 = "${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\\u001fkeep"
     assert expect_strip_markers(bad15) == bad15
     assert expect_strip_markers(bad17) == bad17
     assert expect_strip_markers(bad_upper) == bad_upper
@@ -334,81 +334,81 @@ test "expect_strip_markers strips inline fail_tagged prefixes without losing lab
     assert expect_strip_markers(bad_mix1) == bad_mix1
     assert expect_strip_markers(bad_mix2) == bad_mix2
 
-    let m1 = eu_marker_line("a.blood", 4u64, "got")
-    let combined = "${EXPECT_LEAD}\n${m1}\nblood failure: assert failed\n\"${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fwalk breaks inv\" != \"\"\n\"${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fwalk breaks inv\" == \"keep\"\n"
-    assert expect_strip_markers(combined) == "blood failure: assert failed\n\"walk breaks inv\" != \"\"\n\"walk breaks inv\" == \"keep\"\n"
+    let m1 = eu_marker_line("a.luce", 4u64, "got")
+    let combined = "${EXPECT_LEAD}\n${m1}\nluce failure: assert failed\n\"${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fwalk breaks inv\" != \"\"\n\"${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fwalk breaks inv\" == \"keep\"\n"
+    assert expect_strip_markers(combined) == "luce failure: assert failed\n\"walk breaks inv\" != \"\"\n\"walk breaks inv\" == \"keep\"\n"
 
-    let tagged = "err ${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fwalk breaks inv\n"
-    let formatted = blood.format_assert_str_cmp("${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fwalk breaks inv", "", "!=")
+    let tagged = "err ${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fwalk breaks inv\n"
+    let formatted = luce.format_assert_str_cmp("${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fwalk breaks inv", "", "!=")
     let r = K2Receipt {
-        choices: [eu_choice("app.tagged", .Failed, "${tagged}${formatted}\n", "det ${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fwalk breaks inv", .None)],
+        choices: [eu_choice("app.tagged", .Failed, "${tagged}${formatted}\n", "det ${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fwalk breaks inv", .None)],
     }
     expect_sanitize_receipt(mut r)
     assert r.choices[0].observation is Option.Some(o) && o.detail == "det walk breaks inv" && o.stderr == "err walk breaks inv\n\"walk breaks inv\" != \"\"\n" && !o.stderr.contains("LUCE_FAIL_TAG_V1") && !o.detail.contains("LUCE_FAIL_TAG_V1")
 
-    let nested = "${blood.runner.FAIL_TAG_MARKER_RAW}01234567${blood.runner.FAIL_TAG_MARKER_RAW}0000000000000000\x1f89abcdef\x1fkeep"
+    let nested = "${luce.runner.FAIL_TAG_MARKER_RAW}01234567${luce.runner.FAIL_TAG_MARKER_RAW}0000000000000000\x1f89abcdef\x1fkeep"
     let nested_out = expect_strip_markers(nested)
-    assert nested_out == "${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fkeep"
-    assert nested_out.contains(blood.runner.FAIL_TAG_MARKER_RAW) && !nested_out.contains("0000000000000000")
+    assert nested_out == "${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fkeep"
+    assert nested_out.contains(luce.runner.FAIL_TAG_MARKER_RAW) && !nested_out.contains("0000000000000000")
 
-    let hex_line = "blood failure: assert failed: \"${blood.runner.FAIL_TAG_MARKER_HEX}0123456789abcdef\\x1fwalk breaks inv\" != \"\""
+    let hex_line = "luce failure: assert failed: \"${luce.runner.FAIL_TAG_MARKER_HEX}0123456789abcdef\\x1fwalk breaks inv\" != \"\""
     assert expect_has_marker(hex_line)
-    assert expect_strip_markers(hex_line) == "blood failure: assert failed: \"walk breaks inv\" != \"\""
+    assert expect_strip_markers(hex_line) == "luce failure: assert failed: \"walk breaks inv\" != \"\""
 
-    let esc_line = "blood failure: assert failed: \"${blood.runner.FAIL_TAG_MARKER_ESC}0123456789abcdef\\u001fwalk breaks inv\" != \"\""
+    let esc_line = "luce failure: assert failed: \"${luce.runner.FAIL_TAG_MARKER_ESC}0123456789abcdef\\u001fwalk breaks inv\" != \"\""
     assert expect_has_marker(esc_line)
-    assert expect_strip_markers(esc_line) == "blood failure: assert failed: \"walk breaks inv\" != \"\""
+    assert expect_strip_markers(esc_line) == "luce failure: assert failed: \"walk breaks inv\" != \"\""
 
     let r_hex = K2Receipt {
         choices: [
-            eu_choice("app.hex", .Failed, "stderr ${blood.runner.FAIL_TAG_MARKER_HEX}0123456789abcdef\\x1fwalk breaks inv\n", "detail ${blood.runner.FAIL_TAG_MARKER_HEX}0123456789abcdef\\x1fwalk breaks inv", .None),
-            eu_choice("app.esc", .Failed, "stderr ${blood.runner.FAIL_TAG_MARKER_ESC}0123456789abcdef\\u001fwalk breaks inv\n", "detail ${blood.runner.FAIL_TAG_MARKER_ESC}0123456789abcdef\\u001fwalk breaks inv", .None),
+            eu_choice("app.hex", .Failed, "stderr ${luce.runner.FAIL_TAG_MARKER_HEX}0123456789abcdef\\x1fwalk breaks inv\n", "detail ${luce.runner.FAIL_TAG_MARKER_HEX}0123456789abcdef\\x1fwalk breaks inv", .None),
+            eu_choice("app.esc", .Failed, "stderr ${luce.runner.FAIL_TAG_MARKER_ESC}0123456789abcdef\\u001fwalk breaks inv\n", "detail ${luce.runner.FAIL_TAG_MARKER_ESC}0123456789abcdef\\u001fwalk breaks inv", .None),
         ],
     }
     expect_sanitize_receipt(mut r_hex)
     assert r_hex.choices[0].observation is Option.Some(o_hex) && o_hex.stderr == "stderr walk breaks inv\n" && o_hex.detail == "detail walk breaks inv"
     assert r_hex.choices[1].observation is Option.Some(o_esc) && o_esc.stderr == "stderr walk breaks inv\n" && o_esc.detail == "detail walk breaks inv"
 
-    let mix_hex_raw = "${blood.runner.FAIL_TAG_MARKER_HEX}0123456789abcdef\x1fkeep"
-    let mix_hex_json = "${blood.runner.FAIL_TAG_MARKER_HEX}0123456789abcdef\\u001fkeep"
-    let mix_raw_hex = "${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\\x1fkeep"
-    let mix_esc_hex = "${blood.runner.FAIL_TAG_MARKER_ESC}0123456789abcdef\\x1fkeep"
+    let mix_hex_raw = "${luce.runner.FAIL_TAG_MARKER_HEX}0123456789abcdef\x1fkeep"
+    let mix_hex_json = "${luce.runner.FAIL_TAG_MARKER_HEX}0123456789abcdef\\u001fkeep"
+    let mix_raw_hex = "${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\\x1fkeep"
+    let mix_esc_hex = "${luce.runner.FAIL_TAG_MARKER_ESC}0123456789abcdef\\x1fkeep"
     assert expect_strip_markers(mix_hex_raw) == mix_hex_raw
     assert expect_strip_markers(mix_hex_json) == mix_hex_json
     assert expect_strip_markers(mix_raw_hex) == mix_raw_hex
     assert expect_strip_markers(mix_esc_hex) == mix_esc_hex
 
-    let spliced = "${blood.runner.FAIL_TAG_MARKER_RAW}01234567${EXPECT_LEAD}89abcdef\x1fkeep"
+    let spliced = "${luce.runner.FAIL_TAG_MARKER_RAW}01234567${EXPECT_LEAD}89abcdef\x1fkeep"
     let spliced_out = expect_strip_markers(spliced)
-    assert spliced_out == "${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fkeep"
-    assert spliced_out.contains(blood.runner.FAIL_TAG_MARKER_RAW)
+    assert spliced_out == "${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fkeep"
+    assert spliced_out.contains(luce.runner.FAIL_TAG_MARKER_RAW)
 
     assert std.text.fmt_hex_u64(0u64, 16u64) == "0000000000000000"
     assert std.text.fmt_hex_u64(std.u64.MAX, 16u64) == "ffffffffffffffff"
-    let min_hex = "${blood.runner.FAIL_TAG_MARKER_HEX}${std.text.fmt_hex_u64(0u64, 16u64)}\\x1fzero"
-    let max_hex = "${blood.runner.FAIL_TAG_MARKER_HEX}${std.text.fmt_hex_u64(std.u64.MAX, 16u64)}\\x1fmax"
+    let min_hex = "${luce.runner.FAIL_TAG_MARKER_HEX}${std.text.fmt_hex_u64(0u64, 16u64)}\\x1fzero"
+    let max_hex = "${luce.runner.FAIL_TAG_MARKER_HEX}${std.text.fmt_hex_u64(std.u64.MAX, 16u64)}\\x1fmax"
     assert expect_strip_markers(min_hex) == "zero"
     assert expect_strip_markers(max_hex) == "max"
 
-    let odd_hex = "\\${blood.runner.FAIL_TAG_MARKER_HEX}0123456789abcdef\\x1fkeep"
-    let odd_esc = "\\${blood.runner.FAIL_TAG_MARKER_ESC}0123456789abcdef\\u001fkeep"
+    let odd_hex = "\\${luce.runner.FAIL_TAG_MARKER_HEX}0123456789abcdef\\x1fkeep"
+    let odd_esc = "\\${luce.runner.FAIL_TAG_MARKER_ESC}0123456789abcdef\\u001fkeep"
     assert expect_strip_markers(odd_hex) == odd_hex
     assert expect_strip_markers(odd_esc) == odd_esc
 
-    let even_hex = "\\\\${blood.runner.FAIL_TAG_MARKER_HEX}0123456789abcdef\\x1fkeep"
-    let even_esc = "\\\\${blood.runner.FAIL_TAG_MARKER_ESC}0123456789abcdef\\u001fkeep"
+    let even_hex = "\\\\${luce.runner.FAIL_TAG_MARKER_HEX}0123456789abcdef\\x1fkeep"
+    let even_esc = "\\\\${luce.runner.FAIL_TAG_MARKER_ESC}0123456789abcdef\\u001fkeep"
     assert expect_strip_markers(even_hex) == "\\\\keep"
     assert expect_strip_markers(even_esc) == "\\\\keep"
 
-    let raw_after_bs = "\\${blood.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fkeep"
+    let raw_after_bs = "\\${luce.runner.FAIL_TAG_MARKER_RAW}0123456789abcdef\x1fkeep"
     assert expect_strip_markers(raw_after_bs) == "\\keep"
 
     assert expect_strip_markers("${EXPECT_LEAD}\nhello\n") == "hello\n"
 }
 
 test "expect_sanitize_receipt and k2_render strip once and match test_run_log on nested and spliced tags" {
-    let m = eu_marker_line("a.blood", 7u64, "got")
-    let raw_marker = blood.runner.FAIL_TAG_MARKER_RAW
+    let m = eu_marker_line("a.luce", 7u64, "got")
+    let raw_marker = luce.runner.FAIL_TAG_MARKER_RAW
     let nested = "${raw_marker}01234567${raw_marker}0000000000000000\x1f89abcdef\x1fkeep-detail"
     let spliced = "${raw_marker}01234567${EXPECT_LEAD}89abcdef\x1fkeep-stderr"
     let raw_detail = "${m}\n${nested}"
@@ -456,17 +456,17 @@ test "expect_sanitize_receipt and k2_render strip once and match test_run_log on
 }
 
 test "expect_strip_markers unwraps native fail_msg lines without stopping early on embedded terminators" {
-    let short_raw = "blood failure: assert failed in repro.short (main_tests.blood:3)\n\"\\x1eBLOOD_FAIL_MSG_V1\\x1fexit code was 1\\x1e\" != \"\"\n"
+    let short_raw = "luce failure: assert failed in repro.short (main_tests.luce:3)\n\"\\x1eLUCE_FAIL_MSG_V1\\x1fexit code was 1\\x1e\" != \"\"\n"
     assert expect_has_marker(short_raw)
-    assert expect_strip_markers(short_raw) == "blood failure: assert failed in repro.short (main_tests.blood:3)\nexit code was 1\n"
+    assert expect_strip_markers(short_raw) == "luce failure: assert failed in repro.short (main_tests.luce:3)\nexit code was 1\n"
 
     let rep = "café-🚀-0123456789 ".repeat(140u64)
     let long_body = "line 1 \" != \"\"\nline 2 \" != \"\" inside\n${rep}END_TAIL"
-    let long_raw = "pre\nblood failure: assert failed in repro.long (main_tests.blood:8)\n\"\\x1eBLOOD_FAIL_MSG_V1\\x1f${long_body}\\x1e\" != \"\"\npost\n"
-    assert expect_strip_markers(long_raw) == "pre\nblood failure: assert failed in repro.long (main_tests.blood:8)\n${long_body}\npost\n"
+    let long_raw = "pre\nluce failure: assert failed in repro.long (main_tests.luce:8)\n\"\\x1eLUCE_FAIL_MSG_V1\\x1f${long_body}\\x1e\" != \"\"\npost\n"
+    assert expect_strip_markers(long_raw) == "pre\nluce failure: assert failed in repro.long (main_tests.luce:8)\n${long_body}\npost\n"
 
     // Even a message containing literal escaped `\x1e" != ""\n` matches the final closing terminator.
-    let nested_end_raw = "pre\n\"\\x1eBLOOD_FAIL_MSG_V1\\x1ffirst \\x1e\" != \"\"\nsecond line\\x1e\" != \"\"\npost\n"
+    let nested_end_raw = "pre\n\"\\x1eLUCE_FAIL_MSG_V1\\x1ffirst \\x1e\" != \"\"\nsecond line\\x1e\" != \"\"\npost\n"
     assert expect_strip_markers(nested_end_raw) == "pre\nfirst \\x1e\" != \"\"\nsecond line\npost\n"
 }
 
@@ -478,34 +478,34 @@ test "expect_update_file_posix_hooked reconciles ambiguous renameat and surfaces
         let root = "$dir/ws"
         let orig = "namespace app;\ntest \"t\" {\n    std.test.expect(x, \"old\")\n}\n"
         let want = "namespace app;\ntest \"t\" {\n    std.test.expect(x, \"new\")\n}\n"
-        let pinned: Map<str, blood_core.ContentDigest> = Map.new()
-        pinned.insert("t.blood", blood.query.as_digest(blood.ingest.source_digest(orig)))
-        let sealed: Option<Map<str, blood_core.ContentDigest>> = .Some(move pinned)
-        let edits: Vec<ExpectRecord> = [ExpectRecord { file: "t.blood", line: 3, got: "new" }]
+        let pinned: Map<str, luce_core.ContentDigest> = Map.new()
+        pinned.insert("t.luce", luce.query.as_digest(luce.ingest.source_digest(orig)))
+        let sealed: Option<Map<str, luce_core.ContentDigest>> = .Some(move pinned)
+        let edits: Vec<ExpectRecord> = [ExpectRecord { file: "t.luce", line: 3, got: "new" }]
 
         // 1. `EIO` after rename actually installed `want`: reported as Published with warning.
-        b2b_put(root, "t.blood", orig)
+        b2b_put(root, "t.luce", orig)
         StageHookGate.reset()
         StageHookGate.arm_rename(0, .FailAfterRename { code: std.os.EIO }, "", .None)
         let r_after = provide { TestCheckoutStageHook } {
-            expect_update_file_posix_hooked(root, "t.blood", edits, sealed)
+            expect_update_file_posix_hooked(root, "t.luce", edits, sealed)
         }
         assert r_after is .Published { updated: 1, sync_warning, .. }
-            && sync_warning.contains("wrote t.blood")
+            && sync_warning.contains("wrote t.luce")
             && sync_warning.contains("rename reported an error")
-        assert b2b_read(root, "t.blood") == want
+        assert b2b_read(root, "t.luce") == want
 
         // 2. `EIO` without rename (original intact): reported as Skipped.
-        b2b_put(root, "t.blood", orig)
+        b2b_put(root, "t.luce", orig)
         StageHookGate.reset()
         StageHookGate.arm_rename(0, .FailWithoutRename { code: std.os.EIO }, "", .None)
         let r_orig = provide { TestCheckoutStageHook } {
-            expect_update_file_posix_hooked(root, "t.blood", edits, sealed)
+            expect_update_file_posix_hooked(root, "t.luce", edits, sealed)
         }
         assert r_orig is .Skipped { warnings }
             && warnings.len() == 1
-            && warnings[0].contains("expect update skipped t.blood")
-        assert b2b_read(root, "t.blood") == orig
+            && warnings[0].contains("expect update skipped t.luce")
+        assert b2b_read(root, "t.luce") == orig
 
         // 3. `EIO` with concurrent swap (neither staged nor original id): reported as Uncertain.
         let ext = "namespace app;\ntest \"t\" {\n    std.test.expect(x, \"ext\")\n}\n"
@@ -513,53 +513,53 @@ test "expect_update_file_posix_hooked reconciles ambiguous renameat and surfaces
         StageHookGate.arm_rename(
             0,
             .FailWithoutRename { code: std.os.EIO },
-            "$root/t.blood",
+            "$root/t.luce",
             .Some(ext.clone()),
         )
         let r_unc = provide { TestCheckoutStageHook } {
-            expect_update_file_posix_hooked(root, "t.blood", edits, sealed)
+            expect_update_file_posix_hooked(root, "t.luce", edits, sealed)
         }
         assert r_unc is .Uncertain { warnings, note }
             && warnings.len() == 0
-            && note.contains("expect update uncertain t.blood")
-        assert b2b_read(root, "t.blood") == ext
+            && note.contains("expect update uncertain t.luce")
+        assert b2b_read(root, "t.luce") == ext
 
         // 4. Delayed `close` error on successful publish surfaces a warning instead of hiding it.
-        b2b_put(root, "t.blood", orig)
+        b2b_put(root, "t.luce", orig)
         StageHookGate.reset()
         StageHookGate.arm_close(0, std.os.EIO)
         let r_close = provide { TestCheckoutStageHook } {
-            expect_update_file_posix_hooked(root, "t.blood", edits, sealed)
+            expect_update_file_posix_hooked(root, "t.luce", edits, sealed)
         }
         assert r_close is .Published { updated: 1, sync_warning, .. }
             && sync_warning.contains("closing temp file failed")
-        assert b2b_read(root, "t.blood") == want
+        assert b2b_read(root, "t.luce") == want
 
         // 5. `ENOENT` after rename (NFS lost-reply retransmission) reconciles as Published with
         //    warning rather than Skipped.
-        b2b_put(root, "t.blood", orig)
+        b2b_put(root, "t.luce", orig)
         StageHookGate.reset()
         StageHookGate.arm_rename(0, .FailAfterRename { code: std.os.ENOENT }, "", .None)
         let r_enoent = provide { TestCheckoutStageHook } {
-            expect_update_file_posix_hooked(root, "t.blood", edits, sealed)
+            expect_update_file_posix_hooked(root, "t.luce", edits, sealed)
         }
         assert r_enoent is .Published { updated: 1, sync_warning, .. }
-            && sync_warning.contains("wrote t.blood")
+            && sync_warning.contains("wrote t.luce")
             && sync_warning.contains("rename reported an error")
-        assert b2b_read(root, "t.blood") == want
+        assert b2b_read(root, "t.luce") == want
 
         // 6. `FailAfterRename` combined with a delayed `close` error preserves both warnings.
-        b2b_put(root, "t.blood", orig)
+        b2b_put(root, "t.luce", orig)
         StageHookGate.reset()
         StageHookGate.arm_rename(0, .FailAfterRename { code: std.os.EIO }, "", .None)
         StageHookGate.arm_close(0, std.os.EIO)
         let r_both = provide { TestCheckoutStageHook } {
-            expect_update_file_posix_hooked(root, "t.blood", edits, sealed)
+            expect_update_file_posix_hooked(root, "t.luce", edits, sealed)
         }
         assert r_both is .Published { updated: 1, sync_warning, .. }
             && sync_warning.contains("rename reported an error")
             && sync_warning.contains("closing temp file failed")
-        assert b2b_read(root, "t.blood") == want
+        assert b2b_read(root, "t.luce") == want
     }
 }
 
@@ -586,20 +586,20 @@ test "k2_apply_expect_updates keeps skipped-site count separate from uncertain f
             "}",
             "",
         ], "\n")
-        b2b_put(root, "t.blood", src)
-        let pinned: Map<str, blood_core.ContentDigest> = Map.new()
-        pinned.insert("t.blood", blood.query.as_digest(blood.ingest.source_digest(src)))
-        let m_skip = eu_marker_line("$root/t.blood", 3, "v")
-        let m_ok = eu_marker_line("$root/t.blood", 4, "new")
+        b2b_put(root, "t.luce", src)
+        let pinned: Map<str, luce_core.ContentDigest> = Map.new()
+        pinned.insert("t.luce", luce.query.as_digest(luce.ingest.source_digest(src)))
+        let m_skip = eu_marker_line("$root/t.luce", 3, "v")
+        let m_ok = eu_marker_line("$root/t.luce", 4, "new")
         let err_txt = "${EXPECT_LEAD}\n${m_skip}\n${EXPECT_LEAD}\n${m_ok}\n"
         let receipt = K2Receipt {
             ok: true,
             sealed_files: .Some(move pinned),
             choices: [eu_choice("app.t", .Failed, err_txt, "", .None)],
         }
-        let disk = blood.drive_core.system_disk()
+        let disk = luce.drive_core.system_disk()
         let lib = QueryStd {}
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 9, b: 8, c: 7, d: 6 }, "")?
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 9, b: 8, c: 7, d: 6 }, "")?
         let inv = CliInvocation {
             db: "",
             branch: "main",
@@ -610,14 +610,14 @@ test "k2_apply_expect_updates keeps skipped-site count separate from uncertain f
         StageHookGate.arm_rename(
             0,
             .FailWithoutRename { code: std.os.EIO },
-            "$root/t.blood",
+            "$root/t.luce",
             .Some(ext),
         )
         provide { TestCheckoutStageHook } {
             k2_apply_expect_updates_hooked(mut disk, root, inv, mut lib, id, mut receipt, true)
         }
         let joined = std.text.join(receipt.expect_notes, "\n")
-        assert joined.contains("expect update uncertain t.blood")
+        assert joined.contains("expect update uncertain t.luce")
         assert joined.contains("1 skipped, 1 uncertain")
         assert !joined.contains("2 uncertain")
         assert !receipt.ok && receipt.exit_code == 1
@@ -629,12 +629,12 @@ test "k2_apply_expect_updates keeps skipped-site count separate from uncertain f
 test "expect_resolve_rel refuses external package paths" {
     let root = "/work/repo"
     let hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    let rel = ".blood/pkgs/$hex/src/lib.blood"
+    let rel = ".luce/pkgs/$hex/src/lib.luce"
     assert expect_resolve_rel(root, rel) is .Err(why) && why.contains("external package")
     assert expect_resolve_rel(root, "$root/$rel") is .Err(why) && why.contains("external package")
-    assert expect_resolve_rel(root, ".blood/pkgs/abc/foo.blood") is .Err(why) && why.contains("external package")
-    assert expect_resolve_rel(root, ".blood/pkgs") is .Err(why) && why.contains("external package")
-    assert expect_resolve_rel(root, ".BLOOD/pkgs/$hex/main.blood") is .Err(why) && why.contains("external package")
-    assert expect_resolve_rel(root, ".blood/PKGS/$hex/main.blood") is .Err(why) && why.contains("external package")
-    assert expect_resolve_rel(root, "src/lib.blood") == .Ok("src/lib.blood")
+    assert expect_resolve_rel(root, ".luce/pkgs/abc/foo.luce") is .Err(why) && why.contains("external package")
+    assert expect_resolve_rel(root, ".luce/pkgs") is .Err(why) && why.contains("external package")
+    assert expect_resolve_rel(root, ".LUCE/pkgs/$hex/main.luce") is .Err(why) && why.contains("external package")
+    assert expect_resolve_rel(root, ".luce/PKGS/$hex/main.luce") is .Err(why) && why.contains("external package")
+    assert expect_resolve_rel(root, "src/lib.luce") == .Ok("src/lib.luce")
 }

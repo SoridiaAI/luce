@@ -1,13 +1,13 @@
 /// End-to-end tests for the read-only `luce lsp` backend.
-namespace blood.drive;
+namespace luce.drive;
 
 priv fn lt_put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.write(path, std.bytes.of_str(text))?
 }
 
-priv fn lt_doc(move uri: str, version: i64, move text: str) -> blood.lsp.OpenDoc {
-    let idx = blood.lsp.LineIndex.build(text.clone())
-    blood.lsp.OpenDoc { uri: move uri, language_id: "blood", version, text: move text, index: idx }
+priv fn lt_doc(move uri: str, version: i64, move text: str) -> luce.lsp.OpenDoc {
+    let idx = luce.lsp.LineIndex.build(text.clone())
+    luce.lsp.OpenDoc { uri: move uri, language_id: "luce", version, text: move text, index: idx }
 }
 
 priv fn lt_find_byte(hay: str, needle: str) -> u64 {
@@ -24,7 +24,7 @@ priv fn lt_find_byte(hay: str, needle: str) -> u64 {
     0u64
 }
 
-priv fn lt_diags_for(reply: blood.lsp.LspReply, uri: str) -> Option<(Option<i64>, Vec<blood.lsp.Diagnostic>)> {
+priv fn lt_diags_for(reply: luce.lsp.LspReply, uri: str) -> Option<(Option<i64>, Vec<luce.lsp.Diagnostic>)> {
     let .Diagnostics { batch, .. } = reply else { return .None }
     for item in batch {
         if item.uri == uri { return .Some((item.version, item.diagnostics.clone())) }
@@ -46,8 +46,8 @@ priv fn lt_tree_walk(root: str, rel: str, mut out: Vec<(str, Vec<u8>)>) needs { 
             lt_tree_walk(root, child_rel, mut out)?
         } else {
             let bytes = std.sys.Fs.read(child)?
-            let dig = blood_core.digest("lsp-test.file", bytes.view_of())
-            out.push(("F:$child_rel:${bytes.len()}", blood_core.packed(dig)))
+            let dig = luce_core.digest("lsp-test.file", bytes.view_of())
+            out.push(("F:$child_rel:${bytes.len()}", luce_core.packed(dig)))
         }
     }
 }
@@ -65,7 +65,7 @@ priv fn lt_tree_eq(a: [(str, Vec<u8>)], b: [(str, Vec<u8>)]) -> bool {
     } else { true }
 }
 
-priv fn lt_sym_has(syms: Vec<blood.lsp.DocumentSymbol>, needle: str) -> bool {
+priv fn lt_sym_has(syms: Vec<luce.lsp.DocumentSymbol>, needle: str) -> bool {
     let i: u64 = 0u64
     while i < syms.len() {
         if syms[i].name.contains(needle) { return true }
@@ -76,7 +76,7 @@ priv fn lt_sym_has(syms: Vec<blood.lsp.DocumentSymbol>, needle: str) -> bool {
 }
 
 priv fn lt_hover_has(mut be: LspBackend, uri: str, src: str, off: u64, want: str, doc_want: str) -> bool needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
-    let id = blood.lsp.RpcId.Int { value: 1i64 }
+    let id = luce.lsp.RpcId.Int { value: 1i64 }
     match lsp_backend_handle(mut be, .Hover { id, doc: lt_doc(uri.clone(), 1i64, src.clone()), byte_offset: off, token: 1u64 }) {
         .Hover { result: .Some(h), .. } => h.contents.value.contains(want) && h.contents.value.contains(doc_want) && !h.contents.value.contains("_for_")
         _ => false
@@ -90,30 +90,30 @@ test "lsp_backend: scratch isolation, diagnostics, Phase.Access, hover/def/symbo
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/proj"
         std.os.mkdir_all("$root/src")?
-        lt_put("$root/package.blood", "Package { name: \"demo\" }\n")?
+        lt_put("$root/package.luce", "Package { name: \"demo\" }\n")?
         let src_a = "namespace demo.a;\n\n/// Returns the magic constant.\n@inline pub fn answer() -> u64 {\n    42\n}\n"
         let src_b = "namespace demo.b;\n\npub fn compute() -> u64 {\n    demo.a.answer() + 1\n}\n"
-        lt_put("$root/src/a.blood", src_a.clone())?
-        lt_put("$root/src/b.blood", src_b.clone())?
-        let uri_a = blood.lsp.path_to_uri("$root/src/a.blood")?
-        let uri_b = blood.lsp.path_to_uri("$root/src/b.blood")?
-        let root_uri = blood.lsp.path_to_uri(root.clone())?
+        lt_put("$root/src/a.luce", src_a.clone())?
+        lt_put("$root/src/b.luce", src_b.clone())?
+        let uri_a = luce.lsp.path_to_uri("$root/src/a.luce")?
+        let uri_b = luce.lsp.path_to_uri("$root/src/b.luce")?
+        let root_uri = luce.lsp.path_to_uri(root.clone())?
         let id = k2r_identity()?
-        let id_rpc = blood.lsp.RpcId.Int { value: 1i64 }
+        let id_rpc = luce.lsp.RpcId.Int { value: 1i64 }
 
         // 1. Fresh checkout with NO `.luce/` store: strictly read-only on `root`, uses scratch.
         let be = lsp_backend_new(LspBackendConfig { identity: id.clone() })
         defer lsp_backend_close(mut be)
         let init_rep = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(root_uri.clone()), root_path: .None, encoding: .Utf8 })
         assert init_rep is .None
-        assert (try std.os.lstat("$root/.blood")).is_err()
+        assert (try std.os.lstat("$root/.luce")).is_err()
 
         let open_b = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(uri_b.clone(), 1i64, src_b.clone()) })
         match lt_diags_for(open_b, uri_b.clone()) {
             .Some((ver, diags)) => assert ver == .Some(1i64) && diags.len() == 0u64
             .None => assert false
         }
-        assert (try std.os.lstat("$root/.blood")).is_err()
+        assert (try std.os.lstat("$root/.luce")).is_err()
         let scratch_path = be.scratch_db.clone() ?? ""
         assert scratch_path.len() > 0u64 && (try std.os.lstat(scratch_path.clone())).is_ok()
 
@@ -160,7 +160,7 @@ test "lsp_backend: scratch isolation, diagnostics, Phase.Access, hover/def/symbo
         let bad_type_b = "namespace demo.b;\n\npub fn compute() -> u64 {\n    \"wrong\"\n}\n"
         let rep_bad = lsp_backend_handle(mut be, .DidChange { doc: lt_doc(uri_b.clone(), 2i64, bad_type_b) })
         match lt_diags_for(rep_bad, uri_b.clone()) {
-            .Some((ver, diags)) => assert ver == .Some(2i64) && diags.len() >= 1u64 && diags[0u64].severity == .Some(blood.lsp.DIAG_ERROR)
+            .Some((ver, diags)) => assert ver == .Some(2i64) && diags.len() >= 1u64 && diags[0u64].severity == .Some(luce.lsp.DIAG_ERROR)
             .None => assert false
         }
         let bad_lin_b = "namespace demo.b;\n\nlinear struct Tok { v: u64 }\npub fn compute() -> u64 {\n    let t = Tok { v: 1 }\n    0\n}\n"
@@ -220,7 +220,7 @@ test "lsp_backend: scratch isolation, diagnostics, Phase.Access, hover/def/symbo
 
         lsp_backend_close(mut be)
         assert (try std.os.lstat(scratch_path)).is_err()
-        assert (try std.os.lstat("$root/.blood")).is_err()
+        assert (try std.os.lstat("$root/.luce")).is_err()
     }
 }
 
@@ -232,15 +232,15 @@ test "lsp_backend: existing store tree stays untouched, reuses Session, recovers
         let root = "$dir/proj"
         let db = "$dir/db"
         std.os.mkdir_all("$root/src")?
-        lt_put("$root/package.blood", "Package { name: \"ro\" }\n")?
+        lt_put("$root/package.luce", "Package { name: \"ro\" }\n")?
         let src = "namespace ro;\n\npub fn ok() -> u64 { 7 }\n"
-        lt_put("$root/src/main.blood", src.clone())?
+        lt_put("$root/src/main.luce", src.clone())?
         let id = k2r_identity()?
 
         // Accept an initial HEAD via `qv2_run_resident`.
         let ds = daemon_state_new()
         defer daemon_state_close(mut ds)
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
         let inv = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }
         let chk = qv2_run_resident(mut ds, inv.clone(), root.clone(), mut QueryStd {}, id.clone(), mut prof)?
         assert chk.code == 0u8
@@ -248,14 +248,14 @@ test "lsp_backend: existing store tree stays untouched, reuses Session, recovers
 
         let be = lsp_backend_new(LspBackendConfig { root: root.clone(), db: db.clone(), identity: id.clone() })
         defer lsp_backend_close(mut be)
-        let uri = blood.lsp.path_to_uri("$root/src/main.blood")?
+        let uri = luce.lsp.path_to_uri("$root/src/main.luce")?
         let r0 = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(uri.clone(), 1i64, src.clone()) })
         match lt_diags_for(r0, uri.clone()) {
             .Some((_, diags)) => assert diags.len() == 0u64
             .None => assert false
         }
         assert be.scratch_db is .None
-        assert blood.query.ResidentState.stats(be.resident).session_misses == 1u64
+        assert luce.query.ResidentState.stats(be.resident).session_misses == 1u64
 
         // Unsaved edit reuses the retained clean Session and leaves the entire `--db` tree byte-identical.
         let r1 = lsp_backend_handle(mut be, .DidChange { doc: lt_doc(uri.clone(), 2i64, "namespace ro;\n\npub fn ok() -> u64 { 99 }\n") })
@@ -264,13 +264,13 @@ test "lsp_backend: existing store tree stays untouched, reuses Session, recovers
             .None => assert false
         }
         assert be.scratch_db is .None
-        assert blood.query.ResidentState.stats(be.resident).session_hits == 1u64
+        assert luce.query.ResidentState.stats(be.resident).session_hits == 1u64
         assert lt_tree_eq(lt_tree_snapshot(db.clone())?.view_of(), tree_before.view_of())
 
         // Re-park the clean session on gen 1, then advance HEAD externally to gen 2.
         let _ = lsp_backend_handle(mut be, .DidChange { doc: lt_doc(uri.clone(), 3i64, src.clone()) })
         let src2 = "namespace ro;\n\npub fn ok() -> u64 { 123 }\n"
-        lt_put("$root/src/main.blood", src2.clone())?
+        lt_put("$root/src/main.luce", src2.clone())?
         let chk2 = qv2_run_resident(mut ds, inv, root.clone(), mut QueryStd {}, id.clone(), mut prof)?
         assert chk2.code == 0u8
         let tree_after_gen2 = lt_tree_snapshot(db.clone())?
@@ -304,29 +304,29 @@ test "lsp_backend: symlinked root preserves client URI and UTF-16/UTF-8 non-ASCI
         let real_root = "$dir/real_proj"
         let link_root = "$dir/link_proj"
         std.os.mkdir_all("$real_root/src")?
-        lt_put("$real_root/package.blood", "Package { name: \"sym\" }\n")?
+        lt_put("$real_root/package.luce", "Package { name: \"sym\" }\n")?
         let src_a = "namespace sym.a;\n/// Hello from symlink.\npub fn hi() -> u64 { 1 }\n"
         let src_b = "namespace sym.b;\npub fn run() -> u64 { sym.a.hi() }\n"
-        lt_put("$real_root/src/a.blood", src_a)?
-        lt_put("$real_root/src/b.blood", src_b.clone())?
+        lt_put("$real_root/src/a.luce", src_a)?
+        lt_put("$real_root/src/b.luce", src_b.clone())?
         // Invalid UTF-8 on disk for `c.luce` must be overridden by a valid open overlay.
-        std.sys.Fs.write("$real_root/src/c.blood", [0xffu8, 0xfeu8])?
+        std.sys.Fs.write("$real_root/src/c.luce", [0xffu8, 0xfeu8])?
         std.sys.Fs.symlink(real_root, link_root.clone())?
 
-        let link_root_uri = blood.lsp.path_to_uri(link_root.clone())?
-        let link_uri_a = blood.lsp.path_to_uri("$link_root/src/a.blood")?
-        let link_uri_b = blood.lsp.path_to_uri("$link_root/src/b.blood")?
-        let link_uri_c = blood.lsp.path_to_uri("$link_root/src/c.blood")?
+        let link_root_uri = luce.lsp.path_to_uri(link_root.clone())?
+        let link_uri_a = luce.lsp.path_to_uri("$link_root/src/a.luce")?
+        let link_uri_b = luce.lsp.path_to_uri("$link_root/src/b.luce")?
+        let link_uri_c = luce.lsp.path_to_uri("$link_root/src/c.luce")?
         let id = k2r_identity()?
-        let id_rpc = blood.lsp.RpcId.Int { value: 1i64 }
+        let id_rpc = luce.lsp.RpcId.Int { value: 1i64 }
 
         let link_sub = "$dir/link_sub"
         std.sys.Fs.symlink("$real_root/src", link_sub.clone())?
         let be_sub = lsp_backend_new(LspBackendConfig { identity: id.clone() })
         defer lsp_backend_close(mut be_sub)
-        let _ = lsp_backend_handle(mut be_sub, .Initialize { root_uri: .Some(blood.lsp.path_to_uri(link_sub.clone())?), root_path: .None, encoding: .Utf16 })
-        let sub_uri_c = blood.lsp.path_to_uri("$link_sub/c.blood")?
-        let sub_uri_b = blood.lsp.path_to_uri("$link_sub/b.blood")?
+        let _ = lsp_backend_handle(mut be_sub, .Initialize { root_uri: .Some(luce.lsp.path_to_uri(link_sub.clone())?), root_path: .None, encoding: .Utf16 })
+        let sub_uri_c = luce.lsp.path_to_uri("$link_sub/c.luce")?
+        let sub_uri_b = luce.lsp.path_to_uri("$link_sub/b.luce")?
         let _ = lsp_backend_handle(mut be_sub, .DidOpen { doc: lt_doc(sub_uri_c, 1i64, "namespace sym.c;\npub fn clean() -> u64 { 0 }\n") })
         match lt_diags_for(lsp_backend_handle(mut be_sub, .DidOpen { doc: lt_doc(sub_uri_b.clone(), 1i64, src_b.clone()) }), sub_uri_b) {
             .Some((_, diags)) => assert diags.len() == 0u64
@@ -356,23 +356,23 @@ test "lsp_backend: symlinked root preserves client URI and UTF-16/UTF-8 non-ASCI
         // Verify scalar-column conversion under UTF-16 (é = 1 unit, 😀 = 2 units) and UTF-8 (2 + 4 bytes),
         // including closed-file `byte_lo`/`byte_hi` and line-only spans.
         let line_text = "/* é😀 */ x"
-        let li = blood.lsp.LineIndex.build(line_text.clone())
+        let li = luce.lsp.LineIndex.build(line_text.clone())
         let x_off = lsp_scalar_col_to_byte(li, line_text, 0u64, 9u64)
         assert x_off == lt_find_byte(line_text, "x")
         let p16 = li.offset_to_position(line_text, x_off, .Utf16)
         let p8 = li.offset_to_position(line_text, x_off, .Utf8)
         assert p16.character == 10u32 && p8.character == 13u32
 
-        lt_put("$real_root/src/utf.blood", "$line_text\nsecond line\n")?
-        let cache: Map<str, (str, blood.lsp.LineIndex)> = Map.new()
+        lt_put("$real_root/src/utf.luce", "$line_text\nsecond line\n")?
+        let cache: Map<str, (str, luce.lsp.LineIndex)> = Map.new()
         let wd_col = ws.Diagnostic {
             code: "E0",
             stage: .Check,
             message: "col test",
-            span: .Some(ws.FileSpan { file: .Some("src/utf.blood"), line: .Some(1u32), col: .Some(10u32) }),
+            span: .Some(ws.FileSpan { file: .Some("src/utf.luce"), line: .Some(1u32), col: .Some(10u32) }),
         }
         match lsp_ws_to_diagnostic(be, wd_col, "", be.uri_by_rel, Set.new(), mut cache, .Utf16) {
-            .Some((u, d)) => assert u == blood.lsp.path_to_uri("$link_root/src/utf.blood")? && d.range.start.line == 0u32 && d.range.start.character == 10u32
+            .Some((u, d)) => assert u == luce.lsp.path_to_uri("$link_root/src/utf.luce")? && d.range.start.line == 0u32 && d.range.start.character == 10u32
             .None => assert false
         }
         let wd_line = ws.Diagnostic {
@@ -380,7 +380,7 @@ test "lsp_backend: symlinked root preserves client URI and UTF-16/UTF-8 non-ASCI
             stage: .Check,
             message: "rejected sealed_field_read: use `buf.len()`",
             fix: .Some("use `buf.len()`"),
-            span: .Some(ws.FileSpan { file: .Some("src/utf.blood"), line: .Some(2u32) }),
+            span: .Some(ws.FileSpan { file: .Some("src/utf.luce"), line: .Some(2u32) }),
         }
         match lsp_ws_to_diagnostic(be, wd_line, "", be.uri_by_rel, Set.new(), mut cache, .Utf16) {
             .Some((_, d)) => {
@@ -393,7 +393,7 @@ test "lsp_backend: symlinked root preserves client URI and UTF-16/UTF-8 non-ASCI
             code: "E2",
             stage: .Check,
             message: "byte span",
-            span: .Some(ws.FileSpan { file: .Some("src/utf.blood"), byte_lo: .Some(x_off.to_u32()), byte_hi: .Some((x_off + 1u64).to_u32()) }),
+            span: .Some(ws.FileSpan { file: .Some("src/utf.luce"), byte_lo: .Some(x_off.to_u32()), byte_hi: .Some((x_off + 1u64).to_u32()) }),
         }
         match lsp_ws_to_diagnostic(be, wd_bytes, "", be.uri_by_rel, Set.new(), mut cache, .Utf16) {
             .Some((_, d)) => assert d.range.start.character == 10u32 && d.range.end.character == 11u32
@@ -449,18 +449,18 @@ priv layer LtProofCountFs: std.sys.Fs needs { std.sys.Fs, LtProofGate } {
 test "lsp_backend: mounted std-store hover and dot-call hover (frozen), local std/, and fail-closed bad std-store" {
     if std.os.target_os() > 1u8 { return }
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "b2-lsp-std")?
         defer { lc_chmod_tree("u+w", dir.clone()); std.os.remove_all(dir) ?? () }
         let std_src = "$dir/std_src"
         std.os.mkdir_all("$std_src/std")?
-        lt_put("$std_src/workspace.blood", "Workspace { members: [\"std\"] }\n")?
-        lt_put("$std_src/std/package.blood", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/lib.blood\"] }] }\n")?
+        lt_put("$std_src/workspace.luce", "Workspace { members: [\"std\"] }\n")?
+        lt_put("$std_src/std/package.luce", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/lib.luce\"] }] }\n")?
         let std_lib_src = "namespace std;\n\n/// Doubles a number.\npub fn dbl(x: u64) -> u64 { x + x }\n\npub struct Counter { n: u64 }\n\n/// Increments a counter by one.\npub fn Counter.inc(c: Counter) -> u64 { c.n + 1 }\n"
-        lt_put("$std_src/std/lib.blood", std_lib_src.clone())?
+        lt_put("$std_src/std/lib.luce", std_lib_src.clone())?
 
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 11, b: 22, c: 33, d: 44 }, "")?
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 11, b: 22, c: 33, d: 44 }, "")?
         let env = CliEnv { branch: "main", fmt: .Compact, identity: id.clone() }
         let sysroot = "$dir/sysroot"
         let built = build_query_std_in(mut disk, std_src.clone(), sysroot.clone(), env)?
@@ -471,11 +471,11 @@ test "lsp_backend: mounted std-store hover and dot-call hover (frozen), local st
         // 1. Standalone project consuming mounted `sysroot`: frozen, direct-ref hover, and dot-call hover.
         let app = "$dir/app"
         std.os.mkdir_all("$app/src")?
-        lt_put("$app/package.blood", "Package { name: \"app\" }\n")?
+        lt_put("$app/package.luce", "Package { name: \"app\" }\n")?
         let app_src = "namespace app;\npub fn main() -> u64 {\n    let c = std.Counter { n: 2 }\n    std.dbl(3) + c.inc()\n}\n"
-        lt_put("$app/src/main.blood", app_src.clone())?
-        let app_uri = blood.lsp.path_to_uri("$app/src/main.blood")?
-        let id_rpc = blood.lsp.RpcId.Int { value: 1i64 }
+        lt_put("$app/src/main.luce", app_src.clone())?
+        let app_uri = luce.lsp.path_to_uri("$app/src/main.luce")?
+        let id_rpc = luce.lsp.RpcId.Int { value: 1i64 }
 
         let be = lsp_backend_new(LspBackendConfig { root: app, std_store: .Some(sysroot.clone()), identity: id.clone() })
         defer lsp_backend_close(mut be)
@@ -507,7 +507,7 @@ test "lsp_backend: mounted std-store hover and dot-call hover (frozen), local st
         assert lt_tree_eq(lt_tree_snapshot(sysroot.clone())?.view_of(), sysroot_before.view_of())
 
         // 2. Local workspace `std/` package skips external `sysroot` and gets full symbols/hover/diagnostics.
-        let local_uri = blood.lsp.path_to_uri("$std_src/std/lib.blood")?
+        let local_uri = luce.lsp.path_to_uri("$std_src/std/lib.luce")?
         let be_local = lsp_backend_new(LspBackendConfig { root: std_src, std_store: .Some(sysroot), identity: id.clone() })
         defer lsp_backend_close(mut be_local)
         let r_loc = lsp_backend_handle(mut be_local, .DidOpen { doc: lt_doc(local_uri.clone(), 1i64, std_lib_src.clone()) })
@@ -540,45 +540,45 @@ priv fn lt_diag(
     severity: u32,
     code: Option<str>,
     move message: str,
-) -> blood.lsp.Diagnostic {
-    let p = blood.lsp.Position { line, character }
-    blood.lsp.Diagnostic {
-        range: blood.lsp.Range { start: p, end: p },
+) -> luce.lsp.Diagnostic {
+    let p = luce.lsp.Position { line, character }
+    luce.lsp.Diagnostic {
+        range: luce.lsp.Range { start: p, end: p },
         severity: .Some(severity),
         code: code.clone(),
-        source: .Some(blood.lsp.DIAG_SOURCE_BLOOD),
+        source: .Some(luce.lsp.DIAG_SOURCE_LUCE),
         message,
     }
 }
 
 test "lsp_backend: lsp_build_diag_reply sorts diagnostics deterministically for open and extra URIs" {
-    let uri_a = "file:///repo/a.blood"
-    let uri_b = "file:///repo/b.blood"
-    let uri_c = "file:///repo/c.blood"
-    let uri_d = "file:///repo/d.blood"
+    let uri_a = "file:///repo/a.luce"
+    let uri_b = "file:///repo/b.luce"
+    let uri_c = "file:///repo/c.luce"
+    let uri_d = "file:///repo/d.luce"
 
-    let open_docs: Map<str, blood.lsp.OpenDoc> = Map.new()
+    let open_docs: Map<str, luce.lsp.OpenDoc> = Map.new()
     open_docs.insert(uri_b.clone(), lt_doc(uri_b.clone(), 2i64, "namespace b;\n"))
     open_docs.insert(uri_a.clone(), lt_doc(uri_a.clone(), 1i64, "namespace a;\n"))
 
-    let by_uri: Map<str, Vec<blood.lsp.Diagnostic>> = Map.new()
+    let by_uri: Map<str, Vec<luce.lsp.Diagnostic>> = Map.new()
     by_uri.insert(uri_d.clone(), [
-        lt_diag(4u32, 0u32, blood.lsp.DIAG_WARNING, .Some("D1"), "d only"),
+        lt_diag(4u32, 0u32, luce.lsp.DIAG_WARNING, .Some("D1"), "d only"),
     ])
     by_uri.insert(uri_a.clone(), [
-        lt_diag(5u32, 0u32, blood.lsp.DIAG_ERROR, .Some("E5"), "late line"),
-        lt_diag(1u32, 4u32, blood.lsp.DIAG_ERROR, .Some("C2"), "aaa"),
-        lt_diag(1u32, 4u32, blood.lsp.DIAG_ERROR, .Some("C1"), "zeta"),
-        lt_diag(1u32, 4u32, blood.lsp.DIAG_ERROR, .Some("C1"), "alpha"),
-        lt_diag(1u32, 4u32, blood.lsp.DIAG_WARNING, .Some("A0"), "aaa"),
+        lt_diag(5u32, 0u32, luce.lsp.DIAG_ERROR, .Some("E5"), "late line"),
+        lt_diag(1u32, 4u32, luce.lsp.DIAG_ERROR, .Some("C2"), "aaa"),
+        lt_diag(1u32, 4u32, luce.lsp.DIAG_ERROR, .Some("C1"), "zeta"),
+        lt_diag(1u32, 4u32, luce.lsp.DIAG_ERROR, .Some("C1"), "alpha"),
+        lt_diag(1u32, 4u32, luce.lsp.DIAG_WARNING, .Some("A0"), "aaa"),
     ])
     by_uri.insert(uri_c.clone(), [
-        lt_diag(2u32, 0u32, blood.lsp.DIAG_ERROR, .None, "c late"),
-        lt_diag(0u32, 0u32, blood.lsp.DIAG_ERROR, .None, "c early"),
+        lt_diag(2u32, 0u32, luce.lsp.DIAG_ERROR, .None, "c late"),
+        lt_diag(0u32, 0u32, luce.lsp.DIAG_ERROR, .None, "c early"),
     ])
     by_uri.insert(uri_b.clone(), [
-        lt_diag(3u32, 0u32, blood.lsp.DIAG_INFO, .Some("B2"), "b late"),
-        lt_diag(0u32, 2u32, blood.lsp.DIAG_INFO, .Some("B1"), "b early"),
+        lt_diag(3u32, 0u32, luce.lsp.DIAG_INFO, .Some("B2"), "b late"),
+        lt_diag(0u32, 2u32, luce.lsp.DIAG_INFO, .Some("B1"), "b early"),
     ])
 
     match lsp_build_diag_reply(open_docs, by_uri) {
@@ -591,10 +591,10 @@ test "lsp_backend: lsp_build_diag_reply sorts diagnostics deterministically for 
 
             let diags_a = batch[0u64].diagnostics.clone()
             assert diags_a.len() == 5u64
-            assert diags_a[0u64].message == "alpha" && diags_a[0u64].code == .Some("C1") && diags_a[0u64].severity == .Some(blood.lsp.DIAG_ERROR)
+            assert diags_a[0u64].message == "alpha" && diags_a[0u64].code == .Some("C1") && diags_a[0u64].severity == .Some(luce.lsp.DIAG_ERROR)
             assert diags_a[1u64].message == "zeta" && diags_a[1u64].code == .Some("C1")
             assert diags_a[2u64].message == "aaa" && diags_a[2u64].code == .Some("C2")
-            assert diags_a[3u64].message == "aaa" && diags_a[3u64].severity == .Some(blood.lsp.DIAG_WARNING)
+            assert diags_a[3u64].message == "aaa" && diags_a[3u64].severity == .Some(luce.lsp.DIAG_WARNING)
             assert diags_a[4u64].message == "late line" && diags_a[4u64].range.start.line == 5u32
 
             let diags_b = batch[1u64].diagnostics.clone()
@@ -620,22 +620,22 @@ test "lsp_backend: lsp_build_diag_reply sorts diagnostics deterministically for 
 test "lsp_backend: hover escapes triple backticks in signature, trims with --- separator, and returns None when blank" {
     if std.os.target_os() > 1u8 { return }
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        let uri = "file:///repo/consts.blood"
+        let uri = "file:///repo/consts.luce"
         let text = "namespace demo;\nconst S: str = \"```\"\n"
         let off = lt_find_byte(text.clone(), "S:")
-        let span = blood.lsp.ByteSpan.new(off, off + 2u64)
-        let sel = blood.lsp.ByteSpan.new(off, off + 1u64)
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 5, b: 6, c: 7, d: 8 }, "")?
+        let span = luce.lsp.ByteSpan.new(off, off + 2u64)
+        let sel = luce.lsp.ByteSpan.new(off, off + 1u64)
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 5, b: 6, c: 7, d: 8 }, "")?
         let be = lsp_backend_new(LspBackendConfig { identity: id })
         defer lsp_backend_close(mut be)
         be.has_indexed = true
         be.encoding = .Utf8
         be.defs = [LspDefInfo {
-            id: blood_core.DefId { hi: 1u64, lo: 1u64 },
+            id: luce_core.DefId { hi: 1u64, lo: 1u64 },
             def_index: 0u64,
             name: "S",
             display: "demo.S",
-            path: "src/consts.blood",
+            path: "src/consts.luce",
             tag: "const",
             is_upstream_std: false,
             has_span: true,
@@ -644,15 +644,15 @@ test "lsp_backend: hover escapes triple backticks in signature, trims with --- s
             span,
             selection_span: sel,
         }]
-        be.snapshots.record_doc(lt_doc(uri.clone(), 1i64, text.clone()), blood.lsp.FileIndex.build([
-            blood.lsp.IndexedDef { def_index: 0u64, span, selection_span: sel, parent_def_index: .None, exprs: [] },
+        be.snapshots.record_doc(lt_doc(uri.clone(), 1i64, text.clone()), luce.lsp.FileIndex.build([
+            luce.lsp.IndexedDef { def_index: 0u64, span, selection_span: sel, parent_def_index: .None, exprs: [] },
         ]))
-        let id_rpc = blood.lsp.RpcId.Int { value: 1i64 }
+        let id_rpc = luce.lsp.RpcId.Int { value: 1i64 }
         match lsp_backend_handle(mut be, .Hover { id: id_rpc.clone(), doc: lt_doc(uri.clone(), 1i64, text.clone()), byte_offset: off, token: 1u64 }) {
             .Hover { result: .Some(h), token, .. } => {
                 assert token == 1u64
-                assert h.contents.kind == blood.lsp.MARKUP_MARKDOWN
-                assert h.contents.value == "````blood\nconst S: str = \"```\"\n````\n\n---\n\nDoc line."
+                assert h.contents.kind == luce.lsp.MARKUP_MARKDOWN
+                assert h.contents.value == "````luce\nconst S: str = \"```\"\n````\n\n---\n\nDoc line."
                 assert h.range is .Some(_)
             }
             _ => assert false
@@ -674,16 +674,16 @@ test "lsp_backend: derive stubs are excluded from physical spans, hover, and sym
         let root = "$dir/proj"
         std.os.mkdir_all("$root/src")?
         std.os.mkdir_all("$root/std")?
-        lt_put("$root/workspace.blood", "Workspace { members: [\"std\", \".\"] }\n")?
-        lt_put("$root/package.blood", "Package { name: \"demo\" }\n")?
-        lt_put("$root/std/package.blood", "Package { name: \"std\", trust: .Std }\n")?
-        lt_put("$root/std/probe.blood", blood.query.LIVE_DERIVER_STD_SRC)?
+        lt_put("$root/workspace.luce", "Workspace { members: [\"std\", \".\"] }\n")?
+        lt_put("$root/package.luce", "Package { name: \"demo\" }\n")?
+        lt_put("$root/std/package.luce", "Package { name: \"std\", trust: .Std }\n")?
+        lt_put("$root/std/probe.luce", luce.query.LIVE_DERIVER_STD_SRC)?
         let src = "namespace demo;\n\npub struct GenV<T> { items: buf<T> }\npub struct GenSchema { target: u64, trait_def: u64, defs: u64, types: u64, implemented: u64, uses: u64 }\npub enum GenPlan {\n    Emit { types: GenV<u8>, pats: GenV<u8>, exprs: GenV<u8>, fns: GenV<u8> },\n    Refuse { field: str, reason: str },\n}\npub fn noop_gen(_s: GenSchema) -> GenPlan {\n    GenPlan.Emit { types: GenV<u8> { items: std.test_probe.bnew<u8>() }, pats: GenV<u8> { items: std.test_probe.bnew<u8>() }, exprs: GenV<u8> { items: std.test_probe.bnew<u8>() }, fns: GenV<u8> { items: std.test_probe.bnew<u8>() } }\n}\n@deriver(noop_gen)\npub trait MyEq {}\n@deriver(noop_gen)\npub trait LeafA {}\n@deriver(noop_gen)\npub trait LeafB {}\n@deriver(expand_derives: [LeafA, LeafB])\npub trait Pack {}\n@deriver(noop_gen)\npub trait VeryLongNamespaceLikeTraitName {}\n\n/// A 2D point.\n@derive(MyEq, Pack)\npub struct Point {\n    pub x: i64\n}\n\n@derive(VeryLongNamespaceLikeTraitName)\npub struct S {}\npub fn neighbor(x: i64, y: i64) -> i64 { x + y + 1234567890 }\n\npub struct Det {}\n@derive impl MyEq for Det;\n@derive impl Pack for Det;\n"
-        lt_put("$root/src/main.blood", src)?
-        let uri = blood.lsp.path_to_uri("$root/src/main.blood")?
-        let root_uri = blood.lsp.path_to_uri(root)?
+        lt_put("$root/src/main.luce", src)?
+        let uri = luce.lsp.path_to_uri("$root/src/main.luce")?
+        let root_uri = luce.lsp.path_to_uri(root)?
         let id = k2r_identity()?
-        let id_rpc = blood.lsp.RpcId.Int { value: 1i64 }
+        let id_rpc = luce.lsp.RpcId.Int { value: 1i64 }
         let be = lsp_backend_new(LspBackendConfig { identity: id })
         defer lsp_backend_close(mut be)
         let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(root_uri), root_path: .None, encoding: .Utf8 })
@@ -762,16 +762,16 @@ test "lsp_backend: derive stubs are excluded from physical spans, hover, and sym
     }
 }
 
-priv fn lt_k2_stub(loaded: bool, attached: Option<blood_core.DefId>, move def: blood.Def) -> K2Def {
+priv fn lt_k2_stub(loaded: bool, attached: Option<luce_core.DefId>, move def: luce.Def) -> K2Def {
     K2Def {
-        id: blood_core.DefId { hi: 1u64, lo: 1u64 },
-        name: blood.store_v2.named("app", "d", "Stub"),
+        id: luce_core.DefId { hi: 1u64, lo: 1u64 },
+        name: luce.store_v2.named("app", "d", "Stub"),
         display: "d.Stub",
-        path: "src/a.blood",
+        path: "src/a.luce",
         private: false,
-        trust: blood.PackageTrust.User,
+        trust: luce.PackageTrust.User,
         tag: "impl",
-        stem: blood.Hash { a: 1u64, b: 0u64, c: 0u64, d: 0u64 },
+        stem: luce.Hash { a: 1u64, b: 0u64, c: 0u64, d: 0u64 },
         source: "",
         spans: [],
         prefix: 0u32,
@@ -779,7 +779,7 @@ priv fn lt_k2_stub(loaded: bool, attached: Option<blood_core.DefId>, move def: b
         line: 0u64,
         slots: [],
         attached,
-        sidecar: blood.query.FormSidecar { owner: blood.query.ImplOwnership.Marker, kinds: [] },
+        sidecar: luce.query.FormSidecar { owner: luce.query.ImplOwnership.Marker, kinds: [] },
         def,
         open: [],
         dots: [],
@@ -787,17 +787,17 @@ priv fn lt_k2_stub(loaded: bool, attached: Option<blood_core.DefId>, move def: b
     }
 }
 
-priv fn lt_impl_def(with_op: bool, derive_site: str) -> blood.Def {
-    let def = blood.codec.empty_def()
-    let ops: Vec<blood.DefOp> = if with_op {
-        [blood.DefOp { name: "m", func: blood.DefFn {
+priv fn lt_impl_def(with_op: bool, derive_site: str) -> luce.Def {
+    let def = luce.codec.empty_def()
+    let ops: Vec<luce.DefOp> = if with_op {
+        [luce.DefOp { name: "m", func: luce.DefFn {
             type_params: [], budget: .None, todo: .None, params: [], ret: std.meta.Ty { id: 0u64 },
             from_clause: std.meta.FromClause { rows: [] }, errors: [], services: [], pre: [], post: [],
             body: std.meta.Expr { id: 0u64 }, overflow: .Default, always_inline: false,
         } }]
     } else { [] }
     let site = if derive_site.len() == 0u64 { Option<str>.None } else { Option<str>.Some { value: derive_site.clone() } }
-    def.kind = blood.DefKind.Impl {
+    def.kind = luce.DefKind.Impl {
         type_params: [], target: std.meta.Def { id: 0u64 }, args: [],
         self_type: std.meta.Ty { id: 0u64 }, ops, derive_site: site,
     }
@@ -805,31 +805,31 @@ priv fn lt_impl_def(with_op: bool, derive_site: str) -> blood.Def {
 }
 
 test "lsp_is_derive_stub gates loaded unexpanded derive impl stubs only" {
-    let attached = Option<blood_core.DefId>.Some { value: blood_core.DefId { hi: 2u64, lo: 2u64 } }
-    let attached2 = Option<blood_core.DefId>.Some { value: blood_core.DefId { hi: 2u64, lo: 2u64 } }
+    let attached = Option<luce_core.DefId>.Some { value: luce_core.DefId { hi: 2u64, lo: 2u64 } }
+    let attached2 = Option<luce_core.DefId>.Some { value: luce_core.DefId { hi: 2u64, lo: 2u64 } }
     assert lsp_is_derive_stub(lt_k2_stub(true, attached, lt_impl_def(false, "d")))
-    assert lsp_is_derive_stub(lt_k2_stub(true, Option<blood_core.DefId>.None, lt_impl_def(false, "d")))
-    assert !lsp_is_derive_stub(lt_k2_stub(false, Option<blood_core.DefId>.None, lt_impl_def(false, "d")))
-    assert !lsp_is_derive_stub(lt_k2_stub(true, Option<blood_core.DefId>.None, lt_impl_def(true, "d")))
-    assert !lsp_is_derive_stub(lt_k2_stub(true, Option<blood_core.DefId>.None, lt_impl_def(false, "")))
-    assert !lsp_is_derive_stub(lt_k2_stub(true, attached2, blood.codec.empty_def()))
-    assert !lsp_is_derive_stub(lt_k2_stub(true, Option<blood_core.DefId>.None, blood.codec.empty_def()))
+    assert lsp_is_derive_stub(lt_k2_stub(true, Option<luce_core.DefId>.None, lt_impl_def(false, "d")))
+    assert !lsp_is_derive_stub(lt_k2_stub(false, Option<luce_core.DefId>.None, lt_impl_def(false, "d")))
+    assert !lsp_is_derive_stub(lt_k2_stub(true, Option<luce_core.DefId>.None, lt_impl_def(true, "d")))
+    assert !lsp_is_derive_stub(lt_k2_stub(true, Option<luce_core.DefId>.None, lt_impl_def(false, "")))
+    assert !lsp_is_derive_stub(lt_k2_stub(true, attached2, luce.codec.empty_def()))
+    assert !lsp_is_derive_stub(lt_k2_stub(true, Option<luce_core.DefId>.None, luce.codec.empty_def()))
 }
 
 test "lsp_backend: warm store with mounted std-store uses checkout_edit without loading std rows" {
     if std.os.target_os() > 1u8 { return }
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "b2-lsp-warm-std")?
         defer { lc_chmod_tree("u+w", dir); std.os.remove_all(dir) ?? () }
         let std_src = "$dir/std_src"
         std.os.mkdir_all("$std_src/std")?
-        lt_put("$std_src/workspace.blood", "Workspace { members: [\"std\"] }\n")?
-        lt_put("$std_src/std/package.blood", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/lib.blood\"] }] }\n")?
-        lt_put("$std_src/std/lib.blood", "namespace std;\n\n/// Doubles a number.\npub fn dbl(x: u64) -> u64 { x + x }\n\npub struct Counter { n: u64 }\n\n/// Increments a counter by one.\npub fn Counter.inc(c: Counter) -> u64 { c.n + 1 }\n")?
+        lt_put("$std_src/workspace.luce", "Workspace { members: [\"std\"] }\n")?
+        lt_put("$std_src/std/package.luce", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/lib.luce\"] }] }\n")?
+        lt_put("$std_src/std/lib.luce", "namespace std;\n\n/// Doubles a number.\npub fn dbl(x: u64) -> u64 { x + x }\n\npub struct Counter { n: u64 }\n\n/// Increments a counter by one.\npub fn Counter.inc(c: Counter) -> u64 { c.n + 1 }\n")?
 
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 17, b: 29, c: 41, d: 53 }, "")?
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 17, b: 29, c: 41, d: 53 }, "")?
         let env = CliEnv { branch: "main", fmt: .Compact, identity: id.clone() }
         let sysroot = "$dir/sysroot"
         let built = build_query_std_in(mut disk, std_src, sysroot, env)?
@@ -839,17 +839,17 @@ test "lsp_backend: warm store with mounted std-store uses checkout_edit without 
         let app = "$dir/app"
         let db = "$dir/db"
         std.os.mkdir_all("$app/src")?
-        lt_put("$app/package.blood", "Package { name: \"app\" }\n")?
+        lt_put("$app/package.luce", "Package { name: \"app\" }\n")?
         let helper_src = "namespace app;\n\n/// Adds one.\npub fn helper(x: u64) -> u64 { x + 1 }\n"
-        lt_put("$app/src/helper.blood", helper_src)?
+        lt_put("$app/src/helper.luce", helper_src)?
         let main_src = "namespace app;\n\npub fn main() -> u64 {\n    let c = std.Counter { n: 2 }\n    std.dbl(helper(3)) + c.inc()\n}\n"
-        lt_put("$app/src/main.blood", main_src)?
+        lt_put("$app/src/main.luce", main_src)?
 
         // Warm the store (gen 1 + accepted catalog + presentation pages) with mounted `sysroot`.
         let ds = daemon_state_new()
         defer daemon_state_close(mut ds)
         let lib = query_std(mut disk, sysroot, id.image)?
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
         let inv = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }
         let chk = qv2_run_resident(mut ds, inv, app, mut lib, id, mut prof)?
         assert chk.code == 0u8
@@ -857,9 +857,9 @@ test "lsp_backend: warm store with mounted std-store uses checkout_edit without 
 
         let be = lsp_backend_new(LspBackendConfig { root: app.clone(), db: db.clone(), std_store: .Some(sysroot.clone()), identity: id })
         defer lsp_backend_close(mut be)
-        let main_uri = blood.lsp.path_to_uri("$app/src/main.blood")?
-        let helper_uri = blood.lsp.path_to_uri("$app/src/helper.blood")?
-        let id_rpc = blood.lsp.RpcId.Int { value: 1i64 }
+        let main_uri = luce.lsp.path_to_uri("$app/src/main.luce")?
+        let helper_uri = luce.lsp.path_to_uri("$app/src/helper.luce")?
+        let id_rpc = luce.lsp.RpcId.Int { value: 1i64 }
 
         // 1. Zero-edit didOpen on warm store reuses checkout_edit without calling `QueryStd.load`.
         let r0 = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(main_uri.clone(), 1i64, main_src.clone()) })
@@ -869,7 +869,7 @@ test "lsp_backend: warm store with mounted std-store uses checkout_edit without 
         }
         assert be.scratch_db is .None
         assert be.std_lib.files is .None
-        let s0 = blood.query.ResidentState.stats(be.resident)
+        let s0 = luce.query.ResidentState.stats(be.resident)
         assert s0.session_hits == 0u64 && s0.session_misses == 1u64
 
         // Hover on mounted std direct call and dot call, plus cross-file definition into untouched helper.luce.
@@ -898,7 +898,7 @@ test "lsp_backend: warm store with mounted std-store uses checkout_edit without 
             .None => assert false
         }
         assert be.std_lib.files is .None
-        let s1 = blood.query.ResidentState.stats(be.resident)
+        let s1 = luce.query.ResidentState.stats(be.resident)
         assert s1.session_hits == 1u64 && s1.session_misses == 1u64
 
         // 3. Unsaved didChange fixing the error (without dot calls) clears diagnostics, keeps std
@@ -910,7 +910,7 @@ test "lsp_backend: warm store with mounted std-store uses checkout_edit without 
             .None => assert false
         }
         assert be.std_lib.files is .None
-        let s2 = blood.query.ResidentState.stats(be.resident)
+        let s2 = luce.query.ResidentState.stats(be.resident)
         assert s2.session_hits == 1u64 && s2.session_misses == 2u64
         let fixed_dbl = lt_find_byte(fixed_src, "std.dbl") + 4u64
         match lsp_backend_handle(mut be, .Hover { id: id_rpc.clone(), doc: lt_doc(main_uri.clone(), 3i64, fixed_src.clone()), byte_offset: fixed_dbl, token: 4u64 }) {
@@ -930,17 +930,17 @@ test "lsp_backend: warm store with mounted std-store uses checkout_edit without 
 test "lsp_backend: staged warm store preserves diagnostics on textless synthetic derive companion" {
     if std.os.target_os() > 1u8 { return }
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "b2-lsp-staged-derive")?
         defer { lc_chmod_tree("u+w", dir); std.os.remove_all(dir) ?? () }
         let std_src = "$dir/std_src"
         std.os.mkdir_all("$std_src/std")?
-        lt_put("$std_src/workspace.blood", "Workspace { members: [\"std\"] }\n")?
-        lt_put("$std_src/std/package.blood", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/probe.blood\"] }] }\n")?
-        lt_put("$std_src/std/probe.blood", blood.query.LIVE_DERIVER_STD_SRC)?
+        lt_put("$std_src/workspace.luce", "Workspace { members: [\"std\"] }\n")?
+        lt_put("$std_src/std/package.luce", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/probe.luce\"] }] }\n")?
+        lt_put("$std_src/std/probe.luce", luce.query.LIVE_DERIVER_STD_SRC)?
 
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 61, b: 67, c: 71, d: 73 }, "")?
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 61, b: 67, c: 71, d: 73 }, "")?
         let env = CliEnv { branch: "main", fmt: .Compact, identity: id.clone() }
         let sysroot = "$dir/sysroot"
         let built = build_query_std_in(mut disk, std_src, sysroot, env)?
@@ -950,8 +950,8 @@ test "lsp_backend: staged warm store preserves diagnostics on textless synthetic
         let app = "$dir/app"
         let db = "$dir/db"
         std.os.mkdir_all("$app/src")?
-        lt_put("$app/package.blood", "Package { name: \"app\", batches: [Batch { name: \"app\", include: [\"src/\"] }] }\n")?
-        lt_put("$app/src/schema.blood", DDT_SCHEMA)?
+        lt_put("$app/package.luce", "Package { name: \"app\", batches: [Batch { name: \"app\", include: [\"src/\"] }] }\n")?
+        lt_put("$app/src/schema.luce", DDT_SCHEMA)?
         let derive_src = """
 namespace d;
 pub fn bad_comp(sc: Sch) -> Plan {
@@ -977,11 +977,11 @@ pub trait Sum {}
 @derive(Sum)
 pub struct Row { a: u64 = 1u64 }
 """
-        lt_put("$app/src/derive.blood", derive_src)?
+        lt_put("$app/src/derive.luce", derive_src)?
 
         // Stage-only warm store (no BranchGreen seal yet; `staged-catalog` carries textless `d.Row.total`).
         let lib = query_std(mut disk, sysroot, id.image)?
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
         let inv = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Load { dir: app.clone(), mode: .StageOnly } }
         let staged = qv2_run(inv, app, mut lib, id, mut prof)?
         assert staged.code == 0u8
@@ -990,7 +990,7 @@ pub struct Row { a: u64 = 1u64 }
 
         let be = lsp_backend_new(LspBackendConfig { root: app.clone(), db: db.clone(), std_store: .Some(sysroot.clone()), identity: id })
         defer lsp_backend_close(mut be)
-        let uri = blood.lsp.path_to_uri("$app/src/derive.blood")?
+        let uri = luce.lsp.path_to_uri("$app/src/derive.luce")?
         let r0 = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(uri.clone(), 1i64, derive_src) })
         match lt_diags_for(r0, uri) {
             .Some((_, diags)) => assert diags.len() >= 1u64
@@ -1006,17 +1006,17 @@ pub struct Row { a: u64 = 1u64 }
 test "lsp_backend: full-stage fallback after staged-only head still attaches std proofs" {
     if std.os.target_os() > 1u8 { return }
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "b2-lsp-staged-proofs")?
         defer { lc_chmod_tree("u+w", dir); std.os.remove_all(dir) ?? () }
         let std_src = "$dir/std_src"
         std.os.mkdir_all("$std_src/std")?
-        lt_put("$std_src/workspace.blood", "Workspace { members: [\"std\"] }\n")?
-        lt_put("$std_src/std/package.blood", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/lib.blood\"] }] }\n")?
-        lt_put("$std_src/std/lib.blood", "namespace std;\n\n/// Doubles a number.\npub fn dbl(x: u64) -> u64 { x + x }\n")?
+        lt_put("$std_src/workspace.luce", "Workspace { members: [\"std\"] }\n")?
+        lt_put("$std_src/std/package.luce", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/lib.luce\"] }] }\n")?
+        lt_put("$std_src/std/lib.luce", "namespace std;\n\n/// Doubles a number.\npub fn dbl(x: u64) -> u64 { x + x }\n")?
 
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 73, b: 79, c: 83, d: 89 }, "")?
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 73, b: 79, c: 83, d: 89 }, "")?
         let env = CliEnv { branch: "main", fmt: .Compact, identity: id.clone() }
         let sysroot = "$dir/sysroot"
         let built = build_query_std_in(mut disk, std_src, sysroot, env)?
@@ -1027,13 +1027,13 @@ test "lsp_backend: full-stage fallback after staged-only head still attaches std
         let app = "$dir/app"
         let db = "$dir/db"
         std.os.mkdir_all("$app/src")?
-        lt_put("$app/package.blood", "Package { name: \"app\" }\n")?
+        lt_put("$app/package.luce", "Package { name: \"app\" }\n")?
         let main_src = "namespace app;\n\npub fn main() -> u64 {\n    std.dbl(3)\n}\n"
-        lt_put("$app/src/main.blood", main_src)?
+        lt_put("$app/src/main.luce", main_src)?
 
         // Stage-only warm store (generation 1 with a staged catalog and no sealed HEAD).
         let lib = query_std(mut disk, sysroot, id.image)?
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
         let inv = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Load { dir: app.clone(), mode: .StageOnly } }
         let staged = qv2_run(inv, app, mut lib, id, mut prof)?
         assert staged.code == 0u8
@@ -1045,7 +1045,7 @@ test "lsp_backend: full-stage fallback after staged-only head still attaches std
         // to the full-stage importer; the refresh must still attach frozen std proofs.
         let be = lsp_backend_new(LspBackendConfig { root: app.clone(), db: db.clone(), std_store: .Some(sysroot.clone()), identity: id.clone() })
         defer lsp_backend_close(mut be)
-        let main_uri = blood.lsp.path_to_uri("$app/src/main.blood")?
+        let main_uri = luce.lsp.path_to_uri("$app/src/main.luce")?
         let edited_src = "namespace app;\n\npub fn main() -> u64 {\n    std.dbl(3)\n}\n\npub fn added_helper(x: u64) -> u64 {\n    std.dbl(x) + 1u64\n}\n"
         provide { LtProofStore("$resolved_sysroot/") } {
             let r0 = provide { LtProofCountFs } {
@@ -1075,10 +1075,10 @@ test "lsp_backend: full-stage fallback after staged-only head still attaches std
         // through the overlay path without reading staged markers from its configured db path.
         let cold_app = "$dir/cold_app"
         std.os.mkdir_all("$cold_app/src")?
-        lt_put("$cold_app/package.blood", "Package { name: \"cold\" }\n")?
+        lt_put("$cold_app/package.luce", "Package { name: \"cold\" }\n")?
         let cold_src = "namespace cold;\n\npub fn main() -> u64 {\n    std.dbl(4)\n}\n"
-        lt_put("$cold_app/src/main.blood", cold_src)?
-        let cold_uri = blood.lsp.path_to_uri("$cold_app/src/main.blood")?
+        lt_put("$cold_app/src/main.luce", cold_src)?
+        let cold_uri = luce.lsp.path_to_uri("$cold_app/src/main.luce")?
         let be_cold = lsp_backend_new(LspBackendConfig { root: cold_app, db: "$dir/cold-db", std_store: .Some(sysroot.clone()), identity: id })
         defer lsp_backend_close(mut be_cold)
         let cold_edited = "namespace cold;\n\npub fn main() -> u64 {\n    std.dbl(4)\n}\n\npub fn added_helper(x: u64) -> u64 {\n    std.dbl(x) + 1u64\n}\n"
@@ -1105,13 +1105,13 @@ test "lsp_backend: full-stage fallback after staged-only head still attaches std
 test "lsp_backend: targeted std dot hydration skips unrelated std rows and preserves parity" {
     if std.os.target_os() > 1u8 { return }
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "b2-lsp-dot-targ")?
         defer { lc_chmod_tree("u+w", dir); std.os.remove_all(dir) ?? () }
         let std_src = "$dir/std_src"
         std.os.mkdir_all("$std_src/std")?
-        lt_put("$std_src/workspace.blood", "Workspace { members: [\"std\"] }\n")?
-        lt_put("$std_src/std/package.blood", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/lib.blood\"] }] }\n")?
+        lt_put("$std_src/workspace.luce", "Workspace { members: [\"std\"] }\n")?
+        lt_put("$std_src/std/package.luce", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/lib.luce\"] }] }\n")?
         let std_body = """
 pub struct Counter { n: u64 }
 pub struct StepIter { n: u64 }
@@ -1170,10 +1170,10 @@ pub struct UnusedBox { v: u64 }
 /// Unused sentinel method on UnusedBox.
 pub fn UnusedBox.unused_method(b: UnusedBox) -> u64 { b.v }
 """
-        lt_put("$std_src/std/lib.blood", "namespace std;\n$std_body")?
+        lt_put("$std_src/std/lib.luce", "namespace std;\n$std_body")?
 
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 79, b: 83, c: 89, d: 97 }, "")?
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 79, b: 83, c: 89, d: 97 }, "")?
         let env = CliEnv { branch: "main", fmt: .Compact, identity: id.clone() }
         let sysroot = "$dir/sysroot"
         let built = build_query_std_in(mut disk, std_src, sysroot, env)?
@@ -1183,7 +1183,7 @@ pub fn UnusedBox.unused_method(b: UnusedBox) -> u64 { b.v }
         let app = "$dir/app"
         let db = "$dir/db"
         std.os.mkdir_all("$app/src")?
-        lt_put("$app/package.blood", "Package { name: \"app\" }\n")?
+        lt_put("$app/package.luce", "Package { name: \"app\" }\n")?
 
         // 1. Clean warm store (no `fallback_wide`): verify chained companion, direct trait, 2-hop
         //    unreferenced-nominal trait (`c.iter().score()`), `TraitHelper` chain (`x.boxed().score()`),
@@ -1201,17 +1201,17 @@ pub fn via_helper<T: std.Marker>(x: T) -> u64 {
     x.boxed().score()
 }
 """
-        lt_put("$app/src/main.blood", clean_src)?
+        lt_put("$app/src/main.luce", clean_src)?
         let ds = daemon_state_new()
         defer daemon_state_close(mut ds)
         let lib = query_std(mut disk, sysroot, id.image)?
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
         let inv = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }
         let chk = qv2_run_resident(mut ds, inv, app, mut lib, id.clone(), mut prof)?
         assert chk.code == 0u8
         let db_before = lt_tree_snapshot(db)?
 
-        let uri = blood.lsp.path_to_uri("$app/src/main.blood")?
+        let uri = luce.lsp.path_to_uri("$app/src/main.luce")?
         let be_w = lsp_backend_new(LspBackendConfig { root: app.clone(), db: db.clone(), std_store: .Some(sysroot.clone()), identity: id.clone() })
         let rw = lsp_backend_handle(mut be_w, .DidOpen { doc: lt_doc(uri.clone(), 1i64, clean_src.clone()) })
         match lt_diags_for(rw, uri) {
@@ -1250,7 +1250,7 @@ pub fn via_helper<T: std.Marker>(x: T) -> u64 {
         assert !using_scratch
         let .Some(ix) = checkout_index(be_w.std_lib.key, cap.delta, cap.digests, program.files.view_of(), program.names, req, cmd, app) else { assert false; return }
         let chg = Set.new<str>()
-        let fb = blood.drive_core.QueryFallback.NoFallback
+        let fb = luce.drive_core.QueryFallback.NoFallback
         let decls: Vec<V2Decl> = []
         let sites = ImportSites {}
         let sf = qv2_source_map(program, cap.digests)
@@ -1258,18 +1258,18 @@ pub fn via_helper<T: std.Marker>(x: T) -> u64 {
         if sites.reuse is .Some((ck, _)) && decls.len() == 0u64 {
             decls = lsp_catalog_user_decls(req.cache_dir, sites.reuse_slot, ck, program.files.view_of(), up_paths, up_pkgs) ?? []
         }
-        let pin = blood.query.PinnedCheckout.open(owner.clone())?
+        let pin = luce.query.PinnedCheckout.open(owner.clone())?
         let prep = Qv2Prepared { pin: move pin, request: req, lib: QueryStd { frozen: true }, decls: move decls, sites: move sites, root: app.clone(), branch: "main", captured_paths: [], captured_digests: [], dirty: true, checkout: .None }
         let read = k2_read_open_with(move prep, .Some(owner.clone()), K2Open.Lazy, false)?
         let uri_map: Map<str, str> = Map.new()
-        uri_map.insert("src/main.blood", uri.clone())
-        lsp_index_from_read(mut be_w, mut owner, mut read, uri_map, ["src/main.blood"], up_pkgs, true)?
+        uri_map.insert("src/main.luce", uri.clone())
+        lsp_index_from_read(mut be_w, mut owner, mut read, uri_map, ["src/main.luce"], up_pkgs, true)?
         assert !read.defs.any(|d| d.loaded && (d.name.label == "unused_sentinel" || d.name.label == "UnusedBox" || d.name.label == "UnusedBox.unused_method" || d.name.label == "Counter.len" || d.name.label == "internal_helper"))
         assert read.defs.any(|d| d.loaded && d.name.label == "Counter.next")
         assert read.defs.any(|d| d.loaded && d.name.label == "StepIter")
         assert read.defs.any(|d| d.loaded && d.name.label == "HelperIter")
         assert read.defs.any(|d| d.loaded && d.name.label == "Score")
-        assert be_w.uri_by_rel.len() == 1 && be_w.uri_by_rel.contains_str("src/main.blood")
+        assert be_w.uri_by_rel.len() == 1 && be_w.uri_by_rel.contains_str("src/main.luce")
         lt_assert_sparse_expr_targets(be_w)
 
         // 2a. Structural arity-erased equivalence (no `fallback_wide`): `u.only_unit()` resolves
@@ -1320,9 +1320,9 @@ pub fn broken(b: MyBox) -> u64 {
         let app_w = "$dir/app_wide"
         let db_w = "$dir/db_wide"
         std.os.mkdir_all("$app_w/src")?
-        lt_put("$app_w/package.blood", "Package { name: \"app\" }\n")?
-        lt_put("$app_w/src/main.blood", wide_src)?
-        let w_uri = blood.lsp.path_to_uri("$app_w/src/main.blood")?
+        lt_put("$app_w/package.luce", "Package { name: \"app\" }\n")?
+        lt_put("$app_w/src/main.luce", wide_src)?
+        let w_uri = luce.lsp.path_to_uri("$app_w/src/main.luce")?
         let be_wide = lsp_backend_new(LspBackendConfig { root: app_w.clone(), db: db_w.clone(), std_store: .Some(sysroot.clone()), identity: id.clone() })
         defer lsp_backend_close(mut be_wide)
         let ok_w_std: Option<bool> = try { lsp_ensure_std(mut be_wide, mut disk)?; true }
@@ -1347,8 +1347,8 @@ pub fn broken(b: MyBox) -> u64 {
         let .Some(w_edits) = be_wide.std_lib.overlay(mut disk, app_w, w_std_cache, cmd, mut w_owner, w_cap.delta, w_workers, w_prog.names, mut w_decls, mut w_sites) else { assert false; return }
         let w_prefix = move w_sites.library.prefix
         w_sites.library.prefix = .None
-        blood.query.ingest_mounted(mut w_owner, move w_edits, move w_prefix)?
-        let w_pin = blood.query.PinnedCheckout.open(w_owner.clone())?
+        luce.query.ingest_mounted(mut w_owner, move w_edits, move w_prefix)?
+        let w_pin = luce.query.PinnedCheckout.open(w_owner.clone())?
         let w_prep = Qv2Prepared { pin: move w_pin, request: w_req, lib: QueryStd { frozen: true }, decls: move w_decls, sites: move w_sites, root: app_w.clone(), branch: "main", captured_paths: [], captured_digests: [], dirty: true, checkout: .None }
         let w_read = k2_read_open_with(move w_prep, .Some(w_owner.clone()), K2Open.Lazy, false)?
         assert !w_read.defs.any(|d| d.name.label == "unused_sentinel")
@@ -1356,15 +1356,15 @@ pub fn broken(b: MyBox) -> u64 {
             if w_read.defs[i].name.label == "broken" { break i }
         } else { assert false; return }
         k2_need(mut w_read, [broken_row])?
-        let pinned_sentinel = blood.DotCandidate {
+        let pinned_sentinel = luce.DotCandidate {
             member: "__unrouted_wide_trigger",
             owner: .Builtin { head: .Bool },
-            target: blood.Hash { a: 999u64, b: 0u64, c: 0u64, d: 0u64 },
+            target: luce.Hash { a: 999u64, b: 0u64, c: 0u64, d: 0u64 },
         }
         w_read.defs[broken_row].dots.push(pinned_sentinel)
         let w_uri_map: Map<str, str> = Map.new()
-        w_uri_map.insert("src/main.blood", w_uri.clone())
-        lsp_index_from_read(mut be_wide, mut w_owner, mut w_read, w_uri_map, ["src/main.blood"], up_pkgs, true)?
+        w_uri_map.insert("src/main.luce", w_uri.clone())
+        lsp_index_from_read(mut be_wide, mut w_owner, mut w_read, w_uri_map, ["src/main.luce"], up_pkgs, true)?
         assert be_wide.std_cache is .Some(_)
         assert w_read.defs.any(|d| d.loaded && d.name.label == "unused_sentinel")
         assert w_read.defs[broken_row].dots.any(|dc| dc.member == "__unrouted_wide_trigger")
@@ -1382,7 +1382,7 @@ pub fn broken(b: MyBox) -> u64 {
         //    surviving defs and allocates new ones under `K2_WRITER`. Verify LSP fails closed to the
         //    full catalog scan and still resolves all `std` dot calls accurately.
         let std_code_v2 = "namespace std;\npub fn aaa_inserted_first() -> u64 { 1 }\npub trait AaaFirstTrait { fn aaa_op(x: Self) -> u64; }\n$std_body"
-        lt_put("$std_src/std/lib.blood", std_code_v2)?
+        lt_put("$std_src/std/lib.luce", std_code_v2)?
         let sysroot_v2 = "$dir/sysroot_v2"
         let built2 = build_query_std_in(mut disk, std_src, sysroot_v2, env)?
         assert built2.code == 0u8
@@ -1392,7 +1392,7 @@ pub fn broken(b: MyBox) -> u64 {
         let inv2 = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }
         // Keep the pre-existing mixed-ID backing store so LSP exercises its full-catalog fallback.
         let saved_snap = bp_save_env(["LUCE_STD_SNAPSHOT"])
-        blood.drive_core.host_setenv("LUCE_STD_SNAPSHOT", "0")
+        luce.drive_core.host_setenv("LUCE_STD_SNAPSHOT", "0")
         let chk2 = {
             defer { bp_restore_env(saved_snap) }
             qv2_run_resident(mut ds2, inv2, app.clone(), mut lib2, id.clone(), mut prof)?
@@ -1430,7 +1430,7 @@ test "lsp dot owner-key decode and collector fail closed on unknown tags" {
     assert k2_scalar_from_code(13u64) is .None
     assert k2_scalar_from_code(999u64) is .None
 
-    match k2_decode_owner_key(k2_owner_nominal(blood_core.DefId { hi: 7u64, lo: 42u64 })) {
+    match k2_decode_owner_key(k2_owner_nominal(luce_core.DefId { hi: 7u64, lo: 42u64 })) {
         .Some(.Nominal { id: got_id }) => assert got_id.hi == 7u64 && got_id.lo == 42u64
         _ => assert false
     }
@@ -1497,51 +1497,51 @@ test "lsp dot owner-key decode and collector fail closed on unknown tags" {
         k2_owner_builtin(.Simd { lane: .U8, width: 16u32 }),
         k2_owner_structural(),
     ]
-    let out: Vec<blood.query.ImplHead> = []
+    let out: Vec<luce.query.ImplHead> = []
     let saw_simd = false
-    assert lsp_collect_owner_key_heads(owners, [blood.query.ImplHead.Wildcard], mut out, mut saw_simd)
+    assert lsp_collect_owner_key_heads(owners, [luce.query.ImplHead.Wildcard], mut out, mut saw_simd)
     assert saw_simd
     assert out.len() == 10u64
-    assert out[0u64] == blood.query.ImplHead.Str
-    assert out[1u64] == blood.query.ImplHead.Slice
-    assert out[2u64] == blood.query.ImplHead.Array
-    assert out[3u64] == blood.query.ImplHead.Slice
-    assert out[4u64] == blood.query.ImplHead.Array
-    assert out[5u64] == blood.query.ImplHead.Buf
-    assert out[6u64] == blood.query.ImplHead.Bool
-    assert out[7u64] == blood.query.ImplHead.Float { bits: 16u8 }
-    assert out[8u64] == blood.query.ImplHead.Bool
-    assert out[9u64] == blood.query.ImplHead.Wildcard
+    assert out[0u64] == luce.query.ImplHead.Str
+    assert out[1u64] == luce.query.ImplHead.Slice
+    assert out[2u64] == luce.query.ImplHead.Array
+    assert out[3u64] == luce.query.ImplHead.Slice
+    assert out[4u64] == luce.query.ImplHead.Array
+    assert out[5u64] == luce.query.ImplHead.Buf
+    assert out[6u64] == luce.query.ImplHead.Bool
+    assert out[7u64] == luce.query.ImplHead.Float { bits: 16u8 }
+    assert out[8u64] == luce.query.ImplHead.Bool
+    assert out[9u64] == luce.query.ImplHead.Wildcard
 
-    let no_simd_out: Vec<blood.query.ImplHead> = []
+    let no_simd_out: Vec<luce.query.ImplHead> = []
     let no_simd_saw = false
     assert lsp_collect_owner_key_heads([k2_owner_builtin(.Text)], [], mut no_simd_out, mut no_simd_saw)
     assert !no_simd_saw
-    assert no_simd_out.len() == 1u64 && no_simd_out[0u64] == blood.query.ImplHead.Str
+    assert no_simd_out.len() == 1u64 && no_simd_out[0u64] == luce.query.ImplHead.Str
 
-    let out_bad_kind: Vec<blood.query.ImplHead> = []
+    let out_bad_kind: Vec<luce.query.ImplHead> = []
     let simd_bad_kind = false
     assert !lsp_collect_owner_key_heads([K2OwnerKey { kind: 9u8, a: 0u64, b: 0u64 }], [], mut out_bad_kind, mut simd_bad_kind)
-    let out_bad_pad: Vec<blood.query.ImplHead> = []
+    let out_bad_pad: Vec<luce.query.ImplHead> = []
     let simd_bad_pad = false
     assert !lsp_collect_owner_key_heads([K2OwnerKey { kind: 2u8, a: 1u64, b: 0u64 }], [], mut out_bad_pad, mut simd_bad_pad)
-    let out_bad_scalar: Vec<blood.query.ImplHead> = []
+    let out_bad_scalar: Vec<luce.query.ImplHead> = []
     let simd_bad_scalar = false
     assert !lsp_collect_owner_key_heads([K2OwnerKey { kind: 6u8, a: 99u64, b: 0u64 }], [], mut out_bad_scalar, mut simd_bad_scalar)
-    let out_simd_overflow: Vec<blood.query.ImplHead> = []
+    let out_simd_overflow: Vec<luce.query.ImplHead> = []
     let simd_overflow = false
     assert !lsp_collect_owner_key_heads([K2OwnerKey { kind: 7u8, a: 1u64, b: std.u32.MAX.to_u64() + 1u64 }], [], mut out_simd_overflow, mut simd_overflow)
-    let out_nominal: Vec<blood.query.ImplHead> = []
+    let out_nominal: Vec<luce.query.ImplHead> = []
     let simd_nominal = false
-    assert !lsp_collect_owner_key_heads([k2_owner_nominal(blood_core.DefId { hi: 1u64, lo: 2u64 })], [], mut out_nominal, mut simd_nominal)
+    assert !lsp_collect_owner_key_heads([k2_owner_nominal(luce_core.DefId { hi: 1u64, lo: 2u64 })], [], mut out_nominal, mut simd_nominal)
 
     for i in 0u64..scalars.len() {
         let s = scalars[i]
-        let s_out: Vec<blood.query.ImplHead> = []
+        let s_out: Vec<luce.query.ImplHead> = []
         let s_simd = false
         assert lsp_collect_owner_key_heads([k2_owner_builtin(.Scalar { kind: s })], [], mut s_out, mut s_simd)
         assert s_out.len() == 1u64 && !s_simd
-        let want: blood.query.ImplHead = match s {
+        let want: luce.query.ImplHead = match s {
             .U8 => .Int { signed: false, bits: 8u8 }
             .U16 => .Int { signed: false, bits: 16u8 }
             .U32 => .Int { signed: false, bits: 32u8 }
@@ -1566,19 +1566,19 @@ test "lsp_backend: unsaved new file publishes type diagnostics on didOpen/didCha
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/repro"
         std.os.mkdir_all(root)?
-        lt_put("$root/package.blood", "Package { name: \"repro\" }\n")?
+        lt_put("$root/package.luce", "Package { name: \"repro\" }\n")?
         let main_disk = "namespace repro\npub fn main() -> u8 { 0 }\npub fn from_main() -> u8 { 7 }\n"
-        lt_put("$root/main.blood", main_disk)?
+        lt_put("$root/main.luce", main_disk)?
         let root_before = lt_tree_snapshot(root)?
 
         let id = k2r_identity()?
         let be = lsp_backend_new(LspBackendConfig { identity: id })
         defer lsp_backend_close(mut be)
-        let root_uri = blood.lsp.path_to_uri(root)?
-        let main_uri = blood.lsp.path_to_uri("$root/main.blood")?
-        let new_uri = blood.lsp.path_to_uri("$root/new.blood")?
-        let sub_uri = blood.lsp.path_to_uri("$root/sub/direct.blood")?
-        let id_rpc = blood.lsp.RpcId.Int { value: 1i64 }
+        let root_uri = luce.lsp.path_to_uri(root)?
+        let main_uri = luce.lsp.path_to_uri("$root/main.luce")?
+        let new_uri = luce.lsp.path_to_uri("$root/new.luce")?
+        let sub_uri = luce.lsp.path_to_uri("$root/sub/direct.luce")?
+        let id_rpc = luce.lsp.RpcId.Int { value: 1i64 }
         let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(root_uri), root_path: .None, encoding: .Utf16 })
 
         // 1. Exact #1425 Helix sequence: didOpen empty unsaved new.luce, then didChange with type error.
@@ -1645,8 +1645,8 @@ test "lsp_backend: unsaved new file publishes type diagnostics on didOpen/didCha
             .Some((_, diags)) => assert diags.len() == 0u64
             .None => assert false
         }
-        assert !be.uri_by_rel.contains_str("new.blood")
-        assert !be.defs_by_path.contains_str("new.blood")
+        assert !be.uri_by_rel.contains_str("new.luce")
+        assert !be.defs_by_path.contains_str("new.luce")
         assert lt_tree_eq(lt_tree_snapshot(root)?.view_of(), root_before.view_of())
     }
 }
@@ -1654,17 +1654,17 @@ test "lsp_backend: unsaved new file publishes type diagnostics on didOpen/didCha
 test "lsp_backend: unsaved new file on warm store with mounted std-store checks against std and keeps store untouched" {
     if std.os.target_os() > 1u8 { return }
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        blood.dev_x64.enable_test_host_override()
+        luce.dev_x64.enable_test_host_override()
         let dir = std.os.temp_dir(sse_tmp(), "b2-lsp-warm-new")?
         defer { lc_chmod_tree("u+w", dir); std.os.remove_all(dir) ?? () }
         let std_src = "$dir/std_src"
         std.os.mkdir_all("$std_src/std")?
-        lt_put("$std_src/workspace.blood", "Workspace { members: [\"std\"] }\n")?
-        lt_put("$std_src/std/package.blood", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/lib.blood\"] }] }\n")?
-        lt_put("$std_src/std/lib.blood", "namespace std;\n/// Doubles a number.\npub fn dbl(x: u64) -> u64 { x + x }\n")?
+        lt_put("$std_src/workspace.luce", "Workspace { members: [\"std\"] }\n")?
+        lt_put("$std_src/std/package.luce", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/lib.luce\"] }] }\n")?
+        lt_put("$std_src/std/lib.luce", "namespace std;\n/// Doubles a number.\npub fn dbl(x: u64) -> u64 { x + x }\n")?
 
-        let disk = blood.drive_core.system_disk()
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 31, b: 43, c: 59, d: 71 }, "")?
+        let disk = luce.drive_core.system_disk()
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 31, b: 43, c: 59, d: 71 }, "")?
         let env = CliEnv { branch: "main", fmt: .Compact, identity: id.clone() }
         let sysroot = "$dir/sysroot"
         assert build_query_std_in(mut disk, std_src, sysroot, env)?.code == 0u8
@@ -1673,13 +1673,13 @@ test "lsp_backend: unsaved new file on warm store with mounted std-store checks 
         let app = "$dir/app"
         let db = "$dir/db"
         std.os.mkdir_all("$app/src")?
-        lt_put("$app/package.blood", "Package { name: \"app\" }\n")?
-        lt_put("$app/src/main.blood", "namespace app;\npub fn main() -> u64 { std.dbl(1) }\n")?
+        lt_put("$app/package.luce", "Package { name: \"app\" }\n")?
+        lt_put("$app/src/main.luce", "namespace app;\npub fn main() -> u64 { std.dbl(1) }\n")?
 
         let ds = daemon_state_new()
         defer daemon_state_close(mut ds)
         let lib = query_std(mut disk, sysroot, id.image)?
-        let prof = blood.drive_core.RunProfile.off()
+        let prof = luce.drive_core.RunProfile.off()
         let inv = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }
         assert qv2_run_resident(mut ds, inv, app, mut lib, id, mut prof)?.code == 0u8
         let db_before = lt_tree_snapshot(db)?
@@ -1687,8 +1687,8 @@ test "lsp_backend: unsaved new file on warm store with mounted std-store checks 
 
         let be = lsp_backend_new(LspBackendConfig { root: app.clone(), db: db.clone(), std_store: .Some(sysroot.clone()), identity: id })
         defer lsp_backend_close(mut be)
-        let new_uri = blood.lsp.path_to_uri("$app/src/new.blood")?
-        let id_rpc = blood.lsp.RpcId.Int { value: 1i64 }
+        let new_uri = luce.lsp.path_to_uri("$app/src/new.luce")?
+        let id_rpc = luce.lsp.RpcId.Int { value: 1i64 }
 
         // Open brand-new unsaved file on warm store calling mounted std with a type mismatch.
         let bad_new = "namespace app;\npub fn bad() -> u64 { std.dbl(\"oops\") }\n"
@@ -1730,24 +1730,24 @@ test "lsp_backend: outside-workspace, untitled, symlink-escape, and non-member u
         let outside = "$dir/outside"
         std.os.mkdir_all("$ws_root/pkg_a/nested")?
         std.os.mkdir_all(outside)?
-        lt_put("$ws_root/workspace.blood", "Workspace { members: [\"pkg_a\"] }\n")?
-        lt_put("$ws_root/pkg_a/package.blood", "Package { name: \"pkg_a\" }\n")?
-        lt_put("$ws_root/pkg_a/nested/package.blood", "Package { name: \"nested\" }\n")?
+        lt_put("$ws_root/workspace.luce", "Workspace { members: [\"pkg_a\"] }\n")?
+        lt_put("$ws_root/pkg_a/package.luce", "Package { name: \"pkg_a\" }\n")?
+        lt_put("$ws_root/pkg_a/nested/package.luce", "Package { name: \"nested\" }\n")?
         let a_src = "namespace pkg_a\npub fn ok() -> u8 { 1 }\n"
-        lt_put("$ws_root/pkg_a/a.blood", a_src)?
+        lt_put("$ws_root/pkg_a/a.luce", a_src)?
         std.sys.Fs.symlink(outside, "$ws_root/link_out")?
 
         let id = k2r_identity()?
         let be = lsp_backend_new(LspBackendConfig { identity: id })
         defer lsp_backend_close(mut be)
-        let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(blood.lsp.path_to_uri(ws_root)?), root_path: .None, encoding: .Utf16 })
+        let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(luce.lsp.path_to_uri(ws_root)?), root_path: .None, encoding: .Utf16 })
 
-        let a_uri = blood.lsp.path_to_uri("$ws_root/pkg_a/a.blood")?
-        let outside_uri = blood.lsp.path_to_uri("$outside/evil.blood")?
-        let link_uri = blood.lsp.path_to_uri("$ws_root/link_out/escaped.blood")?
-        let stray_uri = blood.lsp.path_to_uri("$ws_root/stray.blood")?
-        let nested_uri = blood.lsp.path_to_uri("$ws_root/pkg_a/nested/inner.blood")?
-        let hidden_uri = blood.lsp.path_to_uri("$ws_root/pkg_a/.hidden.blood")?
+        let a_uri = luce.lsp.path_to_uri("$ws_root/pkg_a/a.luce")?
+        let outside_uri = luce.lsp.path_to_uri("$outside/evil.luce")?
+        let link_uri = luce.lsp.path_to_uri("$ws_root/link_out/escaped.luce")?
+        let stray_uri = luce.lsp.path_to_uri("$ws_root/stray.luce")?
+        let nested_uri = luce.lsp.path_to_uri("$ws_root/pkg_a/nested/inner.luce")?
+        let hidden_uri = luce.lsp.path_to_uri("$ws_root/pkg_a/.hidden.luce")?
         let untitled_uri = "untitled:Untitled-1"
 
         // Outside-only open produces no workspace diagnostics and does not index outside code.
@@ -1775,7 +1775,7 @@ test "lsp_backend: outside-workspace, untitled, symlink-escape, and non-member u
         }
 
         // An eligible unsaved file inside pkg_a still gets immediate type diagnostics alongside them.
-        let member_new_uri = blood.lsp.path_to_uri("$ws_root/pkg_a/real_new.blood")?
+        let member_new_uri = luce.lsp.path_to_uri("$ws_root/pkg_a/real_new.luce")?
         let r_member = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(member_new_uri.clone(), 1i64, "namespace pkg_a\npub fn bad_in_pkg() -> u8 { \"wrong\" }\n") })
         match lt_diags_for(r_member, member_new_uri) {
             .Some((_, diags)) => assert diags.len() == 1u64 && diags[0u64].code == .Some("type_mismatch")
@@ -1788,7 +1788,7 @@ test "lsp_backend: outside-workspace, untitled, symlink-escape, and non-member u
     }
 }
 
-test "lsp_backend: overlays never replace cached external dependencies under .blood/pkgs" {
+test "lsp_backend: overlays never replace cached external dependencies under .luce/pkgs" {
     if std.os.target_os() > 1u8 { return }
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         let dir = std.os.temp_dir(sse_tmp(), "b2-lsp-ext-dep")?
@@ -1797,52 +1797,52 @@ test "lsp_backend: overlays never replace cached external dependencies under .bl
         let pkg_cache = "$dir/cache"
         let saved_env = bp_save_env(["LUCE_PKG_CACHE"])
         defer { bp_restore_env(saved_env) }
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", pkg_cache)
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", pkg_cache)
         let dep_hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        let dep_rel = ".blood/pkgs/$dep_hex/src/dep.blood"
-        let dep_cache_file = "$pkg_cache/$dep_hex/src/dep.blood"
+        let dep_rel = ".luce/pkgs/$dep_hex/src/dep.luce"
+        let dep_cache_file = "$pkg_cache/$dep_hex/src/dep.luce"
         std.os.mkdir_all("$root/src")?
         std.os.mkdir_all("$pkg_cache/$dep_hex/src")?
         let local_disk = "namespace app;\npub fn main() -> u8 { 0 }\n"
         let local_ov = "namespace app;\npub fn main() -> u8 { 1 }\n"
         let dep_disk = "namespace dep;\npub fn locked() -> u8 { 7 }\n"
         let dep_tamper = "namespace dep;\npub fn locked() -> u8 { \"tampered\" }\n"
-        lt_put("$root/package.blood", "Package { name: \"app\", src: \"src\" }\n")?
-        lt_put("$root/src/main.blood", local_disk)?
+        lt_put("$root/package.luce", "Package { name: \"app\", src: \"src\" }\n")?
+        lt_put("$root/src/main.luce", local_disk)?
         lt_put(dep_cache_file, dep_disk)?
 
-        let program = blood.drive_core.PkgProgram {
+        let program = luce.drive_core.PkgProgram {
             root: .None,
             files: [
-                blood.drive_core.ManifestFile { path: "src/main.blood", batch: "app", is_test: false },
-                blood.drive_core.ManifestFile { path: dep_rel.clone(), batch: "dep", is_test: false },
+                luce.drive_core.ManifestFile { path: "src/main.luce", batch: "app", is_test: false },
+                luce.drive_core.ManifestFile { path: dep_rel.clone(), batch: "dep", is_test: false },
             ],
             pkgs: [],
         }
         let overlays: Map<str, str> = Map.new()
-        overlays.insert("src/main.blood", local_ov.clone())
+        overlays.insert("src/main.luce", local_ov.clone())
         overlays.insert(dep_rel.clone(), dep_tamper.clone())
-        let disk = blood.drive_core.system_disk()
+        let disk = luce.drive_core.system_disk()
         let stats = StatCacheV3 {}
         let cap = query_v2_capture_with_overlays(mut disk, root, program, overlays, mut stats, false)
         assert cap.faults.len() == 0u64 && cap.delta.ops.len() == 2u64 && cap.digests.len() == 2u64
         match cap.delta.ops[0u64] {
-            .Upsert { unit } => assert unit.path == "src/main.blood" && unit.text == local_ov
+            .Upsert { unit } => assert unit.path == "src/main.luce" && unit.text == local_ov
             _ => assert false
         }
         match cap.delta.ops[1u64] {
             .Upsert { unit } => assert unit.path == dep_rel && unit.text == dep_disk
             _ => assert false
         }
-        assert cap.digests[1u64] == blood.query.as_digest(blood.ingest.source_digest(dep_disk))
+        assert cap.digests[1u64] == luce.query.as_digest(luce.ingest.source_digest(dep_disk))
 
         // Opening a buffer at .luce/pkgs/<hash>/... in LspBackend must not register it as a local overlay.
         let id = k2r_identity()?
         let be = lsp_backend_new(LspBackendConfig { identity: id })
         defer lsp_backend_close(mut be)
-        let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(blood.lsp.path_to_uri(root)?), root_path: .None, encoding: .Utf16 })
-        let dep_uri = blood.lsp.path_to_uri("$root/$dep_rel")?
-        let main_uri = blood.lsp.path_to_uri("$root/src/main.blood")?
+        let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(luce.lsp.path_to_uri(root)?), root_path: .None, encoding: .Utf16 })
+        let dep_uri = luce.lsp.path_to_uri("$root/$dep_rel")?
+        let main_uri = luce.lsp.path_to_uri("$root/src/main.luce")?
         let _ = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(dep_uri.clone(), 1i64, dep_tamper) })
         assert !be.has_indexed
         let r_main = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(main_uri.clone(), 1i64, local_disk) })
@@ -1851,13 +1851,13 @@ test "lsp_backend: overlays never replace cached external dependencies under .bl
             .None => assert false
         }
         assert !be.uri_by_rel.contains_str(dep_rel)
-        let expected_dep_uri = blood.lsp.path_to_uri(dep_cache_file)?
+        let expected_dep_uri = luce.lsp.path_to_uri(dep_cache_file)?
         let redirect_map: Map<str, str> = Map.new()
         redirect_map.insert(dep_rel.clone(), dep_uri.clone())
         assert lsp_uri_for_rel(be, redirect_map, dep_rel) == .Some(expected_dep_uri)
-        assert lsp_uri_for_rel(be, redirect_map, ".blood/pkgs/short/src/dep.blood") is .None
-        assert lsp_uri_for_rel(be, redirect_map, ".blood/pkgs/$dep_hex") is .None
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "$root/cache")
+        assert lsp_uri_for_rel(be, redirect_map, ".luce/pkgs/short/src/dep.luce") is .None
+        assert lsp_uri_for_rel(be, redirect_map, ".luce/pkgs/$dep_hex") is .None
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "$root/cache")
         assert lsp_uri_for_rel(be, redirect_map, dep_rel) is .None
     }
 }
@@ -1871,18 +1871,18 @@ test "lsp_backend: closing last unsaved workspace buffer while untitled and outs
         let outside = "$dir/outside"
         std.os.mkdir_all(root)?
         std.os.mkdir_all(outside)?
-        lt_put("$root/package.blood", "Package { name: \"repro\" }\n")?
-        lt_put("$root/main.blood", "namespace repro\npub fn main() -> u8 { 0 }\n")?
+        lt_put("$root/package.luce", "Package { name: \"repro\" }\n")?
+        lt_put("$root/main.luce", "namespace repro\npub fn main() -> u8 { 0 }\n")?
 
         let id = k2r_identity()?
         let be = lsp_backend_new(LspBackendConfig { identity: id })
         defer lsp_backend_close(mut be)
-        let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(blood.lsp.path_to_uri(root)?), root_path: .None, encoding: .Utf16 })
+        let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(luce.lsp.path_to_uri(root)?), root_path: .None, encoding: .Utf16 })
 
         let untitled_uri = "untitled:Untitled-1"
-        let outside_uri = blood.lsp.path_to_uri("$outside/scratch.blood")?
-        let new_uri = blood.lsp.path_to_uri("$root/new.blood")?
-        let id_rpc = blood.lsp.RpcId.Int { value: 1i64 }
+        let outside_uri = luce.lsp.path_to_uri("$outside/scratch.luce")?
+        let new_uri = luce.lsp.path_to_uri("$root/new.luce")?
+        let id_rpc = luce.lsp.RpcId.Int { value: 1i64 }
 
         // Open non-workspace buffers alongside an unsaved workspace file.
         let _ = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(untitled_uri.clone(), 1i64, "namespace scratch\npub fn u() -> u8 { \"bad\" }\n") })
@@ -1904,7 +1904,7 @@ test "lsp_backend: closing last unsaved workspace buffer while untitled and outs
             _ => assert false
         }
         assert !be.has_indexed && be.defs.len() == 0u64
-        assert !be.uri_by_rel.contains_str("new.blood") && !be.defs_by_path.contains_str("new.blood")
+        assert !be.uri_by_rel.contains_str("new.luce") && !be.defs_by_path.contains_str("new.luce")
         match lsp_backend_handle(mut be, .WorkspaceSymbols { id: id_rpc.clone(), query: "ghost_sym", docs: [], token: 2u64 }) {
             .WorkspaceSymbols { result, .. } => assert result.len() == 0u64
             _ => assert false
@@ -1925,20 +1925,20 @@ test "lsp_backend: normalized URI aliases, dangling final symlink rejection, and
         let outside = "$dir/outside"
         std.os.mkdir_all("$ws/pkg_a/src")?
         std.os.mkdir_all(outside)?
-        lt_put("$ws/workspace.blood", "Workspace { members: [\"pkg_a\"] }\n")?
-        lt_put("$ws/pkg_a/package.blood", "Package { name: \"pkg_a\", src: \"src\" }\n")?
+        lt_put("$ws/workspace.luce", "Workspace { members: [\"pkg_a\"] }\n")?
+        lt_put("$ws/pkg_a/package.luce", "Package { name: \"pkg_a\", src: \"src\" }\n")?
         let main_src = "namespace pkg_a\npub fn main() -> u8 { 0 }\n"
-        lt_put("$ws/pkg_a/src/main.blood", main_src)?
+        lt_put("$ws/pkg_a/src/main.luce", main_src)?
 
         let id = k2r_identity()?
         let be = lsp_backend_new(LspBackendConfig { identity: id })
         defer lsp_backend_close(mut be)
-        let ws_uri = blood.lsp.path_to_uri(ws)?
+        let ws_uri = luce.lsp.path_to_uri(ws)?
         let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(ws_uri.clone()), root_path: .None, encoding: .Utf16 })
-        let id_rpc = blood.lsp.RpcId.Int { value: 1i64 }
+        let id_rpc = luce.lsp.RpcId.Int { value: 1i64 }
 
         // 1. Normalized dot-dot URI alias and percent-encoded URI map cleanly into eligible unsaved files.
-        let alias_uri = "$ws_uri/pkg_a/src/../src/alias_new.blood"
+        let alias_uri = "$ws_uri/pkg_a/src/../src/alias_new.luce"
         let r_alias = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(alias_uri.clone(), 1i64, "namespace pkg_a\npub fn alias_bad() -> u8 { \"wrong\" }\n") })
         match lt_diags_for(r_alias, alias_uri) {
             .Some((_, diags)) => assert diags.len() == 1u64 && diags[0u64].code == .Some("type_mismatch")
@@ -1951,7 +1951,7 @@ test "lsp_backend: normalized URI aliases, dangling final symlink rejection, and
         }
         let _ = lsp_backend_handle(mut be, .DidClose { uri: alias_uri })
 
-        let enc_uri = "$ws_uri/pkg_a/src/%65nc_new.blood"
+        let enc_uri = "$ws_uri/pkg_a/src/%65nc_new.luce"
         let r_enc = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(enc_uri.clone(), 1i64, "namespace pkg_a\npub fn enc_bad() -> u8 { \"wrong\" }\n") })
         match lt_diags_for(r_enc, enc_uri) {
             .Some((_, diags)) => assert diags.len() == 1u64 && diags[0u64].code == .Some("type_mismatch")
@@ -1961,12 +1961,12 @@ test "lsp_backend: normalized URI aliases, dangling final symlink rejection, and
 
         // 2. Final dangling symlink directly inside pkg_a/src (where package membership alone cannot
         // exclude it) is rejected cleanly and never leaks `leaked_link` into defs, symbols, or diags.
-        let main_uri = blood.lsp.path_to_uri("$ws/pkg_a/src/main.blood")?
+        let main_uri = luce.lsp.path_to_uri("$ws/pkg_a/src/main.luce")?
         let _ = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(main_uri.clone(), 1i64, main_src) })
         assert be.has_indexed
-        let dangling_path = "$ws/pkg_a/src/dangling_final.blood"
-        std.sys.Fs.symlink("$outside/missing_target.blood", dangling_path)?
-        let dangling_uri = blood.lsp.path_to_uri(dangling_path)?
+        let dangling_path = "$ws/pkg_a/src/dangling_final.luce"
+        std.sys.Fs.symlink("$outside/missing_target.luce", dangling_path)?
+        let dangling_uri = luce.lsp.path_to_uri(dangling_path)?
         let r_dang = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(dangling_uri.clone(), 1i64, "namespace pkg_a\npub fn leaked_link() -> u8 { \"wrong\" }\n") })
         match r_dang {
             .None => ()
@@ -1976,7 +1976,7 @@ test "lsp_backend: normalized URI aliases, dangling final symlink rejection, and
             _ => assert false
         }
         for d in be.defs { assert d.name != "leaked_link" }
-        assert !be.defs_by_path.contains_str("pkg_a/src/dangling_final.blood")
+        assert !be.defs_by_path.contains_str("pkg_a/src/dangling_final.luce")
         match lsp_backend_handle(mut be, .WorkspaceSymbols { id: id_rpc.clone(), query: "leaked_link", docs: [], token: 9u64 }) {
             .WorkspaceSymbols { result, .. } => assert result.len() == 0u64
             _ => assert false
@@ -1986,8 +1986,8 @@ test "lsp_backend: normalized URI aliases, dangling final symlink rejection, and
         std.sys.Fs.remove(dangling_path)?
 
         // 3. First-save transition: unsaved didOpen -> didChange fix -> write to disk + didSave -> zero duplicate symbols.
-        let save_path = "$ws/pkg_a/src/first_save.blood"
-        let save_uri = blood.lsp.path_to_uri(save_path)?
+        let save_path = "$ws/pkg_a/src/first_save.luce"
+        let save_uri = luce.lsp.path_to_uri(save_path)?
         let r_s1 = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(save_uri.clone(), 1i64, "namespace pkg_a\npub fn saved_fn() -> u8 { \"bad\" }\n") })
         match lt_diags_for(r_s1, save_uri) {
             .Some((_, diags)) => assert diags.len() == 1u64 && diags[0u64].code == .Some("type_mismatch")
@@ -2013,7 +2013,7 @@ test "lsp_backend: normalized URI aliases, dangling final symlink rejection, and
             .WorkspaceSymbols { result, .. } => assert result.len() == 1u64 && result[0u64].location.uri == save_uri
             _ => assert false
         }
-        let saved_rows = be.defs_by_path.get_cloned_str("pkg_a/src/first_save.blood") ?? []
+        let saved_rows = be.defs_by_path.get_cloned_str("pkg_a/src/first_save.luce") ?? []
         assert saved_rows.len() == 1u64
 
         // Post-save unsaved edit still publishes and clears diagnostics immediately without saving again.
@@ -2050,9 +2050,9 @@ priv fn lt_def_at(
     version: i64,
     src: str,
     byte_offset: u64,
-) -> Option<blood.lsp.Location> needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
+) -> Option<luce.lsp.Location> needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
     let reply = lsp_backend_handle(mut be, .Definition {
-        id: blood.lsp.RpcId.Int { value: 1i64 },
+        id: luce.lsp.RpcId.Int { value: 1i64 },
         doc: lt_doc(uri.clone(), version, src.clone()),
         byte_offset,
         token: 1u64,
@@ -2067,7 +2067,7 @@ priv fn lt_def_at(
 }
 
 priv fn lt_assert_loc_at(
-    loc_opt: Option<blood.lsp.Location>,
+    loc_opt: Option<luce.lsp.Location>,
     want_uri: str,
     target_src: str,
     want_off: u64,
@@ -2078,8 +2078,8 @@ priv fn lt_assert_loc_at(
         return
     }
     assert loc.uri == want_uri
-    let li = blood.lsp.LineIndex.build(target_src)
-    let want_range = blood.lsp.ByteSpan.new(want_off, want_off + want_len).to_range(li, target_src, .Utf8)
+    let li = luce.lsp.LineIndex.build(target_src)
+    let want_range = luce.lsp.ByteSpan.new(want_off, want_off + want_len).to_range(li, target_src, .Utf8)
     assert loc.range == want_range
 }
 
@@ -2091,8 +2091,8 @@ test "lsp_backend: go-to-definition resolves explicit signature types, generics,
         let root = "$dir/app"
         std.os.mkdir_all("$root/src")?
         std.os.mkdir_all("$root/std")?
-        lt_put("$root/workspace.blood", "Workspace { members: [\"std\", \".\"] }\n")?
-        lt_put("$root/std/package.blood", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/lib.blood\"] }] }\n")?
+        lt_put("$root/workspace.luce", "Workspace { members: [\"std\", \".\"] }\n")?
+        lt_put("$root/std/package.luce", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/lib.luce\"] }] }\n")?
         let std_src = std.text.join([
             "namespace std;",
             "",
@@ -2100,8 +2100,8 @@ test "lsp_backend: go-to-definition resolves explicit signature types, generics,
             "pub struct Vec<T> { item: T }",
             "",
         ], "\n")
-        lt_put("$root/std/lib.blood", std_src)?
-        lt_put("$root/package.blood", "Package { name: \"demo\" }\n")?
+        lt_put("$root/std/lib.luce", std_src)?
+        lt_put("$root/package.luce", "Package { name: \"demo\" }\n")?
 
         let types_src = std.text.join([
             "namespace demo;",
@@ -2114,7 +2114,7 @@ test "lsp_backend: go-to-definition resolves explicit signature types, generics,
             "pub fn use_priv(s: SiblingPriv) -> u8 { s.v }",
             "",
         ], "\n")
-        lt_put("$root/src/types.blood", types_src)?
+        lt_put("$root/src/types.luce", types_src)?
 
         let main_src = std.text.join([
             "namespace demo;",
@@ -2151,12 +2151,12 @@ test "lsp_backend: go-to-definition resolves explicit signature types, generics,
             "}",
             "",
         ], "\n")
-        lt_put("$root/src/main.blood", main_src)?
+        lt_put("$root/src/main.luce", main_src)?
 
-        let root_uri = blood.lsp.path_to_uri(root)?
-        let main_uri = blood.lsp.path_to_uri("$root/src/main.blood")?
-        let types_uri = blood.lsp.path_to_uri("$root/src/types.blood")?
-        let std_uri = blood.lsp.path_to_uri("$root/std/lib.blood")?
+        let root_uri = luce.lsp.path_to_uri(root)?
+        let main_uri = luce.lsp.path_to_uri("$root/src/main.luce")?
+        let types_uri = luce.lsp.path_to_uri("$root/src/types.luce")?
+        let std_uri = luce.lsp.path_to_uri("$root/std/lib.luce")?
         let be = lsp_backend_new(LspBackendConfig { identity: k2r_identity()? })
         defer lsp_backend_close(mut be)
         let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(root_uri), root_path: .None, encoding: .Utf8 })
@@ -2242,11 +2242,11 @@ test "lsp_backend: go-to-definition resolves qualified dependency package types 
         std.os.mkdir_all("$root/src")?
         std.os.mkdir_all("$root/dep/src")?
         std.os.mkdir_all("$root/std")?
-        lt_put("$root/workspace.blood", "Workspace { members: [\"std\", \".\", \"dep\"] }\n")?
-        lt_put("$root/std/package.blood", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/lib.blood\"] }] }\n")?
-        lt_put("$root/std/lib.blood", "namespace std;\n\npub enum Option<T> { Some(T), None }\n")?
-        lt_put("$root/package.blood", "Package { name: \"app\", deps: [Dep { name: \"dep\" }] }\n")?
-        lt_put("$root/dep/package.blood", "Package { name: \"dep\" }\n")?
+        lt_put("$root/workspace.luce", "Workspace { members: [\"std\", \".\", \"dep\"] }\n")?
+        lt_put("$root/std/package.luce", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/lib.luce\"] }] }\n")?
+        lt_put("$root/std/lib.luce", "namespace std;\n\npub enum Option<T> { Some(T), None }\n")?
+        lt_put("$root/package.luce", "Package { name: \"app\", deps: [Dep { name: \"dep\" }] }\n")?
+        lt_put("$root/dep/package.luce", "Package { name: \"dep\" }\n")?
 
         let dep_lib = std.text.join([
             "namespace dep;",
@@ -2256,7 +2256,7 @@ test "lsp_backend: go-to-definition resolves qualified dependency package types 
             "pub fn make_req() -> Request { Request { code: 200u8 } }",
             "",
         ], "\n")
-        lt_put("$root/dep/src/lib.blood", dep_lib)?
+        lt_put("$root/dep/src/lib.luce", dep_lib)?
 
         let dep_sub = std.text.join([
             "namespace dep.sub;",
@@ -2264,7 +2264,7 @@ test "lsp_backend: go-to-definition resolves qualified dependency package types 
             "pub struct Meta { pub id: u8 }",
             "",
         ], "\n")
-        lt_put("$root/dep/src/sub.blood", dep_sub)?
+        lt_put("$root/dep/src/sub.luce", dep_sub)?
 
         let main_src = std.text.join([
             "namespace app;",
@@ -2286,12 +2286,12 @@ test "lsp_backend: go-to-definition resolves qualified dependency package types 
             "}",
             "",
         ], "\n")
-        lt_put("$root/src/main.blood", main_src)?
+        lt_put("$root/src/main.luce", main_src)?
 
-        let root_uri = blood.lsp.path_to_uri(root)?
-        let main_uri = blood.lsp.path_to_uri("$root/src/main.blood")?
-        let dep_lib_uri = blood.lsp.path_to_uri("$root/dep/src/lib.blood")?
-        let dep_sub_uri = blood.lsp.path_to_uri("$root/dep/src/sub.blood")?
+        let root_uri = luce.lsp.path_to_uri(root)?
+        let main_uri = luce.lsp.path_to_uri("$root/src/main.luce")?
+        let dep_lib_uri = luce.lsp.path_to_uri("$root/dep/src/lib.luce")?
+        let dep_sub_uri = luce.lsp.path_to_uri("$root/dep/src/sub.luce")?
 
         let be = lsp_backend_new(LspBackendConfig { identity: k2r_identity()? })
         defer lsp_backend_close(mut be)
@@ -2333,7 +2333,7 @@ test "lsp_backend: go-to-definition resolves parameters, local bindings, pattern
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         std.os.mkdir_all("$root/src")?
-        lt_put("$root/package.blood", "Package { name: \"demo\" }\n")?
+        lt_put("$root/package.luce", "Package { name: \"demo\" }\n")?
 
         let main_src = std.text.join([
             "namespace demo;",
@@ -2398,10 +2398,10 @@ test "lsp_backend: go-to-definition resolves parameters, local bindings, pattern
             "}",
             "",
         ], "\n")
-        lt_put("$root/src/main.blood", main_src)?
+        lt_put("$root/src/main.luce", main_src)?
 
-        let root_uri = blood.lsp.path_to_uri(root)?
-        let main_uri = blood.lsp.path_to_uri("$root/src/main.blood")?
+        let root_uri = luce.lsp.path_to_uri(root)?
+        let main_uri = luce.lsp.path_to_uri("$root/src/main.luce")?
         let be = lsp_backend_new(LspBackendConfig { identity: k2r_identity()? })
         defer lsp_backend_close(mut be)
         let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(root_uri), root_path: .None, encoding: .Utf8 })
@@ -2518,13 +2518,13 @@ test "lsp_backend: go-to-definition for signature types and locals across unsave
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         std.os.mkdir_all("$root/src")?
-        lt_put("$root/package.blood", "Package { name: \"demo\" }\n")?
+        lt_put("$root/package.luce", "Package { name: \"demo\" }\n")?
 
         let v1_src = "namespace demo;\n\npub fn main() -> u8 { 1u8 }\n"
-        lt_put("$root/src/main.blood", v1_src)?
+        lt_put("$root/src/main.luce", v1_src)?
 
-        let root_uri = blood.lsp.path_to_uri(root)?
-        let main_uri = blood.lsp.path_to_uri("$root/src/main.blood")?
+        let root_uri = luce.lsp.path_to_uri(root)?
+        let main_uri = luce.lsp.path_to_uri("$root/src/main.luce")?
         let be = lsp_backend_new(LspBackendConfig { identity: k2r_identity()? })
         defer lsp_backend_close(mut be)
         let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(root_uri), root_path: .None, encoding: .Utf8 })
@@ -2614,9 +2614,9 @@ test "lsp_backend: qualified lookup ignores sibling priv items and resolves publ
         let root = "$dir/ws"
         std.os.mkdir_all("$root/src")?
         std.os.mkdir_all("$root/dep/src")?
-        lt_put("$root/workspace.blood", "Workspace { members: [\".\", \"dep\"] }\n")?
-        lt_put("$root/package.blood", "Package { name: \"app\", deps: [Dep { name: \"dep\" }] }\n")?
-        lt_put("$root/dep/package.blood", "Package { name: \"dep\" }\n")?
+        lt_put("$root/workspace.luce", "Workspace { members: [\".\", \"dep\"] }\n")?
+        lt_put("$root/package.luce", "Package { name: \"app\", deps: [Dep { name: \"dep\" }] }\n")?
+        lt_put("$root/dep/package.luce", "Package { name: \"dep\" }\n")?
 
         let dep_sub = std.text.join([
             "namespace sub;",
@@ -2624,7 +2624,7 @@ test "lsp_backend: qualified lookup ignores sibling priv items and resolves publ
             "pub struct Tag { pub dep_val: u8 }",
             "",
         ], "\n")
-        lt_put("$root/dep/src/sub.blood", dep_sub)?
+        lt_put("$root/dep/src/sub.luce", dep_sub)?
 
         let app_sub = std.text.join([
             "namespace app.sub;",
@@ -2633,7 +2633,7 @@ test "lsp_backend: qualified lookup ignores sibling priv items and resolves publ
             "pub fn use_local(t: Tag) -> u8 { t.local_val }",
             "",
         ], "\n")
-        lt_put("$root/src/sub.blood", app_sub)?
+        lt_put("$root/src/sub.luce", app_sub)?
 
         let app_sub_peer = std.text.join([
             "namespace app.sub;",
@@ -2641,7 +2641,7 @@ test "lsp_backend: qualified lookup ignores sibling priv items and resolves publ
             "pub fn peer_use(local_t: Tag, dep_t: sub.Tag) -> u8 { local_t.local_val + dep_t.dep_val }",
             "",
         ], "\n")
-        lt_put("$root/src/sub_peer.blood", app_sub_peer)?
+        lt_put("$root/src/sub_peer.luce", app_sub_peer)?
 
         let main_src = std.text.join([
             "namespace app;",
@@ -2649,13 +2649,13 @@ test "lsp_backend: qualified lookup ignores sibling priv items and resolves publ
             "pub fn main(dep_t: sub.Tag) -> u8 { dep_t.dep_val }",
             "",
         ], "\n")
-        lt_put("$root/src/main.blood", main_src)?
+        lt_put("$root/src/main.luce", main_src)?
 
-        let root_uri = blood.lsp.path_to_uri(root)?
-        let main_uri = blood.lsp.path_to_uri("$root/src/main.blood")?
-        let peer_uri = blood.lsp.path_to_uri("$root/src/sub_peer.blood")?
-        let app_sub_uri = blood.lsp.path_to_uri("$root/src/sub.blood")?
-        let dep_sub_uri = blood.lsp.path_to_uri("$root/dep/src/sub.blood")?
+        let root_uri = luce.lsp.path_to_uri(root)?
+        let main_uri = luce.lsp.path_to_uri("$root/src/main.luce")?
+        let peer_uri = luce.lsp.path_to_uri("$root/src/sub_peer.luce")?
+        let app_sub_uri = luce.lsp.path_to_uri("$root/src/sub.luce")?
+        let dep_sub_uri = luce.lsp.path_to_uri("$root/dep/src/sub.luce")?
 
         let be = lsp_backend_new(LspBackendConfig { identity: k2r_identity()? })
         defer lsp_backend_close(mut be)
@@ -2690,7 +2690,7 @@ test "lsp_backend: qualified lookup ignores sibling priv items and resolves publ
         // never from sibling files `src/main.luce` or `src/sub_peer.luce`.
         let r = lsp_type_resolver_new()
         lsp_type_resolver_add(mut r, LspTypeEntry {
-            origin: LspNavOrigin { rel: "dep/src/sub.blood", pkg: "dep" },
+            origin: LspNavOrigin { rel: "dep/src/sub.luce", pkg: "dep" },
             ns: "sub",
             label: "Tag",
             display: "sub.Tag",
@@ -2699,7 +2699,7 @@ test "lsp_backend: qualified lookup ignores sibling priv items and resolves publ
             def_index: 10u64,
         })
         lsp_type_resolver_add(mut r, LspTypeEntry {
-            origin: LspNavOrigin { rel: "src/sub.blood", pkg: "app" },
+            origin: LspNavOrigin { rel: "src/sub.luce", pkg: "app" },
             ns: "app.sub",
             label: "Tag",
             display: "app.sub.Tag",
@@ -2707,9 +2707,9 @@ test "lsp_backend: qualified lookup ignores sibling priv items and resolves publ
             is_private: true,
             def_index: 20u64,
         })
-        let o_main = LspNavOrigin { rel: "src/main.blood", pkg: "app" }
-        let o_peer = LspNavOrigin { rel: "src/sub_peer.blood", pkg: "app" }
-        let o_decl = LspNavOrigin { rel: "src/sub.blood", pkg: "app" }
+        let o_main = LspNavOrigin { rel: "src/main.luce", pkg: "app" }
+        let o_peer = LspNavOrigin { rel: "src/sub_peer.luce", pkg: "app" }
+        let o_decl = LspNavOrigin { rel: "src/sub.luce", pkg: "app" }
         assert lsp_type_resolver_resolve(r, o_main, "app", "sub.Tag") == .Some(10u64)
         assert lsp_type_resolver_resolve(r, o_main, "app", "app.sub.Tag") is .None
         assert lsp_type_resolver_resolve(r, o_peer, "app.sub", "Tag") == .Some(20u64)
@@ -2727,7 +2727,7 @@ test "lsp_backend: go-to-definition resolves locals past 300 sequential let stat
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         std.os.mkdir_all("$root/src")?
-        lt_put("$root/package.blood", "Package { name: \"demo\" }\n")?
+        lt_put("$root/package.luce", "Package { name: \"demo\" }\n")?
 
         let lines: Vec<str> = [
             "namespace demo;",
@@ -2743,10 +2743,10 @@ test "lsp_backend: go-to-definition resolves locals past 300 sequential let stat
         lines.push("}")
         lines.push("")
         let main_src = std.text.join(lines, "\n")
-        lt_put("$root/src/main.blood", main_src)?
+        lt_put("$root/src/main.luce", main_src)?
 
-        let root_uri = blood.lsp.path_to_uri(root)?
-        let main_uri = blood.lsp.path_to_uri("$root/src/main.blood")?
+        let root_uri = luce.lsp.path_to_uri(root)?
+        let main_uri = luce.lsp.path_to_uri("$root/src/main.luce")?
         let be = lsp_backend_new(LspBackendConfig { identity: k2r_identity()? })
         defer lsp_backend_close(mut be)
         let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(root_uri), root_path: .None, encoding: .Utf8 })
@@ -2780,13 +2780,13 @@ priv fn lt_assert_pat_nav(
     want: Option<u64>,
 ) {
     let ctx = LspNavCtx {
-        origin: LspNavOrigin { rel: "src/main.blood", pkg: "demo" },
+        origin: LspNavOrigin { rel: "src/main.luce", pkg: "demo" },
         raw: std.bytes.of_str(spelling),
         resolver: r.clone(),
         self_target,
         self_path: self_path.clone(),
     }
-    lsp_nav_emit_pat_path(mut ctx, "demo", spelling, blood.TextSpan { lo: 0, hi: spelling.len().to_u32() })
+    lsp_nav_emit_pat_path(mut ctx, "demo", spelling, luce.TextSpan { lo: 0, hi: spelling.len().to_u32() })
     match want {
         .Some(def_index) => assert ctx.out.len() == 1 && ctx.out[0].target == .Def { def_index }
         .None => assert ctx.out.len() == 0
@@ -2800,7 +2800,7 @@ test "lsp nav: Self.Variant patterns resolve to enclosing enum in impl" {
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         std.os.mkdir_all("$root/src")?
-        lt_put("$root/package.blood", "Package { name: \"demo\" }\n")?
+        lt_put("$root/package.luce", "Package { name: \"demo\" }\n")?
         let main_src = std.text.join([
             "namespace demo;",
             "",
@@ -2818,10 +2818,10 @@ test "lsp nav: Self.Variant patterns resolve to enclosing enum in impl" {
             "}",
             "",
         ], "\n")
-        lt_put("$root/src/main.blood", main_src)?
+        lt_put("$root/src/main.luce", main_src)?
 
-        let root_uri = blood.lsp.path_to_uri(root)?
-        let main_uri = blood.lsp.path_to_uri("$root/src/main.blood")?
+        let root_uri = luce.lsp.path_to_uri(root)?
+        let main_uri = luce.lsp.path_to_uri("$root/src/main.luce")?
         let be = lsp_backend_new(LspBackendConfig { identity: k2r_identity()? })
         defer lsp_backend_close(mut be)
         let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(root_uri), root_path: .None, encoding: .Utf8 })
@@ -2837,7 +2837,7 @@ test "lsp nav: Self.Variant patterns resolve to enclosing enum in impl" {
 
         let r = lsp_type_resolver_new()
         lsp_type_resolver_add(mut r, LspTypeEntry {
-            origin: LspNavOrigin { rel: "src/main.blood", pkg: "demo" },
+            origin: LspNavOrigin { rel: "src/main.luce", pkg: "demo" },
             ns: "demo",
             label: "Door",
             display: "demo.Door",
@@ -2846,7 +2846,7 @@ test "lsp nav: Self.Variant patterns resolve to enclosing enum in impl" {
             def_index: 7,
         })
         lsp_type_resolver_add(mut r, LspTypeEntry {
-            origin: LspNavOrigin { rel: "src/main.blood", pkg: "demo" },
+            origin: LspNavOrigin { rel: "src/main.luce", pkg: "demo" },
             ns: "demo",
             label: "Door.Payload",
             display: "demo.Door.Payload",
@@ -2855,7 +2855,7 @@ test "lsp nav: Self.Variant patterns resolve to enclosing enum in impl" {
             def_index: 10,
         })
         lsp_type_resolver_add(mut r, LspTypeEntry {
-            origin: LspNavOrigin { rel: "src/main.blood", pkg: "demo" },
+            origin: LspNavOrigin { rel: "src/main.luce", pkg: "demo" },
             ns: "demo",
             label: "Box",
             display: "demo.Box",
@@ -2864,7 +2864,7 @@ test "lsp nav: Self.Variant patterns resolve to enclosing enum in impl" {
             def_index: 8,
         })
         lsp_type_resolver_add(mut r, LspTypeEntry {
-            origin: LspNavOrigin { rel: "src/main.blood", pkg: "demo" },
+            origin: LspNavOrigin { rel: "src/main.luce", pkg: "demo" },
             ns: "demo",
             label: "URL",
             display: "demo.URL",
@@ -2883,22 +2883,22 @@ test "lsp nav: Self.Variant patterns resolve to enclosing enum in impl" {
         lt_assert_pat_nav(r, .Some(7), .None, "Self.Open", .None)
         lt_assert_pat_nav(r, .Some(7), .Some("Door"), "Selfish", .None)
         let ctx_self_only = LspNavCtx {
-            origin: LspNavOrigin { rel: "src/main.blood", pkg: "demo" },
+            origin: LspNavOrigin { rel: "src/main.luce", pkg: "demo" },
             raw: std.bytes.of_str("Self"),
             resolver: r.clone(),
             self_target: .Some(7),
             self_path: .None,
         }
-        lsp_nav_emit_type_path(mut ctx_self_only, "demo", "Self", blood.TextSpan { lo: 0, hi: 4 })
+        lsp_nav_emit_type_path(mut ctx_self_only, "demo", "Self", luce.TextSpan { lo: 0, hi: 4 })
         assert ctx_self_only.out.len() == 1 && ctx_self_only.out[0].target == .Def { def_index: 7 }
         let ctx_type_no_sub = LspNavCtx {
-            origin: LspNavOrigin { rel: "src/main.blood", pkg: "demo" },
+            origin: LspNavOrigin { rel: "src/main.luce", pkg: "demo" },
             raw: std.bytes.of_str("Self.Open"),
             resolver: r.clone(),
             self_target: .Some(7),
             self_path: .Some("Door"),
         }
-        lsp_nav_emit_type_path(mut ctx_type_no_sub, "demo", "Self.Open", blood.TextSpan { lo: 0, hi: 9 })
+        lsp_nav_emit_type_path(mut ctx_type_no_sub, "demo", "Self.Open", luce.TextSpan { lo: 0, hi: 9 })
         assert ctx_type_no_sub.out.len() == 0
 
         lt_assert_pat_nav(r, .Some(7), .Some("Door"), "Self.Payload", .Some(10))
@@ -2920,7 +2920,7 @@ test "lsp nav: Self.Variant patterns resolve to enclosing enum in impl" {
             "}",
             "",
         ], "\n")
-        let companion_nav = lsp_build_doc_nav(LspNavOrigin { rel: "src/main.blood", pkg: "demo" }, companion_src, r)
+        let companion_nav = lsp_build_doc_nav(LspNavOrigin { rel: "src/main.luce", pkg: "demo" }, companion_src, r)
         let companion_self = lt_find_byte(companion_src, "id(d: Self)") + 6
         assert lsp_doc_nav_lookup(companion_nav, companion_self) is .Some(companion_span) && companion_span.target == .Def { def_index: 7 }
         let companion_open_head = lt_find_byte(companion_src, "Self.Open { n }")
@@ -2956,7 +2956,7 @@ test "lsp nav: Self.Variant patterns resolve to enclosing enum in impl" {
             "}",
             "",
         ], "\n")
-        let payload_nav = lsp_build_doc_nav(LspNavOrigin { rel: "src/main.blood", pkg: "demo" }, payload_src, r)
+        let payload_nav = lsp_build_doc_nav(LspNavOrigin { rel: "src/main.luce", pkg: "demo" }, payload_src, r)
         let payload_head = lt_find_byte(payload_src, "Self.Payload { n }")
         let payload_member = payload_head + 5
         assert lsp_doc_nav_lookup(payload_nav, payload_head) is .Some(payload_span) && payload_span.target == .Def { def_index: 10 }
@@ -2968,7 +2968,7 @@ test "lsp nav: Self.Variant patterns resolve to enclosing enum in impl" {
 
         let r_raw = r.clone()
         lsp_type_resolver_add(mut r_raw, LspTypeEntry {
-            origin: LspNavOrigin { rel: "src/main.blood", pkg: "demo" },
+            origin: LspNavOrigin { rel: "src/main.luce", pkg: "demo" },
             ns: "demo",
             label: "Self.Payload",
             display: "demo.Self.Payload",
@@ -2995,7 +2995,7 @@ test "lsp nav: Self.Variant patterns resolve to enclosing enum in impl" {
             "}",
             "",
         ], "\n")
-        let raw_self_nav = lsp_build_doc_nav(LspNavOrigin { rel: "src/main.blood", pkg: "demo" }, raw_self_src, r_raw)
+        let raw_self_nav = lsp_build_doc_nav(LspNavOrigin { rel: "src/main.luce", pkg: "demo" }, raw_self_src, r_raw)
         let raw_take_head = lt_find_byte(raw_self_src, "take_raw(p: r#Self.Payload)") + 12
         let raw_take_member = raw_take_head + 7
         assert lsp_doc_nav_lookup(raw_self_nav, raw_take_head) is .Some(raw_take_span) && raw_take_span.target == .Def { def_index: 11 }
@@ -3011,7 +3011,7 @@ test "lsp nav: Self.Variant patterns resolve to enclosing enum in impl" {
 
         let r_kind = r.clone()
         lsp_type_resolver_add(mut r_kind, LspTypeEntry {
-            origin: LspNavOrigin { rel: "src/main.blood", pkg: "demo" },
+            origin: LspNavOrigin { rel: "src/main.luce", pkg: "demo" },
             ns: "demo",
             label: "Door.Kind",
             display: "demo.Door.Kind",
@@ -3043,7 +3043,7 @@ test "lsp nav: Self.Variant patterns resolve to enclosing enum in impl" {
             "}",
             "",
         ], "\n")
-        let kind_nav = lsp_build_doc_nav(LspNavOrigin { rel: "src/main.blood", pkg: "demo" }, kind_src, r_kind)
+        let kind_nav = lsp_build_doc_nav(LspNavOrigin { rel: "src/main.luce", pkg: "demo" }, kind_src, r_kind)
         let kind_fn_head = lt_find_byte(kind_src, "Self.Kind.Open => 9,")
         assert lsp_doc_nav_lookup(kind_nav, kind_fn_head) is .None
         assert lsp_doc_nav_lookup(kind_nav, kind_fn_head + 5) is .None
@@ -3071,7 +3071,7 @@ test "lsp nav: Self.Variant patterns resolve to enclosing enum in impl" {
             "}",
             "",
         ], "\n")
-        let view_nav = lsp_build_doc_nav(LspNavOrigin { rel: "src/main.blood", pkg: "demo" }, view_src, r)
+        let view_nav = lsp_build_doc_nav(LspNavOrigin { rel: "src/main.luce", pkg: "demo" }, view_src, r)
         let view_self = lt_find_byte(view_src, "f(d: Self)") + 5
         assert lsp_doc_nav_lookup(view_nav, view_self) is .Some(view_span) && view_span.target == .Def { def_index: 7 }
         let view_open_head = lt_find_byte(view_src, "Self.Open { n }")
@@ -3088,7 +3088,7 @@ test "lsp nav: let-pattern without else treats bare unit struct as type test" {
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         std.os.mkdir_all("$root/src")?
-        lt_put("$root/package.blood", "Package { name: \"demo\" }\n")?
+        lt_put("$root/package.luce", "Package { name: \"demo\" }\n")?
         let main_src = std.text.join([
             "namespace demo;",
             "",
@@ -3101,10 +3101,10 @@ test "lsp nav: let-pattern without else treats bare unit struct as type test" {
             "}",
             "",
         ], "\n")
-        lt_put("$root/src/main.blood", main_src)?
+        lt_put("$root/src/main.luce", main_src)?
 
-        let root_uri = blood.lsp.path_to_uri(root)?
-        let main_uri = blood.lsp.path_to_uri("$root/src/main.blood")?
+        let root_uri = luce.lsp.path_to_uri(root)?
+        let main_uri = luce.lsp.path_to_uri("$root/src/main.luce")?
         let be = lsp_backend_new(LspBackendConfig { identity: k2r_identity()? })
         defer lsp_backend_close(mut be)
         let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(root_uri), root_path: .None, encoding: .Utf8 })
@@ -3125,7 +3125,7 @@ test "lsp nav: layer op sees later layer let state binding" {
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         std.os.mkdir_all("$root/src")?
-        lt_put("$root/package.blood", "Package { name: \"demo\" }\n")?
+        lt_put("$root/package.luce", "Package { name: \"demo\" }\n")?
         let main_src = std.text.join([
             "namespace demo;",
             "",
@@ -3137,10 +3137,10 @@ test "lsp nav: layer op sees later layer let state binding" {
             "}",
             "",
         ], "\n")
-        lt_put("$root/src/main.blood", main_src)?
+        lt_put("$root/src/main.luce", main_src)?
 
-        let root_uri = blood.lsp.path_to_uri(root)?
-        let main_uri = blood.lsp.path_to_uri("$root/src/main.blood")?
+        let root_uri = luce.lsp.path_to_uri(root)?
+        let main_uri = luce.lsp.path_to_uri("$root/src/main.luce")?
         let be = lsp_backend_new(LspBackendConfig { identity: k2r_identity()? })
         defer lsp_backend_close(mut be)
         let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(root_uri), root_path: .None, encoding: .Utf8 })
@@ -3159,7 +3159,7 @@ test "lsp nav: impl and derived-impl headers resolve Self and guard blanket type
         defer { std.os.remove_all(dir) ?? () }
         let root = "$dir/app"
         std.os.mkdir_all("$root/src")?
-        lt_put("$root/package.blood", "Package { name: \"demo\" }\n")?
+        lt_put("$root/package.luce", "Package { name: \"demo\" }\n")?
         let main_src = std.text.join([
             "namespace demo;",
             "",
@@ -3182,10 +3182,10 @@ test "lsp nav: impl and derived-impl headers resolve Self and guard blanket type
             "}",
             "",
         ], "\n")
-        lt_put("$root/src/main.blood", main_src)?
+        lt_put("$root/src/main.luce", main_src)?
 
-        let root_uri = blood.lsp.path_to_uri(root)?
-        let main_uri = blood.lsp.path_to_uri("$root/src/main.blood")?
+        let root_uri = luce.lsp.path_to_uri(root)?
+        let main_uri = luce.lsp.path_to_uri("$root/src/main.luce")?
         let be = lsp_backend_new(LspBackendConfig { identity: k2r_identity()? })
         defer lsp_backend_close(mut be)
         let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(root_uri), root_path: .None, encoding: .Utf8 })
@@ -3225,7 +3225,7 @@ test "lsp nav: impl and derived-impl headers resolve Self and guard blanket type
         ], "\n")
         let fr = lsp_type_resolver_new()
         lsp_type_resolver_add(mut fr, LspTypeEntry {
-            origin: LspNavOrigin { rel: "src/fallback.blood", pkg: "demo" },
+            origin: LspNavOrigin { rel: "src/fallback.luce", pkg: "demo" },
             ns: "demo",
             label: "Fallback",
             display: "demo.Fallback",
@@ -3234,7 +3234,7 @@ test "lsp nav: impl and derived-impl headers resolve Self and guard blanket type
             def_index: 9,
         })
         lsp_type_resolver_add(mut fr, LspTypeEntry {
-            origin: LspNavOrigin { rel: "src/fallback.blood", pkg: "demo" },
+            origin: LspNavOrigin { rel: "src/fallback.luce", pkg: "demo" },
             ns: "demo",
             label: "Wrap",
             display: "demo.Wrap",
@@ -3242,7 +3242,7 @@ test "lsp nav: impl and derived-impl headers resolve Self and guard blanket type
             is_private: true,
             def_index: 10,
         })
-        let fallback_nav = lsp_build_doc_nav(LspNavOrigin { rel: "src/fallback.blood", pkg: "demo" }, fallback_src, fr)
+        let fallback_nav = lsp_build_doc_nav(LspNavOrigin { rel: "src/fallback.luce", pkg: "demo" }, fallback_src, fr)
         let fallback_for_wrap = lt_find_byte(fallback_src, "for Wrap<Self>") + 4
         let fallback_wrap_self = lt_find_byte(fallback_src, "Wrap<Self>") + 5
         assert lsp_doc_nav_lookup(fallback_nav, fallback_for_wrap) is .Some(wrap_span) && wrap_span.target == .Def { def_index: 10 }
@@ -3272,9 +3272,9 @@ priv fn lt_hover_at(
     version: i64,
     src: str,
     byte_offset: u64,
-) -> Option<blood.lsp.Hover> needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
+) -> Option<luce.lsp.Hover> needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
     let reply = lsp_backend_handle(mut be, .Hover {
-        id: blood.lsp.RpcId.Int { value: 1 },
+        id: luce.lsp.RpcId.Int { value: 1 },
         doc: lt_doc(uri.clone(), version, src.clone()),
         byte_offset,
         token: 1,
@@ -3288,7 +3288,7 @@ priv fn lt_hover_at(
     }
 }
 
-priv fn lt_assert_clean_diags(rep: blood.lsp.LspReply, uri: str) {
+priv fn lt_assert_clean_diags(rep: luce.lsp.LspReply, uri: str) {
     match lt_diags_for(rep, uri) {
         .Some((_, diags)) => {
             assert std.text.join([d.message.clone() for d in diags], " | ") == ""
@@ -3300,26 +3300,26 @@ priv fn lt_assert_clean_diags(rep: blood.lsp.LspReply, uri: str) {
 priv fn lt_open_implicit_fixture(
     tag: str,
     lib_src: str,
-    identity: blood.emit.BinaryIdentity,
+    identity: luce.emit.BinaryIdentity,
 ) -> LtImplicitFixture
     needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process }
-    fails { std.os.Errno, std.sys.IoError, blood.lsp.UriError }
+    fails { std.os.Errno, std.sys.IoError, luce.lsp.UriError }
 {
     let dir = std.os.temp_dir(sse_tmp(), tag)?
     let root = "$dir/app"
     std.os.mkdir_all("$root/src")?
     std.os.mkdir_all("$root/std")?
     std.os.mkdir_all("$root/dep/src")?
-    lt_put("$root/workspace.blood", "Workspace { members: [\"std\", \".\", \"dep\"] }\n")?
+    lt_put("$root/workspace.luce", "Workspace { members: [\"std\", \".\", \"dep\"] }\n")?
     let std_pkg = std.text.join([
         "Package {",
         "    name: \"std\"",
         "    trust: .Std",
-        "    batches: [Batch { name: \"std\", include: [\"std/lib.blood\"] }]",
+        "    batches: [Batch { name: \"std\", include: [\"std/lib.luce\"] }]",
         "}",
         "",
     ], "\n")
-    lt_put("$root/std/package.blood", std_pkg)?
+    lt_put("$root/std/package.luce", std_pkg)?
     let std_src = std.text.join([
         "namespace std",
         "",
@@ -3338,9 +3338,9 @@ priv fn lt_open_implicit_fixture(
         "pub fn std.text.echo_view(s: view str) -> view str { s }",
         "",
     ], "\n")
-    lt_put("$root/std/lib.blood", std_src)?
-    lt_put("$root/package.blood", "Package { name: \"repro\", deps: [Dep { name: \"dep\" }] }\n")?
-    lt_put("$root/dep/package.blood", "Package { name: \"dep\" }\n")?
+    lt_put("$root/std/lib.luce", std_src)?
+    lt_put("$root/package.luce", "Package { name: \"repro\", deps: [Dep { name: \"dep\" }] }\n")?
+    lt_put("$root/dep/package.luce", "Package { name: \"dep\" }\n")?
 
     let dep_src = std.text.join([
         "namespace dep",
@@ -3354,7 +3354,7 @@ priv fn lt_open_implicit_fixture(
         "pub fn make_pkg_role() -> PkgRole { PkgRole.Host }",
         "",
     ], "\n")
-    lt_put("$root/dep/src/lib.blood", dep_src)?
+    lt_put("$root/dep/src/lib.luce", dep_src)?
 
     let role_src = std.text.join([
         "namespace repro",
@@ -3403,7 +3403,7 @@ priv fn lt_open_implicit_fixture(
         "pub enum ErrKind { Bad }",
         "",
     ], "\n")
-    lt_put("$root/src/role.blood", role_src)?
+    lt_put("$root/src/role.luce", role_src)?
 
     let deep_src = std.text.join([
         "namespace deep",
@@ -3416,7 +3416,7 @@ priv fn lt_open_implicit_fixture(
         "}",
         "",
     ], "\n")
-    lt_put("$root/src/deep.blood", deep_src)?
+    lt_put("$root/src/deep.luce", deep_src)?
 
     let mid_src = std.text.join([
         "namespace mid",
@@ -3424,7 +3424,7 @@ priv fn lt_open_implicit_fixture(
         "pub fn make_remote() -> deep.Remote { deep.Remote.Ping }",
         "",
     ], "\n")
-    lt_put("$root/src/mid.blood", mid_src)?
+    lt_put("$root/src/mid.luce", mid_src)?
 
     let hop_src = std.text.join([
         "namespace hop",
@@ -3459,16 +3459,16 @@ priv fn lt_open_implicit_fixture(
         "}",
         "",
     ], "\n")
-    lt_put("$root/src/hop.blood", hop_src)?
-    lt_put("$root/src/lib.blood", lib_src)?
+    lt_put("$root/src/hop.luce", hop_src)?
+    lt_put("$root/src/lib.luce", lib_src)?
 
-    let root_uri = blood.lsp.path_to_uri(root)?
-    let std_uri = blood.lsp.path_to_uri("$root/std/lib.blood")?
-    let lib_uri = blood.lsp.path_to_uri("$root/src/lib.blood")?
-    let role_uri = blood.lsp.path_to_uri("$root/src/role.blood")?
-    let deep_uri = blood.lsp.path_to_uri("$root/src/deep.blood")?
-    let dep_uri = blood.lsp.path_to_uri("$root/dep/src/lib.blood")?
-    let hop_uri = blood.lsp.path_to_uri("$root/src/hop.blood")?
+    let root_uri = luce.lsp.path_to_uri(root)?
+    let std_uri = luce.lsp.path_to_uri("$root/std/lib.luce")?
+    let lib_uri = luce.lsp.path_to_uri("$root/src/lib.luce")?
+    let role_uri = luce.lsp.path_to_uri("$root/src/role.luce")?
+    let deep_uri = luce.lsp.path_to_uri("$root/src/deep.luce")?
+    let dep_uri = luce.lsp.path_to_uri("$root/dep/src/lib.luce")?
+    let hop_uri = luce.lsp.path_to_uri("$root/src/hop.luce")?
     let be = lsp_backend_new(LspBackendConfig { identity: identity.clone() })
     let _ = lsp_backend_handle(
         mut be,
@@ -4019,35 +4019,35 @@ test "lsp_backend: expr_targets lives on LspBackend, prunes empty maps, and clea
     // 64-bit LP64/LLP64 ceiling (matches compiler/codegen/hot_sizes_tests.luce).
     assert std.mem.size_of<LspDefInfo>() <= 248
     provide { std.sys.LuceOs } {
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 9, b: 8, c: 7, d: 6 }, "")?
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 9, b: 8, c: 7, d: 6 }, "")?
         let be = lsp_backend_new(LspBackendConfig { identity: id })
         defer lsp_backend_close(mut be)
-        let span = blood.lsp.ByteSpan.new(0, 10)
-        let sel = blood.lsp.ByteSpan.new(0, 1)
-        let caller_id = blood_core.DefId { hi: 1, lo: 1 }
-        let target_id = blood_core.DefId { hi: 1, lo: 2 }
+        let span = luce.lsp.ByteSpan.new(0, 10)
+        let sel = luce.lsp.ByteSpan.new(0, 1)
+        let caller_id = luce_core.DefId { hi: 1, lo: 1 }
+        let target_id = luce_core.DefId { hi: 1, lo: 2 }
         be.defs = [
             LspDefInfo {
                 id: caller_id, def_index: 0, name: "caller", display: "demo.caller",
-                path: "src/lib.blood", tag: "fn", is_upstream_std: false, has_span: true,
+                path: "src/lib.luce", tag: "fn", is_upstream_std: false, has_span: true,
                 sig: "fn caller()", doc: "", span, selection_span: sel,
             },
             LspDefInfo {
                 id: target_id, def_index: 1, name: "Role", display: "demo.Role",
-                path: "src/role.blood", tag: "enum", is_upstream_std: false, has_span: true,
+                path: "src/role.luce", tag: "enum", is_upstream_std: false, has_span: true,
                 sig: "enum Role", doc: "", span, selection_span: sel,
             },
         ]
-        let def_id_to_idx: Map<blood_core.DefId, u64> = Map.new()
+        let def_id_to_idx: Map<luce_core.DefId, u64> = Map.new()
         def_id_to_idx.insert(caller_id, 0)
         def_id_to_idx.insert(target_id, 1)
 
         let wants: Map<u32, LspImplicitWant> = Map.new()
         wants.insert(3, LspImplicitWant { variant: "Leader", kind: .DotCall })
-        let hit = blood.lsp.LookupHit {
+        let hit = luce.lsp.LookupHit {
             def_index: 0,
             expr_id: .Some(3),
-            span: blood.lsp.ByteSpan.new(4, 9),
+            span: luce.lsp.ByteSpan.new(4, 9),
         }
 
         // Removal-only pass leaves no empty inner map behind.
@@ -4093,7 +4093,7 @@ test "lsp_backend: initialize resolves external workspace store read-only and re
         let root = "$dir/app"
         let cache = "$dir/cache"
         std.os.mkdir_all(root)?
-        lt_put("$root/package.blood", "Package { name: \"app\" }\n")?
+        lt_put("$root/package.luce", "Package { name: \"app\" }\n")?
         let id = k2r_identity()?
 
         // Absent slot stays empty without creating cache dirs or `.luce`.
@@ -4101,10 +4101,10 @@ test "lsp_backend: initialize resolves external workspace store read-only and re
         lsp_handle_initialize(mut be_absent, .None, .Some(root.clone()), .Utf16)
         assert be_absent.cfg.db == ""
         assert (try std.os.lstat(cache)).is_err()
-        assert !blood.drive_core.has_dot_blood_entry(root)
+        assert !luce.drive_core.has_dot_luce_entry(root)
 
         // Existing slot is selected (and `--slot` selects its own slot).
-        let ws = blood.drive_core.WorkspaceStore.resolve(root, .Some("editor"), .ReadWrite, .Some(cache.clone()))?
+        let ws = luce.drive_core.WorkspaceStore.resolve(root, .Some("editor"), .ReadWrite, .Some(cache.clone()))?
         let be_hit = lsp_backend_new(LspBackendConfig { slot: .Some("editor"), cache_root: .Some(cache.clone()), identity: id.clone() })
         lsp_handle_initialize(mut be_hit, .None, .Some(root.clone()), .Utf16)
         assert be_hit.cfg.db == ws.store_dir

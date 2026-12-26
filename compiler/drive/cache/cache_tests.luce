@@ -1,6 +1,6 @@
 /// Tests for host cache pruning (`cli_cache.luce`), `luce cache prune` CLI parsing,
 /// and `S-11` `k2-reach/query` `cache.lock` locking (`test_plan_k2_evidence.luce`).
-namespace blood.drive;
+namespace luce.drive;
 
 priv const HC_HEX_1: str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 priv const HC_HEX_2: str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
@@ -31,7 +31,7 @@ priv fn hc_test_touch(path: str, stamp: str) needs { std.sys.Process } fails { s
 
 priv fn hc_test_k2_key(label: str) -> str {
     let raw = std.bytes.of_str(label)
-    std.text.to_hex(blood_core.packed(blood_core.digest("b2.test.k2-std", raw.view_of())))
+    std.text.to_hex(luce_core.packed(luce_core.digest("b2.test.k2-std", raw.view_of())))
 }
 
 priv fn hc_test_prune_roots(roots: view Vec<HostCacheRoot>, max_bytes: u64, grace_ns: i64, now_ns: i64, dry_run: bool, lock_target: Option<(str, str)>, non_blocking_lock: bool, cooldown_ns: i64) -> HostCachePruneReport needs { std.sys.LuceOs, std.sys.Fs } fails { HostCacheError } {
@@ -89,14 +89,14 @@ test "host_cache_validate_root_for and allowlists reject dangerous paths and str
         "src", ".", "..", "objs/sub", "/home/alice", "/home/alice/", "/xdg/alice",
         "/tmp", "/tmp/", "/var/tmp", "/private", "/private/tmp", "/private/var", "/private/var/tmp", "/private/var/home", "/var/home",
         "/var/folders/xx/T", "/srv/temp", "/srv/tmp",
-        "/work/proj/.blood", "/work/proj/.blood/objs", "/work/proj/.BLOOD/k2-std",
+        "/work/proj/.luce", "/work/proj/.luce/objs", "/work/proj/.LUCE/k2-std",
         "C:", "C:\\cache\\objs", "\\\\server\\share", "//server/share/objs",
     ]
     for p in bad_posix.view_of() {
         assert host_cache_validate_root_for(p, posix) is Option.None
     }
-    assert host_cache_validate_root_for("/var/cache/blood-objs/", posix) is Option.Some("/var/cache/blood-objs")
-    assert host_cache_validate_root_for("/home/alice/.cache/blood/objs", posix) is Option.Some("/home/alice/.cache/blood/objs")
+    assert host_cache_validate_root_for("/var/cache/luce-objs/", posix) is Option.Some("/var/cache/luce-objs")
+    assert host_cache_validate_root_for("/home/alice/.cache/luce/objs", posix) is Option.Some("/home/alice/.cache/luce/objs")
 
     let win = HostCacheEnv {
         flavor: std.path.PathFlavor.Windows,
@@ -110,13 +110,13 @@ test "host_cache_validate_root_for and allowlists reject dangerous paths and str
         "", "C:", "C:\\", "C:/", "C:rel", "\\rooted", "/rooted", "src",
         "\\\\server\\share", "\\\\server\\share\\objs", "//server/share/objs",
         "\\\\?\\C:\\cache\\objs", "\\\\.\\pipe\\x",
-        "C:\\cache\\.", "C:\\cache\\..", "C:\\cache\\..\\objs", "C:\\proj\\.blood\\objs",
+        "C:\\cache\\.", "C:\\cache\\..", "C:\\cache\\..\\objs", "C:\\proj\\.luce\\objs",
         "C:\\Users\\alice", "C:\\Users\\alice\\AppData\\Local", "C:\\Users\\alice\\AppData\\Local\\Temp", "D:\\Tmp",
     ]
     for p in bad_win.view_of() {
         assert host_cache_validate_root_for(p, win) is Option.None
     }
-    assert host_cache_validate_root_for("C:\\Users\\alice\\AppData\\Local\\blood\\cache\\objs\\", win) is Option.Some { .. }
+    assert host_cache_validate_root_for("C:\\Users\\alice\\AppData\\Local\\luce\\cache\\objs\\", win) is Option.Some { .. }
 
     // Entry-name allowlists (strictly lowercase hex).
     assert host_cache_objs_entry_ok("o${HC_HEX_1}.o")
@@ -124,7 +124,7 @@ test "host_cache_validate_root_for and allowlists reject dangerous paths and str
     assert host_cache_objs_entry_ok("o${HC_HEX_1}.pgo")
     let bad_objs: Vec<str> = [
         "old.o", "o${HC_HEX_1}.obj", "x${HC_HEX_1}.o", "o${HC_HEX_1}.o.tmp.123.1",
-        ".o${HC_HEX_1}.o.blood-tmp-1", "tbin-${HC_HEX_1}.bin", "tmp-123-4", "thinlto",
+        ".o${HC_HEX_1}.o.luce-tmp-1", "tbin-${HC_HEX_1}.bin", "tmp-123-4", "thinlto",
         "active.lock", "o0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef.o",
         "o${HC_HEX_1}", "o${HC_HEX_1}.oo",
         "c${HC_HEX_1}.pgo", "o${HC_HEX_1}.pgo.tmp", "o${HC_HEX_1}.pg",
@@ -132,13 +132,13 @@ test "host_cache_validate_root_for and allowlists reject dangerous paths and str
     ]
     for n in bad_objs.view_of() { assert !host_cache_objs_entry_ok(n) }
 
-    let k2_zero = std.text.to_hex(blood_core.packed(blood_core.ContentDigest.zero()))
+    let k2_zero = std.text.to_hex(luce_core.packed(luce_core.ContentDigest.zero()))
     assert k2_zero == "00000000" && host_cache_k2_std_entry_ok(k2_zero)
-    let k2_max = std.text.to_hex(blood_core.packed(blood_core.ContentDigest { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }))
+    let k2_max = std.text.to_hex(luce_core.packed(luce_core.ContentDigest { a: std.u64.MAX, b: std.u64.MAX, c: std.u64.MAX, d: std.u64.MAX }))
     assert k2_max.len() == 80u64 && host_cache_k2_std_entry_ok(k2_max)
     let real_raw = std.bytes.of_str("sample-std-bundle")
-    let real_d = blood_core.digest("b2.drive.k2-std-key.v1", real_raw.view_of())
-    let real_k2 = std.text.to_hex(blood_core.packed(real_d))
+    let real_d = luce_core.digest("b2.drive.k2-std-key.v1", real_raw.view_of())
+    let real_k2 = std.text.to_hex(luce_core.packed(real_d))
     assert std_bundle("/cache", real_d) == "/cache/k2-std/${real_k2}"
     assert real_k2.len() >= 8u64 && real_k2.len() <= 80u64 && host_cache_k2_std_entry_ok(real_k2)
     let saw_wide: bool = false
@@ -166,12 +166,12 @@ test "host_cache_roots_for_env: matches emit/xdg defaults, deduplicates, and iso
     }
     let def = host_cache_roots_for_env(xdg_env, true)
     assert def == [
-        HostCacheRoot { path: "/custom/xdg/blood/objs", allow_objs: true },
-        HostCacheRoot { path: "/custom/xdg/blood/objs/object_receipt", allow_obj_receipts: true },
-        HostCacheRoot { path: "/custom/xdg/blood/objs/thinlto", allow_thinlto: true },
-        HostCacheRoot { path: "/custom/xdg/blood/k2-std", allow_k2_std: true },
-        HostCacheRoot { path: "/custom/xdg/blood/v1/pkgs", allow_pkgs: true },
-        HostCacheRoot { path: "/custom/xdg/blood/v1/pkgs/git", allow_pkg_git: true },
+        HostCacheRoot { path: "/custom/xdg/luce/objs", allow_objs: true },
+        HostCacheRoot { path: "/custom/xdg/luce/objs/object_receipt", allow_obj_receipts: true },
+        HostCacheRoot { path: "/custom/xdg/luce/objs/thinlto", allow_thinlto: true },
+        HostCacheRoot { path: "/custom/xdg/luce/k2-std", allow_k2_std: true },
+        HostCacheRoot { path: "/custom/xdg/luce/v1/pkgs", allow_pkgs: true },
+        HostCacheRoot { path: "/custom/xdg/luce/v1/pkgs/git", allow_pkg_git: true },
     ]
 
     // External overrides are included when include_overrides=true and excluded for auto-prune (false).
@@ -185,15 +185,15 @@ test "host_cache_roots_for_env: matches emit/xdg defaults, deduplicates, and iso
         HostCacheRoot { path: "/var/shared", allow_objs: true },
         HostCacheRoot { path: "/var/shared/object_receipt", allow_obj_receipts: true },
         HostCacheRoot { path: "/var/shared/thinlto", allow_thinlto: true },
-        HostCacheRoot { path: "/custom/xdg/blood/k2-std", allow_k2_std: true },
-        HostCacheRoot { path: "/custom/xdg/blood/v1/pkgs", allow_pkgs: true },
-        HostCacheRoot { path: "/custom/xdg/blood/v1/pkgs/git", allow_pkg_git: true },
+        HostCacheRoot { path: "/custom/xdg/luce/k2-std", allow_k2_std: true },
+        HostCacheRoot { path: "/custom/xdg/luce/v1/pkgs", allow_pkgs: true },
+        HostCacheRoot { path: "/custom/xdg/luce/v1/pkgs/git", allow_pkg_git: true },
     ]
     let auto = host_cache_roots_for_env(ov_env, false)
     assert auto == [
-        HostCacheRoot { path: "/custom/xdg/blood/k2-std", allow_k2_std: true },
-        HostCacheRoot { path: "/custom/xdg/blood/v1/pkgs", allow_pkgs: true },
-        HostCacheRoot { path: "/custom/xdg/blood/v1/pkgs/git", allow_pkg_git: true },
+        HostCacheRoot { path: "/custom/xdg/luce/k2-std", allow_k2_std: true },
+        HostCacheRoot { path: "/custom/xdg/luce/v1/pkgs", allow_pkgs: true },
+        HostCacheRoot { path: "/custom/xdg/luce/v1/pkgs/git", allow_pkg_git: true },
     ]
     let padded_ov = HostCacheEnv {
         home: "/home/alice",
@@ -206,21 +206,21 @@ test "host_cache_roots_for_env: matches emit/xdg defaults, deduplicates, and iso
     let dup_env = HostCacheEnv {
         home: alice_home.clone(),
         xdg_cache_home: "/custom/xdg",
-        obj_cache: "/custom/xdg/blood/k2-std/",
+        obj_cache: "/custom/xdg/luce/k2-std/",
     }
     assert host_cache_roots_for_env(dup_env, true) == [
-        HostCacheRoot { path: "/custom/xdg/blood/k2-std", allow_objs: true, allow_k2_std: true },
-        HostCacheRoot { path: "/custom/xdg/blood/k2-std/object_receipt", allow_obj_receipts: true },
-        HostCacheRoot { path: "/custom/xdg/blood/k2-std/thinlto", allow_thinlto: true },
-        HostCacheRoot { path: "/custom/xdg/blood/v1/pkgs", allow_pkgs: true },
-        HostCacheRoot { path: "/custom/xdg/blood/v1/pkgs/git", allow_pkg_git: true },
+        HostCacheRoot { path: "/custom/xdg/luce/k2-std", allow_objs: true, allow_k2_std: true },
+        HostCacheRoot { path: "/custom/xdg/luce/k2-std/object_receipt", allow_obj_receipts: true },
+        HostCacheRoot { path: "/custom/xdg/luce/k2-std/thinlto", allow_thinlto: true },
+        HostCacheRoot { path: "/custom/xdg/luce/v1/pkgs", allow_pkgs: true },
+        HostCacheRoot { path: "/custom/xdg/luce/v1/pkgs/git", allow_pkg_git: true },
     ]
 
     // Opt-outs (trimmed exact lowercase 0/off/none) and dangerous override values are dropped cleanly.
     let only_xdg: Vec<HostCacheRoot> = [
-        HostCacheRoot { path: "/home/alice/.cache/blood/k2-std", allow_k2_std: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/v1/pkgs", allow_pkgs: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/v1/pkgs/git", allow_pkg_git: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/k2-std", allow_k2_std: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/v1/pkgs", allow_pkgs: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/v1/pkgs/git", allow_pkg_git: true },
     ]
     assert host_cache_roots_for_env(HostCacheEnv { home: alice_home.clone(), obj_cache: "0" }, true) == only_xdg
     assert host_cache_roots_for_env(HostCacheEnv { home: alice_home.clone(), obj_cache: "none" }, true) == only_xdg
@@ -239,15 +239,15 @@ test "host_cache_roots_for_env: matches emit/xdg defaults, deduplicates, and iso
     assert host_cache_roots_for_env(HostCacheEnv {}, true).len() == 0u64
 
     // LUCE_CACHE_DIR overrides HOME for all default roots; relative values yield no roots.
-    assert host_cache_roots_for_env(HostCacheEnv { cache_dir: "/custom/blood", home: "/home/alice" }, true) == [
-        HostCacheRoot { path: "/custom/blood/objs", allow_objs: true },
-        HostCacheRoot { path: "/custom/blood/objs/object_receipt", allow_obj_receipts: true },
-        HostCacheRoot { path: "/custom/blood/objs/thinlto", allow_thinlto: true },
-        HostCacheRoot { path: "/custom/blood/k2-std", allow_k2_std: true },
-        HostCacheRoot { path: "/custom/blood/v1/pkgs", allow_pkgs: true },
-        HostCacheRoot { path: "/custom/blood/v1/pkgs/git", allow_pkg_git: true },
+    assert host_cache_roots_for_env(HostCacheEnv { cache_dir: "/custom/luce", home: "/home/alice" }, true) == [
+        HostCacheRoot { path: "/custom/luce/objs", allow_objs: true },
+        HostCacheRoot { path: "/custom/luce/objs/object_receipt", allow_obj_receipts: true },
+        HostCacheRoot { path: "/custom/luce/objs/thinlto", allow_thinlto: true },
+        HostCacheRoot { path: "/custom/luce/k2-std", allow_k2_std: true },
+        HostCacheRoot { path: "/custom/luce/v1/pkgs", allow_pkgs: true },
+        HostCacheRoot { path: "/custom/luce/v1/pkgs/git", allow_pkg_git: true },
     ]
-    assert host_cache_roots_for_env(HostCacheEnv { cache_dir: "rel/blood", home: "/home/alice" }, true).len() == 0
+    assert host_cache_roots_for_env(HostCacheEnv { cache_dir: "rel/luce", home: "/home/alice" }, true).len() == 0
 
     // Windows: all default roots share LOCALAPPDATA\luce\cache.
     let win_env = HostCacheEnv {
@@ -256,12 +256,12 @@ test "host_cache_roots_for_env: matches emit/xdg defaults, deduplicates, and iso
     }
     let wroots = host_cache_roots_for_env(win_env, true)
     assert wroots.len() == 6u64
-    assert wroots[0u64].allow_objs && wroots[0u64].path == "${win_env.local_app_data}\\blood\\cache\\objs"
-    assert wroots[1u64].allow_obj_receipts && wroots[1u64].path == "${win_env.local_app_data}\\blood\\cache\\objs\\object_receipt"
-    assert wroots[2u64].allow_thinlto && wroots[2u64].path == "${win_env.local_app_data}\\blood\\cache\\objs\\thinlto"
-    assert wroots[3].allow_k2_std && wroots[3].path == "C:\\Users\\alice\\AppData\\Local\\blood\\cache\\k2-std"
-    assert wroots[4].allow_pkgs && wroots[4].path == "C:\\Users\\alice\\AppData\\Local\\blood\\cache\\v1\\pkgs"
-    assert wroots[5].allow_pkg_git && wroots[5].path == "C:\\Users\\alice\\AppData\\Local\\blood\\cache\\v1\\pkgs\\git"
+    assert wroots[0u64].allow_objs && wroots[0u64].path == "${win_env.local_app_data}\\luce\\cache\\objs"
+    assert wroots[1u64].allow_obj_receipts && wroots[1u64].path == "${win_env.local_app_data}\\luce\\cache\\objs\\object_receipt"
+    assert wroots[2u64].allow_thinlto && wroots[2u64].path == "${win_env.local_app_data}\\luce\\cache\\objs\\thinlto"
+    assert wroots[3].allow_k2_std && wroots[3].path == "C:\\Users\\alice\\AppData\\Local\\luce\\cache\\k2-std"
+    assert wroots[4].allow_pkgs && wroots[4].path == "C:\\Users\\alice\\AppData\\Local\\luce\\cache\\v1\\pkgs"
+    assert wroots[5].allow_pkg_git && wroots[5].path == "C:\\Users\\alice\\AppData\\Local\\luce\\cache\\v1\\pkgs\\git"
 }
 
 test "host_cache_prune_under: LRU, allowlist, sealed k2-std, nested proof.lock, intermediate symlink, grace, dry-run" {
@@ -597,7 +597,7 @@ test "hc_restore_dir_modes: per-dir rollback, writable root, inode check, symlin
         assert (std.sys.stat_mode(nx_sub_fd.borrow().fstat()?).to_u32() & 511u32) == 360u32
 
         // Failed hc_remove_item_in on a writable K2Std root (0700) still restores widened nested subdirs.
-        if blood.drive_core.dir_cache_euid() != 0u32 {
+        if luce.drive_core.dir_cache_euid() != 0u32 {
             let k2_dir = "$root/k2-fail"
             let k2_name = hc_test_k2_key("writable-root-nested-ro")
             let k2_entry = "$k2_dir/$k2_name"
@@ -627,14 +627,14 @@ test "cli cache prune: parsing, --frozen guard, XDG/HOME roots, LUCE_RT_NOCACHE,
     if std.os.target_os() == 2u8 { return }
     assert verb_store_policy("cache") is StorePolicy.NoStore
     assert !verb_identity("cache")
-    let p_default = parse_args(["cache", "prune"], DRIVE_DEFAULT_DB, blood.diag.RenderFormat.Compact)?
+    let p_default = parse_args(["cache", "prune"], DRIVE_DEFAULT_DB, luce.diag.RenderFormat.Compact)?
     assert p_default.cmd is Command.Cache { req: CacheRequest.Prune { max_gb: Option.None, dry_run: false } }
-    let p_flags = parse_args(["cache", "prune", "--max-gb", "0", "--dry-run"], DRIVE_DEFAULT_DB, blood.diag.RenderFormat.Compact)?
+    let p_flags = parse_args(["cache", "prune", "--max-gb", "0", "--dry-run"], DRIVE_DEFAULT_DB, luce.diag.RenderFormat.Compact)?
     assert p_flags.cmd is Command.Cache { req: CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: true } }
-    let p_bad_sub = try { let _ = parse_args(["cache", "nope"], DRIVE_DEFAULT_DB, blood.diag.RenderFormat.Compact)?; false } catch { CliError.BadOperand { verb: "cache", .. } => true, _ => false }
-    let p_bad_gb = try { let _ = parse_args(["cache", "prune", "--max-gb", "abc"], DRIVE_DEFAULT_DB, blood.diag.RenderFormat.Compact)?; false } catch { CliError.BadOperand { verb: "cache", .. } => true, _ => false }
-    let p_plus_gb = try { let _ = parse_args(["cache", "prune", "--max-gb", "+5"], DRIVE_DEFAULT_DB, blood.diag.RenderFormat.Compact)?; false } catch { CliError.BadOperand { verb: "cache", .. } => true, _ => false }
-    let p_extra = try { let _ = parse_args(["cache", "prune", "extra"], DRIVE_DEFAULT_DB, blood.diag.RenderFormat.Compact)?; false } catch { CliError.ExtraOperand { verb: "cache", .. } => true, _ => false }
+    let p_bad_sub = try { let _ = parse_args(["cache", "nope"], DRIVE_DEFAULT_DB, luce.diag.RenderFormat.Compact)?; false } catch { CliError.BadOperand { verb: "cache", .. } => true, _ => false }
+    let p_bad_gb = try { let _ = parse_args(["cache", "prune", "--max-gb", "abc"], DRIVE_DEFAULT_DB, luce.diag.RenderFormat.Compact)?; false } catch { CliError.BadOperand { verb: "cache", .. } => true, _ => false }
+    let p_plus_gb = try { let _ = parse_args(["cache", "prune", "--max-gb", "+5"], DRIVE_DEFAULT_DB, luce.diag.RenderFormat.Compact)?; false } catch { CliError.BadOperand { verb: "cache", .. } => true, _ => false }
+    let p_extra = try { let _ = parse_args(["cache", "prune", "extra"], DRIVE_DEFAULT_DB, luce.diag.RenderFormat.Compact)?; false } catch { CliError.ExtraOperand { verb: "cache", .. } => true, _ => false }
     assert p_bad_sub && p_bad_gb && p_plus_gb && p_extra
 
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
@@ -646,52 +646,52 @@ test "cli cache prune: parsing, --frozen guard, XDG/HOME roots, LUCE_RT_NOCACHE,
         ])
         defer { bp_restore_env(saved_env) }
         bp_unsetenv("LUCE_CACHE_DIR")
-        blood.drive_core.host_setenv("HOME", "$root/home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "$root/xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
-        blood.drive_core.host_setenv("LUCE_RT_NOCACHE", "1")
+        luce.drive_core.host_setenv("HOME", "$root/home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "$root/xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("LUCE_RT_NOCACHE", "1")
         let cli_k2_key = hc_test_k2_key("cli-bundle")
-        std.sys.Fs.make_dir_all("$root/xdg/blood/objs")?
-        std.sys.Fs.make_dir_all("$root/xdg/blood/k2-std/${cli_k2_key}")?
-        let obj_file = "$root/xdg/blood/objs/o${HC_HEX_1}.o"
-        let k2_file = "$root/xdg/blood/k2-std/${cli_k2_key}/std.pack"
+        std.sys.Fs.make_dir_all("$root/xdg/luce/objs")?
+        std.sys.Fs.make_dir_all("$root/xdg/luce/k2-std/${cli_k2_key}")?
+        let obj_file = "$root/xdg/luce/objs/o${HC_HEX_1}.o"
+        let k2_file = "$root/xdg/luce/k2-std/${cli_k2_key}/std.pack"
         hc_test_write_sized(obj_file.clone(), 512u64, 7u8)?
         hc_test_write_sized(k2_file.clone(), 256u64, 8u8)?
 
         // LUCE_RT_NOCACHE=1 skips auto-prune completely (no .prune.lock created).
-        host_cache_auto_prune_if_under("$root/xdg/blood/k2-std/${cli_k2_key}")
-        assert !(std.sys.Fs.exists("$root/xdg/blood/.prune.lock") ?? true)
-        assert !(std.sys.Fs.exists("$root/home/.cache/blood/.prune.lock") ?? true)
+        host_cache_auto_prune_if_under("$root/xdg/luce/k2-std/${cli_k2_key}")
+        assert !(std.sys.Fs.exists("$root/xdg/luce/.prune.lock") ?? true)
+        assert !(std.sys.Fs.exists("$root/home/.cache/luce/.prune.lock") ?? true)
 
         // External override and non-k2-std sibling under XDG luce/ do not trigger host_cache_auto_prune_if_under.
-        blood.drive_core.host_setenv("LUCE_RT_NOCACHE", "")
+        luce.drive_core.host_setenv("LUCE_RT_NOCACHE", "")
         std.sys.Fs.make_dir_all("$root/ext-objs")?
         host_cache_auto_prune_if_under("$root/ext-objs")
-        host_cache_auto_prune_if_under("$root/xdg/blood/custom")
-        assert !(std.sys.Fs.exists("$root/xdg/blood/.prune.lock") ?? true)
+        host_cache_auto_prune_if_under("$root/xdg/luce/custom")
+        assert !(std.sys.Fs.exists("$root/xdg/luce/.prune.lock") ?? true)
 
         // Clearing LUCE_RT_NOCACHE allows auto-prune on a canonical default root (stamps .prune.lock).
-        host_cache_auto_prune_if_under("$root/xdg/blood/k2-std/${cli_k2_key}")
-        assert std.sys.Fs.exists("$root/xdg/blood/.prune.lock")?
+        host_cache_auto_prune_if_under("$root/xdg/luce/k2-std/${cli_k2_key}")
+        assert std.sys.Fs.exists("$root/xdg/luce/.prune.lock")?
 
         // --frozen refuses mutation, allows --dry-run.
-        let frz = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, true, blood.diag.RenderFormat.Compact)
+        let frz = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, true, luce.diag.RenderFormat.Compact)
         assert frz.code == 2u8 && std.sys.Fs.exists(obj_file.clone())? && std.sys.Fs.exists(k2_file.clone())?
-        let frz_dry = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: true }, true, blood.diag.RenderFormat.Compact)
+        let frz_dry = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: true }, true, luce.diag.RenderFormat.Compact)
         assert frz_dry.code == 0u8 && frz_dry.text.contains("dry-run") && std.sys.Fs.exists(obj_file.clone())?
 
         // LUCE_CACHE_MAX_GB=0 disables pruning cleanly; malformed exits 2 without deleting.
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "0")
-        let dis = exec_cache(CacheRequest.Prune {}, false, blood.diag.RenderFormat.Compact)
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "0")
+        let dis = exec_cache(CacheRequest.Prune {}, false, luce.diag.RenderFormat.Compact)
         assert dis.code == 0u8 && dis.text.contains("disabled") && std.sys.Fs.exists(obj_file.clone())?
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "not-a-number")
-        let bad = exec_cache(CacheRequest.Prune {}, false, blood.diag.RenderFormat.Compact)
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "not-a-number")
+        let bad = exec_cache(CacheRequest.Prune {}, false, luce.diag.RenderFormat.Compact)
         assert bad.code == 2u8 && std.sys.Fs.exists(obj_file.clone())?
 
         // Explicit --max-gb 0 overrides and clears both HOME objs and XDG k2-std entries.
-        let ok = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+        let ok = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
         assert ok.code == 0u8 && ok.text.contains("removed 2 entries")
         assert !(std.sys.Fs.exists(obj_file) ?? true)
         assert !(std.sys.Fs.exists(k2_file) ?? true)
@@ -699,17 +699,17 @@ test "cli cache prune: parsing, --frozen guard, XDG/HOME roots, LUCE_RT_NOCACHE,
         // Override-only prune when default bases are absent still acquires a lock inside the override root.
         let ext_file = "$root/ext-objs/o${HC_HEX_2}.o"
         hc_test_write_sized(ext_file.clone(), 128u64, 3u8)?
-        blood.drive_core.host_setenv("HOME", "$root/no-home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "$root/no-xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "$root/ext-objs")
-        let ext_ok = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+        luce.drive_core.host_setenv("HOME", "$root/no-home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "$root/no-xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "$root/ext-objs")
+        let ext_ok = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
         assert ext_ok.code == 0u8 && ext_ok.text.contains("removed 1 entry")
         assert !(std.sys.Fs.exists(ext_file) ?? true)
         assert std.sys.Fs.exists("$root/ext-objs/.prune.lock")?
 
         // Genuinely absent configured root exits 0 with 0 removed.
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "$root/absent-objs")
-        let abs_ok = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "$root/absent-objs")
+        let abs_ok = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
         assert abs_ok.code == 0u8 && abs_ok.text.contains("removed 0 entries")
 
         // Symlinked root, symlinked intermediate dir, and non-directory root exit 2 without deleting targets.
@@ -717,16 +717,16 @@ test "cli cache prune: parsing, --frozen guard, XDG/HOME roots, LUCE_RT_NOCACHE,
         hc_test_write_sized(keep_file.clone(), 64u64, 9u8)?
         hc_test_cmd("ln", ["-s", "$root/ext-objs", "$root/sym-objs"])?
         hc_test_cmd("ln", ["-s", root.clone(), "$root/sym-parent"])?
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "$root/sym-objs")
-        let sym_cli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "$root/sym-objs")
+        let sym_cli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
         assert sym_cli.code == 2u8 && sym_cli.text.contains("symbolic link")
-        let sym_json = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: true }, false, blood.diag.RenderFormat.Json)
+        let sym_json = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: true }, false, luce.diag.RenderFormat.Json)
         assert sym_json.code == 2u8 && sym_json.text.contains("\"ok\":false") && sym_json.text.contains("symbolic link")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "$root/sym-parent/ext-objs")
-        let mid_cli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "$root/sym-parent/ext-objs")
+        let mid_cli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
         assert mid_cli.code == 2u8 && mid_cli.text.contains("symbolic link")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", keep_file.clone())
-        let file_cli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", keep_file.clone())
+        let file_cli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
         assert file_cli.code == 2u8 && file_cli.text.contains("not a directory")
         assert std.sys.Fs.exists(keep_file)?
 
@@ -738,24 +738,24 @@ test "cli cache prune: parsing, --frozen guard, XDG/HOME roots, LUCE_RT_NOCACHE,
         std.sys.Fs.make_dir_all("$raw_tmp/objs")?
         let raw_obj = "$raw_tmp/objs/o${HC_HEX_5}.o"
         hc_test_write_sized(raw_obj.clone(), 96u64, 4u8)?
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "$raw_tmp/objs")
-        let raw_ok = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "$raw_tmp/objs")
+        let raw_ok = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
         assert raw_ok.code == 0u8 && raw_ok.text.contains("removed 1 entry")
         assert !(std.sys.Fs.exists(raw_obj) ?? true)
 
         hc_test_cmd("ln", ["-s", "$raw_tmp/objs", "$raw_tmp/evil-link"])?
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "$raw_tmp/evil-link")
-        let raw_sym = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "$raw_tmp/evil-link")
+        let raw_sym = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
         assert raw_sym.code == 2u8 && raw_sym.text.contains("symbolic link")
 
         // Auto-prune matches a resolved written path against an unresolved XDG_CACHE_HOME under /tmp.
-        std.sys.Fs.make_dir_all("$raw_tmp/xdg/blood/k2-std/${cli_k2_key}")?
-        let resolved_k2 = std.sys.Fs.resolve("$raw_tmp/xdg/blood/k2-std/${cli_k2_key}")?
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "$raw_tmp/xdg")
+        std.sys.Fs.make_dir_all("$raw_tmp/xdg/luce/k2-std/${cli_k2_key}")?
+        let resolved_k2 = std.sys.Fs.resolve("$raw_tmp/xdg/luce/k2-std/${cli_k2_key}")?
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "$raw_tmp/xdg")
         host_cache_auto_prune_if_under(resolved_k2)
-        assert std.sys.Fs.exists("$raw_tmp/xdg/blood/.prune.lock")?
+        assert std.sys.Fs.exists("$raw_tmp/xdg/luce/.prune.lock")?
 
         // Duplicate and alias-equivalent roots matching lock_dir must claim HC_FD_LOCK at most once
         // so later slots get fresh DirFds and all scan/evict cleanly (instead of reading at EOF).
@@ -812,8 +812,8 @@ test "cli cache prune: parsing, --frozen guard, XDG/HOME roots, LUCE_RT_NOCACHE,
 
         // Explicit hc_prune_configured rejects lexically forbidden overrides with EACCES (without pruning
         // sibling defaults), while auto-prune (include_overrides=false) stays best-effort.
-        let forb_k2 = "$root/forb-xdg/blood/k2-std/${cli_k2_key}/std.pack"
-        std.sys.Fs.make_dir_all("$root/forb-xdg/blood/k2-std/${cli_k2_key}")?
+        let forb_k2 = "$root/forb-xdg/luce/k2-std/${cli_k2_key}/std.pack"
+        std.sys.Fs.make_dir_all("$root/forb-xdg/luce/k2-std/${cli_k2_key}")?
         hc_test_write_sized(forb_k2.clone(), 64u64, 6u8)?
         let forb_tmp_env = HostCacheEnv { home: "$root/no-home", xdg_cache_home: "$root/forb-xdg", obj_cache: "/tmp" }
         let forb_tmp_ctx = hc_ctx_new(move forb_tmp_env)
@@ -833,9 +833,9 @@ test "cli cache prune: parsing, --frozen guard, XDG/HOME roots, LUCE_RT_NOCACHE,
             HostCacheError { path, code, why } => path == "/etc" && code == std.os.EACCES && why == "refused unsafe or forbidden cache root"
         }
         assert forb_etc_err
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "$root/forb-xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "/tmp")
-        let forb_cli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "$root/forb-xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "/tmp")
+        let forb_cli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
         assert forb_cli.code == 2u8 && forb_cli.text.contains("refused unsafe or forbidden cache root") && std.sys.Fs.exists(forb_k2.clone())?
         let auto_forb_env = HostCacheEnv { home: "$root/no-home", xdg_cache_home: "$root/forb-xdg", obj_cache: "/etc" }
         let auto_forb_ctx = hc_ctx_new(move auto_forb_env)
@@ -843,11 +843,11 @@ test "cli cache prune: parsing, --frozen guard, XDG/HOME roots, LUCE_RT_NOCACHE,
         assert auto_forb_rep.removed_entries == 1u64 && !(std.sys.Fs.exists(forb_k2) ?? true)
 
         // hc_resolve_roots_with_ctx probes aliases only on mismatched Posix alias-candidate pairs.
-        let res_ov_env = HostCacheEnv { home: "$raw_tmp/rh", obj_cache: "$raw_tmp_real/rx/blood/objs", xdg_cache_home: "$raw_tmp/rx" }
+        let res_ov_env = HostCacheEnv { home: "$raw_tmp/rh", obj_cache: "$raw_tmp_real/rx/luce/objs", xdg_cache_home: "$raw_tmp/rx" }
         let res_ov_ctx = hc_ctx_new(move res_ov_env)
         let res_ov = hc_resolve_roots_with_ctx(mut res_ov_ctx, false)
         assert res_ov.len() == 6u64 && res_ov[0u64].allow_objs
-        let res_merge_env = HostCacheEnv { home: "$raw_tmp/rh", obj_cache: "$raw_tmp_real/rx/blood/k2-std", xdg_cache_home: "$raw_tmp/rx" }
+        let res_merge_env = HostCacheEnv { home: "$raw_tmp/rh", obj_cache: "$raw_tmp_real/rx/luce/k2-std", xdg_cache_home: "$raw_tmp/rx" }
         let res_merge_ctx = hc_ctx_new(move res_merge_env)
         let res_merge = hc_resolve_roots_with_ctx(mut res_merge_ctx, true)
         assert res_merge.len() == 5u64 && res_merge[0u64].allow_objs && res_merge[0u64].allow_k2_std
@@ -855,7 +855,7 @@ test "cli cache prune: parsing, --frozen guard, XDG/HOME roots, LUCE_RT_NOCACHE,
         let no_probe_ctx = hc_ctx_new(move no_probe_env)
         let _ = hc_resolve_roots_with_ctx(mut no_probe_ctx, false)
         assert no_probe_ctx.alias_tmp == 0u8 && no_probe_ctx.alias_var == 0u8 && no_probe_ctx.alias_home == 0u8
-        let raw_match_env = HostCacheEnv { home: "/home/alice", obj_cache: "/home/alice/.cache/blood/objs" }
+        let raw_match_env = HostCacheEnv { home: "/home/alice", obj_cache: "/home/alice/.cache/luce/objs" }
         let raw_match_ctx = hc_ctx_new(move raw_match_env)
         let _ = hc_resolve_roots_with_ctx(mut raw_match_ctx, false)
         assert raw_match_ctx.alias_tmp == 0u8 && raw_match_ctx.alias_var == 0u8 && raw_match_ctx.alias_home == 0u8
@@ -880,7 +880,7 @@ test "host_cache: OS ancestor aliases, auto-prune match normalization, and path 
     let none = HcSystemAliases {}
     assert hc_apply_system_aliases(std.path.PathFlavor.Posix, "/tmp/x", all) == "/private/tmp/x"
     assert hc_apply_system_aliases(std.path.PathFlavor.Posix, "/var/folders/x", all) == "/private/var/folders/x"
-    assert hc_apply_system_aliases(std.path.PathFlavor.Posix, "/home/u/.cache/blood", all) == "/var/home/u/.cache/blood"
+    assert hc_apply_system_aliases(std.path.PathFlavor.Posix, "/home/u/.cache/luce", all) == "/var/home/u/.cache/luce"
     assert hc_apply_system_aliases(std.path.PathFlavor.Posix, "/tmp2/x", all) == "/tmp2/x"
     assert hc_apply_system_aliases(std.path.PathFlavor.Posix, "/var2/x", all) == "/var2/x"
     assert hc_apply_system_aliases(std.path.PathFlavor.Posix, "/home2/u", all) == "/home2/u"
@@ -902,47 +902,47 @@ test "host_cache: OS ancestor aliases, auto-prune match normalization, and path 
         xdg_cache_home: "/var/folders/xx/xdg",
         home: "/Users/Alice",
     }
-    assert !hc_dir_under_any_default("/private/var/folders/xx/xdg/blood/k2-std/00000000", mac_env, none)
-    assert hc_dir_under_any_default("/private/var/folders/xx/xdg/blood/k2-std/00000000", mac_env, HcSystemAliases { var_private: true })
-    assert !hc_dir_under_any_default("/private/var/folders/xx/xdg/blood/custom", mac_env, all)
+    assert !hc_dir_under_any_default("/private/var/folders/xx/xdg/luce/k2-std/00000000", mac_env, none)
+    assert hc_dir_under_any_default("/private/var/folders/xx/xdg/luce/k2-std/00000000", mac_env, HcSystemAliases { var_private: true })
+    assert !hc_dir_under_any_default("/private/var/folders/xx/xdg/luce/custom", mac_env, all)
     let mac_res_env = HostCacheEnv {
         flavor: std.path.PathFlavor.Posix,
         xdg_cache_home: "/private/var/folders/xx/xdg",
     }
-    assert hc_dir_under_any_default("/var/folders/xx/xdg/blood/k2-std/00000000", mac_res_env, HcSystemAliases { var_private: true })
+    assert hc_dir_under_any_default("/var/folders/xx/xdg/luce/k2-std/00000000", mac_res_env, HcSystemAliases { var_private: true })
     let ostree_env = HostCacheEnv {
         flavor: std.path.PathFlavor.Posix,
         home: "/home/alice",
     }
-    assert !hc_dir_under_any_default("/var/home/alice/.cache/blood/objs", ostree_env, none)
+    assert !hc_dir_under_any_default("/var/home/alice/.cache/luce/objs", ostree_env, none)
     let home_alias = HcSystemAliases { home_var: true }
-    assert hc_dir_under_any_default("/var/home/alice/.cache/blood/objs", ostree_env, home_alias)
+    assert hc_dir_under_any_default("/var/home/alice/.cache/luce/objs", ostree_env, home_alias)
 
     // Alias-equivalent overrides match defaults and merge allow flags consistently with hc_dir_under_any_default.
     let ostree_ov_env = HostCacheEnv {
         flavor: std.path.PathFlavor.Posix,
         home: "/home/alice",
-        obj_cache: "/var/home/alice/.cache/blood/objs",
+        obj_cache: "/var/home/alice/.cache/luce/objs",
     }
     assert hc_roots_for_env_with_aliases(ostree_ov_env, false, none) == [
-        HostCacheRoot { path: "/home/alice/.cache/blood/k2-std", allow_k2_std: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/v1/pkgs", allow_pkgs: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/v1/pkgs/git", allow_pkg_git: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/k2-std", allow_k2_std: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/v1/pkgs", allow_pkgs: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/v1/pkgs/git", allow_pkg_git: true },
     ]
     assert hc_roots_for_env_with_aliases(ostree_ov_env, false, home_alias) == [
-        HostCacheRoot { path: "/var/home/alice/.cache/blood/objs", allow_objs: true },
-        HostCacheRoot { path: "/var/home/alice/.cache/blood/objs/object_receipt", allow_obj_receipts: true },
-        HostCacheRoot { path: "/var/home/alice/.cache/blood/objs/thinlto", allow_thinlto: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/k2-std", allow_k2_std: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/v1/pkgs", allow_pkgs: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/v1/pkgs/git", allow_pkg_git: true },
+        HostCacheRoot { path: "/var/home/alice/.cache/luce/objs", allow_objs: true },
+        HostCacheRoot { path: "/var/home/alice/.cache/luce/objs/object_receipt", allow_obj_receipts: true },
+        HostCacheRoot { path: "/var/home/alice/.cache/luce/objs/thinlto", allow_thinlto: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/k2-std", allow_k2_std: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/v1/pkgs", allow_pkgs: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/v1/pkgs/git", allow_pkg_git: true },
     ]
     let var_alias = HcSystemAliases { var_private: true }
     let mac_ov_env = HostCacheEnv {
         flavor: std.path.PathFlavor.Posix,
         home: "/private/var/folders/xx/home",
         xdg_cache_home: "/private/var/folders/xx/xdg",
-        obj_cache: "/var/folders/xx/xdg/blood/objs",
+        obj_cache: "/var/folders/xx/xdg/luce/objs",
     }
     assert hc_roots_for_env_with_aliases(mac_ov_env, false, none).len() == 3u64
     let mac_ov_roots = hc_roots_for_env_with_aliases(mac_ov_env, false, var_alias)
@@ -953,15 +953,15 @@ test "host_cache: OS ancestor aliases, auto-prune match normalization, and path 
         flavor: std.path.PathFlavor.Posix,
         home: "/home/alice",
         xdg_cache_home: "/tmp/x",
-        obj_cache: "/private/tmp/x/blood/k2-std",
+        obj_cache: "/private/tmp/x/luce/k2-std",
     }
     assert hc_roots_for_env_with_aliases(merge_k2_env, true, none).len() == 6u64
     assert hc_roots_for_env_with_aliases(merge_k2_env, true, tmp_alias) == [
         HostCacheRoot { path: merge_k2_env.obj_cache.clone(), allow_objs: true, allow_k2_std: true },
         HostCacheRoot { path: "${merge_k2_env.obj_cache}/object_receipt", allow_obj_receipts: true },
         HostCacheRoot { path: "${merge_k2_env.obj_cache}/thinlto", allow_thinlto: true },
-        HostCacheRoot { path: "/tmp/x/blood/v1/pkgs", allow_pkgs: true },
-        HostCacheRoot { path: "/tmp/x/blood/v1/pkgs/git", allow_pkg_git: true },
+        HostCacheRoot { path: "/tmp/x/luce/v1/pkgs", allow_pkgs: true },
+        HostCacheRoot { path: "/tmp/x/luce/v1/pkgs/git", allow_pkg_git: true },
     ]
     let ext_alias_env = HostCacheEnv {
         flavor: std.path.PathFlavor.Posix,
@@ -1015,8 +1015,8 @@ test "S-11: k2_reach_clear_selection locks cache.lock nofollow and refuses symli
 
         // k2_reach_finish_selection with keep=false removes corrupt/unowned selection.index under lock.
         hc_test_write_sized("$qdir/selection.index", 8u64, 1u8)?
-        let .Ok(owner) = qv2_open_writer("$root/s", blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH) else { assert false; return }
-        let pin = blood.query.CacheStamp.of(owner)
+        let .Ok(owner) = qv2_open_writer("$root/s", luce.query.IMAGE_WRITER, luce.query.IMAGE_BRANCH) else { assert false; return }
+        let pin = luce.query.CacheStamp.of(owner)
         assert !k2_reach_finish_selection(qdir.clone(), pin, false)
         assert !(std.sys.Fs.exists("$qdir/selection.index") ?? true)
     }
@@ -1256,12 +1256,12 @@ test "host_cache_pkg: entry allowlists, root resolution, Windows paths, and unsa
         "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef",
         "git", "ffi-symbols", "plan.key", ".prune.lock",
         ".git-${HC_HEX_1}", "${HC_HEX_1}.git", "${HC_HEX_1}.tmp",
-        ".fetch.blood-tmp-1-0", ".tree.blood-tmp-1-0", ".mount.blood-tmp-1-0",
+        ".fetch.luce-tmp-1-0", ".tree.luce-tmp-1-0", ".mount.luce-tmp-1-0",
     ] {
         assert !host_cache_pkgs_entry_ok(bad)
     }
 
-    let git_dep = blood.drive_core.LockedDep {
+    let git_dep = luce.drive_core.LockedDep {
         name: "demo", url: "https://example.invalid/demo.git", rev: "0123456789abcdef0123456789abcdef01234567",
         hash: "blake3:${HC_HEX_1}",
     }
@@ -1273,7 +1273,7 @@ test "host_cache_pkg: entry allowlists, root resolution, Windows paths, and unsa
     for bad in [
         "", HC_HEX_5, "${HC_HEX_5}.lock", "${HC_HEX_5[0u64..63u64]}.git", "${HC_HEX_5}0.git",
         "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef.git",
-        "${HC_HEX_5}.git.tmp", ".mirror.blood-tmp-1-0", "HEAD", "plan.key",
+        "${HC_HEX_5}.git.tmp", ".mirror.luce-tmp-1-0", "HEAD", "plan.key",
     ] {
         assert !host_cache_pkg_git_entry_ok(bad)
     }
@@ -1281,61 +1281,61 @@ test "host_cache_pkg: entry allowlists, root resolution, Windows paths, and unsa
     // Default POSIX roots without and with XDG_CACHE_HOME.
     let home_only = host_cache_roots_for_env(HostCacheEnv { home: "/home/alice" }, true)
     assert home_only == [
-        HostCacheRoot { path: "/home/alice/.cache/blood/objs", allow_objs: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/objs/object_receipt", allow_obj_receipts: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/objs/thinlto", allow_thinlto: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/k2-std", allow_k2_std: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/v1/pkgs", allow_pkgs: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/v1/pkgs/git", allow_pkg_git: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/objs", allow_objs: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/objs/object_receipt", allow_obj_receipts: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/objs/thinlto", allow_thinlto: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/k2-std", allow_k2_std: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/v1/pkgs", allow_pkgs: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/v1/pkgs/git", allow_pkg_git: true },
     ]
     let xdg_only = host_cache_roots_for_env(HostCacheEnv { home: "/home/alice", xdg_cache_home: "/custom/xdg" }, true)
-    assert xdg_only[4] == HostCacheRoot { path: "/custom/xdg/blood/v1/pkgs", allow_pkgs: true }
-    assert xdg_only[5] == HostCacheRoot { path: "/custom/xdg/blood/v1/pkgs/git", allow_pkg_git: true }
+    assert xdg_only[4] == HostCacheRoot { path: "/custom/xdg/luce/v1/pkgs", allow_pkgs: true }
+    assert xdg_only[5] == HostCacheRoot { path: "/custom/xdg/luce/v1/pkgs/git", allow_pkg_git: true }
 
     // Explicit LUCE_PKG_CACHE: included when include_overrides=true, excluded on auto-prune (false).
     let ov_env = HostCacheEnv { home: "/home/alice", xdg_cache_home: "/custom/xdg", pkg_cache: "/var/shared-pkgs/" }
     let ov_manual = host_cache_roots_for_env(ov_env, true)
     assert ov_manual == [
-        HostCacheRoot { path: "/custom/xdg/blood/objs", allow_objs: true },
-        HostCacheRoot { path: "/custom/xdg/blood/objs/object_receipt", allow_obj_receipts: true },
-        HostCacheRoot { path: "/custom/xdg/blood/objs/thinlto", allow_thinlto: true },
-        HostCacheRoot { path: "/custom/xdg/blood/k2-std", allow_k2_std: true },
+        HostCacheRoot { path: "/custom/xdg/luce/objs", allow_objs: true },
+        HostCacheRoot { path: "/custom/xdg/luce/objs/object_receipt", allow_obj_receipts: true },
+        HostCacheRoot { path: "/custom/xdg/luce/objs/thinlto", allow_thinlto: true },
+        HostCacheRoot { path: "/custom/xdg/luce/k2-std", allow_k2_std: true },
         HostCacheRoot { path: "/var/shared-pkgs", allow_pkgs: true },
         HostCacheRoot { path: "/var/shared-pkgs/git", allow_pkg_git: true },
     ]
     let ov_auto = host_cache_roots_for_env(ov_env, false)
     assert ov_auto == [
-        HostCacheRoot { path: "/custom/xdg/blood/objs", allow_objs: true },
-        HostCacheRoot { path: "/custom/xdg/blood/objs/object_receipt", allow_obj_receipts: true },
-        HostCacheRoot { path: "/custom/xdg/blood/objs/thinlto", allow_thinlto: true },
-        HostCacheRoot { path: "/custom/xdg/blood/k2-std", allow_k2_std: true },
+        HostCacheRoot { path: "/custom/xdg/luce/objs", allow_objs: true },
+        HostCacheRoot { path: "/custom/xdg/luce/objs/object_receipt", allow_obj_receipts: true },
+        HostCacheRoot { path: "/custom/xdg/luce/objs/thinlto", allow_thinlto: true },
+        HostCacheRoot { path: "/custom/xdg/luce/k2-std", allow_k2_std: true },
     ]
 
     // Alias-equivalent LUCE_PKG_CACHE matching default is still included for auto-prune.
     let home_alias = HcSystemAliases { home_var: true }
-    let alias_pkg = HostCacheEnv { home: "/home/alice", pkg_cache: "/var/home/alice/.cache/blood/v1/pkgs" }
+    let alias_pkg = HostCacheEnv { home: "/home/alice", pkg_cache: "/var/home/alice/.cache/luce/v1/pkgs" }
     assert hc_roots_for_env_with_aliases(alias_pkg, false, HcSystemAliases {}).len() == 4u64
     let alias_roots = hc_roots_for_env_with_aliases(alias_pkg, false, home_alias)
     assert alias_roots.len() == 6u64
-    assert alias_roots[4] == HostCacheRoot { path: "/var/home/alice/.cache/blood/v1/pkgs", allow_pkgs: true }
-    assert alias_roots[5] == HostCacheRoot { path: "/var/home/alice/.cache/blood/v1/pkgs/git", allow_pkg_git: true }
-    assert hc_dir_under_any_default("/var/home/alice/.cache/blood/v1/pkgs/git", HostCacheEnv { home: "/home/alice" }, home_alias)
-    assert !hc_dir_under_any_default("/var/home/alice/.cache/blood/custom", HostCacheEnv { home: "/home/alice" }, home_alias)
+    assert alias_roots[4] == HostCacheRoot { path: "/var/home/alice/.cache/luce/v1/pkgs", allow_pkgs: true }
+    assert alias_roots[5] == HostCacheRoot { path: "/var/home/alice/.cache/luce/v1/pkgs/git", allow_pkg_git: true }
+    assert hc_dir_under_any_default("/var/home/alice/.cache/luce/v1/pkgs/git", HostCacheEnv { home: "/home/alice" }, home_alias)
+    assert !hc_dir_under_any_default("/var/home/alice/.cache/luce/custom", HostCacheEnv { home: "/home/alice" }, home_alias)
 
     // LUCE_PKG_CACHE overlapping k2-std merges allow flags cleanly and classifies k2-std first.
-    let merged_env = HostCacheEnv { home: "/home/alice", xdg_cache_home: "/custom/xdg", pkg_cache: "/custom/xdg/blood/k2-std" }
+    let merged_env = HostCacheEnv { home: "/home/alice", xdg_cache_home: "/custom/xdg", pkg_cache: "/custom/xdg/luce/k2-std" }
     let merged = host_cache_roots_for_env(merged_env, true)
     assert merged == [
-        HostCacheRoot { path: "/custom/xdg/blood/objs", allow_objs: true },
-        HostCacheRoot { path: "/custom/xdg/blood/objs/object_receipt", allow_obj_receipts: true },
-        HostCacheRoot { path: "/custom/xdg/blood/objs/thinlto", allow_thinlto: true },
-        HostCacheRoot { path: "/custom/xdg/blood/k2-std", allow_k2_std: true, allow_pkgs: true },
-        HostCacheRoot { path: "/custom/xdg/blood/k2-std/git", allow_pkg_git: true },
+        HostCacheRoot { path: "/custom/xdg/luce/objs", allow_objs: true },
+        HostCacheRoot { path: "/custom/xdg/luce/objs/object_receipt", allow_obj_receipts: true },
+        HostCacheRoot { path: "/custom/xdg/luce/objs/thinlto", allow_thinlto: true },
+        HostCacheRoot { path: "/custom/xdg/luce/k2-std", allow_k2_std: true, allow_pkgs: true },
+        HostCacheRoot { path: "/custom/xdg/luce/k2-std/git", allow_pkg_git: true },
     ]
     let k2_key = hc_test_k2_key("merged-check")
     assert hc_classify_entry_name(merged[3u64], k2_key) is Option.Some(HostCacheEntryKind.K2Std)
     // A canonical 64-hex ContentDigest (4 * 8-byte LEB128 lanes) must still classify as K2Std.
-    let k2_64 = std.text.to_hex(blood_core.packed(blood_core.ContentDigest { a: 1u64 << 49u64, b: 1u64 << 49u64, c: 1u64 << 49u64, d: 1u64 << 49u64 }))
+    let k2_64 = std.text.to_hex(luce_core.packed(luce_core.ContentDigest { a: 1u64 << 49u64, b: 1u64 << 49u64, c: 1u64 << 49u64, d: 1u64 << 49u64 }))
     assert k2_64.len() == 64u64 && host_cache_k2_std_entry_ok(k2_64) && host_cache_pkgs_entry_ok(k2_64)
     assert hc_classify_entry_name(merged[3u64], k2_64) is Option.Some(HostCacheEntryKind.K2Std)
     assert hc_classify_entry_name(merged[3u64], HC_HEX_1) is Option.Some(HostCacheEntryKind.Pkgs)
@@ -1350,15 +1350,15 @@ test "host_cache_pkg: entry allowlists, root resolution, Windows paths, and unsa
         assert ok
     }
     let no_pkgs: Vec<HostCacheRoot> = [
-        HostCacheRoot { path: "/home/alice/.cache/blood/objs", allow_objs: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/objs/object_receipt", allow_obj_receipts: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/objs/thinlto", allow_thinlto: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/k2-std", allow_k2_std: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/objs", allow_objs: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/objs/object_receipt", allow_obj_receipts: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/objs/thinlto", allow_thinlto: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/k2-std", allow_k2_std: true },
     ]
     for bad_raw in [
         "/", "//", "/tmp", "/home/alice", "/var/..", "rel/pkgs", "   ", " /var/pkgs ",
         "/var/pkgs /", "/var/pkgs ///", "/var/pkgs\t/", "/var/pkgs/ ", "/ /",
-        "0", "off", "none", "/work/proj/.blood",
+        "0", "off", "none", "/work/proj/.luce",
     ] {
         let rejected = try {
             hc_validate_explicit_pkg_override(bad_raw, base_env)?
@@ -1372,10 +1372,10 @@ test "host_cache_pkg: entry allowlists, root resolution, Windows paths, and unsa
     }
 
     // Trailing backslash on POSIX is literal (never stripped to `/tmp` or `/var/pkgs`).
-    assert blood.host.strip_cache_base(.Posix, "/tmp\\") is .Some("/tmp\\")
-    assert blood.host.strip_cache_base(.Posix, "/var/pkgs\\/") is .Some("/var/pkgs\\")
-    assert blood.host.strip_cache_base(.Windows, "C:\\work\\cache\\") is .Some("C:\\work\\cache")
-    assert blood.host.strip_cache_base(.Windows, "C:\\") is .Some("C:\\")
+    assert luce.host.strip_cache_base(.Posix, "/tmp\\") is .Some("/tmp\\")
+    assert luce.host.strip_cache_base(.Posix, "/var/pkgs\\/") is .Some("/var/pkgs\\")
+    assert luce.host.strip_cache_base(.Windows, "C:\\work\\cache\\") is .Some("C:\\work\\cache")
+    assert luce.host.strip_cache_base(.Windows, "C:\\") is .Some("C:\\")
     let posix_bs = host_cache_roots_for_env(HostCacheEnv { home: "/home/alice", pkg_cache: "/var/pkgs\\" }, true)
     assert posix_bs[4u64] == HostCacheRoot { path: "/var/pkgs\\", allow_pkgs: true }
     assert posix_bs[5u64] == HostCacheRoot { path: "/var/pkgs\\/git", allow_pkg_git: true }
@@ -1395,50 +1395,50 @@ test "host_cache_pkg: entry allowlists, root resolution, Windows paths, and unsa
     // Windows USERPROFILE fallback and explicit LUCE_PKG_CACHE override.
     let win_up = host_cache_roots_for_env(HostCacheEnv { flavor: std.path.PathFlavor.Windows, user_profile: "C:\\Users\\alice" }, true)
     assert win_up.len() == 6u64
-    assert win_up[4] == HostCacheRoot { path: "C:\\Users\\alice\\.cache\\blood\\v1\\pkgs", allow_pkgs: true }
-    assert win_up[5] == HostCacheRoot { path: "C:\\Users\\alice\\.cache\\blood\\v1\\pkgs\\git", allow_pkg_git: true }
-    let win_ov = host_cache_roots_for_env(HostCacheEnv { flavor: std.path.PathFlavor.Windows, local_app_data: "C:\\Users\\alice\\AppData\\Local", pkg_cache: "D:\\blood-pkgs\\" }, true)
-    assert win_ov[4u64] == HostCacheRoot { path: "D:\\blood-pkgs", allow_pkgs: true }
-    assert win_ov[5u64] == HostCacheRoot { path: "D:\\blood-pkgs\\git", allow_pkg_git: true }
+    assert win_up[4] == HostCacheRoot { path: "C:\\Users\\alice\\.cache\\luce\\v1\\pkgs", allow_pkgs: true }
+    assert win_up[5] == HostCacheRoot { path: "C:\\Users\\alice\\.cache\\luce\\v1\\pkgs\\git", allow_pkg_git: true }
+    let win_ov = host_cache_roots_for_env(HostCacheEnv { flavor: std.path.PathFlavor.Windows, local_app_data: "C:\\Users\\alice\\AppData\\Local", pkg_cache: "D:\\luce-pkgs\\" }, true)
+    assert win_ov[4u64] == HostCacheRoot { path: "D:\\luce-pkgs", allow_pkgs: true }
+    assert win_ov[5u64] == HostCacheRoot { path: "D:\\luce-pkgs\\git", allow_pkg_git: true }
 
     // Default cache bases (XDG_CACHE_HOME, HOME, LOCALAPPDATA, USERPROFILE) keep POSIX `\`
     // literal, strip only flavor-matching trailing separators, and skip whitespace-padded bases
     // without redirecting to a sibling directory or falling through to a lower-precedence var.
     let xdg_slash = host_cache_roots_for_env(HostCacheEnv { home: "/home/alice", xdg_cache_home: "/work/cache/" }, true)
-    assert xdg_slash[4] == HostCacheRoot { path: "/work/cache/blood/v1/pkgs", allow_pkgs: true }
+    assert xdg_slash[4] == HostCacheRoot { path: "/work/cache/luce/v1/pkgs", allow_pkgs: true }
     let xdg_bs_env = HostCacheEnv { home: "/home/alice", xdg_cache_home: "/work/cache\\" }
     let xdg_bs = host_cache_roots_for_env(xdg_bs_env, true)
     assert xdg_bs == [
-        HostCacheRoot { path: "/work/cache\\/blood/objs", allow_objs: true },
-        HostCacheRoot { path: "/work/cache\\/blood/objs/object_receipt", allow_obj_receipts: true },
-        HostCacheRoot { path: "/work/cache\\/blood/objs/thinlto", allow_thinlto: true },
-        HostCacheRoot { path: "/work/cache\\/blood/k2-std", allow_k2_std: true },
-        HostCacheRoot { path: "/work/cache\\/blood/v1/pkgs", allow_pkgs: true },
-        HostCacheRoot { path: "/work/cache\\/blood/v1/pkgs/git", allow_pkg_git: true },
+        HostCacheRoot { path: "/work/cache\\/luce/objs", allow_objs: true },
+        HostCacheRoot { path: "/work/cache\\/luce/objs/object_receipt", allow_obj_receipts: true },
+        HostCacheRoot { path: "/work/cache\\/luce/objs/thinlto", allow_thinlto: true },
+        HostCacheRoot { path: "/work/cache\\/luce/k2-std", allow_k2_std: true },
+        HostCacheRoot { path: "/work/cache\\/luce/v1/pkgs", allow_pkgs: true },
+        HostCacheRoot { path: "/work/cache\\/luce/v1/pkgs/git", allow_pkg_git: true },
     ]
-    assert !hc_dir_under_any_default("/work/cache/blood/v1/pkgs", xdg_bs_env, HcSystemAliases {})
-    assert hc_dir_under_any_default("/work/cache\\/blood/v1/pkgs", xdg_bs_env, HcSystemAliases {})
+    assert !hc_dir_under_any_default("/work/cache/luce/v1/pkgs", xdg_bs_env, HcSystemAliases {})
+    assert hc_dir_under_any_default("/work/cache\\/luce/v1/pkgs", xdg_bs_env, HcSystemAliases {})
     let xdg_bs_sl = host_cache_roots_for_env(HostCacheEnv { home: "/home/alice", xdg_cache_home: "/work/cache\\/" }, true)
-    assert xdg_bs_sl[4] == HostCacheRoot { path: "/work/cache\\/blood/v1/pkgs", allow_pkgs: true }
+    assert xdg_bs_sl[4] == HostCacheRoot { path: "/work/cache\\/luce/v1/pkgs", allow_pkgs: true }
     for bad_xdg in ["/work/cache ", "/work/cache /", "/work/cache\t/"] {
         let env_bad = HostCacheEnv { home: "/home/alice", xdg_cache_home: bad_xdg.clone() }
         assert host_cache_roots_for_env(env_bad, true).len() == 0
         assert host_cache_roots_for_env(env_bad, false).len() == 0
-        assert !hc_dir_under_any_default("/work/cache/blood/v1/pkgs", env_bad, HcSystemAliases {})
+        assert !hc_dir_under_any_default("/work/cache/luce/v1/pkgs", env_bad, HcSystemAliases {})
     }
     // Leading whitespace makes XDG_CACHE_HOME non-absolute on POSIX, falling back to HOME
     // (matching resolve_cache_root) and never redirecting to /work/cache.
     let lead_xdg = host_cache_roots_for_env(HostCacheEnv { home: "/home/alice", xdg_cache_home: " /work/cache" }, true)
     assert lead_xdg == home_only
     let home_bs = host_cache_roots_for_env(HostCacheEnv { home: "/home/alice\\" }, true)
-    assert home_bs[3u64] == HostCacheRoot { path: "/home/alice\\/.cache/blood/k2-std", allow_k2_std: true }
-    assert home_bs[4] == HostCacheRoot { path: "/home/alice\\/.cache/blood/v1/pkgs", allow_pkgs: true }
+    assert home_bs[3u64] == HostCacheRoot { path: "/home/alice\\/.cache/luce/k2-std", allow_k2_std: true }
+    assert home_bs[4] == HostCacheRoot { path: "/home/alice\\/.cache/luce/v1/pkgs", allow_pkgs: true }
     assert hc_xdg_base_dir_for(HostCacheEnv { home: "/home/alice " }) is Option.None
     assert hc_xdg_base_dir_for(HostCacheEnv { home: "/home/alice /" }) is Option.None
     assert hc_xdg_base_dir_for(HostCacheEnv { home: " /home/alice" }) is Option.None
-    assert hc_xdg_base_dir_for(HostCacheEnv { flavor: .Windows, local_app_data: "C:\\work\\cache\\" }) is .Some("C:\\work\\cache\\blood\\cache")
-    assert hc_xdg_base_dir_for(HostCacheEnv { flavor: .Windows, local_app_data: "C:\\work\\cache/" }) is .Some("C:\\work\\cache\\blood\\cache")
-    assert hc_xdg_base_dir_for(HostCacheEnv { flavor: .Windows, local_app_data: "C:\\" }) is .Some("C:\\blood\\cache")
+    assert hc_xdg_base_dir_for(HostCacheEnv { flavor: .Windows, local_app_data: "C:\\work\\cache\\" }) is .Some("C:\\work\\cache\\luce\\cache")
+    assert hc_xdg_base_dir_for(HostCacheEnv { flavor: .Windows, local_app_data: "C:\\work\\cache/" }) is .Some("C:\\work\\cache\\luce\\cache")
+    assert hc_xdg_base_dir_for(HostCacheEnv { flavor: .Windows, local_app_data: "C:\\" }) is .Some("C:\\luce\\cache")
     for bad_la in ["C:\\work\\cache ", "C:\\work\\cache \\", "   "] {
         assert hc_xdg_base_dir_for(HostCacheEnv { flavor: std.path.PathFlavor.Windows, local_app_data: bad_la.clone(), user_profile: "C:\\Users\\alice" }) is Option.None
     }
@@ -1457,30 +1457,30 @@ test "host_cache_pkg: LRU pruning of sealed pkgs, receipts, flock-guarded pkgs/g
         }
         let home = "$root/home"
         let xdg = "$root/xdg"
-        let pkgs = "$xdg/blood/v1/pkgs"
+        let pkgs = "$xdg/luce/v1/pkgs"
         let pgit = "$pkgs/git"
-        let objs = "$xdg/blood/objs"
+        let objs = "$xdg/luce/objs"
         let outside = "$root/outside"
         std.sys.Fs.make_dir_all(objs)?
-        std.sys.Fs.make_dir_all("$home/.cache/blood")?
+        std.sys.Fs.make_dir_all("$home/.cache/luce")?
         std.sys.Fs.make_dir_all(pgit)?
         std.sys.Fs.make_dir_all("$pkgs/ffi-symbols")?
-        std.sys.Fs.make_dir_all("$pkgs/.fetch.blood-tmp-1-0")?
-        std.sys.Fs.make_dir_all("$pkgs/.tree.blood-tmp-1-0")?
-        std.sys.Fs.make_dir_all("$pgit/.mirror.blood-tmp-1-0")?
+        std.sys.Fs.make_dir_all("$pkgs/.fetch.luce-tmp-1-0")?
+        std.sys.Fs.make_dir_all("$pkgs/.tree.luce-tmp-1-0")?
+        std.sys.Fs.make_dir_all("$pgit/.mirror.luce-tmp-1-0")?
         std.sys.Fs.make_dir_all("$outside/dir")?
 
-        let home_plan_key = "$home/.cache/blood/plan.key"
-        let xdg_plan_key = "$xdg/blood/plan.key"
+        let home_plan_key = "$home/.cache/luce/plan.key"
+        let xdg_plan_key = "$xdg/luce/plan.key"
         hc_test_write_sized(home_plan_key, 32u64, 0x5au8)?
         hc_test_write_sized(xdg_plan_key, 32u64, 0xa5u8)?
         hc_test_cmd("chmod", ["0600", home_plan_key.clone(), xdg_plan_key.clone()])?
 
         hc_test_write_sized("$pkgs/ffi-symbols/stage.bin", 9000u64, 1u8)?
-        hc_test_write_sized("$pkgs/.fetch.blood-tmp-1-0/partial", 9000u64, 1u8)?
-        hc_test_write_sized("$pkgs/.tree.blood-tmp-1-0/partial", 9000u64, 1u8)?
+        hc_test_write_sized("$pkgs/.fetch.luce-tmp-1-0/partial", 9000u64, 1u8)?
+        hc_test_write_sized("$pkgs/.tree.luce-tmp-1-0/partial", 9000u64, 1u8)?
         hc_test_write_sized("$pkgs/keep.txt", 9000u64, 1u8)?
-        hc_test_write_sized("$pgit/.mirror.blood-tmp-1-0/partial", 9000u64, 1u8)?
+        hc_test_write_sized("$pgit/.mirror.luce-tmp-1-0/partial", 9000u64, 1u8)?
         hc_test_write_sized("$pgit/stray.txt", 9000u64, 1u8)?
         hc_test_write_sized("$outside/victim", 5000u64, 2u8)?
         hc_test_write_sized("$outside/dir/keep.bin", 5000u64, 3u8)?
@@ -1505,7 +1505,7 @@ test "host_cache_pkg: LRU pruning of sealed pkgs, receipts, flock-guarded pkgs/g
         hc_test_write_sized("$trash_git/x", 16u64, 1u8)?
 
         // 1) Oldest receipt (64 B, 2019-06): must never be counted or evicted (even on --max-gb 0).
-        let old_dep = blood.drive_core.LockedDep {
+        let old_dep = luce.drive_core.LockedDep {
             name: "old", url: "https://example.invalid/old.git", rev: "0123456789abcdef0123456789abcdef01234567",
             hash: "blake3:$HC_HEX_1",
         }
@@ -1516,13 +1516,13 @@ test "host_cache_pkg: LRU pruning of sealed pkgs, receipts, flock-guarded pkgs/g
         // 2) Old sealed 0555/0444 package tree (2000 B, 2020-01).
         let old_tree = "$pkgs/$HC_HEX_1"
         std.sys.Fs.make_dir_all("$old_tree/src")?
-        hc_test_write_sized("$old_tree/package.blood", 800u64, 4u8)?
-        hc_test_write_sized("$old_tree/src/lib.blood", 1200u64, 5u8)?
-        hc_test_touch("$old_tree/package.blood", "202001010000")?
-        hc_test_touch("$old_tree/src/lib.blood", "202001010000")?
+        hc_test_write_sized("$old_tree/package.luce", 800u64, 4u8)?
+        hc_test_write_sized("$old_tree/src/lib.luce", 1200u64, 5u8)?
+        hc_test_touch("$old_tree/package.luce", "202001010000")?
+        hc_test_touch("$old_tree/src/lib.luce", "202001010000")?
         hc_test_touch("$old_tree/src", "202001010000")?
         hc_test_touch(old_tree, "202001010000")?
-        hc_test_cmd("chmod", ["0444", "$old_tree/package.blood", "$old_tree/src/lib.blood"])?
+        hc_test_cmd("chmod", ["0444", "$old_tree/package.luce", "$old_tree/src/lib.luce"])?
         hc_test_cmd("chmod", ["0555", "$old_tree/src", old_tree.clone()])?
 
         // 3) Locked bare Git mirror (1500 B, 2020-02) held via exclusive flock on sibling .lock.
@@ -1562,8 +1562,8 @@ test "host_cache_pkg: LRU pruning of sealed pkgs, receipts, flock-guarded pkgs/g
         // 6) Newer package tree (2000 B, 2022-01).
         let new_tree = "$pkgs/$HC_HEX_2"
         std.sys.Fs.make_dir_all(new_tree)?
-        hc_test_write_sized("$new_tree/package.blood", 2000u64, 9u8)?
-        hc_test_touch("$new_tree/package.blood", "202201010000")?
+        hc_test_write_sized("$new_tree/package.luce", 2000u64, 9u8)?
+        hc_test_touch("$new_tree/package.luce", "202201010000")?
         hc_test_touch(new_tree, "202201010000")?
 
         let roots: Vec<HostCacheRoot> = [
@@ -1571,7 +1571,7 @@ test "host_cache_pkg: LRU pruning of sealed pkgs, receipts, flock-guarded pkgs/g
             HostCacheRoot { path: pkgs.clone(), allow_pkgs: true },
             HostCacheRoot { path: pgit.clone(), allow_pkg_git: true },
         ]
-        let lock_target = Option<(str, str)>.Some(("$xdg/blood", ".prune.lock"))
+        let lock_target = Option<(str, str)>.Some(("$xdg/luce", ".prune.lock"))
         let now = std.rt.wall_ns()
 
         // Total = 2000 + 1500 + 1800 + 1000 + 2000 = 8300 B across 5 entries (receipts are not counted).
@@ -1580,7 +1580,7 @@ test "host_cache_pkg: LRU pruning of sealed pkgs, receipts, flock-guarded pkgs/g
         assert dry.total_before == 8300u64 && dry.scanned_entries == 5u64
         assert dry.removed_entries == 3u64 && dry.freed_bytes == 5300u64 && dry.remaining_bytes == 3000u64
         assert std.sys.Fs.exists(old_tree)? && std.sys.Fs.exists(rcpt_old)? && std.sys.Fs.exists(trash_pkg)?
-        assert !(std.sys.Fs.exists("$xdg/blood/.prune.lock") ?? true)
+        assert !(std.sys.Fs.exists("$xdg/luce/.prune.lock") ?? true)
 
         // Real prune (budget 4700):
         // - old_tree (2000) evicted -> 6300
@@ -1600,15 +1600,15 @@ test "host_cache_pkg: LRU pruning of sealed pkgs, receipts, flock-guarded pkgs/g
 
         // Unknown entries, staging dirs, symlinks, outside targets, and plan.key stay untouched.
         assert std.sys.Fs.exists("$pkgs/ffi-symbols/stage.bin")?
-        assert std.sys.Fs.exists("$pkgs/.fetch.blood-tmp-1-0/partial")?
-        assert std.sys.Fs.exists("$pkgs/.tree.blood-tmp-1-0/partial")?
+        assert std.sys.Fs.exists("$pkgs/.fetch.luce-tmp-1-0/partial")?
+        assert std.sys.Fs.exists("$pkgs/.tree.luce-tmp-1-0/partial")?
         assert std.sys.Fs.exists("$pkgs/keep.txt")?
-        assert std.sys.Fs.exists("$pgit/.mirror.blood-tmp-1-0/partial")?
+        assert std.sys.Fs.exists("$pgit/.mirror.luce-tmp-1-0/partial")?
         assert std.sys.Fs.exists("$pgit/stray.txt")?
         assert std.sys.Fs.exists(sym_tree)? && std.sys.Fs.exists(sym_git)? && std.sys.Fs.exists(sym_rcpt)?
         assert std.sys.Fs.exists("$outside/victim")? && std.sys.Fs.exists("$outside/dir/keep.bin")?
         assert std.sys.Fs.exists(home_plan_key)? && std.sys.Fs.exists(xdg_plan_key)?
-        let hb_fd = std.os.DirFd.open_dir_nofollow("$home/.cache/blood")?
+        let hb_fd = std.os.DirFd.open_dir_nofollow("$home/.cache/luce")?
         defer std.os.DirFd.close_quiet(move hb_fd)
         assert hc_test_mode(hb_fd, "plan.key")? == 384u32
         assert std.sys.stat_meta(hb_fd.fstatat("plan.key", std.os.AT_SYMLINK_NOFOLLOW)?).len == 32u64
@@ -1655,7 +1655,7 @@ test "host_cache_pkg: LRU pruning of sealed pkgs, receipts, flock-guarded pkgs/g
         // Even at max_bytes = 0 with a graced tree, only the aged obj is evicted; receipts remain untouched.
         let graced_tree = "$pkgs/$HC_HEX_1"
         std.sys.Fs.make_dir_all(graced_tree)?
-        hc_test_write_sized("$graced_tree/package.blood", 500u64, 3u8)?
+        hc_test_write_sized("$graced_tree/package.luce", 500u64, 3u8)?
         let gr = hc_test_prune_roots(roots, 0u64, HOST_CACHE_AUTO_GRACE_NS, now, false, lock_target, false, 0i64)?
         assert gr.total_before == 1500u64 && gr.scanned_entries == 2u64
         assert gr.removed_entries == 1u64 && !(std.sys.Fs.exists(fresh_obj) ?? true)
@@ -1672,45 +1672,45 @@ test "host_cache_pkg: LRU pruning of sealed pkgs, receipts, flock-guarded pkgs/g
         std.sys.Fs.make_dir_all("$ext_pkgs/$HC_HEX_1")?
         std.sys.Fs.make_dir_all("$ext_pkgs/git/${HC_HEX_2}.git")?
         std.sys.Fs.make_dir_all("$ext_pkgs/ffi-symbols")?
-        hc_test_write_sized("$ext_pkgs/$HC_HEX_1/package.blood", 400u64, 1u8)?
+        hc_test_write_sized("$ext_pkgs/$HC_HEX_1/package.luce", 400u64, 1u8)?
         hc_test_write_sized("$ext_pkgs/.git-$HC_HEX_1", 64u64, 2u8)?
         hc_test_write_sized("$ext_pkgs/git/${HC_HEX_2}.git/HEAD", 200u64, 3u8)?
         hc_test_write_sized("$ext_pkgs/ffi-symbols/keep", 100u64, 4u8)?
-        blood.drive_core.host_setenv("HOME", "$root/absent-home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "$root/absent-xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", ext_pkgs)
+        luce.drive_core.host_setenv("HOME", "$root/absent-home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "$root/absent-xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", ext_pkgs)
 
-        let frz = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, true, blood.diag.RenderFormat.Compact)
+        let frz = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, true, luce.diag.RenderFormat.Compact)
         assert frz.code == 2u8 && std.sys.Fs.exists("$ext_pkgs/$HC_HEX_1")? && std.sys.Fs.exists("$ext_pkgs/git/${HC_HEX_2}.git")?
-        let frz_dry = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: true }, true, blood.diag.RenderFormat.Compact)
+        let frz_dry = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: true }, true, luce.diag.RenderFormat.Compact)
         assert frz_dry.code == 0u8 && frz_dry.text.contains("would remove 2 entries")
         assert std.sys.Fs.exists("$ext_pkgs/$HC_HEX_1")? && std.sys.Fs.exists("$ext_pkgs/git/${HC_HEX_2}.git")?
         assert !(std.sys.Fs.exists("$ext_pkgs/git/${HC_HEX_2}.lock") ?? true)
 
         for bad_pkg in ["/", "rel/pkgs", "   ", "0", "off", "none"] {
-            blood.drive_core.host_setenv("LUCE_PKG_CACHE", bad_pkg)
-            let bad_res = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+            luce.drive_core.host_setenv("LUCE_PKG_CACHE", bad_pkg)
+            let bad_res = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
             assert bad_res.code == 2u8 && bad_res.text.contains("refused unsafe or forbidden cache root")
         }
 
         // Symlinked LUCE_PKG_CACHE and symlinked LUCE_PKG_CACHE/git both fail exit 2 cleanly.
         hc_test_cmd("ln", ["-s", ext_pkgs.clone(), "$root/sym-pkgs"])?
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "$root/sym-pkgs")
-        let sym_pkg_res = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "$root/sym-pkgs")
+        let sym_pkg_res = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
         assert sym_pkg_res.code == 2u8 && sym_pkg_res.text.contains("symbolic link")
         let bad_git_pkgs = "$root/bad-git-pkgs"
         std.sys.Fs.make_dir_all(bad_git_pkgs)?
         hc_test_cmd("ln", ["-s", "$outside/dir", "$bad_git_pkgs/git"])?
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", bad_git_pkgs)
-        let sym_git_res = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", bad_git_pkgs)
+        let sym_git_res = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
         assert sym_git_res.code == 2u8 && sym_git_res.text.contains("symbolic link")
         assert std.sys.Fs.exists("$outside/dir/keep.bin")?
 
         // Valid override-only prune clears tree and mirror, keeping receipts, ffi-symbols, and plan.key.
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", ext_pkgs)
-        let json_ok = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Json)
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", ext_pkgs)
+        let json_ok = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Json)
         assert json_ok.code == 0u8 && json_ok.text.contains("\"ok\":true") && json_ok.text.contains("\"total_before\":600") && json_ok.text.contains("\"removed_entries\":2")
         assert !(std.sys.Fs.exists("$ext_pkgs/$HC_HEX_1") ?? true)
         assert std.sys.Fs.exists("$ext_pkgs/.git-$HC_HEX_1")?
@@ -1723,47 +1723,47 @@ test "host_cache_pkg: LRU pruning of sealed pkgs, receipts, flock-guarded pkgs/g
         // must never redirect pruning to the sibling `"$dir"`.
         let real_dir = "$root/real-cache"
         std.sys.Fs.make_dir_all("$real_dir/$HC_HEX_1")?
-        hc_test_write_sized("$real_dir/$HC_HEX_1/package.blood", 128u64, 5u8)?
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "$real_dir /")
-        let sp_cli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+        hc_test_write_sized("$real_dir/$HC_HEX_1/package.luce", 128u64, 5u8)?
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "$real_dir /")
+        let sp_cli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
         assert sp_cli.code == 2u8 && sp_cli.text.contains("refused unsafe or forbidden cache root")
-        assert std.sys.Fs.exists("$real_dir/$HC_HEX_1/package.blood")?
+        assert std.sys.Fs.exists("$real_dir/$HC_HEX_1/package.luce")?
         let sp_auto_env = HostCacheEnv { home: "$root/absent-home", pkg_cache: "$real_dir /" }
         let sp_auto_ctx = hc_ctx_new(move sp_auto_env)
         let sp_auto = hc_prune_configured(0u64, 0i64, now, false, false, true, 0i64, mut sp_auto_ctx)?
-        assert sp_auto.removed_entries == 0u64 && std.sys.Fs.exists("$real_dir/$HC_HEX_1/package.blood")?
+        assert sp_auto.removed_entries == 0u64 && std.sys.Fs.exists("$real_dir/$HC_HEX_1/package.luce")?
 
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "$real_dir\\")
-        let bs_cli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "$real_dir\\")
+        let bs_cli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
         assert bs_cli.code == 0u8 && bs_cli.text.contains("removed 0 entries")
-        assert std.sys.Fs.exists("$real_dir/$HC_HEX_1/package.blood")?
+        assert std.sys.Fs.exists("$real_dir/$HC_HEX_1/package.luce")?
 
         // Default XDG_CACHE_HOME / HOME with unset LUCE_PKG_CACHE must likewise never redirect
         // pruning to sibling directories when trailing backslash or whitespace is present.
         let real_xdg = "$root/real-xdg"
-        std.sys.Fs.make_dir_all("$real_xdg/blood/v1/pkgs/$HC_HEX_1")?
-        hc_test_write_sized("$real_xdg/blood/v1/pkgs/$HC_HEX_1/package.blood", 128, 6)?
+        std.sys.Fs.make_dir_all("$real_xdg/luce/v1/pkgs/$HC_HEX_1")?
+        hc_test_write_sized("$real_xdg/luce/v1/pkgs/$HC_HEX_1/package.luce", 128, 6)?
         let real_home = "$root/real-home"
-        std.sys.Fs.make_dir_all("$real_home/.cache/blood/v1/pkgs/$HC_HEX_1")?
-        hc_test_write_sized("$real_home/.cache/blood/v1/pkgs/$HC_HEX_1/package.blood", 128, 7)?
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "")
-        blood.drive_core.host_setenv("HOME", "$root/absent-home")
+        std.sys.Fs.make_dir_all("$real_home/.cache/luce/v1/pkgs/$HC_HEX_1")?
+        hc_test_write_sized("$real_home/.cache/luce/v1/pkgs/$HC_HEX_1/package.luce", 128, 7)?
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "")
+        luce.drive_core.host_setenv("HOME", "$root/absent-home")
         for xdg_val in ["$real_xdg\\", "$real_xdg ", "$real_xdg /"] {
-            blood.drive_core.host_setenv("XDG_CACHE_HOME", xdg_val)
-            let xcli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
+            luce.drive_core.host_setenv("XDG_CACHE_HOME", xdg_val)
+            let xcli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
             assert xcli.code == 0u8 && xcli.text.contains("removed 0 entries")
-            assert std.sys.Fs.exists("$real_xdg/blood/v1/pkgs/$HC_HEX_1/package.blood")?
+            assert std.sys.Fs.exists("$real_xdg/luce/v1/pkgs/$HC_HEX_1/package.luce")?
         }
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "")
         for home_val in ["$real_home\\", "$real_home ", "$real_home /"] {
-            blood.drive_core.host_setenv("HOME", home_val)
-            let hcli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, blood.diag.RenderFormat.Compact)
-            assert hcli.code == 0 && std.sys.Fs.exists("$real_home/.cache/blood/v1/pkgs/$HC_HEX_1/package.blood")?
+            luce.drive_core.host_setenv("HOME", home_val)
+            let hcli = exec_cache(CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }, false, luce.diag.RenderFormat.Compact)
+            assert hcli.code == 0 && std.sys.Fs.exists("$real_home/.cache/luce/v1/pkgs/$HC_HEX_1/package.luce")?
         }
 
         // Failed removal after `remove_tree_at_bytes` starts must leave `pkgs` and `pkgs/git`
         // retired under `.prune-trash-*` instead of republishing a partial tree/mirror.
-        if blood.drive_core.dir_cache_euid() != 0u32 {
+        if luce.drive_core.dir_cache_euid() != 0u32 {
             let pf_base = "$root/partial-fail"
             let pf_pkgs = "$pf_base/pkgs"
             let pf_git = "$pf_pkgs/git"
@@ -1774,7 +1774,7 @@ test "host_cache_pkg: LRU pruning of sealed pkgs, receipts, flock-guarded pkgs/g
             std.sys.Fs.make_dir_all(pf_tree_d16)?
             std.sys.Fs.make_dir_all(pf_mir_d16)?
             defer { let _ = try hc_test_cmd("chmod", ["-R", "u+rwX", pf_base.clone()]) }
-            hc_test_write_sized("$pf_tree/package.blood", 64u64, 1u8)?
+            hc_test_write_sized("$pf_tree/package.luce", 64u64, 1u8)?
             hc_test_write_sized("$pf_tree_d16/pinned", 8u64, 1u8)?
             hc_test_write_sized("$pf_mir/HEAD", 64u64, 2u8)?
             hc_test_write_sized("$pf_mir_d16/pinned", 8u64, 2u8)?
@@ -1807,14 +1807,14 @@ test "host_cache_pkg: LRU pruning of sealed pkgs, receipts, flock-guarded pkgs/g
             // Overlapping k2-std + pkgs root: a 64-hex entry matching both grammars stays retired
             // under `.prune-trash-*` when removal fails partway (never renamed back), whereas a
             // pure k2-std root still restores the entry to its live name.
-            let k2_64 = std.text.to_hex(blood_core.packed(blood_core.ContentDigest { a: 1u64 << 49u64, b: 1u64 << 49u64, c: 1u64 << 49u64, d: 1u64 << 49u64 }))
+            let k2_64 = std.text.to_hex(luce_core.packed(luce_core.ContentDigest { a: 1u64 << 49u64, b: 1u64 << 49u64, c: 1u64 << 49u64, d: 1u64 << 49u64 }))
             let ov_base = "$root/overlap-fail"
             let ov_dir = "$ov_base/k2-std"
             let ov_entry = "$ov_dir/$k2_64"
             let ov_d16 = "$ov_entry/d01/d02/d03/d04/d05/d06/d07/d08/d09/d10/d11/d12/d13/d14/d15/d16"
             std.sys.Fs.make_dir_all(ov_d16)?
             defer { let _ = try hc_test_cmd("chmod", ["-R", "u+rwX", ov_base.clone()]) }
-            hc_test_write_sized("$ov_entry/package.blood", 64u64, 3u8)?
+            hc_test_write_sized("$ov_entry/package.luce", 64u64, 3u8)?
             hc_test_write_sized("$ov_d16/pinned", 8u64, 3u8)?
             hc_test_cmd("chmod", ["0555", ov_d16])?
             let ov_roots: Vec<HostCacheRoot> = [HostCacheRoot { path: ov_dir.clone(), allow_k2_std: true, allow_pkgs: true }]
@@ -1862,20 +1862,20 @@ test "host_cache_pkg: LRU pruning of sealed pkgs, receipts, flock-guarded pkgs/g
 test "host_cache_pkg: excluded LUCE_PKG_CACHE and physical alias overlap keep k2-std retired" {
     if std.os.target_os() > 1u8 { return }
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        if blood.drive_core.dir_cache_euid() == 0u32 { return }
+        if luce.drive_core.dir_cache_euid() == 0u32 { return }
         let root = hc_test_temp("hc-pkg-overlap")?
         defer {
             let _ = try hc_test_cmd("chmod", ["-R", "u+rwX", root.clone()])
             std.os.remove_all(root) ?? ()
         }
         let now = std.rt.wall_ns()
-        let k2_64 = std.text.to_hex(blood_core.packed(blood_core.ContentDigest { a: 1u64 << 49u64, b: 1u64 << 49u64, c: 1u64 << 49u64, d: 1u64 << 49u64 }))
+        let k2_64 = std.text.to_hex(luce_core.packed(luce_core.ContentDigest { a: 1u64 << 49u64, b: 1u64 << 49u64, c: 1u64 << 49u64, d: 1u64 << 49u64 }))
 
         // 1) Auto-prune (include_overrides = false) with LUCE_PKG_CACHE pointing directly at
         //    k2-std leaves a partially failed canonical 64-hex entry retired without scanning
         //    pkgs-only or pkgs/git entries (allow_pkgs stays false).
         let ao_xdg = "$root/auto-ov-xdg"
-        let ao_k2 = "$ao_xdg/blood/k2-std"
+        let ao_k2 = "$ao_xdg/luce/k2-std"
         let ao_entry = "$ao_k2/$k2_64"
         let ao_d16 = "$ao_entry/d01/d02/d03/d04/d05/d06/d07/d08/d09/d10/d11/d12/d13/d14/d15/d16"
         let ao_pkg_only = "$ao_k2/$HC_HEX_1"
@@ -1883,22 +1883,22 @@ test "host_cache_pkg: excluded LUCE_PKG_CACHE and physical alias overlap keep k2
         std.sys.Fs.make_dir_all(ao_d16)?
         std.sys.Fs.make_dir_all(ao_pkg_only)?
         std.sys.Fs.make_dir_all(ao_git_only)?
-        hc_test_write_sized("$ao_entry/package.blood", 64u64, 5u8)?
+        hc_test_write_sized("$ao_entry/package.luce", 64u64, 5u8)?
         hc_test_write_sized("$ao_d16/pinned", 8u64, 5u8)?
-        hc_test_write_sized("$ao_pkg_only/package.blood", 64u64, 6u8)?
+        hc_test_write_sized("$ao_pkg_only/package.luce", 64u64, 6u8)?
         hc_test_write_sized("$ao_git_only/HEAD", 32u64, 7u8)?
         hc_test_cmd("chmod", ["0555", ao_d16])?
         let ao_env = HostCacheEnv { home: "$root/absent-home", xdg_cache_home: ao_xdg.clone(), pkg_cache: ao_k2.clone() }
         assert host_cache_roots_for_env(ao_env, false) == [
-            HostCacheRoot { path: "$ao_xdg/blood/objs", allow_objs: true },
-            HostCacheRoot { path: "$ao_xdg/blood/objs/object_receipt", allow_obj_receipts: true },
-            HostCacheRoot { path: "$ao_xdg/blood/objs/thinlto", allow_thinlto: true },
+            HostCacheRoot { path: "$ao_xdg/luce/objs", allow_objs: true },
+            HostCacheRoot { path: "$ao_xdg/luce/objs/object_receipt", allow_obj_receipts: true },
+            HostCacheRoot { path: "$ao_xdg/luce/objs/thinlto", allow_thinlto: true },
             HostCacheRoot { path: ao_k2.clone(), allow_k2_std: true },
         ]
         let ao_ctx = hc_ctx_new(HostCacheEnv { home: "$root/absent-home", xdg_cache_home: ao_xdg.clone(), pkg_cache: ao_k2.clone() })
         let ao_rep = hc_prune_configured(0u64, 0i64, now, false, false, false, 0i64, mut ao_ctx)?
         assert ao_rep.removed_entries == 0u64 && !(std.sys.Fs.exists(ao_entry) ?? true)
-        assert std.sys.Fs.exists("$ao_pkg_only/package.blood")?
+        assert std.sys.Fs.exists("$ao_pkg_only/package.luce")?
         assert std.sys.Fs.exists("$ao_git_only/HEAD")?
         let ao_fd = std.os.DirFd.open_dir_nofollow(ao_k2)?
         defer std.os.DirFd.close_quiet(move ao_fd)
@@ -1908,12 +1908,12 @@ test "host_cache_pkg: excluded LUCE_PKG_CACHE and physical alias overlap keep k2
         let ao_fd2 = std.os.DirFd.open_dir_nofollow(ao_k2)?
         defer std.os.DirFd.close_quiet(move ao_fd2)
         assert !hc_test_has_trash(ao_fd2)?
-        assert std.sys.Fs.exists("$ao_pkg_only/package.blood")?
+        assert std.sys.Fs.exists("$ao_pkg_only/package.luce")?
 
         // 2) Auto-prune with LUCE_PKG_CACHE as a symlink to k2-std (distinct path, same physical
         //    directory) also keeps a failed 64-hex entry retired without touching pkgs-only entries.
         let so_xdg = "$root/sym-ov-xdg"
-        let so_k2 = "$so_xdg/blood/k2-std"
+        let so_k2 = "$so_xdg/luce/k2-std"
         let so_link = "$root/sym-ov-pkg-link"
         let so_entry = "$so_k2/$k2_64"
         let so_d16 = "$so_entry/d01/d02/d03/d04/d05/d06/d07/d08/d09/d10/d11/d12/d13/d14/d15/d16"
@@ -1921,14 +1921,14 @@ test "host_cache_pkg: excluded LUCE_PKG_CACHE and physical alias overlap keep k2
         std.sys.Fs.make_dir_all(so_d16)?
         std.sys.Fs.make_dir_all(so_pkg_only)?
         hc_test_cmd("ln", ["-s", so_k2.clone(), so_link.clone()])?
-        hc_test_write_sized("$so_entry/package.blood", 64u64, 8u8)?
+        hc_test_write_sized("$so_entry/package.luce", 64u64, 8u8)?
         hc_test_write_sized("$so_d16/pinned", 8u64, 8u8)?
-        hc_test_write_sized("$so_pkg_only/package.blood", 64u64, 9u8)?
+        hc_test_write_sized("$so_pkg_only/package.luce", 64u64, 9u8)?
         hc_test_cmd("chmod", ["0555", so_d16])?
         let so_ctx = hc_ctx_new(HostCacheEnv { home: "$root/absent-home", xdg_cache_home: so_xdg.clone(), pkg_cache: so_link.clone() })
         let so_rep = hc_prune_configured(0u64, 0i64, now, false, false, false, 0i64, mut so_ctx)?
         assert so_rep.removed_entries == 0u64 && !(std.sys.Fs.exists(so_entry) ?? true)
-        assert std.sys.Fs.exists("$so_pkg_only/package.blood")?
+        assert std.sys.Fs.exists("$so_pkg_only/package.luce")?
         let so_fd = std.os.DirFd.open_dir_nofollow(so_k2)?
         defer std.os.DirFd.close_quiet(move so_fd)
         assert hc_test_has_trash(so_fd)?
@@ -1937,11 +1937,11 @@ test "host_cache_pkg: excluded LUCE_PKG_CACHE and physical alias overlap keep k2
         let so_fd2 = std.os.DirFd.open_dir_nofollow(so_k2)?
         defer std.os.DirFd.close_quiet(move so_fd2)
         assert !hc_test_has_trash(so_fd2)?
-        assert std.sys.Fs.exists("$so_pkg_only/package.blood")?
+        assert std.sys.Fs.exists("$so_pkg_only/package.luce")?
 
         // 3) An unrelated excluded LUCE_PKG_CACHE override leaves a pure k2-std root restoring.
         let uo_xdg = "$root/unrel-ov-xdg"
-        let uo_k2 = "$uo_xdg/blood/k2-std"
+        let uo_k2 = "$uo_xdg/luce/k2-std"
         let uo_ext = "$root/unrel-ext-pkgs"
         let uo_entry = "$uo_k2/$k2_64"
         let uo_d16 = "$uo_entry/d01/d02/d03/d04/d05/d06/d07/d08/d09/d10/d11/d12/d13/d14/d15/d16"
@@ -1967,7 +1967,7 @@ test "host_cache_pkg: excluded LUCE_PKG_CACHE and physical alias overlap keep k2
         let ph_locked_trash = "$ph_dir/.prune-trash-999-1"
         std.sys.Fs.make_dir_all(ph_d16)?
         std.sys.Fs.make_dir_all(ph_locked_trash)?
-        hc_test_write_sized("$ph_entry/package.blood", 64u64, 11u8)?
+        hc_test_write_sized("$ph_entry/package.luce", 64u64, 11u8)?
         hc_test_write_sized("$ph_d16/pinned", 8u64, 11u8)?
         hc_test_cmd("chmod", ["0555", ph_d16])?
         let ph_lock_file = std.sys.Fs.open("$ph_locked_trash/genesis.lock", std.sys.OpenHow.ReadWriteCreateNoFollow)?
@@ -1995,7 +1995,7 @@ test "host_cache_pkg: physically aliased roots merge once without bypassing k2-s
         let root = hc_test_temp("hc-pkg-alias-lock")?
         defer { std.os.remove_all(root) ?? () }
         let now = std.rt.wall_ns()
-        let k2_64 = std.text.to_hex(blood_core.packed(blood_core.ContentDigest { a: 1u64 << 49u64, b: 1u64 << 49u64, c: 1u64 << 49u64, d: 1u64 << 49u64 }))
+        let k2_64 = std.text.to_hex(luce_core.packed(luce_core.ContentDigest { a: 1u64 << 49u64, b: 1u64 << 49u64, c: 1u64 << 49u64, d: 1u64 << 49u64 }))
         assert host_cache_k2_std_entry_ok(k2_64) && host_cache_pkgs_entry_ok(k2_64)
 
         let la_base = "$root/live-alias"
@@ -2084,20 +2084,20 @@ test "host_cache: Windows FileId validity, excluded pkg override, and physical o
     let none_alias = HcSystemAliases {}
     let home_alias = HcSystemAliases { home_var: true }
     assert hc_excluded_pkg_root(HostCacheEnv { home: "/home/alice" }, false, none_alias) is Option.None
-    let ov_k2 = HostCacheEnv { home: "/home/alice", xdg_cache_home: "/custom/xdg", pkg_cache: "/custom/xdg/blood/k2-std" }
+    let ov_k2 = HostCacheEnv { home: "/home/alice", xdg_cache_home: "/custom/xdg", pkg_cache: "/custom/xdg/luce/k2-std" }
     assert hc_excluded_pkg_root(ov_k2, true, none_alias) is Option.None
-    assert hc_excluded_pkg_root(ov_k2, false, none_alias) is Option.Some("/custom/xdg/blood/k2-std")
-    let def_env = HostCacheEnv { home: "/home/alice", pkg_cache: "/var/home/alice/.cache/blood/v1/pkgs" }
+    assert hc_excluded_pkg_root(ov_k2, false, none_alias) is Option.Some("/custom/xdg/luce/k2-std")
+    let def_env = HostCacheEnv { home: "/home/alice", pkg_cache: "/var/home/alice/.cache/luce/v1/pkgs" }
     assert hc_excluded_pkg_root(def_env, false, home_alias) is Option.None
-    assert hc_excluded_pkg_root(def_env, false, none_alias) is .Some("/var/home/alice/.cache/blood/v1/pkgs")
-    let dotdot_env = HostCacheEnv { home: "/home/alice", xdg_cache_home: "/custom/xdg", pkg_cache: "/custom/xdg/blood/v1/pkgs/../k2-std" }
-    assert hc_excluded_pkg_root(dotdot_env, false, none_alias) is .Some("/custom/xdg/blood/v1/pkgs/../k2-std")
-    let win_ov = HostCacheEnv { flavor: std.path.PathFlavor.Windows, local_app_data: "C:\\Users\\alice\\AppData\\Local", pkg_cache: "C:\\Users\\alice\\AppData\\Local\\blood\\k2-std" }
-    assert hc_excluded_pkg_root(win_ov, false, none_alias) is Option.Some("C:\\Users\\alice\\AppData\\Local\\blood\\k2-std")
+    assert hc_excluded_pkg_root(def_env, false, none_alias) is .Some("/var/home/alice/.cache/luce/v1/pkgs")
+    let dotdot_env = HostCacheEnv { home: "/home/alice", xdg_cache_home: "/custom/xdg", pkg_cache: "/custom/xdg/luce/v1/pkgs/../k2-std" }
+    assert hc_excluded_pkg_root(dotdot_env, false, none_alias) is .Some("/custom/xdg/luce/v1/pkgs/../k2-std")
+    let win_ov = HostCacheEnv { flavor: std.path.PathFlavor.Windows, local_app_data: "C:\\Users\\alice\\AppData\\Local", pkg_cache: "C:\\Users\\alice\\AppData\\Local\\luce\\k2-std" }
+    assert hc_excluded_pkg_root(win_ov, false, none_alias) is Option.Some("C:\\Users\\alice\\AppData\\Local\\luce\\k2-std")
 
     // hc_merge_physical_roots merges duplicate valid IDs in both [k2, pkgs] and [pkgs, k2] orders
     // (including Windows-style 128-bit IDs with dev == 0) and leaves .None/zero IDs untouched.
-    let k2_64 = std.text.to_hex(blood_core.packed(blood_core.ContentDigest { a: 1u64 << 49u64, b: 1u64 << 49u64, c: 1u64 << 49u64, d: 1u64 << 49u64 }))
+    let k2_64 = std.text.to_hex(luce_core.packed(luce_core.ContentDigest { a: 1u64 << 49u64, b: 1u64 << 49u64, c: 1u64 << 49u64, d: 1u64 << 49u64 }))
     let m_ids: Vec<Option<std.sys.FileId>> = [
         Option<std.sys.FileId>.Some(dev_zero_hi),
         Option<std.sys.FileId>.Some(dev_zero_hi),
@@ -2185,44 +2185,44 @@ test "rejects Windows trailing dot or space forbidden cache root segments" {
         "C:\\cache\\...\\objs",
         "C:\\cache\\   \\objs",
         "C:\\cache\\.. .\\objs",
-        "C:\\proj\\.blood.\\objs",
-        "C:\\proj\\.blood \\objs",
-        "C:\\proj\\.blood. .\\objs",
-        "C:\\proj\\.BLOOD\\objs",
-        "C:\\proj\\.BLOOD.\\objs",
-        "C:\\proj\\.BLOOD \\objs",
-        "C:\\proj\\.blood.",
-        "C:\\proj\\.BLOOD.",
+        "C:\\proj\\.luce.\\objs",
+        "C:\\proj\\.luce \\objs",
+        "C:\\proj\\.luce. .\\objs",
+        "C:\\proj\\.LUCE\\objs",
+        "C:\\proj\\.LUCE.\\objs",
+        "C:\\proj\\.LUCE \\objs",
+        "C:\\proj\\.luce.",
+        "C:\\proj\\.LUCE.",
     ]
     for p in bad_win.view_of() {
         assert hc_has_forbidden_segment(std.path.PathFlavor.Windows, p, 3u64)
         assert host_cache_validate_root_for(p, win) is Option.None
     }
-    assert !hc_has_forbidden_segment(std.path.PathFlavor.Windows, "C:\\cache\\blood\\objs", 3u64)
-    assert !hc_has_forbidden_segment(std.path.PathFlavor.Windows, "C:\\cache\\.blood-cache\\objs", 3u64)
-    assert host_cache_validate_root_for("C:\\cache\\blood-objs", win) is Option.Some { .. }
+    assert !hc_has_forbidden_segment(std.path.PathFlavor.Windows, "C:\\cache\\luce\\objs", 3u64)
+    assert !hc_has_forbidden_segment(std.path.PathFlavor.Windows, "C:\\cache\\.luce-cache\\objs", 3u64)
+    assert host_cache_validate_root_for("C:\\cache\\luce-objs", win) is Option.Some { .. }
 
     let posix = HostCacheEnv {
         flavor: std.path.PathFlavor.Posix,
         home: "/home/alice",
     }
-    assert hc_has_forbidden_segment(std.path.PathFlavor.Posix, "/cache/.BLOOD/objs", 1u64)
+    assert hc_has_forbidden_segment(std.path.PathFlavor.Posix, "/cache/.LUCE/objs", 1u64)
     assert !hc_has_forbidden_segment(std.path.PathFlavor.Posix, "/cache/.. /objs", 1u64)
-    assert !hc_has_forbidden_segment(std.path.PathFlavor.Posix, "/cache/.blood./objs", 1u64)
-    assert host_cache_validate_root_for("/cache/.blood./objs", posix) is Option.Some { .. }
+    assert !hc_has_forbidden_segment(std.path.PathFlavor.Posix, "/cache/.luce./objs", 1u64)
+    assert host_cache_validate_root_for("/cache/.luce./objs", posix) is Option.Some { .. }
 
     // Direct helper check shared with `hc_open_dir_chain_nofollow`.
-    for seg in [".", "..", ". ", ".. ", "...", "   ", ".blood", ".BLOOD", ".blood.", ".blood ", ".BLOOD. "] {
+    for seg in [".", "..", ". ", ".. ", "...", "   ", ".luce", ".LUCE", ".luce.", ".luce ", ".LUCE. "] {
         assert hc_segment_forbidden(std.path.PathFlavor.Windows, seg)
     }
-    assert !hc_segment_forbidden(std.path.PathFlavor.Windows, "blood")
-    assert !hc_segment_forbidden(std.path.PathFlavor.Windows, ".blood-cache")
-    assert hc_segment_forbidden(std.path.PathFlavor.Posix, ".BLOOD")
+    assert !hc_segment_forbidden(std.path.PathFlavor.Windows, "luce")
+    assert !hc_segment_forbidden(std.path.PathFlavor.Windows, ".luce-cache")
+    assert hc_segment_forbidden(std.path.PathFlavor.Posix, ".LUCE")
     assert !hc_segment_forbidden(std.path.PathFlavor.Posix, ".. ")
-    assert !hc_segment_forbidden(std.path.PathFlavor.Posix, ".blood.")
+    assert !hc_segment_forbidden(std.path.PathFlavor.Posix, ".luce.")
     if std.path.host_flavor() is std.path.PathFlavor.Posix {
         provide { std.sys.LuceOs } {
-            for p in ["/.", "/..", "/.blood", "/.BLOOD"] {
+            for p in ["/.", "/..", "/.luce", "/.LUCE"] {
                 let code: i32 = try {
                     let fd = hc_open_dir_chain_nofollow(p)?
                     std.os.DirFd.close_quiet(move fd)
@@ -2345,13 +2345,13 @@ test "cache prune project store: full whitelist dry-run and prune leaves protect
         ])
         defer { bp_restore_env(saved_env) }
         bp_unsetenv("LUCE_CACHE_DIR")
-        blood.drive_core.host_setenv("HOME", "$root/absent-home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "$root/absent-xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("HOME", "$root/absent-home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "$root/absent-xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
 
-        let db = "$root/proj/.blood/store-main"
+        let db = "$root/proj/.luce/store-main"
         let objs = "$db/k2-objects"
         let rec = "$objs/object_receipt"
         let pres = "$db/k2-cache/presentations-v2"
@@ -2420,7 +2420,7 @@ test "cache prune project store: full whitelist dry-run and prune leaves protect
         // Dry-run reports exact combined totals and deletes/creates nothing even with absent host cache.
         let dry = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: true },
-            false, blood.diag.RenderFormat.Json, db,
+            false, luce.diag.RenderFormat.Json, db,
         )
         assert dry.code == 0u8
         assert dry.text.contains("\"ok\":true") && dry.text.contains("\"dry_run\":true")
@@ -2436,7 +2436,7 @@ test "cache prune project store: full whitelist dry-run and prune leaves protect
         // Non-dry-run removes all eligible regular files, keeps every protected/dir entry.
         let run = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Json, db,
+            false, luce.diag.RenderFormat.Json, db,
         )
         assert run.code == 0u8
         assert run.text.contains("\"ok\":true") && run.text.contains("\"dry_run\":false")
@@ -2467,13 +2467,13 @@ test "cache prune project store: prunes k2-cache/build/presentations-v2 stale pa
         ])
         defer { bp_restore_env(saved_env) }
         bp_unsetenv("LUCE_CACHE_DIR")
-        blood.drive_core.host_setenv("HOME", "$root/absent-home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "$root/absent-xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("HOME", "$root/absent-home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "$root/absent-xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
 
-        let db = "$root/proj/.blood/store-main"
+        let db = "$root/proj/.luce/store-main"
         let cache = "$db/k2-cache"
         let pres = "$cache/presentations-v2"
         let build = "$cache/build"
@@ -2507,7 +2507,7 @@ test "cache prune project store: prunes k2-cache/build/presentations-v2 stale pa
 
         let run = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Json, db,
+            false, luce.diag.RenderFormat.Json, db,
         )
         assert run.code == 0u8
         assert run.text.contains("\"ok\":true") && run.text.contains("\"dry_run\":false")
@@ -2533,7 +2533,7 @@ test "cache prune project store: prunes k2-cache/build/presentations-v2 stale pa
             hc_test_cmd("ln", ["-s", victim_build.clone(), "$sb/k2-cache/build"])?
             let sym_build = exec_cache(
                 CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-                false, blood.diag.RenderFormat.Compact, sb,
+                false, luce.diag.RenderFormat.Compact, sb,
             )
             assert sym_build.code == 2u8 && sym_build.text.contains("symbolic link")
             assert std.sys.Fs.exists(v_build_head)? && std.sys.Fs.exists(v_build_page)?
@@ -2550,7 +2550,7 @@ test "cache prune project store: prunes k2-cache/build/presentations-v2 stale pa
             hc_test_cmd("ln", ["-s", victim_bp.clone(), "$sp/k2-cache/build/presentations-v2"])?
             let sym_bp = exec_cache(
                 CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-                false, blood.diag.RenderFormat.Compact, sp,
+                false, luce.diag.RenderFormat.Compact, sp,
             )
             assert sym_bp.code == 2u8 && sym_bp.text.contains("symbolic link")
             assert std.sys.Fs.exists(sp_head)? && std.sys.Fs.exists(v_bp_page)?
@@ -2590,25 +2590,25 @@ test "cache prune project store: missing, foreign, frozen, relative db, and syml
         ])
         defer { bp_restore_env(saved_env) }
         bp_unsetenv("LUCE_CACHE_DIR")
-        blood.drive_core.host_setenv("HOME", "$root/absent-home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "$root/absent-xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("HOME", "$root/absent-home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "$root/absent-xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
         let req = CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false }
 
-        let missing = "$root/missing/.blood/store-main"
-        let mr = exec_cache(req, false, blood.diag.RenderFormat.Compact, missing)
+        let missing = "$root/missing/.luce/store-main"
+        let mr = exec_cache(req, false, luce.diag.RenderFormat.Compact, missing)
         assert mr.code == 0u8 && mr.text.contains("removed 0 entries")
         assert !(std.sys.Fs.exists("$root/missing") ?? true)
-        let empty = exec_cache(req, false, blood.diag.RenderFormat.Compact, "")
+        let empty = exec_cache(req, false, luce.diag.RenderFormat.Compact, "")
         assert empty.code == 0u8 && empty.text.contains("removed 0 entries")
 
         let foreign = "$root/foreign"
         std.sys.Fs.make_dir_all("$foreign/k2-objects")?
         let foreign_obj = "$foreign/k2-objects/o${HC_HEX_1}.o"
         hc_test_write_sized(foreign_obj, 64u64, 1u8)?
-        let fr = exec_cache(req, false, blood.diag.RenderFormat.Compact, foreign)
+        let fr = exec_cache(req, false, luce.diag.RenderFormat.Compact, foreign)
         assert fr.code == 0u8 && fr.text.contains("removed 0 entries")
         assert std.sys.Fs.exists(foreign_obj)?
         assert !(std.sys.Fs.exists("$foreign/.prune.lock") ?? true)
@@ -2617,7 +2617,7 @@ test "cache prune project store: missing, foreign, frozen, relative db, and syml
         hc_test_write_sized("$k2file/k2", 8u64, 1u8)?
         let k2file_obj = "$k2file/k2-objects/o${HC_HEX_2}.o"
         hc_test_write_sized(k2file_obj, 64u64, 2u8)?
-        let kfr = exec_cache(req, false, blood.diag.RenderFormat.Compact, k2file)
+        let kfr = exec_cache(req, false, luce.diag.RenderFormat.Compact, k2file)
         assert kfr.code == 0u8 && kfr.text.contains("removed 0 entries")
         assert std.sys.Fs.exists(k2file_obj)? && !(std.sys.Fs.exists("$k2file/.prune.lock") ?? true)
 
@@ -2628,7 +2628,7 @@ test "cache prune project store: missing, foreign, frozen, relative db, and syml
         hc_test_write_sized(froz_obj, 64u64, 3u8)?
         let frozen_res = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            true, blood.diag.RenderFormat.Compact, froz,
+            true, luce.diag.RenderFormat.Compact, froz,
         )
         assert frozen_res.code == 2u8 && frozen_res.text.contains("--frozen") && frozen_res.text.contains("--dry-run")
         assert std.sys.Fs.exists(froz_obj)? && !(std.sys.Fs.exists("$froz/.prune.lock") ?? true)
@@ -2637,19 +2637,19 @@ test "cache prune project store: missing, foreign, frozen, relative db, and syml
             // Relative and "./"-prefixed project store paths prune normally.
             let saved_cwd = provide { std.sys.FsSys } { std.sys.cwd()? }
             defer { let _ = try { provide { HcPosixCwd } { HcPosixCwd.chdir(saved_cwd)? } } }
-            let rel_store = "$root/relproj/.blood/store-main"
+            let rel_store = "$root/relproj/.luce/store-main"
             std.sys.Fs.make_dir_all("$rel_store/k2")?
             std.sys.Fs.make_dir_all("$rel_store/k2-objects")?
             let rel_obj = "$rel_store/k2-objects/o${HC_HEX_1}.o"
             hc_test_write_sized(rel_obj, 64u64, 4u8)?
             provide { HcPosixCwd } { let _ = HcPosixCwd.chdir("$root/relproj")? }
-            let rel_res = exec_cache(req, false, blood.diag.RenderFormat.Compact, ".blood/store-main")
+            let rel_res = exec_cache(req, false, luce.diag.RenderFormat.Compact, ".luce/store-main")
             assert rel_res.code == 0u8 && rel_res.text.contains("removed 1 entry")
             assert !(std.sys.Fs.exists(rel_obj) ?? true)
             assert std.sys.Fs.exists("$rel_store/.prune.lock")?
             let rel_obj2 = "$rel_store/k2-objects/c${HC_HEX_2}.o"
             hc_test_write_sized(rel_obj2, 64u64, 5u8)?
-            let dot_res = exec_cache(req, false, blood.diag.RenderFormat.Compact, "./.blood/store-main")
+            let dot_res = exec_cache(req, false, luce.diag.RenderFormat.Compact, "./.luce/store-main")
             assert dot_res.code == 0u8 && dot_res.text.contains("removed 1 entry")
             assert !(std.sys.Fs.exists(rel_obj2) ?? true)
 
@@ -2660,7 +2660,7 @@ test "cache prune project store: missing, foreign, frozen, relative db, and syml
             let victim_obj = "$victim_db/k2-objects/o${HC_HEX_1}.o"
             hc_test_write_sized(victim_obj, 111u64, 6u8)?
             hc_test_cmd("ln", ["-s", victim_db.clone(), "$root/db-link"])?
-            let sym_db = exec_cache(req, false, blood.diag.RenderFormat.Compact, "$root/db-link")
+            let sym_db = exec_cache(req, false, luce.diag.RenderFormat.Compact, "$root/db-link")
             assert sym_db.code == 2u8 && sym_db.text.contains("symbolic link")
             assert std.sys.Fs.exists(victim_obj)? && !(std.sys.Fs.exists("$victim_db/.prune.lock") ?? true)
 
@@ -2672,7 +2672,7 @@ test "cache prune project store: missing, foreign, frozen, relative db, and syml
             let v_objs_file = "$victim_objs/o${HC_HEX_1}.o"
             hc_test_write_sized(v_objs_file, 112u64, 7u8)?
             hc_test_cmd("ln", ["-s", victim_objs.clone(), "$s1/k2-objects"])?
-            let sym_objs = exec_cache(req, false, blood.diag.RenderFormat.Compact, s1)
+            let sym_objs = exec_cache(req, false, luce.diag.RenderFormat.Compact, s1)
             assert sym_objs.code == 2u8 && sym_objs.text.contains("symbolic link")
             assert std.sys.Fs.exists(v_objs_file)? && !(std.sys.Fs.exists("$s1/.prune.lock") ?? true)
 
@@ -2687,7 +2687,7 @@ test "cache prune project store: missing, foreign, frozen, relative db, and syml
             let v_rec_file = "$victim_rec/${HC_HEX_1}.k2r"
             hc_test_write_sized(v_rec_file, 114u64, 9u8)?
             hc_test_cmd("ln", ["-s", victim_rec.clone(), "$s2/k2-objects/object_receipt"])?
-            let sym_rec = exec_cache(req, false, blood.diag.RenderFormat.Compact, s2)
+            let sym_rec = exec_cache(req, false, luce.diag.RenderFormat.Compact, s2)
             assert sym_rec.code == 2u8 && sym_rec.text.contains("symbolic link")
             assert std.sys.Fs.exists(v_rec_file)? && std.sys.Fs.exists(s2_obj)?
 
@@ -2700,7 +2700,7 @@ test "cache prune project store: missing, foreign, frozen, relative db, and syml
             let v_cache_page = "$victim_cache/presentations-v2/${HC_HEX_5}"
             hc_test_write_sized(v_cache_page, 116u64, 11u8)?
             hc_test_cmd("ln", ["-s", victim_cache.clone(), "$s3/k2-cache"])?
-            let sym_cache = exec_cache(req, false, blood.diag.RenderFormat.Compact, s3)
+            let sym_cache = exec_cache(req, false, luce.diag.RenderFormat.Compact, s3)
             assert sym_cache.code == 2u8 && sym_cache.text.contains("symbolic link")
             assert std.sys.Fs.exists("$victim_cache/HEAD")? && std.sys.Fs.exists(v_cache_page)?
 
@@ -2713,7 +2713,7 @@ test "cache prune project store: missing, foreign, frozen, relative db, and syml
             let v_pres_page = "$victim_pres/${HC_HEX_5}"
             hc_test_write_sized(v_pres_page, 118u64, 13u8)?
             hc_test_cmd("ln", ["-s", victim_pres.clone(), "$s4/k2-cache/presentations-v2"])?
-            let sym_pres = exec_cache(req, false, blood.diag.RenderFormat.Compact, s4)
+            let sym_pres = exec_cache(req, false, luce.diag.RenderFormat.Compact, s4)
             assert sym_pres.code == 2u8 && sym_pres.text.contains("symbolic link")
             assert std.sys.Fs.exists("$s4/k2-cache/HEAD")? && std.sys.Fs.exists(v_pres_page)?
 
@@ -2732,7 +2732,7 @@ test "cache prune project store: missing, foreign, frozen, relative db, and syml
             hc_test_cmd("ln", ["-s", victim_entry.clone(), sym_page_entry.clone()])?
             hc_test_write_sized(real_objs_entry, 120u64, 15u8)?
             hc_test_write_sized(real_page_entry, 121u64, 16u8)?
-            let sym_entry_res = exec_cache(req, false, blood.diag.RenderFormat.Compact, s5)
+            let sym_entry_res = exec_cache(req, false, luce.diag.RenderFormat.Compact, s5)
             assert sym_entry_res.code == 0u8 && sym_entry_res.text.contains("removed 2 entries")
             assert std.sys.Fs.exists(victim_entry)?
             assert std.sys.Fs.exists(sym_objs_entry)? && std.sys.Fs.exists(sym_page_entry)?
@@ -2753,11 +2753,11 @@ test "cache prune project store: combined LRU eviction and physical root dedup" 
         ])
         defer { bp_restore_env(saved_env) }
         bp_unsetenv("LUCE_CACHE_DIR")
-        blood.drive_core.host_setenv("HOME", "$root/absent-home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "$root/absent-xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("HOME", "$root/absent-home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "$root/absent-xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
 
         let host_objs = "$root/host-objs"
         let store = "$root/store"
@@ -2768,7 +2768,7 @@ test "cache prune project store: combined LRU eviction and physical root dedup" 
         std.sys.Fs.make_dir_all("$store/k2")?
         std.sys.Fs.make_dir_all(rec)?
         std.sys.Fs.make_dir_all(pres)?
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", host_objs)
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", host_objs)
 
         let old_obj_path = "$host_objs/o${HC_HEX_1}.o"
         let new_obj_path = "$host_objs/c${HC_HEX_2}.o"
@@ -2810,12 +2810,12 @@ test "cache prune project store: combined LRU eviction and physical root dedup" 
         let dedup_meta = "$dedup_objs/entry-unit-${HC_HEX_2}.v3"
         hc_test_write_sized(dedup_o, 123u64, 7u8)?
         hc_test_write_sized(dedup_meta, 77u64, 8u8)?
-        std.sys.Fs.make_dir_all("$root/xdg/blood")?
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "$root/xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", dedup_objs)
+        std.sys.Fs.make_dir_all("$root/xdg/luce")?
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "$root/xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", dedup_objs)
         let dry = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: true },
-            false, blood.diag.RenderFormat.Json, dedup_store,
+            false, luce.diag.RenderFormat.Json, dedup_store,
         )
         assert dry.code == 0u8 && dry.text.contains("\"total_before\":200") && dry.text.contains("\"scanned_entries\":2")
         assert dry.text.contains("\"removed_entries\":2")
@@ -2823,14 +2823,14 @@ test "cache prune project store: combined LRU eviction and physical root dedup" 
         assert !(std.sys.Fs.exists("$dedup_store/.prune.lock") ?? true)
         let run = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Json, dedup_store,
+            false, luce.diag.RenderFormat.Json, dedup_store,
         )
         assert run.code == 0u8 && run.text.contains("\"total_before\":200") && run.text.contains("\"removed_entries\":2")
         assert !(std.sys.Fs.exists(dedup_o) ?? true) && !(std.sys.Fs.exists(dedup_meta) ?? true)
-        assert std.sys.Fs.exists("$dedup_store/.prune.lock")? && std.sys.Fs.exists("$root/xdg/blood/.prune.lock")?
+        assert std.sys.Fs.exists("$dedup_store/.prune.lock")? && std.sys.Fs.exists("$root/xdg/luce/.prune.lock")?
 
         // A busy project lock fails closed without pruning host or project entries.
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", host_objs)
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", host_objs)
         let busy_o = "$host_objs/o${HC_HEX_5}.o"
         let busy_meta = "$dedup_objs/c${HC_HEX_6}.o"
         hc_test_write_sized(busy_o, 50u64, 9u8)?
@@ -2857,11 +2857,11 @@ test "cache prune project store: verified /tmp POSIX alias opens while arbitrary
         ])
         defer { bp_restore_env(saved_env) }
         bp_unsetenv("LUCE_CACHE_DIR")
-        blood.drive_core.host_setenv("HOME", "${raw}/absent-home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "${raw}/absent-xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("HOME", "${raw}/absent-home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "${raw}/absent-xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
 
         let db = "${raw}/store"
         std.sys.Fs.make_dir_all("${db}/k2")?
@@ -2870,13 +2870,13 @@ test "cache prune project store: verified /tmp POSIX alias opens while arbitrary
         hc_test_write_sized(obj, 64u64, 1u8)?
         let dry = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: true },
-            false, blood.diag.RenderFormat.Json, db,
+            false, luce.diag.RenderFormat.Json, db,
         )
         assert dry.code == 0u8 && dry.text.contains("\"total_before\":64") && dry.text.contains("\"removed_entries\":1")
         assert std.sys.Fs.exists(obj)? && !(std.sys.Fs.exists("${db}/.prune.lock") ?? true)
         let run = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Compact, db,
+            false, luce.diag.RenderFormat.Compact, db,
         )
         assert run.code == 0u8 && run.text.contains("removed 1 entry")
         assert !(std.sys.Fs.exists(obj) ?? true)
@@ -2891,7 +2891,7 @@ test "cache prune project store: verified /tmp POSIX alias opens while arbitrary
         hc_test_cmd("ln", ["-s", victim.clone(), "${raw}/evil-db"])?
         let evil = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Compact, "${raw}/evil-db",
+            false, luce.diag.RenderFormat.Compact, "${raw}/evil-db",
         )
         assert evil.code == 2u8 && evil.text.contains("symbolic link")
         assert std.sys.Fs.exists(victim_obj)? && !(std.sys.Fs.exists("${victim}/.prune.lock") ?? true)
@@ -2909,10 +2909,10 @@ test "cache prune project store: aliased and hard-linked prune locks never self-
         ])
         defer { bp_restore_env(saved_env) }
         bp_unsetenv("LUCE_CACHE_DIR")
-        blood.drive_core.host_setenv("HOME", "${root}/absent-home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "${root}/absent-xdg")
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("HOME", "${root}/absent-home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "${root}/absent-xdg")
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
 
         // Host lock dir == project store dir: the project lock aliases the host lock.
         let alias_store = "${root}/alias/store"
@@ -2921,10 +2921,10 @@ test "cache prune project store: aliased and hard-linked prune locks never self-
         std.sys.Fs.make_dir_all("${root}/alias")?
         let alias_obj = "${alias_store}/k2-objects/o${HC_HEX_1}.o"
         hc_test_write_sized(alias_obj, 64u64, 1u8)?
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", alias_store)
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", alias_store)
         let alias_run = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Compact, alias_store,
+            false, luce.diag.RenderFormat.Compact, alias_store,
         )
         assert alias_run.code == 0u8 && alias_run.text.contains("removed 1 entry")
         assert !(std.sys.Fs.exists(alias_obj) ?? true)
@@ -2939,11 +2939,11 @@ test "cache prune project store: aliased and hard-linked prune locks never self-
 
         // Distinct host/project dirs whose .prune.lock files are hard links deduplicate to one lock.
         let xdg = "${root}/xdg"
-        let host_lock_dir = "${xdg}/blood"
+        let host_lock_dir = "${xdg}/luce"
         let host_objs = "${host_lock_dir}/objs"
         std.sys.Fs.make_dir_all(host_objs)?
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", xdg)
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", host_objs)
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", xdg)
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", host_objs)
         let hard_obj = "${host_objs}/o${HC_HEX_5}.o"
         hc_test_write_sized(hard_obj, 64u64, 3u8)?
         let hard_store = "${root}/hard/store"
@@ -2955,7 +2955,7 @@ test "cache prune project store: aliased and hard-linked prune locks never self-
         hc_test_cmd("ln", ["${host_lock_dir}/.prune.lock", "${hard_store}/.prune.lock"])?
         let hard_run = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Compact, hard_store,
+            false, luce.diag.RenderFormat.Compact, hard_store,
         )
         assert hard_run.code == 0u8 && hard_run.text.contains("removed 2 entries")
         assert !(std.sys.Fs.exists(hard_obj) ?? true) && !(std.sys.Fs.exists(hard_proj_obj) ?? true)
@@ -3009,20 +3009,20 @@ test "cache prune project store: k2-only store creates no project .prune.lock" {
         ])
         defer { bp_restore_env(saved_env) }
         bp_unsetenv("LUCE_CACHE_DIR")
-        blood.drive_core.host_setenv("HOME", "${root}/absent-home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "${root}/absent-xdg")
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("HOME", "${root}/absent-home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "${root}/absent-xdg")
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
         let host_objs = "${root}/host-objs"
         std.sys.Fs.make_dir_all(host_objs)?
         let host_obj = "${host_objs}/o${HC_HEX_1}.o"
         hc_test_write_sized(host_obj, 64u64, 1u8)?
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", host_objs)
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", host_objs)
         let db = "${root}/store"
         std.sys.Fs.make_dir_all("${db}/k2")?
         let run = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Compact, db,
+            false, luce.diag.RenderFormat.Compact, db,
         )
         assert run.code == 0u8 && run.text.contains("removed 1 entry")
         assert !(std.sys.Fs.exists(host_obj) ?? true)
@@ -3042,15 +3042,15 @@ test "cache prune project store: nested store under LUCE_PKG_CACHE 64-hex dir is
         ])
         defer { bp_restore_env(saved_env) }
         bp_unsetenv("LUCE_CACHE_DIR")
-        blood.drive_core.host_setenv("HOME", "${root}/absent-home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "${root}/absent-xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("HOME", "${root}/absent-home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "${root}/absent-xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
 
         // Store directly at <pkgs>/<64hex>, with a sibling package dir to prune.
         let pkgs_direct = "${root}/pkgs-direct"
         std.sys.Fs.make_dir_all(pkgs_direct)?
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", pkgs_direct)
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", pkgs_direct)
         let direct = "${pkgs_direct}/${HC_HEX_1}"
         std.sys.Fs.make_dir_all("${direct}/k2")?
         std.sys.Fs.make_dir_all("${direct}/k2-cache")?
@@ -3064,7 +3064,7 @@ test "cache prune project store: nested store under LUCE_PKG_CACHE 64-hex dir is
         hc_test_write_sized("${sibling_direct}/pkg.bin", 200u64, 4u8)?
         let dry_direct = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: true },
-            false, blood.diag.RenderFormat.Json, direct,
+            false, luce.diag.RenderFormat.Json, direct,
         )
         assert dry_direct.code == 0u8
         assert dry_direct.text.contains("\"total_before\":300") && dry_direct.text.contains("\"scanned_entries\":2")
@@ -3075,7 +3075,7 @@ test "cache prune project store: nested store under LUCE_PKG_CACHE 64-hex dir is
         assert !(std.sys.Fs.exists("${pkgs_direct}/.prune.lock") ?? true)
         let run_direct = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Json, direct,
+            false, luce.diag.RenderFormat.Json, direct,
         )
         assert run_direct.code == 0u8
         assert run_direct.text.contains("\"total_before\":300") && run_direct.text.contains("\"removed_entries\":2")
@@ -3087,7 +3087,7 @@ test "cache prune project store: nested store under LUCE_PKG_CACHE 64-hex dir is
         // Store nested deeper at <pkgs>/<64hex>/sub/store, with sentinels and a sibling package dir.
         let pkgs_nested = "${root}/pkgs-nested"
         std.sys.Fs.make_dir_all(pkgs_nested)?
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", pkgs_nested)
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", pkgs_nested)
         let enclosing = "${pkgs_nested}/${HC_HEX_6}"
         let nested_store = "${enclosing}/sub/store"
         std.sys.Fs.make_dir_all("${nested_store}/k2")?
@@ -3102,7 +3102,7 @@ test "cache prune project store: nested store under LUCE_PKG_CACHE 64-hex dir is
         hc_test_write_sized("${sibling_nested}/pkg.bin", 200u64, 8u8)?
         let dry_nested = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: true },
-            false, blood.diag.RenderFormat.Json, nested_store,
+            false, luce.diag.RenderFormat.Json, nested_store,
         )
         assert dry_nested.code == 0u8
         assert dry_nested.text.contains("\"total_before\":300") && dry_nested.text.contains("\"scanned_entries\":2")
@@ -3113,7 +3113,7 @@ test "cache prune project store: nested store under LUCE_PKG_CACHE 64-hex dir is
         assert !(std.sys.Fs.exists("${pkgs_nested}/.prune.lock") ?? true)
         let run_nested = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Json, nested_store,
+            false, luce.diag.RenderFormat.Json, nested_store,
         )
         assert run_nested.code == 0u8
         assert run_nested.text.contains("\"total_before\":300") && run_nested.text.contains("\"removed_entries\":2")
@@ -3152,11 +3152,11 @@ test "cache prune project store: dot-dot past symlink or missing dir never folds
         ])
         defer { bp_restore_env(saved_env) }
         bp_unsetenv("LUCE_CACHE_DIR")
-        blood.drive_core.host_setenv("HOME", "${raw}/absent-home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "${raw}/absent-xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("HOME", "${raw}/absent-home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "${raw}/absent-xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
 
         let db = "${raw}/store"
         std.sys.Fs.make_dir_all("${db}/k2")?
@@ -3169,13 +3169,13 @@ test "cache prune project store: dot-dot past symlink or missing dir never folds
 
         let evil_dot = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Compact, "${raw}/evil-db/../store",
+            false, luce.diag.RenderFormat.Compact, "${raw}/evil-db/../store",
         )
         assert evil_dot.code == 2u8 && evil_dot.text.contains("symbolic link")
         assert std.sys.Fs.exists(obj)? && !(std.sys.Fs.exists("${db}/.prune.lock") ?? true)
         let missing_dot = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Compact, "${raw}/missing/../store",
+            false, luce.diag.RenderFormat.Compact, "${raw}/missing/../store",
         )
         assert missing_dot.code == 0u8
         assert std.sys.Fs.exists(obj)? && !(std.sys.Fs.exists("${db}/.prune.lock") ?? true)
@@ -3193,13 +3193,13 @@ test "cache prune project store: .prune-trash enclosing active store is kept on 
         ])
         defer { bp_restore_env(saved_env) }
         bp_unsetenv("LUCE_CACHE_DIR")
-        blood.drive_core.host_setenv("HOME", "${root}/absent-home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "${root}/xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("HOME", "${root}/absent-home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "${root}/xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
 
-        let pkgs = "${root}/xdg/blood/v1/pkgs"
+        let pkgs = "${root}/xdg/luce/v1/pkgs"
         let trash = "${pkgs}/.prune-trash-999-1"
         let db = "${trash}/store"
         std.sys.Fs.make_dir_all("${db}/k2")?
@@ -3211,14 +3211,14 @@ test "cache prune project store: .prune-trash enclosing active store is kept on 
 
         let dry = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: true },
-            false, blood.diag.RenderFormat.Json, db,
+            false, luce.diag.RenderFormat.Json, db,
         )
         assert dry.code == 0u8
         assert dry.text.contains("\"total_before\":200") && dry.text.contains("\"scanned_entries\":1")
         assert std.sys.Fs.exists(head)? && std.sys.Fs.exists(trash)? && std.sys.Fs.exists(sibling)?
         let run = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Json, db,
+            false, luce.diag.RenderFormat.Json, db,
         )
         assert run.code == 0u8
         assert run.text.contains("\"total_before\":200") && run.text.contains("\"removed_entries\":1")
@@ -3238,13 +3238,13 @@ test "cache prune project store: deep nested .prune-trash enclosing active store
         ])
         defer { bp_restore_env(saved_env) }
         bp_unsetenv("LUCE_CACHE_DIR")
-        blood.drive_core.host_setenv("HOME", "${root}/absent-home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "${root}/xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("HOME", "${root}/absent-home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "${root}/xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
 
-        let trash = "${root}/xdg/blood/v1/pkgs/.prune-trash-4242-1"
+        let trash = "${root}/xdg/luce/v1/pkgs/.prune-trash-4242-1"
         let deep: str = trash.clone()
         let depth: u64 = 0u64
         while depth < 135u64 {
@@ -3257,7 +3257,7 @@ test "cache prune project store: deep nested .prune-trash enclosing active store
         hc_test_write_sized(head, 5000u64, 1u8)?
         let run = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Compact, db,
+            false, luce.diag.RenderFormat.Compact, db,
         )
         assert run.code == 0u8
         assert std.sys.Fs.exists(head)? && std.sys.Fs.exists(trash)?
@@ -3275,27 +3275,27 @@ test "cache prune project store: plain 64-hex --db without k2 is pruned from LUC
         ])
         defer { bp_restore_env(saved_env) }
         bp_unsetenv("LUCE_CACHE_DIR")
-        blood.drive_core.host_setenv("HOME", "${root}/absent-home")
-        blood.drive_core.host_setenv("XDG_CACHE_HOME", "${root}/absent-xdg")
-        blood.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", "")
-        blood.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
+        luce.drive_core.host_setenv("HOME", "${root}/absent-home")
+        luce.drive_core.host_setenv("XDG_CACHE_HOME", "${root}/absent-xdg")
+        luce.drive_core.host_setenv("LUCE_OBJ_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", "")
+        luce.drive_core.host_setenv("LUCE_CACHE_MAX_GB", "1")
 
         let pkgs = "${root}/pkgs"
         std.sys.Fs.make_dir_all(pkgs)?
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", pkgs)
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", pkgs)
         let fake_db = "${pkgs}/${HC_HEX_1}"
         std.sys.Fs.make_dir_all(fake_db)?
         hc_test_write_sized("${fake_db}/pkg.bin", 200u64, 1u8)?
         let dry = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: true },
-            false, blood.diag.RenderFormat.Json, fake_db,
+            false, luce.diag.RenderFormat.Json, fake_db,
         )
         assert dry.code == 0u8 && dry.text.contains("\"total_before\":200") && dry.text.contains("\"removed_entries\":1")
         assert std.sys.Fs.exists("${fake_db}/pkg.bin")? && !(std.sys.Fs.exists("${pkgs}/.prune.lock") ?? true)
         let run = exec_cache(
             CacheRequest.Prune { max_gb: Option.Some(0u64), dry_run: false },
-            false, blood.diag.RenderFormat.Json, fake_db,
+            false, luce.diag.RenderFormat.Json, fake_db,
         )
         assert run.code == 0u8 && run.text.contains("\"total_before\":200") && run.text.contains("\"removed_entries\":1")
         assert !(std.sys.Fs.exists(fake_db) ?? true)
@@ -3364,15 +3364,15 @@ test "hc_second_lock_nonblocking: blocks only when both identities and blocking 
 }
 
 test "hc_win_path_chain_root: accepts drive-absolute and relative store paths, rejects unsafe prefixes and segments" {
-    let good_abs = hc_win_path_chain_root("C:\\proj\\.blood\\store-main")
+    let good_abs = hc_win_path_chain_root("C:\\proj\\.luce\\store-main")
     assert good_abs is Option.Some { .. }
     let .Some((root_len, start_at)) = good_abs else { assert false; return }
     assert root_len == 3u64 && start_at == 3u64
-    let good_rel = hc_win_path_chain_root(".blood\\store-main")
+    let good_rel = hc_win_path_chain_root(".luce\\store-main")
     assert good_rel is Option.Some { .. }
     let .Some((rel_root, rel_start)) = good_rel else { assert false; return }
     assert rel_root == 0u64 && rel_start == 0u64
-    assert hc_win_path_chain_root("C:/proj//./.blood/store-main") is Option.Some { .. }
+    assert hc_win_path_chain_root("C:/proj//./.luce/store-main") is Option.Some { .. }
     let bad: Vec<str> = [
         "\\\\server\\share\\store",
         "//server/share/store",
@@ -3549,9 +3549,9 @@ test "host_cache_roots_for_env: LUCE_OBJ_CACHE trailing backslash is literal on 
         HostCacheRoot { path: "/var/objs\\", allow_objs: true },
         HostCacheRoot { path: "/var/objs\\/object_receipt", allow_obj_receipts: true },
         HostCacheRoot { path: "/var/objs\\/thinlto", allow_thinlto: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/k2-std", allow_k2_std: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/v1/pkgs", allow_pkgs: true },
-        HostCacheRoot { path: "/home/alice/.cache/blood/v1/pkgs/git", allow_pkg_git: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/k2-std", allow_k2_std: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/v1/pkgs", allow_pkgs: true },
+        HostCacheRoot { path: "/home/alice/.cache/luce/v1/pkgs/git", allow_pkg_git: true },
     ]
     let win_env = HostCacheEnv {
         flavor: std.path.PathFlavor.Windows,
@@ -3563,9 +3563,9 @@ test "host_cache_roots_for_env: LUCE_OBJ_CACHE trailing backslash is literal on 
         HostCacheRoot { path: "C:\\cache\\objs", allow_objs: true },
         HostCacheRoot { path: "C:\\cache\\objs\\object_receipt", allow_obj_receipts: true },
         HostCacheRoot { path: "C:\\cache\\objs\\thinlto", allow_thinlto: true },
-        HostCacheRoot { path: "C:\\Users\\alice\\AppData\\Local\\blood\\cache\\k2-std", allow_k2_std: true },
-        HostCacheRoot { path: "C:\\Users\\alice\\AppData\\Local\\blood\\cache\\v1\\pkgs", allow_pkgs: true },
-        HostCacheRoot { path: "C:\\Users\\alice\\AppData\\Local\\blood\\cache\\v1\\pkgs\\git", allow_pkg_git: true },
+        HostCacheRoot { path: "C:\\Users\\alice\\AppData\\Local\\luce\\cache\\k2-std", allow_k2_std: true },
+        HostCacheRoot { path: "C:\\Users\\alice\\AppData\\Local\\luce\\cache\\v1\\pkgs", allow_pkgs: true },
+        HostCacheRoot { path: "C:\\Users\\alice\\AppData\\Local\\luce\\cache\\v1\\pkgs\\git", allow_pkg_git: true },
     ]
 }
 
@@ -3637,15 +3637,15 @@ test "hc_excluded_thinlto_root: unset, disabled, default alias, dot-dot, and Win
     assert hc_excluded_thinlto_root(HostCacheEnv { home: "/home/alice", obj_cache: "off" }, false, none_alias) is Option.None
     assert hc_excluded_thinlto_root(HostCacheEnv { home: "/home/alice", obj_cache: "none" }, false, none_alias) is Option.None
     assert hc_excluded_thinlto_root(HostCacheEnv { home: "/home/alice", obj_cache: " 0 " }, false, none_alias) is Option.None
-    let def_env = HostCacheEnv { home: "/home/alice", obj_cache: "/var/home/alice/.cache/blood/objs" }
+    let def_env = HostCacheEnv { home: "/home/alice", obj_cache: "/var/home/alice/.cache/luce/objs" }
     assert hc_excluded_thinlto_root(def_env, false, home_alias) is Option.None
-    assert hc_excluded_thinlto_root(def_env, false, none_alias) is Option.Some("/var/home/alice/.cache/blood/objs/thinlto")
+    assert hc_excluded_thinlto_root(def_env, false, none_alias) is Option.Some("/var/home/alice/.cache/luce/objs/thinlto")
     let slash_env = HostCacheEnv { home: "/home/alice", obj_cache: "/custom/objs/" }
     assert hc_excluded_thinlto_root(slash_env, false, none_alias) is Option.Some("/custom/objs/thinlto")
-    let dotdot_env = HostCacheEnv { home: "/home/alice", xdg_cache_home: "/custom/xdg", obj_cache: "/custom/xdg/blood/objs/../k2-std" }
+    let dotdot_env = HostCacheEnv { home: "/home/alice", xdg_cache_home: "/custom/xdg", obj_cache: "/custom/xdg/luce/objs/../k2-std" }
     assert hc_excluded_thinlto_root(dotdot_env, false, none_alias) is .None
-    let win_ov = HostCacheEnv { flavor: std.path.PathFlavor.Windows, local_app_data: "C:\\Users\\alice\\AppData\\Local", obj_cache: "C:\\Users\\alice\\AppData\\Local\\blood\\k2-std" }
-    assert hc_excluded_thinlto_root(win_ov, false, none_alias) is Option.Some("C:\\Users\\alice\\AppData\\Local\\blood\\k2-std\\thinlto")
+    let win_ov = HostCacheEnv { flavor: std.path.PathFlavor.Windows, local_app_data: "C:\\Users\\alice\\AppData\\Local", obj_cache: "C:\\Users\\alice\\AppData\\Local\\luce\\k2-std" }
+    assert hc_excluded_thinlto_root(win_ov, false, none_alias) is Option.Some("C:\\Users\\alice\\AppData\\Local\\luce\\k2-std\\thinlto")
     let win_slash = HostCacheEnv { flavor: std.path.PathFlavor.Windows, local_app_data: "C:\\Users\\alice\\AppData\\Local", obj_cache: "C:\\cache\\objs\\" }
     assert hc_excluded_thinlto_root(win_slash, false, none_alias) is Option.Some("C:\\cache\\objs\\thinlto")
 }
@@ -3762,11 +3762,11 @@ test "host_cache: excluded LUCE_OBJ_CACHE thinlto alias overlap keeps k2-std ent
         assert lex_ids.thinlto is Option.None
 
         let xdg = "$root/xdg"
-        let k2 = "$xdg/blood/k2-std"
+        let k2 = "$xdg/luce/k2-std"
         let entry = "$k2/$name"
         std.sys.Fs.make_dir_all("$entry")?
         hc_test_write_sized("$entry/part.bin", 32u64, 1u8)?
-        hc_test_cmd("ln", ["-s", k2.clone(), "$xdg/blood/thinlto"])?
+        hc_test_cmd("ln", ["-s", k2.clone(), "$xdg/luce/thinlto"])?
         let k2_fd = std.os.DirFd.open_dir_nofollow(k2)?
         let k2_raw = std.os.DirFd.into_raw(move k2_fd)
         defer std.os.DirFd.close_quiet(std.os.DirFd.from_raw(k2_raw))
@@ -3776,10 +3776,10 @@ test "host_cache: excluded LUCE_OBJ_CACHE thinlto alias overlap keeps k2-std ent
         let seed_fds: Vec<i32> = [k2_raw]
         let seed_ov_pkg: Vec<bool> = [false]
         let seed_ov_thin: Vec<bool> = [false]
-        let seed_ctx = hc_ctx_new(HostCacheEnv { home: "$root/absent-home", xdg_cache_home: xdg.clone(), obj_cache: "$xdg/blood" })
-        let seed_excluded = hc_excluded_thinlto_root(HostCacheEnv { home: "$root/absent-home", xdg_cache_home: xdg.clone(), obj_cache: "$xdg/blood" }, false, HcSystemAliases {})
+        let seed_ctx = hc_ctx_new(HostCacheEnv { home: "$root/absent-home", xdg_cache_home: xdg.clone(), obj_cache: "$xdg/luce" })
+        let seed_excluded = hc_excluded_thinlto_root(HostCacheEnv { home: "$root/absent-home", xdg_cache_home: xdg.clone(), obj_cache: "$xdg/luce" }, false, HcSystemAliases {})
         let seed_ex_ok: bool = match seed_excluded {
-            .Some(p) => p == "$xdg/blood/thinlto",
+            .Some(p) => p == "$xdg/luce/thinlto",
             .None => false,
         }
         assert seed_ex_ok
@@ -3795,7 +3795,7 @@ test "host_cache: excluded LUCE_OBJ_CACHE thinlto alias overlap keeps k2-std ent
         let lock_fd = std.sys.Fs.open(lock_path, std.sys.OpenHow.ReadWriteCreateNoFollow)?
         defer std.sys.close_quiet(move lock_fd)
         std.sys.Fs.lock(lock_fd, std.os.FlockMode.Shared)?
-        let ctx = hc_ctx_new(HostCacheEnv { home: "$root/absent-home", xdg_cache_home: xdg, obj_cache: "$xdg/blood" })
+        let ctx = hc_ctx_new(HostCacheEnv { home: "$root/absent-home", xdg_cache_home: xdg, obj_cache: "$xdg/luce" })
         let held = hc_prune_configured(0u64, 0i64, now, false, false, false, 0i64, mut ctx)?
         assert held.skipped_busy == false
         assert held.total_before == 32u64 && held.scanned_entries == 1u64 && held.removed_entries == 0u64

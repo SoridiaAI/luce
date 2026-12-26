@@ -1,25 +1,25 @@
 /// Tests for `compiler/query/inst_shared.luce`, `compiler/query/stage/sig.luce`, and
 /// `compiler/query/stage/sig/wire.luce`: definition subjects, slot indices, canonical lineage
 /// ordering, and layer message names.
-namespace blood.query;
+namespace luce.query;
 
 test "inst_bound and inst_lineage round-trip a definition and name no lineage for a lifted closure" {
-    let lin = blood.ingest.Lineage { hi: 0x51D0u64, lo: 7u64 }
-    assert blood.query.inst_lineage(blood.query.inst_bound(lin)) is Option.Some(value) && value == lin
-    assert blood.query.inst_lineage(blood.DefSubject.Lifted { parent: blood.zero_hash(), ordinal: 0u32 }) is Option.None
+    let lin = luce.ingest.Lineage { hi: 0x51D0u64, lo: 7u64 }
+    assert luce.query.inst_lineage(luce.query.inst_bound(lin)) is Option.Some(value) && value == lin
+    assert luce.query.inst_lineage(luce.DefSubject.Lifted { parent: luce.zero_hash(), ordinal: 0u32 }) is Option.None
 }
 
 test "sigs_slot_index indexes first slot per in-bounds row across empty, duplicates, oob, and sparse threshold" {
-    assert blood.query.sigs_slot_index([0u32, 1u32], 0u64).len() == 0u64
+    assert luce.query.sigs_slot_index([0u32, 1u32], 0u64).len() == 0u64
     let slots: Vec<u32> = [2u32, std.u32.MAX, 0u32, 2u32, 99u32]
-    assert blood.query.sigs_slot_index(slots, 4u64) == [3u32, 0u32, 1u32, 0u32]
+    assert luce.query.sigs_slot_index(slots, 4u64) == [3u32, 0u32, 1u32, 0u32]
     // Sparse guard: slot.len() <= 16 && n_defs > 4096 returns empty slot_index.
-    assert blood.query.sigs_slot_index([0u32, 1u32], 4097u64).len() == 0u64
-    assert blood.query.sigs_slot_index([i.to_u32() for i in 0u64..17u64], 4097u64).len() == 4097u64
+    assert luce.query.sigs_slot_index([0u32, 1u32], 4097u64).len() == 0u64
+    assert luce.query.sigs_slot_index([i.to_u32() for i in 0u64..17u64], 4097u64).len() == 4097u64
 }
 
-priv fn ft_lin(hi: u64, lo: u64) -> blood.ingest.Lineage {
-    blood.ingest.Lineage { hi, lo }
+priv fn ft_lin(hi: u64, lo: u64) -> luce.ingest.Lineage {
+    luce.ingest.Lineage { hi, lo }
 }
 
 test "Group.of sorts by canonical lineage order and deduplicates" {
@@ -37,19 +37,19 @@ test "Group.of sorts by canonical lineage order and deduplicates" {
     assert lineage_before(b, c)
     assert !lineage_before(b, b)
     assert !lineage_before(c, a)
-    assert Group.of(Vec.new<blood.ingest.Lineage>()).members.len() == 0
+    assert Group.of(Vec.new<luce.ingest.Lineage>()).members.len() == 0
     assert Group.of([b]).members == [b]
 }
 
 test "sort_lineages_canon handles small, threshold, duplicate, and shared-prefix batches" {
     let sizes: Vec<u64> = [0u64, 1u64, 2u64, 16u64, 31u64, 32u64, 48u64, 80u64]
     for sz in sizes {
-        let lins: Vec<blood.ingest.Lineage> = []
+        let lins: Vec<luce.ingest.Lineage> = []
         for i in 0u64..sz {
             let k = sz - 1u64 - i
             let m = if (k % 7u64) == 0u64 && k > 0u64 { k - 1u64 } else { k }
             let hi = if (m & 1u64) == 0u64 { 0xABCD_EF01_2300_0000u64 | (m & 0x00FF_FFFFu64) } else { ((m << 40u64) ^ (m * 1000003u64) ^ 0x1234u64) }
-            lins.push(blood.ingest.Lineage { hi, lo: (m ^ 0x55AAu64) })
+            lins.push(luce.ingest.Lineage { hi, lo: (m ^ 0x55AAu64) })
         }
         let g = Group.of(lins.clone())
         for i in 1u64..g.members.len() {
@@ -64,9 +64,9 @@ test "sort_lineages_canon handles small, threshold, duplicate, and shared-prefix
 }
 
 test "sig_layer_message_names grows a shorter pre-populated env.names without clobbering it" {
-    let tag_lin = blood.ingest.Lineage { hi: 0x51A0, lo: 3 }
+    let tag_lin = luce.ingest.Lineage { hi: 0x51A0, lo: 3 }
     let tag_id = as_id(tag_lin)
-    let tag_name = blood.store_v2.named("std", "std", "msg_tag")
+    let tag_name = luce.store_v2.named("std", "std", "msg_tag")
 
     // `assert tag() == ""` matching `luce.check.layer_message_assert`.
     let exprs: Vec<std.meta.ExprNode> = [
@@ -81,14 +81,14 @@ test "sig_layer_message_names grows a shorter pre-populated env.names without cl
         .Binary { op: .Eq, lhs: std.meta.Expr { id: 0 }, rhs: std.meta.Expr { id: 1 } },
         .Assert { service: std.meta.Def { id: 0 }, cond: std.meta.Expr { id: 2 } },
     ]
-    let step = blood.LayerStep.Let(blood.StateLet {
+    let step = luce.LayerStep.Let(luce.StateLet {
         name: "_msg",
         ty: std.meta.Ty { id: 0 },
         value: std.meta.Expr { id: 3 },
     })
-    let def = blood.Def {
-        stem: blood.zero_hash(),
-        iface_stem: blood.zero_hash(),
+    let def = luce.Def {
+        stem: luce.zero_hash(),
+        iface_stem: luce.zero_hash(),
         kind: .Layer {
             targets: [],
             self_type: .None,
@@ -104,31 +104,31 @@ test "sig_layer_message_names grows a shorter pre-populated env.names without cl
         exprs,
         pats: [],
     }
-    let lineages: Vec<blood.DefSubject> = [
+    let lineages: Vec<luce.DefSubject> = [
         .Definition { hi: 0x51A0, lo: 1 },
         .Definition { hi: 0x51A0, lo: 2 },
         .Definition { hi: tag_lin.hi, lo: tag_lin.lo },
     ]
 
     let untrusted = CltPropTape {}
-    untrusted.inputs.insert(blood.store_v2.member(tag_id, .Binding), blood_core.packed(tag_name))
-    untrusted.inputs.insert(pkg_meta_key("std"), blood_core.packed(clt_pkg_meta(.User)))
-    let env_user = blood.Sigs {
+    untrusted.inputs.insert(luce.store_v2.member(tag_id, .Binding), luce_core.packed(tag_name))
+    untrusted.inputs.insert(pkg_meta_key("std"), luce_core.packed(clt_pkg_meta(.User)))
+    let env_user = luce.Sigs {
         lineages: lineages.clone(), slot: [2], defs: [], sigs: [], edges: [], names: ["keep"],
     }
     sig_layer_message_names(mut untrusted, def, mut env_user)?
     assert env_user.names == ["keep"]
 
     let trusted = CltPropTape {}
-    trusted.inputs.insert(blood.store_v2.member(tag_id, .Binding), blood_core.packed(tag_name))
-    trusted.inputs.insert(pkg_meta_key("std"), blood_core.packed(clt_pkg_meta(.Std)))
-    let env_short = blood.Sigs {
+    trusted.inputs.insert(luce.store_v2.member(tag_id, .Binding), luce_core.packed(tag_name))
+    trusted.inputs.insert(pkg_meta_key("std"), luce_core.packed(clt_pkg_meta(.Std)))
+    let env_short = luce.Sigs {
         lineages: lineages.clone(), slot: [2], defs: [], sigs: [], edges: [], names: ["keep"],
     }
     sig_layer_message_names(mut trusted, def, mut env_short)?
     assert env_short.names == ["keep", "", "std.msg_tag"]
 
-    let env_empty = blood.Sigs {
+    let env_empty = luce.Sigs {
         lineages, slot: [2], defs: [], sigs: [], edges: [],
     }
     sig_layer_message_names(mut trusted, def, mut env_empty)?

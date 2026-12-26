@@ -19,13 +19,13 @@ case $target in
     linux-arm64) set -- --target aarch64-unknown-linux-gnu ;;
 esac
 
-lib=$stage/lib/libblood_diff.$ext
-header=$stage/include/blood_diff.h
+lib=$stage/lib/libluce_diff.$ext
+header=$stage/include/luce_diff.h
 mkdir -p "$stage/lib/pkgconfig" "$stage/include"
 "$luce" --db "$db" build "$@" pkg/diff --cdylib -o "$lib" --emit-header "$header"
 case $target in
     macos-arm64)
-        install_name_tool -id @rpath/libblood_diff.dylib "$lib"
+        install_name_tool -id @rpath/libluce_diff.dylib "$lib"
         strip -x "$lib"
         codesign --force --sign - --timestamp=none "$lib"
         codesign --verify "$lib"
@@ -35,16 +35,16 @@ case $target in
 esac
 
 # pcfiledir follows the installed module, even under a relocated Homebrew prefix.
-cat > "$stage/lib/pkgconfig/blood_diff.pc" <<EOF
+cat > "$stage/lib/pkgconfig/luce_diff.pc" <<EOF
 prefix=\${pcfiledir}/../..
 libdir=\${prefix}/lib
 includedir=\${prefix}/include
 
-Name: blood_diff
+Name: luce_diff
 Description: Line diffs, unified patches and reusable comparisons
 Version: $version
-Libs: -L\${libdir} -Wl,-rpath,\${libdir} -lblood_diff
+Libs: -L\${libdir} -Wl,-rpath,\${libdir} -lluce_diff
 Cflags: -I\${includedir}
 EOF
-chmod 0644 "$header" "$stage/lib/pkgconfig/blood_diff.pc"
+chmod 0644 "$header" "$stage/lib/pkgconfig/luce_diff.pc"
 chmod 0755 "$lib"

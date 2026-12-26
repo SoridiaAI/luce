@@ -1,4 +1,4 @@
-namespace blood.check;
+namespace luce.check;
 
 /// The signatures from pkg/abi/foreign_corpus_tests.luce, without the reflection deriver.
 const FOREIGN_CORPUS: str = "namespace abi;
@@ -167,10 +167,10 @@ test "foreign ABI corpus runs every signature through the checker" {
     let w = cs_world("std", "namespace std;
         enum Option<T> { None, Some { value: T } }
         struct Vec<T> { items: buf<T> }
-    ", "std/option.blood")?
+    ", "std/option.luce")?
     cs_world_add(mut w, "std.bytes", "namespace std.bytes;
         struct Bytes { priv data: buf<u8>, priv len: u64 }
-    ", "std/bytes.blood")?
+    ", "std/bytes.luce")?
     cs_world_add(mut w, "std.ffi", "namespace std.ffi;
         @repr(transparent) struct Ptr<T> { priv addr: u64 }
         @repr(transparent) struct MutPtr<T> { priv addr: u64 }
@@ -180,25 +180,25 @@ test "foreign ABI corpus runs every signature through the checker" {
         @repr(transparent) struct CLong { priv bits: i64 }
         enum CStr { priv Raw { addr: u64 } }
         struct StringPool { priv bytes: std.bytes.Bytes }
-    ", "std/ffi/types.blood")?
+    ", "std/ffi/types.luce")?
     let saw_ptr = false
     let saw_mut_ptr = false
     let saw_cfn = false
     for i in 0..w.env.names.len() {
-        if w.env.sigs[i].node is blood.SigNode.Struct { origin: so, .. } {
+        if w.env.sigs[i].node is luce.SigNode.Struct { origin: so, .. } {
             if w.env.names[i] == "std.ffi.Ptr" { assert so == STD_FFI_PTR_ORIGIN; saw_ptr = true }
             if w.env.names[i] == "std.ffi.MutPtr" { assert so == STD_FFI_MUT_PTR_ORIGIN; saw_mut_ptr = true }
             if w.env.names[i] == "std.ffi.CFn" { assert so == STD_FFI_CFN_ORIGIN; saw_cfn = true }
         }
     }
     assert saw_ptr && saw_mut_ptr && saw_cfn
-    cs_world_add(mut w, "abi", FOREIGN_CORPUS, "abi/foreign_corpus.blood")?
+    cs_world_add(mut w, "abi", FOREIGN_CORPUS, "abi/foreign_corpus.luce")?
     let row = w.env.sigs.len() - 1
-    let blood.SigNode.Service { origin, ops, .. } = w.env.sigs[row].node.clone() else {
+    let luce.SigNode.Service { origin, ops, .. } = w.env.sigs[row].node.clone() else {
         assert false
         return
     }
-    w.env.sigs[row].node = blood.SigNode.Service { origin, ops: [], foreign: true }
+    w.env.sigs[row].node = luce.SigNode.Service { origin, ops: [], foreign: true }
     let mismatches: str = ""
     assert ops.len() == 119
     while (try ops.pop()).ok() is .Some(op) {
@@ -206,16 +206,16 @@ test "foreign ABI corpus runs every signature through the checker" {
         assert want || op.name.starts_with("no_")
         if op.name.starts_with("ok_cb_") || op.name.starts_with("no_cb_") {
             let types = w.env.sigs[row].types.nodes.len()
-            w.env.sigs[row].types.nodes.push(blood.TyNode.Fn { params: op.params.clone(), ret: op.ret })
-            op.params = [blood.SigParam { binder: .View, ty: blood.Ordinal.of(types) }]
-            op.ret = blood.Ordinal.of(types + 1)
-            w.env.sigs[row].types.nodes.push(blood.TyNode.Unit)
+            w.env.sigs[row].types.nodes.push(luce.TyNode.Fn { params: op.params.clone(), ret: op.ret })
+            op.params = [luce.SigParam { binder: .View, ty: luce.Ordinal.of(types) }]
+            op.ret = luce.Ordinal.of(types + 1)
+            w.env.sigs[row].types.nodes.push(luce.TyNode.Unit)
         }
         let is_ptr_fn = op.name == "no_csym_ptr_fn" || op.name == "no_csym_mut_ptr_fn"
         if is_ptr_fn {
-            let cl_parts: Option<(blood.SlotPath, Vec<blood.SigParam>, blood.TyId)> = match w.env.sigs[row].types.nodes[blood.Ordinal.index(op.ret)] {
-                blood.TyNode.Named { slot, args } if args.len() == 1 => match w.env.sigs[row].types.nodes[blood.Ordinal.index(args[0])] {
-                    blood.TyNode.Fn { params: fp, ret: fr } => Option.Some { value: (slot.clone(), fp.clone(), fr) }
+            let cl_parts: Option<(luce.SlotPath, Vec<luce.SigParam>, luce.TyId)> = match w.env.sigs[row].types.nodes[luce.Ordinal.index(op.ret)] {
+                luce.TyNode.Named { slot, args } if args.len() == 1 => match w.env.sigs[row].types.nodes[luce.Ordinal.index(args[0])] {
+                    luce.TyNode.Fn { params: fp, ret: fr } => Option.Some { value: (slot.clone(), fp.clone(), fr) }
                     _ => Option.None
                 }
                 _ => Option.None
@@ -223,10 +223,10 @@ test "foreign ABI corpus runs every signature through the checker" {
             match cl_parts {
                 .Some((ptr_slot, fp, fr)) => {
                     let base_id = w.env.sigs[row].types.nodes.len()
-                    w.env.sigs[row].types.nodes.push(blood.TyNode.Closure { params: fp.clone(), ret: fr, forwards_fails: false })
-                    w.env.sigs[row].types.nodes.push(blood.TyNode.Named { slot: ptr_slot.clone(), args: [blood.Ordinal.of(base_id)] })
+                    w.env.sigs[row].types.nodes.push(luce.TyNode.Closure { params: fp.clone(), ret: fr, forwards_fails: false })
+                    w.env.sigs[row].types.nodes.push(luce.TyNode.Named { slot: ptr_slot.clone(), args: [luce.Ordinal.of(base_id)] })
                     let cl_op = op.clone()
-                    cl_op.ret = blood.Ordinal.of(base_id + 1)
+                    cl_op.ret = luce.Ordinal.of(base_id + 1)
                     cl_op.symbol = .Some("c_symbol:${op.name}_cl")
                     let cl_refused = try { let _ = foreign_signature(w.env, row.to_u32(), cl_op)?; false } catch {
                         ForeignRefused { at, need } => at == ForeignAt.Op && need == ForeignNeed.Address

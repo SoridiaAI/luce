@@ -17,11 +17,11 @@
 ///   namespaces) whose dot-capable `outputs` concatenate `{T}` with a trailing suffix in the same
 ///   segment instead of dot-chaining `{T}.<Name>`; skips `OutKind.Const` via
 ///   `luce.out_kind_allows_dot` and `forward_derives` entries, which mirror named outputs.
-namespace blood.lint;
+namespace luce.lint;
 
 @inline
-priv fn sn_is_blood_ns(label: str) -> bool {
-    label == "blood" || label.starts_with("blood.")
+priv fn sn_is_luce_ns(label: str) -> bool {
+    label == "luce" || label.starts_with("luce.")
 }
 
 @inline
@@ -35,7 +35,7 @@ priv fn sn_flag_knob_type(subject: LintSubject, label: str, kind: str, suffix: s
         mut out,
         RuleId.BannedKnobName,
         subject.def_name,
-        blood.Site.Decl { part: blood.DeclSitePart.Header },
+        luce.Site.Decl { part: luce.DeclSitePart.Header },
         "public ${kind} `${label}` ends with `${suffix}`; spell out `${replacement}` in public APIs",
         "rename `${label}` to end with `${replacement}` instead of `${suffix}`",
     )
@@ -49,7 +49,7 @@ priv fn sn_check_knob_type(subject: LintSubject, label: str, kind: str, mut out:
     }
 }
 
-priv fn sn_flag_knob_ident(subject: LintSubject, label: str, role: str, name: str, site: blood.Site, mut out: LintReport) {
+priv fn sn_flag_knob_ident(subject: LintSubject, label: str, role: str, name: str, site: luce.Site, mut out: LintReport) {
     let replacement = if name == "opts" { "options" } else { "config" }
     flag_finding(
         mut out,
@@ -64,13 +64,13 @@ priv fn sn_flag_knob_ident(subject: LintSubject, label: str, role: str, name: st
 @derive(Copy)
 priv enum SnOpOwner { Trait, TraitWithDefaults, Service, ServiceWithDefaults }
 
-priv fn sn_find_surface_item(surf: blood.Surface, label: str, want_service: bool) -> Option<u64> {
+priv fn sn_find_surface_item(surf: luce.Surface, label: str, want_service: bool) -> Option<u64> {
     let single = surf.items.len() == 1u64
     for i: u64 in 0..surf.items.len() {
         let it = surf.items[i]
-        let kind_ok = if want_service { it.kind is blood.SurfaceItemKind.Service } else { it.kind is blood.SurfaceItemKind.Trait }
+        let kind_ok = if want_service { it.kind is luce.SurfaceItemKind.Service } else { it.kind is luce.SurfaceItemKind.Trait }
         if !kind_ok { continue }
-        let full = blood.surface_binding(surf, it)
+        let full = luce.surface_binding(surf, it)
         if full == label || it.name == label || (single && surf.ns == "" && it.ns == "" && leaf_eq(label, it.name)) {
             return Option<u64>.Some(i)
         }
@@ -81,9 +81,9 @@ priv fn sn_find_surface_item(surf: blood.Surface, label: str, want_service: bool
 priv fn sn_check_surface_params(
     subject: LintSubject,
     label: str,
-    op: blood.DefOpSig,
+    op: luce.DefOpSig,
     oi: u64,
-    params: Vec<blood.SurfaceParam>,
+    params: Vec<luce.SurfaceParam>,
     mut out: LintReport,
 ) {
     for pi: u64 in 0..params.len() {
@@ -94,7 +94,7 @@ priv fn sn_check_surface_params(
                 "${label}.${op.name}",
                 "parameter",
                 pname,
-                blood.Site.Decl { part: blood.DeclSitePart.Op { index: oi } },
+                luce.Site.Decl { part: luce.DeclSitePart.Op { index: oi } },
                 mut out,
             )
         }
@@ -104,26 +104,26 @@ priv fn sn_check_surface_params(
 priv fn sn_check_op_params_in_surface(
     subject: LintSubject,
     label: str,
-    ops: Vec<blood.DefOpSig>,
-    surf: blood.Surface,
+    ops: Vec<luce.DefOpSig>,
+    surf: luce.Surface,
     want_service: bool,
     mut out: LintReport,
 ) -> bool {
     let Option.Some(item_idx) = sn_find_surface_item(surf, label, want_service) else { return false }
     match surf.items[item_idx].kind {
-        blood.SurfaceItemKind.Service { members, .. }
-        | blood.SurfaceItemKind.Trait { members, .. } => {
+        luce.SurfaceItemKind.Service { members, .. }
+        | luce.SurfaceItemKind.Trait { members, .. } => {
             if members.len() != ops.len() { return false }
             for oi: u64 in 0..ops.len() {
                 let op = ops[oi]
                 if op.private { continue }
-                let mi = blood.Ordinal.index(members[oi])
+                let mi = luce.Ordinal.index(members[oi])
                 if mi >= surf.members.len() { continue }
                 let m = surf.members[mi]
                 if m.name != op.name { continue }
                 match m.kind {
-                    blood.SurfaceItemKind.Sig { params, .. }
-                    | blood.SurfaceItemKind.Fn { params, .. } => {
+                    luce.SurfaceItemKind.Sig { params, .. }
+                    | luce.SurfaceItemKind.Fn { params, .. } => {
                         sn_check_surface_params(subject, label, op, oi, params, mut out)
                     }
                     _ => ()
@@ -138,15 +138,15 @@ priv fn sn_check_op_params_in_surface(
 priv fn sn_check_op_params_from_source(
     subject: LintSubject,
     label: str,
-    ops: Vec<blood.DefOpSig>,
+    ops: Vec<luce.DefOpSig>,
     want_service: bool,
     mut out: LintReport,
 ) -> bool {
     if subject.source.len == 0u64 { return false }
-    let parsed: Option<blood.Surface> = try {
-        Option<blood.Surface>.Some(blood.parse(subject.source)?)
+    let parsed: Option<luce.Surface> = try {
+        Option<luce.Surface>.Some(luce.parse(subject.source)?)
     } catch {
-        blood.Rejected { .. } => Option<blood.Surface>.None
+        luce.Rejected { .. } => Option<luce.Surface>.None
     }
     let Option.Some(surf) = parsed else { return false }
     sn_check_op_params_in_surface(subject, label, ops, surf, want_service, mut out)
@@ -155,7 +155,7 @@ priv fn sn_check_op_params_from_source(
 priv fn sn_check_op_local_slice(
     subject: LintSubject,
     label: str,
-    op: blood.DefOpSig,
+    op: luce.DefOpSig,
     oi: u64,
     locals: Vec<str>,
     base: u64,
@@ -174,7 +174,7 @@ priv fn sn_check_op_local_slice(
                 "${label}.${op.name}",
                 "parameter",
                 pname,
-                blood.Site.Decl { part: blood.DeclSitePart.Op { index: oi } },
+                luce.Site.Decl { part: luce.DeclSitePart.Op { index: oi } },
                 mut out,
             )
         }
@@ -184,7 +184,7 @@ priv fn sn_check_op_local_slice(
 priv fn sn_check_op_params_from_pres(
     subject: LintSubject,
     label: str,
-    ops: Vec<blood.DefOpSig>,
+    ops: Vec<luce.DefOpSig>,
     has_defaults: bool,
     mut out: LintReport,
 ) {
@@ -192,7 +192,7 @@ priv fn sn_check_op_params_from_pres(
     let lc = pres.locals.len()
     if lc == 0u64 { return }
     if has_defaults {
-        let table = blood.build_pres_locals(subject.def)
+        let table = luce.build_pres_locals(subject.def)
         for oi: u64 in 0..ops.len() {
             let op = ops[oi]
             if op.private { continue }
@@ -223,7 +223,7 @@ priv fn sn_check_op_params_from_pres(
 priv fn sn_check_op_params(
     subject: LintSubject,
     label: str,
-    ops: Vec<blood.DefOpSig>,
+    ops: Vec<luce.DefOpSig>,
     owner: SnOpOwner,
     mut out: LintReport,
 ) {
@@ -247,7 +247,7 @@ priv fn sn_check_pres_param_names(subject: LintSubject, label: str, param_count:
                 label,
                 "parameter",
                 pname,
-                blood.Site.Decl { part: blood.DeclSitePart.Header },
+                luce.Site.Decl { part: luce.DeclSitePart.Header },
                 mut out,
             )
         }
@@ -258,7 +258,7 @@ priv fn sn_check_pres_param_names(subject: LintSubject, label: str, param_count:
 /// fields or function/layer/operation parameters in `std/` and `pkg/`.
 priv fn check_banned_knob_name(subject: LintSubject, label: str, mut out: LintReport) {
     match subject.def.kind {
-        blood.DefKind.Struct { fields, .. } => {
+        luce.DefKind.Struct { fields, .. } => {
             sn_check_knob_type(subject, label, "struct", mut out)
             for i: u64 in 0..fields.len() {
                 let f = fields[i]
@@ -268,13 +268,13 @@ priv fn check_banned_knob_name(subject: LintSubject, label: str, mut out: LintRe
                         label,
                         "field",
                         f.name,
-                        blood.Site.Decl { part: blood.DeclSitePart.StructField { index: i } },
+                        luce.Site.Decl { part: luce.DeclSitePart.StructField { index: i } },
                         mut out,
                     )
                 }
             }
         }
-        blood.DefKind.Enum { variants, .. } => {
+        luce.DefKind.Enum { variants, .. } => {
             sn_check_knob_type(subject, label, "enum", mut out)
             for vi: u64 in 0..variants.len() {
                 let v = variants[vi]
@@ -287,23 +287,23 @@ priv fn check_banned_knob_name(subject: LintSubject, label: str, mut out: LintRe
                             label,
                             "field",
                             f.name,
-                            blood.Site.Decl { part: blood.DeclSitePart.EnumVariant { index: vi, field: Option<u64>.Some(fi) } },
+                            luce.Site.Decl { part: luce.DeclSitePart.EnumVariant { index: vi, field: Option<u64>.Some(fi) } },
                             mut out,
                         )
                     }
                 }
             }
         }
-        blood.DefKind.Refined { .. } => {
+        luce.DefKind.Refined { .. } => {
             sn_check_knob_type(subject, label, "type", mut out)
         }
-        blood.DefKind.Fn { func } => sn_check_pres_param_names(subject, label, func.params.len(), mut out)
-        blood.DefKind.Layer { params, .. } => sn_check_pres_param_names(subject, label, params.len(), mut out)
-        blood.DefKind.Service { ops, defaults, .. } => {
+        luce.DefKind.Fn { func } => sn_check_pres_param_names(subject, label, func.params.len(), mut out)
+        luce.DefKind.Layer { params, .. } => sn_check_pres_param_names(subject, label, params.len(), mut out)
+        luce.DefKind.Service { ops, defaults, .. } => {
             let owner = if defaults is Option.Some { SnOpOwner.ServiceWithDefaults } else { SnOpOwner.Service }
             sn_check_op_params(subject, label, ops, owner, mut out)
         }
-        blood.DefKind.Trait { ops, defaults, .. } => {
+        luce.DefKind.Trait { ops, defaults, .. } => {
             let owner = if defaults is Option.Some { SnOpOwner.TraitWithDefaults } else { SnOpOwner.Trait }
             sn_check_op_params(subject, label, ops, owner, mut out)
         }
@@ -322,7 +322,7 @@ priv fn sn_is_failure_enum_name(label: str) -> bool {
 
 /// Rule: `ErrorOtherVariant` — public `Other` variant on public failure enums in `std/` and `pkg/`.
 priv fn check_error_other_variant(subject: LintSubject, label: str, mut out: LintReport) {
-    let blood.DefKind.Enum { variants, .. } = subject.def.kind else { return }
+    let luce.DefKind.Enum { variants, .. } = subject.def.kind else { return }
     if !sn_is_failure_enum_name(label) { return }
     for vi: u64 in 0..variants.len() {
         let v = variants[vi]
@@ -331,7 +331,7 @@ priv fn check_error_other_variant(subject: LintSubject, label: str, mut out: Lin
                 mut out,
                 RuleId.ErrorOtherVariant,
                 subject.def_name,
-                blood.Site.Decl { part: blood.DeclSitePart.EnumVariant { index: vi, field: Option<u64>.None } },
+                luce.Site.Decl { part: luce.DeclSitePart.EnumVariant { index: vi, field: Option<u64>.None } },
                 "public failure enum `${label}` defines a catch-all `Other` variant",
                 "name each failure case explicitly, or wrap an existing error type so callers can match without a catch-all",
             )
@@ -339,12 +339,12 @@ priv fn check_error_other_variant(subject: LintSubject, label: str, mut out: Lin
     }
 }
 
-priv fn sn_type_param_count(kind: blood.DefKind) -> u64 {
+priv fn sn_type_param_count(kind: luce.DefKind) -> u64 {
     match kind {
-        blood.DefKind.Fn { func } => func.type_params.len()
-        blood.DefKind.Struct { type_params, .. } => type_params.len()
-        blood.DefKind.Enum { type_params, .. } => type_params.len()
-        blood.DefKind.Trait { type_params, .. } => type_params.len()
+        luce.DefKind.Fn { func } => func.type_params.len()
+        luce.DefKind.Struct { type_params, .. } => type_params.len()
+        luce.DefKind.Enum { type_params, .. } => type_params.len()
+        luce.DefKind.Trait { type_params, .. } => type_params.len()
         _ => 0u64
     }
 }
@@ -363,7 +363,7 @@ priv fn check_multi_letter_generic(subject: LintSubject, label: str, mut out: Li
                 mut out,
                 RuleId.MultiLetterGeneric,
                 subject.def_name,
-                blood.Site.Decl { part: blood.DeclSitePart.Header },
+                luce.Site.Decl { part: luce.DeclSitePart.Header },
                 "public item `${label}` uses multi-letter type parameter `${tp}`",
                 "prefer a single uppercase letter (`T`, `U`, `K`, `V`, `E`) for generic type parameters in `std`",
             )
@@ -393,7 +393,7 @@ priv fn sn_find_endian_missing(s: str, off: u64) -> Option<u64> {
     Option<u64>.None
 }
 
-priv fn sn_flag_endian_suffix(subject: LintSubject, display: str, leaf: str, site: blood.Site, mut out: LintReport) {
+priv fn sn_flag_endian_suffix(subject: LintSubject, display: str, leaf: str, site: luce.Site, mut out: LintReport) {
     flag_finding(
         mut out,
         RuleId.EndianSuffixMissing,
@@ -404,7 +404,7 @@ priv fn sn_flag_endian_suffix(subject: LintSubject, display: str, leaf: str, sit
     )
 }
 
-priv fn sn_check_endian_ops(subject: LintSubject, label: str, ops: Vec<blood.DefOpSig>, mut out: LintReport) {
+priv fn sn_check_endian_ops(subject: LintSubject, label: str, ops: Vec<luce.DefOpSig>, mut out: LintReport) {
     for oi: u64 in 0..ops.len() {
         let op = ops[oi]
         if op.private || (op.symbol is Option.Some) { continue }
@@ -413,7 +413,7 @@ priv fn sn_check_endian_ops(subject: LintSubject, label: str, ops: Vec<blood.Def
                 subject,
                 "${label}.${op.name}",
                 SN_ENDIAN_MISSING_NAMES[idx],
-                blood.Site.Decl { part: blood.DeclSitePart.Op { index: oi } },
+                luce.Site.Decl { part: luce.DeclSitePart.Op { index: oi } },
                 mut out,
             )
         }
@@ -424,18 +424,18 @@ priv fn sn_check_endian_ops(subject: LintSubject, label: str, ops: Vec<blood.Def
 /// in `std/` and `pkg/` whose exact leaf is a fixed-endian byte-buffer verb missing `_le`/`_be`/`_native`.
 priv fn check_endian_suffix_missing(subject: LintSubject, label: str, mut out: LintReport) {
     match subject.def.kind {
-        blood.DefKind.Fn { .. } => {
+        luce.DefKind.Fn { .. } => {
             if sn_find_endian_missing(label, leaf_start(label)) is Option.Some(idx) {
                 sn_flag_endian_suffix(
                     subject,
                     label,
                     SN_ENDIAN_MISSING_NAMES[idx],
-                    blood.Site.Decl { part: blood.DeclSitePart.Header },
+                    luce.Site.Decl { part: luce.DeclSitePart.Header },
                     mut out,
                 )
             }
         }
-        blood.DefKind.Service { ops, .. } | blood.DefKind.Trait { ops, .. } => {
+        luce.DefKind.Service { ops, .. } | luce.DefKind.Trait { ops, .. } => {
             sn_check_endian_ops(subject, label, ops, mut out)
         }
         _ => ()
@@ -464,7 +464,7 @@ priv fn sn_flag_retired_alias(subject: LintSubject, label: str, replacement: str
         mut out,
         RuleId.RetiredStdAlias,
         subject.def_name,
-        blood.Site.Decl { part: blood.DeclSitePart.Header },
+        luce.Site.Decl { part: luce.DeclSitePart.Header },
         "public function `${label}` uses retired standard-library alias",
         "use `${replacement}` instead of `${label}`",
     )
@@ -473,7 +473,7 @@ priv fn sn_flag_retired_alias(subject: LintSubject, label: str, replacement: str
 /// Rule: `RetiredStdAlias` — public function declarations in `std/` and `pkg/` with a retired
 /// standard-library leaf name or segment-aligned qualified suffix.
 priv fn check_retired_std_alias(subject: LintSubject, label: str, mut out: LintReport) {
-    if !(subject.def.kind is blood.DefKind.Fn) { return }
+    if !(subject.def.kind is luce.DefKind.Fn) { return }
     let start = leaf_start(label)
     for i: u64 in 0..SN_RETIRED_LEAVES.len {
         if str_eq_at(label, start, SN_RETIRED_LEAVES[i].name) {
@@ -516,13 +516,13 @@ priv fn sn_leaf_starts_with_ci(label: str, leaf: u64, seg_start: u64, seg_end: u
     true
 }
 
-priv fn sn_type_kind_word(kind: blood.DefKind) -> str {
+priv fn sn_type_kind_word(kind: luce.DefKind) -> str {
     match kind {
-        blood.DefKind.Struct { .. } => "struct"
-        blood.DefKind.Enum { .. } => "enum"
-        blood.DefKind.Trait { .. } => "trait"
-        blood.DefKind.Service { .. } => "service"
-        blood.DefKind.Refined { .. } => "type"
+        luce.DefKind.Struct { .. } => "struct"
+        luce.DefKind.Enum { .. } => "enum"
+        luce.DefKind.Trait { .. } => "trait"
+        luce.DefKind.Service { .. } => "service"
+        luce.DefKind.Refined { .. } => "type"
         _ => ""
     }
 }
@@ -548,7 +548,7 @@ priv fn check_lex_stutter(subject: LintSubject, label: str, check_err: bool, che
                 mut out,
                 RuleId.LexStutterError,
                 subject.def_name,
-                blood.Site.Decl { part: blood.DeclSitePart.Header },
+                luce.Site.Decl { part: luce.DeclSitePart.Header },
                 "public ${kw} `${label}` repeats its namespace in its error name",
                 "rename to `Error` (e.g. `sql.Error`)",
             )
@@ -561,7 +561,7 @@ priv fn check_lex_stutter(subject: LintSubject, label: str, check_err: bool, che
             mut out,
             RuleId.LexStutterType,
             subject.def_name,
-            blood.Site.Decl { part: blood.DeclSitePart.Header },
+            luce.Site.Decl { part: luce.DeclSitePart.Header },
             "public ${kw} `${label}` repeats its namespace segment",
             "rename to `${stripped}` (qualification already names the package)",
         )
@@ -571,7 +571,7 @@ priv fn check_lex_stutter(subject: LintSubject, label: str, check_err: bool, che
 /// Rule: `LexBannedSuffix` — public functions ending in `_fail`, `_exn`, `_opts`, `_cfg`, `_fast`,
 /// or `_v2` (excluding `c_*` foreign ABI parity wrappers).
 priv fn check_lex_banned_suffix(subject: LintSubject, label: str, mut out: LintReport) {
-    if !(subject.def.kind is blood.DefKind.Fn) { return }
+    if !(subject.def.kind is luce.DefKind.Fn) { return }
     let leaf = leaf_start(label)
     if str_starts_with_at(label, leaf, "c_") { return }
     // Exact non-violations: PostgreSQL wire-protocol CopyFail message & runtime ABI helper.
@@ -595,7 +595,7 @@ priv fn check_lex_banned_suffix(subject: LintSubject, label: str, mut out: LintR
         mut out,
         RuleId.LexBannedSuffix,
         subject.def_name,
-        blood.Site.Decl { part: blood.DeclSitePart.Header },
+        luce.Site.Decl { part: luce.DeclSitePart.Header },
         "public function `${label}` ends with discouraged suffix `${suffix}`",
         hint,
     )
@@ -603,14 +603,14 @@ priv fn check_lex_banned_suffix(subject: LintSubject, label: str, mut out: LintR
 
 /// Rule: `LexOfPrefix` — public functions starting with `of_` (prefer `from_`).
 priv fn check_lex_of_prefix(subject: LintSubject, label: str, mut out: LintReport) {
-    if !(subject.def.kind is blood.DefKind.Fn) { return }
+    if !(subject.def.kind is luce.DefKind.Fn) { return }
     let leaf = leaf_start(label)
     if !str_starts_with_at(label, leaf, "of_") { return }
     flag_finding(
         mut out,
         RuleId.LexOfPrefix,
         subject.def_name,
-        blood.Site.Decl { part: blood.DeclSitePart.Header },
+        luce.Site.Decl { part: luce.DeclSitePart.Header },
         "public function `${label}` uses `of_` instead of `from_`",
         "prefer `from_*` for typed constructors",
     )
@@ -618,14 +618,14 @@ priv fn check_lex_of_prefix(subject: LintSubject, label: str, mut out: LintRepor
 
 /// Rule: `LexMakeConstructor` — public functions named `make` or `make_*` (prefer `new` / `new_*`).
 priv fn check_lex_make_constructor(subject: LintSubject, label: str, mut out: LintReport) {
-    if !(subject.def.kind is blood.DefKind.Fn) { return }
+    if !(subject.def.kind is luce.DefKind.Fn) { return }
     let leaf = leaf_start(label)
     if !str_eq_at(label, leaf, "make") && !str_starts_with_at(label, leaf, "make_") { return }
     flag_finding(
         mut out,
         RuleId.LexMakeConstructor,
         subject.def_name,
-        blood.Site.Decl { part: blood.DeclSitePart.Header },
+        luce.Site.Decl { part: luce.DeclSitePart.Header },
         "public function `${label}` uses `make` instead of `new`",
         "prefer `new` (or `T.new`) for pure constructors",
     )
@@ -650,10 +650,10 @@ priv fn sn_derive_out_concat_pos(pattern: str) -> Option<u64> {
 /// separate check because every entry must match a declared `struct`/`enum` output verbatim
 /// (`compiler/def.luce`).
 priv fn check_derive_output_concat(subject: LintSubject, label: str, mut out: LintReport) {
-    let blood.DefKind.Trait { outputs, .. } = subject.def.kind else { return }
+    let luce.DefKind.Trait { outputs, .. } = subject.def.kind else { return }
     for spec in outputs {
-        let blood.DeriveOutSpec.Named { kind, pattern, .. } = spec else { continue }
-        if !blood.out_kind_allows_dot(kind) { continue }
+        let luce.DeriveOutSpec.Named { kind, pattern, .. } = spec else { continue }
+        if !luce.out_kind_allows_dot(kind) { continue }
         let Option.Some(pos) = sn_derive_out_concat_pos(pattern) else { continue }
         let after = pos + 3u64
         let dot_cand = if pattern.byte(after) == 95u8 && after + 1u64 < pattern.len
@@ -663,10 +663,10 @@ priv fn check_derive_output_concat(subject: LintSubject, label: str, mut out: Li
             "${pattern[0u64..pos]}{T}.${pattern[after..pattern.len]}"
         }
         let under_cand = "${pattern[0u64..pos]}{T}._${pattern[after..pattern.len]}"
-        let mode = blood.derive_out_pat_mode(kind)
-        let fix = if blood.derive_out_pattern_ok(dot_cand, mode) && sn_derive_out_concat_pos(dot_cand) is Option.None {
+        let mode = luce.derive_out_pat_mode(kind)
+        let fix = if luce.derive_out_pattern_ok(dot_cand, mode) && sn_derive_out_concat_pos(dot_cand) is Option.None {
             "use dot-chained companion naming such as `${dot_cand}`"
-        } else if pattern.byte(after) != 95u8 && blood.derive_out_pattern_ok(under_cand, mode) && sn_derive_out_concat_pos(under_cand) is Option.None {
+        } else if pattern.byte(after) != 95u8 && luce.derive_out_pattern_ok(under_cand, mode) && sn_derive_out_concat_pos(under_cand) is Option.None {
             "use dot-chained companion naming such as `${under_cand}`"
         } else {
             "use dot-chained companion naming (`{T}.<Name>`) with a valid identifier segment"
@@ -675,7 +675,7 @@ priv fn check_derive_output_concat(subject: LintSubject, label: str, mut out: Li
             mut out,
             RuleId.DeriveOutputConcat,
             subject.def_name,
-            blood.Site.Decl { part: blood.DeclSitePart.Header },
+            luce.Site.Decl { part: luce.DeclSitePart.Header },
             "@deriver output `${pattern}` on `${label}` concatenates `{T}` with a companion suffix; separate segments with `.`",
             fix,
         )
@@ -705,7 +705,7 @@ priv fn check_std_naming(subject: LintSubject, allowed_mask: RuleMask, lexicon_a
         && !check_st_err && !check_st_type && !check_banned_suf && !check_of && !check_make
         && !check_derive_out { return }
     let label = subject.label()
-    if sn_is_blood_ns(label) { return }
+    if sn_is_luce_ns(label) { return }
     if check_knob { check_banned_knob_name(subject, label, mut out) }
     if check_err_other { check_error_other_variant(subject, label, mut out) }
     if check_multi_gen && label.starts_with("std.") { check_multi_letter_generic(subject, label, mut out) }

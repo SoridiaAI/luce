@@ -4,13 +4,13 @@
 /// carry `.debug_line` even before a linked judge exists; the linked DWARF and info-reader checks
 /// fail rather than pass silently when their host tool is unavailable. A separate macOS arm64
 /// test drives the warm K2 seal and its saved trap sources without live context.
-namespace blood.drive;
+namespace luce.drive;
 
 /// The inherited environment minus every Luce switch, so ambient user settings cannot choose a
 /// driver, database, object cache or debug mode for the fixture compiler.
 priv fn sdc_base_env() -> Vec<str> needs { std.sys.LuceOs } {
     let inherited = provide { std.sys.ProcSys } { std.sys.inherited_env() }
-    [e.clone() for e in inherited if !e.starts_with("BLOOD_")]
+    [e.clone() for e in inherited if !e.starts_with("LUCE_")]
 }
 
 priv fn sdc_basename(path: str) -> str {
@@ -31,7 +31,7 @@ priv fn sdc_run_opt(prog: str, cwd: str, env: Vec<str>, argv: Vec<str>) -> Optio
 /// A seed compiler that cannot read this tree's store is left to its own pass.
 priv fn sdc_compiler_ready(bin: str, cwd: str, env: Vec<str>) -> bool needs { std.sys.LuceOs } {
     if bin == "" { return false }
-    if !blood.emit.build_line_tables_target(blood.drive_core.host_target_triple()) { return false }
+    if !luce.emit.build_line_tables_target(luce.drive_core.host_target_triple()) { return false }
     let made = sdc_run_opt(bin.clone(), cwd, env, ["--version"])
     let Option.Some(out) = made else { return false }
     let (code, text) = out
@@ -46,10 +46,10 @@ priv fn sdc_fixture(dir: str) needs { std.sys.LuceOs, std.sys.Fs } fails { std.o
     std.os.mkdir_all("$dir/out")?
     std.os.mkdir_all("$dir/elsewhere")?
     std.os.mkdir_all("$dir/qout")?
-    std.sys.Fs.write("$dir/ws/workspace.blood", std.bytes.of_str("Workspace { members: [\"app\"] }\n"))?
-    std.sys.Fs.write("$dir/ws/app/package.blood", std.bytes.of_str("Package { name: \"app\", src: \".\" }\n"))?
-    std.sys.Fs.write("$dir/ws/app/main.blood", std.bytes.of_str("namespace app;\nfn main() -> u8 {\n    let got: u64 = pick(5u64)\n    if got == 0u64 { 0u8 } else { 1u8 }\n}\n"))?
-    std.sys.Fs.write("$dir/ws/app/util.blood", std.bytes.of_str("namespace app;\n/// Reads past the end when `i` is 2 or more.\nfn pick(i: u64) -> u64 {\n    let xs: [u64; 2] = [10u64, 20u64]\n    xs[i]\n}\n"))?
+    std.sys.Fs.write("$dir/ws/workspace.luce", std.bytes.of_str("Workspace { members: [\"app\"] }\n"))?
+    std.sys.Fs.write("$dir/ws/app/package.luce", std.bytes.of_str("Package { name: \"app\", src: \".\" }\n"))?
+    std.sys.Fs.write("$dir/ws/app/main.luce", std.bytes.of_str("namespace app;\nfn main() -> u8 {\n    let got: u64 = pick(5u64)\n    if got == 0u64 { 0u8 } else { 1u8 }\n}\n"))?
+    std.sys.Fs.write("$dir/ws/app/util.luce", std.bytes.of_str("namespace app;\n/// Reads past the end when `i` is 2 or more.\nfn pick(i: u64) -> u64 {\n    let xs: [u64; 2] = [10u64, 20u64]\n    xs[i]\n}\n"))?
 }
 
 /// The DWARF image `bin`'s line tables are linked into: an ELF image carries its own, and a
@@ -167,15 +167,15 @@ priv fn sdc_assert_attrs(info: str, ws_root: str) needs { std.sys.LuceOs } fails
     assert dirs.len() > 0u64
     for d in dirs {
         assert d == ws_root
-        assert std.os.exists("$d/app/main.blood")?
-        assert std.os.exists("$d/app/util.blood")?
+        assert std.os.exists("$d/app/main.luce")?
+        assert std.os.exists("$d/app/util.luce")?
     }
     let saw_main: bool = false
     let saw_util: bool = false
     for n in names {
-        if n == "app/main.blood" { saw_main = true }
-        if n == "app/util.blood" { saw_util = true }
-        assert n != "app/app/main.blood" && n != "app/app/util.blood"
+        if n == "app/main.luce" { saw_main = true }
+        if n == "app/util.luce" { saw_util = true }
+        assert n != "app/app/main.luce" && n != "app/app/util.luce"
     }
     assert saw_main && saw_util
     assert !info.contains("$ws_root/$ws_root") && !info.contains("$ws_root/app/app")
@@ -191,8 +191,8 @@ priv fn sdc_check_dwarf(bin: str, cwd: str, env: Vec<str>, ws_root: str, objs_di
     let Option.Some(bytes) = line_opt else { fail std.Malformed { at: 20 } }
     let programs = binfmt.parse_debug_line(bytes.view_of()) ?? fail std.Malformed { at: 21 }
     assert programs.len() > 0u64
-    assert sdc_row_address(programs, "app/util.blood", 5) is Option.Some
-    assert sdc_row_address(programs, "app/main.blood", 2) is Option.Some
+    assert sdc_row_address(programs, "app/util.luce", 5) is Option.Some
+    assert sdc_row_address(programs, "app/main.luce", 2) is Option.Some
     let Option.Some(info) = sdc_info_text(image, cwd, env) else { fail std.Malformed { at: 22 } }
     sdc_assert_attrs(info, ws_root)?
 }
@@ -211,7 +211,7 @@ priv fn sdc_verify_driver_builds(bin: str, ws: str, db: str, dir: str, env: Vec<
     sdc_check_dwarf(else_bin.clone(), "$dir/out", env.clone(), ws.clone(), objs_dir)?
     // The K2 driver spells the definition with its package prefix and keeps the full trap
     // message with its exact source file and line.
-    let want_trap = "bounds_check in app:app.pick at app/util.blood:5:"
+    let want_trap = "bounds_check in app:app.pick at app/util.luce:5:"
     let (sub_run, sub_out) = sse_run(sub_bin, "$dir/out", env.clone(), [])?
     assert sub_run == 101u32 && sub_out.contains(want_trap)
     let (else_run, else_out) = sse_run(else_bin, "$dir/out", env, [])?
@@ -221,7 +221,7 @@ priv fn sdc_verify_driver_builds(bin: str, ws: str, db: str, dir: str, env: Vec<
 test "build --symbols names the checkout root and exact source paths from a nested subdir and explicit --db" {
     provide { std.sys.LuceOs, std.sys.SystemFs } {
         // Windows emits a PDB and cannot launch this extensionless Mach-O/ELF fixture.
-        if std.os.windows() || !blood.emit.build_line_tables_target(blood.drive_core.host_target_triple()) { return }
+        if std.os.windows() || !luce.emit.build_line_tables_target(luce.drive_core.host_target_triple()) { return }
         let compiler: Option<str> = try test_compiler_path()
         let bin = compiler ?? ""
         let env = sse_env(sdc_base_env(), "0", "off")
@@ -231,7 +231,7 @@ test "build --symbols names the checkout root and exact source paths from a nest
         if !sdc_compiler_ready(bin.clone(), dir.clone(), env.clone()) { return }
         sdc_fixture(dir.clone())?
         let ws = std.sys.Fs.resolve("$dir/ws")?
-        let db = "$ws/.blood/store-main"
+        let db = "$ws/.luce/store-main"
         let (load_code, _) = sse_run(bin.clone(), ws.clone(), env.clone(), ["--db", db.clone(), "load", "."])?
         assert load_code == 0u32
         // The default driver names the checkout root and exact source path from either launch.
@@ -242,7 +242,7 @@ test "build --symbols names the checkout root and exact source paths from a nest
 test "repeated --symbols builds keep DWARF line entries on the second build" {
     provide { std.sys.LuceOs, std.sys.SystemFs } {
         // Windows emits a PDB and cannot launch this extensionless Mach-O/ELF fixture.
-        if std.os.windows() || !blood.emit.build_line_tables_target(blood.drive_core.host_target_triple()) { return }
+        if std.os.windows() || !luce.emit.build_line_tables_target(luce.drive_core.host_target_triple()) { return }
         let compiler: Option<str> = try test_compiler_path()
         let bin = compiler ?? ""
         let env = sse_env(sdc_base_env(), "0", "off")
@@ -298,7 +298,7 @@ test "warm arm64 dev build hits the seal and keeps saved trap sources without li
         // The second build has no live capture context; its trap line proves saved source facts
         // were reconstituted for the seal-hit path.
         let (run_code, run_text) = sse_run(second, "$dir/out", env, [])?
-        assert run_code == 101u32 && run_text.contains("bounds_check in app:app.pick at app/util.blood:5:")
+        assert run_code == 101u32 && run_text.contains("bounds_check in app:app.pick at app/util.luce:5:")
     }
 }
 
@@ -321,16 +321,16 @@ priv fn sdc_method_at(info: str, name: str, number: u64) -> bool {
 
 test "build --symbols emits typed arguments, locals, struct members and distinct layer operations" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        if !blood.emit.build_line_tables_target(blood.drive_core.host_target_triple()) { return }
-        let dir = std.os.temp_dir(sse_tmp(), "blood-dwarf-values")?
+        if !luce.emit.build_line_tables_target(luce.drive_core.host_target_triple()) { return }
+        let dir = std.os.temp_dir(sse_tmp(), "luce-dwarf-values")?
         defer { std.os.remove_all(dir) ?? () }
         let saved = bp_quiet()
         defer { bp_restore(saved) }
         let root = "$dir/app"
         let bin = "$dir/out/app"
-        bp_write("$root/package.blood", "Package { name: \"app\" }\n")?
+        bp_write("$root/package.luce", "Package { name: \"app\" }\n")?
         // Service dispatch order differs from the sorted layer member table.
-        bp_write("$root/main.blood", """
+        bp_write("$root/main.luce", """
             namespace app
             struct Point { x: u64, y: u64 }
             @inline(never)

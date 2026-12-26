@@ -1,7 +1,7 @@
 /// Shard-level `PCLMULQDQ` twin planning for x86-64 release builds without static `+pclmul`.
 /// Finds same-shard units and candidate leaves whose `BirBinOp.Clmul` sits inside a shard member's
 /// loop so callers hoist the cached CPUID check once and inline `pclmulqdq` across helper calls.
-namespace blood.emit
+namespace luce.emit
 
 /// Whether a bucket allows `PCLMULQDQ` loop specialization and twin emission.
 @derive(Copy)
@@ -15,8 +15,8 @@ priv enum ClmulPlanMode { Disabled, Planned }
 /// Shard members and candidate leaves that must emit `.pclmul` and `.sw` twin definitions.
 priv struct ClmulShardPlan {
     priv mode: ClmulPlanMode = .Disabled
-    priv unit_twins: Set<blood.link.UnitId> = Set.new()
-    priv want_leaf_twins: Set<blood.link.UnitId> = Set.new()
+    priv unit_twins: Set<luce.link.UnitId> = Set.new()
+    priv want_leaf_twins: Set<luce.link.UnitId> = Set.new()
 }
 
 /// Per-unit `ClmulUnitPlan` plus `(UnitId, leaf_sym)` pairs requested for twin emission so the
@@ -24,7 +24,7 @@ priv struct ClmulShardPlan {
 /// `EmitRow` output.
 priv struct PlannedUnitClmul {
     priv plan: compiler.ClmulUnitPlan = compiler.ClmulUnitPlan {}
-    priv leaf_syms: Vec<(blood.link.UnitId, str)> = []
+    priv leaf_syms: Vec<(luce.link.UnitId, str)> = []
 }
 
 /// Counts total BIR instructions across all blocks of `f`.
@@ -45,7 +45,7 @@ priv fn clmul_fn_has_direct(f: compiler.BirFunction) -> bool {
 }
 
 /// Whether any element of `calls` is present in `ids`.
-priv fn clmul_calls_any(calls: [blood.link.UnitId], ids: Set<blood.link.UnitId>) -> bool {
+priv fn clmul_calls_any(calls: [luce.link.UnitId], ids: Set<luce.link.UnitId>) -> bool {
     for cid in calls {
         if ids.contains(cid) { return true }
     }
@@ -60,9 +60,9 @@ priv fn clmul_calls_any(calls: [blood.link.UnitId], ids: Set<blood.link.UnitId>)
 priv fn clmul_shard_plan(
     ctx: DirectWorkerCtx,
     opt: ClmulOptimizationMode,
-    ids: [blood.link.UnitId],
+    ids: [luce.link.UnitId],
     counted: [bool],
-    decs: [blood.link.DecodedClosed],
+    decs: [luce.link.DecodedClosed],
     pool: DirectLeafPool,
     kept: [u64],
 ) -> ClmulShardPlan {
@@ -77,11 +77,11 @@ priv fn clmul_shard_plan(
     let u_elig = Vec.filled(nu, false)
     let loop_elig = Vec.filled(nu, false)
     let l_elig = Vec.filled(nk, false)
-    let clmul_ids: Set<blood.link.UnitId> = Set.new()
+    let clmul_ids: Set<luce.link.UnitId> = Set.new()
     let any_clmul = false
     for i in 0..nu {
         let f = decs[i].function
-        if counted[i] || !(blood.link.step_count_flag(decs[i], counted[i]) is .Off) { continue }
+        if counted[i] || !(luce.link.step_count_flag(decs[i], counted[i]) is .Off) { continue }
         let n_inst = clmul_fn_inst_count(f)
         let twin_ok = compiler.clmul_fn_twin_eligible(f, n_inst)
         let loop_ok = compiler.clmul_fn_loop_eligible(f, n_inst)
@@ -106,10 +106,10 @@ priv fn clmul_shard_plan(
     let planned_empty = ClmulShardPlan { mode: .Planned }
     if clmul_ids.is_empty() { return planned_empty }
 
-    let u_calls: Vec<Vec<blood.link.UnitId>> = []
+    let u_calls: Vec<Vec<luce.link.UnitId>> = []
     for i in 0..nu {
         let cs = if u_elig[i] || loop_elig[i] {
-            blood.link.direct_fn_call_targets(decs[i].function, decs[i].refs)
+            luce.link.direct_fn_call_targets(decs[i].function, decs[i].refs)
         } else {
             []
         }
@@ -136,7 +136,7 @@ priv fn clmul_shard_plan(
         }
     }
 
-    let want: Set<blood.link.UnitId> = Set.new()
+    let want: Set<luce.link.UnitId> = Set.new()
     for i in 0..nu {
         if !loop_elig[i] || !clmul_calls_any(u_calls[i].view_of(), clmul_ids) { continue }
         let f = decs[i].function
@@ -180,11 +180,11 @@ priv fn clmul_shard_plan(
         }
     }
 
-    let unit_twins: Set<blood.link.UnitId> = Set.new()
+    let unit_twins: Set<luce.link.UnitId> = Set.new()
     for i in 0..nu {
         if u_elig[i] && want.contains(ids[i]) { unit_twins.insert(ids[i]); () }
     }
-    let want_leaf_twins: Set<blood.link.UnitId> = Set.new()
+    let want_leaf_twins: Set<luce.link.UnitId> = Set.new()
     for k in 0..nk {
         let cid = pool.cands[kept[k]].id
         if l_elig[k] && want.contains(cid) && !unit_twins.contains(cid) {
@@ -198,10 +198,10 @@ priv fn clmul_shard_plan(
 /// through `folded[leaf.function.def]` instead of assuming positional alignment with `attached`.
 priv fn clmul_unit_plan_for(
     plan: ClmulShardPlan,
-    uid: blood.link.UnitId,
-    folded: [blood.link.DefRef],
+    uid: luce.link.UnitId,
+    folded: [luce.link.DefRef],
     leaves: [compiler.UnitLeaf],
-    emitted_leaf_twins: Set<blood.link.UnitId>,
+    emitted_leaf_twins: Set<luce.link.UnitId>,
 ) -> PlannedUnitClmul {
     if plan.mode is .Disabled {
         return PlannedUnitClmul { plan: compiler.ClmulUnitPlan { self_mode: .Disabled } }
@@ -215,7 +215,7 @@ priv fn clmul_unit_plan_for(
         .Planned
     }
     let emit_leaf_twins: Vec<u32> = []
-    let leaf_syms: Vec<(blood.link.UnitId, str)> = []
+    let leaf_syms: Vec<(luce.link.UnitId, str)> = []
     let nf = folded.len()
     for leaf in leaves {
         let ldef = leaf.function.def
@@ -245,8 +245,8 @@ priv fn clmul_unit_plan_for(
 /// were actually produced in `rows`, preventing later shard units from referencing an omitted twin.
 priv fn clmul_record_emitted_leaf_twins(
     rows: [compiler.EmitRow],
-    cands: [(blood.link.UnitId, str)],
-    mut emitted: Set<blood.link.UnitId>,
+    cands: [(luce.link.UnitId, str)],
+    mut emitted: Set<luce.link.UnitId>,
 ) {
     if cands.len() == 0 { return }
     let defs: Set<str> = Set.new()

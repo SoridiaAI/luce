@@ -1,5 +1,5 @@
 /// `luce profile --prove` BIR fact collection and proof-target filtering.
-namespace blood.drive;
+namespace luce.drive;
 
 priv fn prof_k2_bucket_push(mut idx: Map<str, u64>, mut buckets: Vec<Vec<u64>>, key: str, val: u64) {
     if idx.lookup(key) is .Some(bi) {
@@ -11,7 +11,7 @@ priv fn prof_k2_bucket_push(mut idx: Map<str, u64>, mut buckets: Vec<Vec<u64>>, 
     }
 }
 
-priv fn prof_k2_emit_bucket(decls: [V2Decl], bucket: [u64], mut seen: Set<blood_core.DefName>, mut out: Vec<blood_core.DefName>) -> u64 {
+priv fn prof_k2_emit_bucket(decls: [V2Decl], bucket: [u64], mut seen: Set<luce_core.DefName>, mut out: Vec<luce_core.DefName>) -> u64 {
     for i in bucket {
         let dn = decls[i].name
         if seen.insert(dn.clone()) { out.push(dn.clone()) }
@@ -27,11 +27,11 @@ priv fn prof_k2_emit_bucket(decls: [V2Decl], bucket: [u64], mut seen: Set<blood_
 /// target matching zero definitions.
 priv fn prof_k2_prove_targets(
     root: str,
-    observed: Map<str, blood_core.ContentDigest>,
-    program: blood.drive_core.PkgProgram,
+    observed: Map<str, luce_core.ContentDigest>,
+    program: luce.drive_core.PkgProgram,
     decls: [V2Decl],
     targets: [str],
-) -> Result<Vec<blood_core.DefName>, str> {
+) -> Result<Vec<luce_core.DefName>, str> {
     let path_idx = Map.new<str, u64>()
     let path_buckets: Vec<Vec<u64>> = []
     let decl_paths: Vec<str> = []
@@ -50,15 +50,15 @@ priv fn prof_k2_prove_targets(
         if d.name.pkg != "" {
             prof_k2_bucket_push(mut pkg_idx, mut pkg_buckets, d.name.pkg, i)
         }
-        let full = blood.declared_join(d.name.ns, d.name.label)
-        if blood.ingest.vis_is_private(d.store_name) {
+        let full = luce.declared_join(d.name.ns, d.name.label)
+        if luce.ingest.vis_is_private(d.store_name) {
             prof_k2_bucket_push(mut priv_idx, mut priv_buckets, full, i)
         } else {
             prof_k2_bucket_push(mut pub_idx, mut pub_buckets, full, i)
         }
     }
-    let seen = Set.new<blood_core.DefName>()
-    let out: Vec<blood_core.DefName> = []
+    let seen = Set.new<luce_core.DefName>()
+    let out: Vec<luce_core.DefName> = []
     for raw in targets {
         let rel = qv2_target(root, raw)
         if lint_k2_file(observed, rel, raw) is .Some(f) {
@@ -66,14 +66,14 @@ priv fn prof_k2_prove_targets(
                 .Some(bi) => prof_k2_emit_bucket(decls, path_buckets[bi].view_of(), mut seen, mut out)
                 .None => 0u64
             }
-            if hits == 0u64 { return Result<Vec<blood_core.DefName>, str>.Err(raw.clone()) }
+            if hits == 0u64 { return Result<Vec<luce_core.DefName>, str>.Err(raw.clone()) }
             continue
         }
-        if (raw.ends_with(".luce") || raw.ends_with(".blood")) {
-            return Result<Vec<blood_core.DefName>, str>.Err(raw.clone())
+        if (raw.ends_with(".luce")) {
+            return Result<Vec<luce_core.DefName>, str>.Err(raw.clone())
         }
         let explicit_dir = raw == "." || raw.ends_with("/") || raw.ends_with("\\")
-        let is_win_drive = blood.drive_core.path_is_drive_prefix(raw)
+        let is_win_drive = luce.drive_core.path_is_drive_prefix(raw)
         if explicit_dir || (raw != "" && (!raw.contains(":") || is_win_drive)) {
             let dir = cli_path_key(qv2_rel_key(root, raw))
             let dir_matched = for fp in observed.keys_view() { if lint_in_dir(fp, dir) { break true } } else { false }
@@ -85,11 +85,11 @@ priv fn prof_k2_prove_targets(
                         hits += prof_k2_emit_bucket(decls, path_buckets[bi].view_of(), mut seen, mut out)
                     }
                 }
-                if hits == 0u64 { return Result<Vec<blood_core.DefName>, str>.Err(raw.clone()) }
+                if hits == 0u64 { return Result<Vec<luce_core.DefName>, str>.Err(raw.clone()) }
                 continue
             }
             if explicit_dir {
-                return Result<Vec<blood_core.DefName>, str>.Err(raw.clone())
+                return Result<Vec<luce_core.DefName>, str>.Err(raw.clone())
             }
         }
         if qv2_target_package(program, raw) is .Some(pkg_name) {
@@ -97,7 +97,7 @@ priv fn prof_k2_prove_targets(
                 .Some(bi) => prof_k2_emit_bucket(decls, pkg_buckets[bi].view_of(), mut seen, mut out)
                 .None => 0u64
             }
-            if hits == 0u64 { return Result<Vec<blood_core.DefName>, str>.Err(raw.clone()) }
+            if hits == 0u64 { return Result<Vec<luce_core.DefName>, str>.Err(raw.clone()) }
             continue
         }
         let hits = match pub_idx.lookup(raw) {
@@ -131,59 +131,59 @@ priv fn prof_k2_prove_targets(
         }
         if hits == 0 { return .Err(raw.clone()) }
     }
-    Result<Vec<blood_core.DefName>, str>.Ok(out)
+    Result<Vec<luce_core.DefName>, str>.Ok(out)
 }
 
 /// Read and parse a `--sums` TSV file, failing closed on missing files, invalid UTF-8, or bad rows.
-fn prof_k2_load_sums(spath: str, fmt: blood.diag.RenderFormat) -> Result<Map<str, u64>, blood.diag.Rendered> needs { std.sys.LuceOs } {
+fn prof_k2_load_sums(spath: str, fmt: luce.diag.RenderFormat) -> Result<Map<str, u64>, luce.diag.Rendered> needs { std.sys.LuceOs } {
     let raw = match prof_read_file(spath) {
         .Some(b) => b
-        .None => return Result<Map<str, u64>, blood.diag.Rendered>.Err(prof_k2_error("sums_unreadable", "cannot read --sums file `$spath`", fmt))
+        .None => return Result<Map<str, u64>, luce.diag.Rendered>.Err(prof_k2_error("sums_unreadable", "cannot read --sums file `$spath`", fmt))
     }
     let stxt = match (try (raw).to_str()) {
         .Ok(t) => t
-        .Err(_) => return Result<Map<str, u64>, blood.diag.Rendered>.Err(prof_k2_error("sums_malformed", "malformed --sums TSV `$spath`: invalid UTF-8", fmt))
+        .Err(_) => return Result<Map<str, u64>, luce.diag.Rendered>.Err(prof_k2_error("sums_malformed", "malformed --sums TSV `$spath`: invalid UTF-8", fmt))
     }
     try {
-        Result<Map<str, u64>, blood.diag.Rendered>.Ok(blood.runner.bench_parse_sums(stxt)?)
+        Result<Map<str, u64>, luce.diag.Rendered>.Ok(luce.runner.bench_parse_sums(stxt)?)
     } catch {
-        std.Malformed { .. } => Result<Map<str, u64>, blood.diag.Rendered>.Err(prof_k2_error("sums_malformed", "malformed --sums TSV `$spath`", fmt))
+        std.Malformed { .. } => Result<Map<str, u64>, luce.diag.Rendered>.Err(prof_k2_error("sums_malformed", "malformed --sums TSV `$spath`", fmt))
     }
 }
 
 priv struct ProfK2ProveCand {
-    name: blood_core.DefName
-    id: blood_core.DefId
+    name: luce_core.DefName
+    id: luce_core.DefId
     has_services: bool
     wires_entry: bool
 }
 
 priv fn prof_k2_collect_prove_labels(
-    prog: blood.query.ClosedBundle,
-    unit_names: Map<blood.link.UnitId, blood_core.DefName>,
-    def_by_id: Map<blood_core.DefId, blood_core.DefName>,
-    def_by_hash: Map<blood.Hash, blood_core.DefName>,
+    prog: luce.query.ClosedBundle,
+    unit_names: Map<luce.link.UnitId, luce_core.DefName>,
+    def_by_id: Map<luce_core.DefId, luce_core.DefName>,
+    def_by_hash: Map<luce.Hash, luce_core.DefName>,
     sites: ImportSites,
-    want_fns: Set<blood_core.DefName>,
-    mut seen_units: Set<blood.link.UnitId>,
+    want_fns: Set<luce_core.DefName>,
+    mut seen_units: Set<luce.link.UnitId>,
     mut labels: Map<str, (str, str)>,
 ) {
     for cu in prog.units {
         if !seen_units.insert(cu.id) { continue }
-        let blood.link.UnitId.Symbol { sym } = cu.id else { continue }
-        let dn_opt: Option<blood_core.DefName> = match cu.unit.origin {
-            blood.link.LinkOrigin.Plain => unit_names.get_cloned(cu.id)
-            blood.link.LinkOrigin.Instance { key } => match key.def {
-                blood.DefSubject.Definition { .. } => prof_k2_subject_def(key.def, def_by_id, def_by_hash)
-                blood.DefSubject.Lifted { .. } | blood.DefSubject.Instance { .. } => unit_names.get_cloned(cu.id)
+        let luce.link.UnitId.Symbol { sym } = cu.id else { continue }
+        let dn_opt: Option<luce_core.DefName> = match cu.unit.origin {
+            luce.link.LinkOrigin.Plain => unit_names.get_cloned(cu.id)
+            luce.link.LinkOrigin.Instance { key } => match key.def {
+                luce.DefSubject.Definition { .. } => prof_k2_subject_def(key.def, def_by_id, def_by_hash)
+                luce.DefSubject.Lifted { .. } | luce.DefSubject.Instance { .. } => unit_names.get_cloned(cu.id)
             }
-            blood.link.LinkOrigin.Lifted { .. } => Option<blood_core.DefName>.None
+            luce.link.LinkOrigin.Lifted { .. } => Option<luce_core.DefName>.None
         }
         let .Some(dn) = dn_opt else { continue }
         if !want_fns.contains(dn) { continue }
         let hx = compiler.symbol_hex(sym, compiler.INTERNAL_HEX_DIGITS)
         if hx == "" { continue }
-        let label = blood.declared_join(dn.ns, dn.label)
+        let label = luce.declared_join(dn.ns, dn.label)
         let path = prof_k2_site_path(sites, dn)
         labels.insert(hx, (label, path))
     }
@@ -193,58 +193,58 @@ priv fn prof_k2_collect_prove_labels(
 /// unit matches `target`. Malformed or mismatched BIR frames return an exit-2 host fault instead of
 /// folding into `cold`.
 priv fn prof_k2_decode_own_body(
-    units: Vec<blood.query.FinalUnit>,
-    unit_names: Map<blood.link.UnitId, blood_core.DefName>,
-    target: blood_core.DefName,
+    units: Vec<luce.query.FinalUnit>,
+    unit_names: Map<luce.link.UnitId, luce_core.DefName>,
+    target: luce_core.DefName,
     label: str,
-    fmt: blood.diag.RenderFormat,
-) -> Result<Option<compiler.BirFunction>, blood.diag.Rendered> {
+    fmt: luce.diag.RenderFormat,
+) -> Result<Option<compiler.BirFunction>, luce.diag.Rendered> {
     for cu in units {
         let .Some(un) = unit_names.get_view(cu.id) else { continue }
         if un != target { continue }
         return try {
-            .Ok(.Some(blood.link.decode_unit_body(cu.unit)?))
+            .Ok(.Some(luce.link.decode_unit_body(cu.unit)?))
         } catch {
             std.Malformed { at } => .Err(qv2_b2b_host_fault("corrupt unit body for `$label` at byte $at of ${cu.unit.unit.body.len()}", fmt))
-            blood.Unsupported => .Err(qv2_b2b_host_fault("invalid unit body frame for `$label`", fmt))
+            luce.Unsupported => .Err(qv2_b2b_host_fault("invalid unit body frame for `$label`", fmt))
         }
     }
     .Ok(.None)
 }
 
 priv fn prof_k2_prove_verdict(
-    mut cs: blood.query.QuerySession,
+    mut cs: luce.query.QuerySession,
     sites: ImportSites,
     records: u64,
-    request: blood.query.QueryRequest,
-    fmt: blood.diag.RenderFormat,
-) -> blood.diag.Rendered needs { std.sys.Fs } {
+    request: luce.query.QueryRequest,
+    fmt: luce.diag.RenderFormat,
+) -> luce.diag.Rendered needs { std.sys.Fs } {
     let contexts = query_issue_contexts(mut cs, sites)
-    if fmt is blood.diag.RenderFormat.Json { return qv2_json(mut cs, records, request, contexts, []) }
+    if fmt is luce.diag.RenderFormat.Json { return qv2_json(mut cs, records, request, contexts, []) }
     qv2_render_verdict(cs.result.issues.view_of(), fmt, "profile", contexts)
 }
 
-priv fn prof_k2_pkg_meta(params: Map<blood_core.InputKey, Vec<u8>>, pkg: str) -> Option<blood.PkgMeta> {
-    let raw = params.get_view(blood.query.pkg_meta_key(pkg)) ?? return .None
-    let meta = blood_core.unpacked<blood.PkgMeta>(raw.view_of()) ?? return .None
+priv fn prof_k2_pkg_meta(params: Map<luce_core.InputKey, Vec<u8>>, pkg: str) -> Option<luce.PkgMeta> {
+    let raw = params.get_view(luce.query.pkg_meta_key(pkg)) ?? return .None
+    let meta = luce_core.unpacked<luce.PkgMeta>(raw.view_of()) ?? return .None
     .Some(meta)
 }
 
 /// Whether `id`'s sealed `Access` unit is open (template, deferred, header, intrinsic, or impl op
 /// table) rather than concrete, or `None` when no `CheckedUnit` facet is present.
-priv fn prof_k2_access_open(mut cs: blood.query.QuerySession, id: blood_core.DefId) -> Option<bool> needs { std.sys.Fs } fails { blood.query.QueryFault } {
-    let prod = blood.query.member_product(id, blood_core.Phase.Access)
-    let .Some(raw) = cs.output(prod, blood_core.Facet.CheckedUnit)? else { return .None }
-    let unit = blood_core.unpacked<blood.query.AccessUnit>(raw) ?? fail blood.query.QueryFault.Invalid
+priv fn prof_k2_access_open(mut cs: luce.query.QuerySession, id: luce_core.DefId) -> Option<bool> needs { std.sys.Fs } fails { luce.query.QueryFault } {
+    let prod = luce.query.member_product(id, luce_core.Phase.Access)
+    let .Some(raw) = cs.output(prod, luce_core.Facet.CheckedUnit)? else { return .None }
+    let unit = luce_core.unpacked<luce.query.AccessUnit>(raw) ?? fail luce.query.QueryFault.Invalid
     let open = match unit {
-        blood.query.AccessUnit.Value(_) => false
-        blood.query.AccessUnit.Solved(member) => match member.kind {
-            blood.query.BodyMemberKind.Concrete { .. } => false
-            blood.query.BodyMemberKind.Template { .. }
-            | blood.query.BodyMemberKind.Deferred { .. }
-            | blood.query.BodyMemberKind.Header { .. }
-            | blood.query.BodyMemberKind.Intrinsic { .. }
-            | blood.query.BodyMemberKind.ImplOps { .. } => true
+        luce.query.AccessUnit.Value(_) => false
+        luce.query.AccessUnit.Solved(member) => match member.kind {
+            luce.query.BodyMemberKind.Concrete { .. } => false
+            luce.query.BodyMemberKind.Template { .. }
+            | luce.query.BodyMemberKind.Deferred { .. }
+            | luce.query.BodyMemberKind.Header { .. }
+            | luce.query.BodyMemberKind.Intrinsic { .. }
+            | luce.query.BodyMemberKind.ImplOps { .. } => true
         }
     }
     .Some(open)
@@ -252,7 +252,7 @@ priv fn prof_k2_access_open(mut cs: blood.query.QuerySession, id: blood_core.Def
 
 /// Attach frozen `std` proofs strictly after `request.scope` is finalized to `.Roots(_)`,
 /// using the same `qv2_wants_std_proofs` gate as `execute` and `prepare_readonly`.
-priv fn prof_k2_attach_std_proofs(disk: blood.drive_core.Disk, lib: QueryStd, sites: ImportSites, staged_edit: bool, mut request: blood.query.QueryRequest) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
+priv fn prof_k2_attach_std_proofs(disk: luce.drive_core.Disk, lib: QueryStd, sites: ImportSites, staged_edit: bool, mut request: luce.query.QueryRequest) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
     if qv2_wants_std_proofs(sites, request.upstream is .Some(_), staged_edit) {
         lib.proofs(disk, lib.pack_path(request.mode), sites.library.prefetch.clone(), mut request)
     }
@@ -263,7 +263,7 @@ priv fn prof_k2_attach_std_proofs(disk: blood.drive_core.Disk, lib: QueryStd, si
 /// targets' check/access/link products, and optionally weights surviving `CHECKED` sites by
 /// `--profdata PATH`. These counts come before LLVM, so `checked` can go up when more code is
 /// inlined while fewer traps are emitted; `--static` counts the emitted ones.
-priv fn profile_prove_k2(inv: CliInvocation, root: str, mut lib: QueryStd, identity: blood.emit.BinaryIdentity, req: ProfileRequest, mut prof: blood.drive_core.RunProfile) -> blood.diag.Rendered needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { blood.drive_core.IoFailed, blood.drive_core.BackingRefused } {
+priv fn profile_prove_k2(inv: CliInvocation, root: str, mut lib: QueryStd, identity: luce.emit.BinaryIdentity, req: ProfileRequest, mut prof: luce.drive_core.RunProfile) -> luce.diag.Rendered needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { luce.drive_core.IoFailed, luce.drive_core.BackingRefused } {
     let fmt = inv.format
     let targets = profile_prove_targets(req)
     if targets.len() == 0u64 {
@@ -282,26 +282,26 @@ priv fn profile_prove_k2(inv: CliInvocation, root: str, mut lib: QueryStd, ident
     }
     let limit_opt: Option<u64> = if req.limit_explicit { Option.Some(req.limit) } else { Option<u64>.None }
 
-    let disk = blood.drive_core.system_disk()
+    let disk = luce.drive_core.system_disk()
     let request = qv2_request(inv.db, inv.cmd, identity)
     request.copy_answers = false
     let store_dir = k2_store_dir(inv.db)
-    let policy = if inv.frozen { blood.drive.admit.AdmitPolicy.frozen() }
-        else { blood.drive.admit.AdmitPolicy.ephemeral(blood.drive.admit.OracleMode.from_cache(request.mode)) }
+    let policy = if inv.frozen { luce.drive.admit.AdmitPolicy.frozen() }
+        else { luce.drive.admit.AdmitPolicy.ephemeral(luce.drive.admit.OracleMode.from_cache(request.mode)) }
     let owner = if policy.is_frozen() {
-        match admit_open_frozen(store_dir, blood.query.K2_WRITER, inv.branch) {
+        match admit_open_frozen(store_dir, luce.query.K2_WRITER, inv.branch) {
             .Ok(value) => value
             .Err(err) => return qv2_b2b_open_err(err, fmt)
         }
     } else {
-        match admit_open_store(mut disk, policy, .Some(inv.db.clone()), store_dir, blood.query.K2_WRITER, inv.branch, .CreateIfMissing, inv.verb) {
+        match admit_open_store(mut disk, policy, .Some(inv.db.clone()), store_dir, luce.query.K2_WRITER, inv.branch, .CreateIfMissing, inv.verb) {
             .Ok(value) => value
             .Err(err) => return qv2_b2b_open_err(err, fmt)
         }
     }
-    let phase = blood.drive_core.start_span(mut prof, .Discover)
-    defer { let _ = blood.drive_core.finish_span(mut prof, phase) }
-    let pre_edit_pin = blood.query.CacheStamp.of(owner)
+    let phase = luce.drive_core.start_span(mut prof, .Discover)
+    defer { let _ = luce.drive_core.finish_span(mut prof, phase) }
+    let pre_edit_pin = luce.query.CacheStamp.of(owner)
     let prepared = try {
         qv2_admit_checkout(mut disk, inv, root, mut lib, mut owner, mut request, mut prof, mut phase)?
     } catch {
@@ -309,10 +309,10 @@ priv fn profile_prove_k2(inv: CliInvocation, root: str, mut lib: QueryStd, ident
         _ => ?
     }
     let K2PreparedCheckout { program, decls: raw_decls, sites, edits_len, .. } = prepared
-    let takes_tests = blood.drive_core.load_purpose_takes_tests(program.purpose)
+    let takes_tests = luce.drive_core.load_purpose_takes_tests(program.purpose)
     let decls = k2_prepared_decls(mut owner, request.cache_dir, move raw_decls, sites)
-    let observed = Map.with_capacity<str, blood_core.ContentDigest>(program.files.len())
-    let zero = blood.query.as_digest(blood.zero_hash())
+    let observed = Map.with_capacity<str, luce_core.ContentDigest>(program.files.len())
+    let zero = luce.query.as_digest(luce.zero_hash())
     for i in 0u64..program.files.len() {
         observed.insert_str_view(program.files[i].path, zero)
     }
@@ -326,18 +326,18 @@ priv fn profile_prove_k2(inv: CliInvocation, root: str, mut lib: QueryStd, ident
         .Err(e) => return e
     }
     let staged_edit = qv2_edited_from_staged(inv.db, pre_edit_pin, request, sites)
-    let test_names = Set.new<blood_core.DefName>()
+    let test_names = Set.new<luce_core.DefName>()
     for d in decls.view_of() {
         if d.is_test { let _ = test_names.insert(d.name.clone()) }
     }
-    let id_by_name = Map.with_capacity<blood_core.DefName, blood_core.DefId>(entries.len())
-    let name_by_id = Map.with_capacity<blood_core.DefId, blood_core.DefName>(entries.len())
+    let id_by_name = Map.with_capacity<luce_core.DefName, luce_core.DefId>(entries.len())
+    let name_by_id = Map.with_capacity<luce_core.DefId, luce_core.DefName>(entries.len())
     for e in entries.view_of() {
         id_by_name.insert(e.name.clone(), e.id)
         name_by_id.insert(e.id, e.name.clone())
     }
     let total = names.len()
-    let fns: Vec<blood_core.DefName> = []
+    let fns: Vec<luce_core.DefName> = []
     let candidates: Vec<ProfK2ProveCand> = []
     let skipped_fns = 0u64
     let cold = 0u64
@@ -351,37 +351,37 @@ priv fn profile_prove_k2(inv: CliInvocation, root: str, mut lib: QueryStd, ident
                 return qv2_b2b_host_fault(err, fmt)
             }
         }
-        let def_opt: Option<blood.Def> = try {
-            Option<blood.Def>.Some(blood.ingest.hydrate_slot_def(input.form, input.targets)?)
+        let def_opt: Option<luce.Def> = try {
+            Option<luce.Def>.Some(luce.ingest.hydrate_slot_def(input.form, input.targets)?)
         } catch {
-            blood.Unsupported { .. } => Option<blood.Def>.None
-            blood.drive_core.Corrupt { .. } => return qv2_b2b_qfault(blood.query.QueryFault.Invalid, fmt)
+            luce.Unsupported { .. } => Option<luce.Def>.None
+            luce.drive_core.Corrupt { .. } => return qv2_b2b_qfault(luce.query.QueryFault.Invalid, fmt)
         }
         let .Some(def) = def_opt else { cold += 1u64; continue }
-        let blood.DefKind.Fn { func } = def.kind else { cold += 1u64; continue }
+        let luce.DefKind.Fn { func } = def.kind else { cold += 1u64; continue }
         if func.intrinsic is .Some(_) || func.type_params.len() != 0u64 {
             skipped_fns += 1u64
             continue
         }
         let has_services = func.services.len() != 0u64
         let wires_entry = has_services
-            && blood.query.entry_root_wires(func.params.len(), func.export_name is .Some(_))
-            && blood.query.entry_allowed(n, input.visibility, prof_k2_pkg_meta(request.parameters, n.pkg))
+            && luce.query.entry_root_wires(func.params.len(), func.export_name is .Some(_))
+            && luce.query.entry_allowed(n, input.visibility, prof_k2_pkg_meta(request.parameters, n.pkg))
         candidates.push(ProfK2ProveCand { name: n.clone(), id, has_services, wires_entry })
     }
     if candidates.len() != 0u64 {
-        let cls_products: Vec<blood_core.Product> = []
+        let cls_products: Vec<luce_core.Product> = []
         for c in candidates.view_of() {
-            cls_products.push(blood.query.member_product(c.id, blood_core.Phase.Check))
+            cls_products.push(luce.query.member_product(c.id, luce_core.Phase.Check))
             if c.has_services && !c.wires_entry {
-                cls_products.push(blood.query.member_product(c.id, blood_core.Phase.Access))
+                cls_products.push(luce.query.member_product(c.id, luce_core.Phase.Access))
             }
         }
         let cls_req = request.clone()
-        cls_req.scope = blood.query.QueryScope.Roots(cls_products)
+        cls_req.scope = luce.query.QueryScope.Roots(cls_products)
         prof_k2_attach_std_proofs(disk, lib, sites, staged_edit, mut cls_req)
         let cls_cs = try {
-            blood.query.QuerySession.inspect(owner.clone(), cls_req)?
+            luce.query.QuerySession.inspect(owner.clone(), cls_req)?
         } catch {
             fault => return qv2_b2b_qfault(fault, fmt)
         }
@@ -405,7 +405,7 @@ priv fn profile_prove_k2(inv: CliInvocation, root: str, mut lib: QueryStd, ident
     }
     // Keep the exact resolved package, namespace, and label for every root. A same-named
     // definition in another package is not part of this request.
-    let fn_set = Set.new<blood_core.DefName>()
+    let fn_set = Set.new<luce_core.DefName>()
     for n in fns.view_of() {
         let _ = fn_set.insert(n.clone())
     }
@@ -415,8 +415,8 @@ priv fn profile_prove_k2(inv: CliInvocation, root: str, mut lib: QueryStd, ident
     let sym_labels = Map.new<str, (str, str)>()
     if fn_set.len() != 0u64 {
         request.parameters.insert(
-            blood.query.close_root_mode_key(),
-            blood_core.packed<blood.query.LinkRootMode>(.FunctionCone),
+            luce.query.close_root_mode_key(),
+            luce_core.packed<luce.query.LinkRootMode>(.FunctionCone),
         )
         let selected = match qv2_b2b_roots(
             mut disk,
@@ -432,15 +432,15 @@ priv fn profile_prove_k2(inv: CliInvocation, root: str, mut lib: QueryStd, ident
             .Ok(value) => value
             .Err(error) => return error
         }
-        let _ = blood.drive_core.advance_span(mut prof, mut phase, .Dispatch)
+        let _ = luce.drive_core.advance_span(mut prof, mut phase, .Dispatch)
         let cs = try {
-            blood.query.QuerySession.inspect(move owner, request)?
+            luce.query.QuerySession.inspect(move owner, request)?
         } catch {
             fault => return qv2_b2b_qfault(fault, fmt)
         }
         defer cs.close()
         let engine = cs.result.stats
-        let _ = blood.drive_core.advance_excluding(mut prof, mut phase, .Prepare, engine.wave_ns + engine.commit_ns + engine.install_ns)
+        let _ = luce.drive_core.advance_excluding(mut prof, mut phase, .Prepare, engine.wave_ns + engine.commit_ns + engine.install_ns)
         qv2_profile_result(mut prof, engine)
         if engine.library_changed { qv2_record_fallback(mut prof, .LibraryChanged) }
         else if inv.frozen && engine.rebuilds != 0u64 { qv2_record_fallback(mut prof, .ReadonlyWorkspace) }
@@ -448,15 +448,15 @@ priv fn profile_prove_k2(inv: CliInvocation, root: str, mut lib: QueryStd, ident
             return prof_k2_prove_verdict(mut cs, sites, edits_len, request, fmt)
         }
         let want_labels = profdata_ctx is Option.Some
-        let def_by_hash = Map.new<blood.Hash, blood_core.DefName>()
-        let seen_units = Set.new<blood.link.UnitId>()
+        let def_by_hash = Map.new<luce.Hash, luce_core.DefName>()
+        let seen_units = Set.new<luce.link.UnitId>()
         if want_labels {
             for e in entries.view_of() {
-                def_by_hash.insert(blood.DefSubject.id(blood.DefSubject.Definition { hi: e.id.hi, lo: e.id.lo }), e.name.clone())
+                def_by_hash.insert(luce.DefSubject.id(luce.DefSubject.Definition { hi: e.id.hi, lo: e.id.lo }), e.name.clone())
             }
         }
         for r in selected {
-            let .Some(rid) = blood.query.QuerySession.member_id(r.product) else { continue }
+            let .Some(rid) = luce.query.QuerySession.member_id(r.product) else { continue }
             let .Some(dn) = name_by_id.get_view(rid) else { continue }
             if !fn_set.contains(dn) { continue }
             let prog = try { cs.closed(r.product)? } catch { fault => return qv2_b2b_qfault(fault, fmt) }

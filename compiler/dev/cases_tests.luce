@@ -1,4 +1,4 @@
-namespace blood.dev;
+namespace luce.dev;
 
 test "a recycled readiness pipe leaves no higher sibling descriptors in the child" {
     if std.os.target_os() != 1u8 && std.os.target_os() != 0u8 { return }
@@ -121,7 +121,7 @@ test "helper_bridge respects out layout alignment and stages non-exact coerced w
 
     let b_str = Bridges {}
     helper_bridge(mut b_str, h_str)?
-    assert b_str.ir == "declare hidden fastcc { ptr, i64, i64 } @rt_text()\ndefine void @blood_dev_text(ptr %out) {\nentry:\n  %r = call fastcc { ptr, i64, i64 } @rt_text()\n  store { ptr, i64, i64 } %r, ptr %out, align 8\n  ret void\n}\n\n"
+    assert b_str.ir == "declare hidden fastcc { ptr, i64, i64 } @rt_text()\ndefine void @luce_dev_text(ptr %out) {\nentry:\n  %r = call fastcc { ptr, i64, i64 } @rt_text()\n  store { ptr, i64, i64 } %r, ptr %out, align 8\n  ret void\n}\n\n"
     assert !dev_helper_ir([h_str])?.contains("@llvm.memcpy")
 
     let b_bool = Bridges {}
@@ -136,12 +136,12 @@ test "helper_bridge respects out layout alignment and stages non-exact coerced w
 
     let b_u8 = Bridges {}
     helper_bridge(mut b_u8, h_u8)?
-    assert b_u8.ir == "${compiler.DECL_MEMCPY}\ndeclare hidden fastcc { i64, i64 } @rt_opt_u8()\ndefine void @blood_dev_opt_u8(ptr %out) {\nentry:\n  %tmp = alloca { i64, i64 }, align 8\n  %r = call fastcc { i64, i64 } @rt_opt_u8()\n  store { i64, i64 } %r, ptr %tmp, align 8\n  call void @llvm.memcpy.p0.p0.i64(ptr align 1 %out, ptr align 8 %tmp, i64 2, i1 false)\n  ret void\n}\n\n"
+    assert b_u8.ir == "${compiler.DECL_MEMCPY}\ndeclare hidden fastcc { i64, i64 } @rt_opt_u8()\ndefine void @luce_dev_opt_u8(ptr %out) {\nentry:\n  %tmp = alloca { i64, i64 }, align 8\n  %r = call fastcc { i64, i64 } @rt_opt_u8()\n  store { i64, i64 } %r, ptr %tmp, align 8\n  call void @llvm.memcpy.p0.p0.i64(ptr align 1 %out, ptr align 8 %tmp, i64 2, i1 false)\n  ret void\n}\n\n"
     assert !b_u8.ir.contains("store { i64, i64 } %r, ptr %out")
 
     let b_u64 = Bridges {}
     helper_bridge(mut b_u64, h_u64)?
-    assert b_u64.ir == "declare hidden fastcc { i64, i64 } @rt_opt_u64()\ndefine void @blood_dev_opt_u64(ptr %out) {\nentry:\n  %r = call fastcc { i64, i64 } @rt_opt_u64()\n  store { i64, i64 } %r, ptr %out, align 8\n  ret void\n}\n\n"
+    assert b_u64.ir == "declare hidden fastcc { i64, i64 } @rt_opt_u64()\ndefine void @luce_dev_opt_u64(ptr %out) {\nentry:\n  %r = call fastcc { i64, i64 } @rt_opt_u64()\n  store { i64, i64 } %r, ptr %out, align 8\n  ret void\n}\n\n"
 
     let b = Bridges {}
     helper_bridge(mut b, h_bool)?
@@ -320,7 +320,7 @@ test "packet framing round-trips and enforces MAX_PACKET_BYTES before allocating
             assert send_over
         }
         if std.os.target_os() >= 2u8 { return }
-        let root: str = std.os.temp_dir("/tmp", "blood-dev-pkt")?
+        let root: str = std.os.temp_dir("/tmp", "luce-dev-pkt")?
         defer { let _ = (try std.os.remove_all(root)).ok() }
         let path: str = std.path.join(root, "sock")
         let listener: std.os.Fd = std.os.unix_listen(path, 4)?
@@ -414,7 +414,7 @@ test "packet framing round-trips and enforces MAX_PACKET_BYTES before allocating
 test "ensure_private_dir rejects symlinks, non-0700 modes and regular files" {
     if std.os.target_os() > 1u8 { return }
     provide { std.sys.LuceOs, std.sys.SystemFs } {
-        let root = std.os.temp_dir("/tmp", "blood-dev-dir")?
+        let root = std.os.temp_dir("/tmp", "luce-dev-dir")?
         defer { let _ = (try std.os.remove_all(root)).ok() }
         let ok_dir = "$root/priv"
         assert ensure_private_dir(ok_dir)? == ok_dir
@@ -1023,7 +1023,7 @@ priv fn run_cancel_suite(cc: str, dir: str) -> Result<(), str> needs { std.sys.L
             rename(tmp, dst);
           }
         }
-        int blood_dev_entry(int argc, char **argv, char **envp) {
+        int luce_dev_entry(int argc, char **argv, char **envp) {
           (void)envp;
           if (argc >= 4 && strcmp(argv[1], "sleep") == 0) {
             signal(SIGTERM, SIG_IGN);
@@ -1095,8 +1095,8 @@ priv fn run_cancel_suite(cc: str, dir: str) -> Result<(), str> needs { std.sys.L
     let handle = posix_dlopen(lib_path, RTLD_NOW)
     if handle == 0u64 { return .Err("dlopen entry fixture failed") }
     defer { let _ = posix_dlclose(handle) }
-    let entry = posix_dlsym(handle, "blood_dev_entry")
-    if entry == 0u64 { return .Err("dlsym blood_dev_entry failed") }
+    let entry = posix_dlsym(handle, "luce_dev_entry")
+    if entry == 0u64 { return .Err("dlsym luce_dev_entry failed") }
 
     // 1. Pre-closed client_fd aborts immediately without launching any case.
     {
@@ -1174,7 +1174,7 @@ test "aborts running and queued cases when client_fd disconnects without closing
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess, std.sys.ProcSys, WorkerSys } {
         let cc = compiler.ir_judge_cc()
         assert cc != ""
-        let dir = std.os.temp_dir("/tmp", "blood-dev-cancel")?
+        let dir = std.os.temp_dir("/tmp", "luce-dev-cancel")?
         // Native `assert` exits via `_exit(1)`, bypassing `defer`, so run all checks inside a
         // helper returning `Result` and clean up `dir` (and any live child/grandchild inside the
         // helper) before asserting.
@@ -1367,7 +1367,7 @@ test "open_private_dir and tighten_staged_regular enforce POSIX mode and nofollo
         assert strip_trailing_slashes("///") == "/"
         assert strip_trailing_slashes("") == ""
 
-        let root = std.os.temp_dir("/tmp", "blood-dev-priv")?
+        let root = std.os.temp_dir("/tmp", "luce-dev-priv")?
         defer { let _ = (try std.os.remove_all(root)).ok() }
         let ok_dir = "$root/ok"
         std.os.mkdir(ok_dir, 448u32)?

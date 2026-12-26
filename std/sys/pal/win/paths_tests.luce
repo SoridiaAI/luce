@@ -14,11 +14,11 @@ priv fn escapes(path: str) -> bool {
 }
 
 test "ASCII text encodes to UTF-16 with a NUL terminator and decodes back" {
-    let u: Vec<u16> = std.sys.utf8_to_utf16_nul("src/check/infer.blood")
+    let u: Vec<u16> = std.sys.utf8_to_utf16_nul("src/check/infer.luce")
     assert u.len() == 22
     assert u[0] == 115u16 && u[3] == 47u16 && u[20] == 100u16
     assert u[21] == 0u16
-    assert std.sys.utf16_to_utf8(u)? == "src/check/infer.blood"
+    assert std.sys.utf16_to_utf8(u)? == "src/check/infer.luce"
 }
 
 test "accented Latin, CJK and an emoji encode as one unit or a surrogate pair and round-trip" {
@@ -71,11 +71,11 @@ test "decoding stops at the first NUL without reading past it" {
 }
 
 test "Windows and POSIX spellings of one file canonicalize to one path" {
-    let win: str = std.sys.canon_rel_path("src\\check\\infer.blood")?
-    let posix: str = std.sys.canon_rel_path("src/check/infer.blood")?
-    assert win == posix && win == "src/check/infer.blood"
-    assert std.sys.canon_rel_path("./src//check/./infer.blood")? == "src/check/infer.blood"
-    assert std.sys.canon_rel_path("src/check/x/../infer.blood")? == "src/check/infer.blood"
+    let win: str = std.sys.canon_rel_path("src\\check\\infer.luce")?
+    let posix: str = std.sys.canon_rel_path("src/check/infer.luce")?
+    assert win == posix && win == "src/check/infer.luce"
+    assert std.sys.canon_rel_path("./src//check/./infer.luce")? == "src/check/infer.luce"
+    assert std.sys.canon_rel_path("src/check/x/../infer.luce")? == "src/check/infer.luce"
     assert std.sys.canon_rel_path("a/..")? == "."
 }
 
@@ -146,7 +146,7 @@ test "the verbatim prefix applies only to normalized long drive-absolute and UNC
 test "canon_rel_path rejects embedded NUL bytes with PathEscape" {
     assert escapes("\0")
     assert escapes("a\0b")
-    assert escapes("src/foo.blood\0.txt")
+    assert escapes("src/foo.luce\0.txt")
 }
 
 test "utf16_decode_chunk_into preserves embedded and leading U+0000" {
@@ -484,8 +484,8 @@ test "stack wide path and env key encoding execute with zero heap allocations un
     for _i in 0u64..247u64 { unc259.push("z") }
     let drive259: str = "C:/"
     for _i in 0u64..256u64 { drive259.push("q") }
-    assert encode_stack_path_zero_alloc("src/check/infer.blood")? == (true, 21u64)
-    assert encode_stack_path_zero_alloc("café/日本/🦀.blood")? == (true, 16u64)
+    assert encode_stack_path_zero_alloc("src/check/infer.luce")? == (true, 21u64)
+    assert encode_stack_path_zero_alloc("café/日本/🦀.luce")? == (true, 16u64)
     assert encode_stack_path_zero_alloc(drive259)? == (true, 263u64)
     assert encode_stack_path_zero_alloc(unc259)? == (true, 265u64)
     assert encode_stack_nul_zero_alloc("LUCE_TEST_ENV_VAR") == (true, 18u64)
@@ -507,29 +507,29 @@ test "Windows resolve_needs_cwd_in, temp_name_in, and temp_dir_base_in handle dr
     let posix: std.path.PathFlavor = std.path.PathFlavor.Posix
 
     // Prefixed Windows paths skip cwd(); bare rooted \foo and relative paths require cwd() for drive prefix.
-    assert !std.sys.resolve_needs_cwd_in(win, "C:\\dir\\file.blood")
+    assert !std.sys.resolve_needs_cwd_in(win, "C:\\dir\\file.luce")
     assert !std.sys.resolve_needs_cwd_in(win, "\\\\srv\\share\\a")
     assert !std.sys.resolve_needs_cwd_in(win, "\\\\?\\C:\\dir\\file")
-    assert std.sys.resolve_needs_cwd_in(win, "\\rooted\\file.blood")
-    assert std.sys.resolve_needs_cwd_in(win, "/rooted/file.blood")
-    assert std.sys.resolve_needs_cwd_in(win, "rel\\file.blood")
+    assert std.sys.resolve_needs_cwd_in(win, "\\rooted\\file.luce")
+    assert std.sys.resolve_needs_cwd_in(win, "/rooted/file.luce")
+    assert std.sys.resolve_needs_cwd_in(win, "rel\\file.luce")
 
     assert !std.sys.resolve_needs_cwd_in(posix, "/abs/file")
     assert std.sys.resolve_needs_cwd_in(posix, "rel/file")
 
     // End-to-end offline resolve walk with Windows drive and rooted paths.
-    assert walk_offline(win, "", "C:\\dir\\sub\\..\\file.blood") == "C:\\dir\\file.blood"
-    assert walk_offline(win, "D:\\repo", "\\rooted\\file.blood") == "D:\\rooted\\file.blood"
-    assert walk_offline(win, "D:\\repo", "sub\\..\\a.blood") == "D:\\repo\\a.blood"
+    assert walk_offline(win, "", "C:\\dir\\sub\\..\\file.luce") == "C:\\dir\\file.luce"
+    assert walk_offline(win, "D:\\repo", "\\rooted\\file.luce") == "D:\\rooted\\file.luce"
+    assert walk_offline(win, "D:\\repo", "sub\\..\\a.luce") == "D:\\repo\\a.luce"
 
     // Sibling temp file beside C:\dir\file must land in C:\dir, never .C:\dir\file.luce-tmp-...
     let leaf: str = std.path.file_name_in(win, "C:\\dir\\file.txt")?
     let dir: str = std.path.parent_in(win, "C:\\dir\\file.txt")?
     assert leaf == "file.txt" && dir == "C:\\dir"
     let tmp: str = std.os.temp_name_in(win, dir, leaf, 42i32, 7u64)
-    assert tmp == "C:\\dir\\.file.txt.blood-tmp-42-7"
-    assert std.os.temp_name_in(win, "C:\\", "root.txt", 1i32, 2u64) == "C:\\.root.txt.blood-tmp-1-2"
-    assert std.os.temp_name_in(win, "", "bare.txt", 1i32, 2u64) == ".bare.txt.blood-tmp-1-2"
+    assert tmp == "C:\\dir\\.file.txt.luce-tmp-42-7"
+    assert std.os.temp_name_in(win, "C:\\", "root.txt", 1i32, 2u64) == "C:\\.root.txt.luce-tmp-1-2"
+    assert std.os.temp_name_in(win, "", "bare.txt", 1i32, 2u64) == ".bare.txt.luce-tmp-1-2"
 
     // std.os.temp_dir redirects "/tmp" on Windows to TEMP/TMP via temp_base_of_in.
     assert std.os.temp_dir_base_in(win, "/tmp", "C:\\Users\\dev\\Temp\\", "D:\\Tmp") == "C:\\Users\\dev\\Temp"

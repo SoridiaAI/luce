@@ -18,7 +18,7 @@
 /// --engine native -k 'own fuzz: synthesized' compiler/own/own_fuzz_tests.luce` (where `<base>`
 /// is the property seed from `; seed <base>`). To rerun a single failing trial strictly, pass its
 /// `bt1_` token via `replay: "<token>"` in `verify.property` (`TrialOptions.replay`).
-namespace blood.own;
+namespace luce.own;
 
 priv const OWN_FUZZ_STD: str = "namespace std.mem;\nservice Arena {}\nnamespace std;\nstruct Vec<T> { items: buf<T> }\nenum Option<T> { None, Some { value: T } }\nstruct NotFound {}\nfn std.buf_new<T>() -> buf<T> = @intrinsic(\"buf_new\")\nfn std.buf_len<T>(b: buf<T>) -> u64 = @intrinsic(\"buf_len\")\nfn std.buf_get<T>(b: buf<T>, i: u64) -> T = @intrinsic(\"buf_get\")\nfn std.buf_set<T>(mut b: buf<T>, i: u64, move x: T) = @intrinsic(\"buf_set\")\nfn std.buf_push<T>(mut b: buf<T>, move x: T) = @intrinsic(\"buf_push\")\nfn std.buf_pop<T>(mut b: buf<T>) -> T = @intrinsic(\"buf_pop\")\nfn std.Vec.new<T>() -> std.Vec<T> { std.Vec<T> { items: std.buf_new<T>() } }\nfn std.Vec.len<T>(v: std.Vec<T>) -> u64 { std.buf_len<T>(v.items) }\nfn std.Vec.push<T>(mut v: std.Vec<T>, move x: T) { std.buf_push<T>(mut v.items, move x) }\nfn std.text.concat(a: str, b: str) -> str = @intrinsic(\"str_concat\")\n"
 
@@ -181,7 +181,7 @@ priv fn fz_program(seed: u64) -> str {
 // ---- judging -----------------------------------------------------------------------------
 
 priv enum FzVerdict {
-    Accepted { sig: blood.FactsSig }
+    Accepted { sig: luce.FactsSig }
     Rejected { code: str }
     Unsupported { what: str }
 }
@@ -225,7 +225,7 @@ priv fn fz_word(v: FzVerdict) -> str {
 }
 
 /// The first `FactsSig` field the two disagree on, or "".
-priv fn fz_sig_diff(a: blood.FactsSig, b: blood.FactsSig) -> str {
+priv fn fz_sig_diff(a: luce.FactsSig, b: luce.FactsSig) -> str {
     if a.reads != b.reads { return "reads" }
     if a.changes != b.changes { return "changes" }
     if a.origins != b.origins { return "origins" }
@@ -239,13 +239,13 @@ priv fn fz_sig_diff(a: blood.FactsSig, b: blood.FactsSig) -> str {
     ""
 }
 
-priv fn fz_own(g: blood.cfg.Cfg, env: blood.Sigs, callees: Vec<Option<blood.FactsSig>>) -> FzVerdict {
+priv fn fz_own(g: luce.cfg.Cfg, env: luce.Sigs, callees: Vec<Option<luce.FactsSig>>) -> FzVerdict {
     try {
         let facts = check_body(g, env, callees)?
         FzVerdict.Accepted { sig: facts.sig }
     } catch {
-        blood.Rejected { diags } => FzVerdict.Rejected { code: if diags.len() > 0 { blood.code_name(diags[0].code) } else { "empty" } }
-        blood.Unsupported { feature, .. } => FzVerdict.Unsupported { what: blood.feature_name(feature) }
+        luce.Rejected { diags } => FzVerdict.Rejected { code: if diags.len() > 0 { luce.code_name(diags[0].code) } else { "empty" } }
+        luce.Unsupported { feature, .. } => FzVerdict.Unsupported { what: luce.feature_name(feature) }
     }
 }
 
@@ -278,7 +278,7 @@ priv fn fz_judge(mut t: FzTally, seed: u64, name: str, prog: str, own: FzVerdict
     t.bodies += 1
     let ow = fz_word(own)
     if (provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_OWN_FUZZ_VERDICTS") } ?? "") == "1" {
-        let hash = match own { FzVerdict.Accepted { sig } => blood.Hash.hex(sig.hash), _ => "-" }
+        let hash = match own { FzVerdict.Accepted { sig } => luce.Hash.hex(sig.hash), _ => "-" }
         fz_say("VERDICT seed=${seed} name=${name} verdict=${ow} sig=${hash}\n")
     }
     let stable = if own is FzVerdict.Accepted { sig: a } && again is FzVerdict.Accepted { sig: b } { fz_sig_diff(a, b) == "" } else { ow == fz_word(again) }
@@ -295,22 +295,22 @@ priv fn fz_judge(mut t: FzTally, seed: u64, name: str, prog: str, own: FzVerdict
     }
 }
 
-priv fn fz_name_of(source: blood.Surface, i: u64) -> str {
+priv fn fz_name_of(source: luce.Surface, i: u64) -> str {
     let item = source.items[i]
     let space = if item.ns != "" { item.ns.clone() } else { source.ns.clone() }
-    if item.name == "" { "" } else { blood.declared_full(item, space, item.name) }
+    if item.name == "" { "" } else { luce.declared_full(item, space, item.name) }
 }
 
 /// deps with d's own slots first, each the row of its target (u32 MAX when absent), then every
 /// other row, so a body's callees resolve against the definitions checked before it.
-priv fn fz_deps(d: blood.Def, deps: blood.Sigs) -> blood.Sigs {
+priv fn fz_deps(d: luce.Def, deps: luce.Sigs) -> luce.Sigs {
     fz_deps_closing(d, [], [], deps)
 }
 
 /// Maps `d.slots`, then `closing` through `env0_slot` without deduplicating against `d.slots`
 /// (matching `ProbeSlots.Closed`, `ch_deps_closing`, and `scope_escape_tests.luce`), then
 /// remaining rows in `deps.defs`.
-priv fn fz_deps_closing(d: blood.Def, closing: Vec<u16>, env0_slot: Vec<u32>, deps: blood.Sigs) -> blood.Sigs {
+priv fn fz_deps_closing(d: luce.Def, closing: Vec<u16>, env0_slot: Vec<u32>, deps: luce.Sigs) -> luce.Sigs {
     let env = deps.clone()
     env.slot = []
     for slot in d.slots {
@@ -326,50 +326,50 @@ priv fn fz_deps_closing(d: blood.Def, closing: Vec<u16>, env0_slot: Vec<u32>, de
 
 /// Compiles `full` (std + program) and judges `fz.aux` and `fz.case`, or every body when
 /// `judge_all`; own's summary of each body is what later bodies' callees read.
-priv fn fz_run_program(full: str, prog: str, seed: u64, judge_all: bool, mut t: FzTally) needs { std.sys.LuceOs } fails { std.Malformed, blood.Rejected, blood.Unsupported } {
-    let names = blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: blood.resolve.std_prelude() }
-    let deps = blood.Sigs { slot: [], defs: [], sigs: [], edges: [] }
-    let summaries: Vec<Option<blood.FactsSig>> = []
+priv fn fz_run_program(full: str, prog: str, seed: u64, judge_all: bool, mut t: FzTally) needs { std.sys.LuceOs } fails { std.Malformed, luce.Rejected, luce.Unsupported } {
+    let names = luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: luce.resolve.std_prelude() }
+    let deps = luce.Sigs { slot: [], defs: [], sigs: [], edges: [] }
+    let summaries: Vec<Option<luce.FactsSig>> = []
     let case_typed = false
-    let source = blood.parse(full)?
+    let source = luce.parse(full)?
     for round in 0..2 {
         for i in 0..source.items.len() {
             if round == 0 {
                 let _ = try {
-                    let d = blood.resolve.resolve_at(source, i.to_u32(), names, "std/own_fuzz.blood")?
-                    names.bind(fz_name_of(source, i), blood.resolve.group_plain_hash(d.def, blood.TextSpan { lo: 0, hi: 0 })?)
+                    let d = luce.resolve.resolve_at(source, i.to_u32(), names, "std/own_fuzz.luce")?
+                    names.bind(fz_name_of(source, i), luce.resolve.group_plain_hash(d.def, luce.TextSpan { lo: 0, hi: 0 })?)
                     true
-                } catch { blood.Rejected { .. } => false, blood.Unsupported { .. } => false }
+                } catch { luce.Rejected { .. } => false, luce.Unsupported { .. } => false }
                 continue
             }
             let name = fz_name_of(source, i)
             let is_case = name.ends_with("fz.case")
             let judged = judge_all || is_case || name.ends_with("fz.aux")
-            let draft = try { blood.resolve.resolve_at(source, i.to_u32(), names, "std/own_fuzz.blood")? } catch { blood.Rejected { .. } => continue, _ => ? }
+            let draft = try { luce.resolve.resolve_at(source, i.to_u32(), names, "std/own_fuzz.luce")? } catch { luce.Rejected { .. } => continue, _ => ? }
             let env0 = fz_deps(draft.def, deps)
-            let sig = try { blood.check.sig_of(draft.def, env0)? } catch { blood.Rejected { .. } => continue, _ => ? }
-            let checked = try { blood.check.check_draft(draft, env0)? } catch { blood.Rejected { .. } => continue, _ => ? }
+            let sig = try { luce.check.sig_of(draft.def, env0)? } catch { luce.Rejected { .. } => continue, _ => ? }
+            let checked = try { luce.check.check_draft(draft, env0)? } catch { luce.Rejected { .. } => continue, _ => ? }
             let env = fz_deps_closing(checked.def, checked.closing, env0.slot, deps)
-            let callees: Vec<Option<blood.FactsSig>> = []
+            let callees: Vec<Option<luce.FactsSig>> = []
             for row in env.slot {
-                let co: Option<blood.FactsSig> = if row.to_u64() < summaries.len() { summaries[row.to_u64()].clone() } else { Option<blood.FactsSig>.None }
+                let co: Option<luce.FactsSig> = if row.to_u64() < summaries.len() { summaries[row.to_u64()].clone() } else { Option<luce.FactsSig>.None }
                 callees.push(co)
             }
-            let summary = Option<blood.FactsSig>.None
+            let summary = Option<luce.FactsSig>.None
             if checked.ops.len() == 0 && checked.cfg.blocks.rows.len() != 0 {
-                let built: Option<blood.cfg.Cfg> = Option.Some(checked.cfg.clone())
+                let built: Option<luce.cfg.Cfg> = Option.Some(checked.cfg.clone())
                 if built is Option.Some(g) {
                     let to = std.rt.monotonic_ns()
                     let own = fz_own(g, env, callees)
                     t.own_ns += std.rt.monotonic_ns() - to
-                    if own is FzVerdict.Accepted { sig: s } { summary = Option<blood.FactsSig>.Some(s.clone()) }
+                    if own is FzVerdict.Accepted { sig: s } { summary = Option<luce.FactsSig>.Some(s.clone()) }
                     if judged {
                         if is_case { case_typed = true }
                         fz_judge(mut t, seed, name, prog, own, fz_own(g, env, callees))
                     }
                 }
             }
-            let hash = blood.resolve.group_plain_hash(checked.def, blood.TextSpan { lo: 0, hi: 0 })?
+            let hash = luce.resolve.group_plain_hash(checked.def, luce.TextSpan { lo: 0, hi: 0 })?
             if name != "" { names.bind(name, hash) }
             deps.defs.push(hash)
             deps.sigs.push(sig)
@@ -411,8 +411,8 @@ priv fn fz_trial(seed: u64, judge_all: bool, strict: bool, mut tally: FzTally) -
         fz_run_program(full, prog, seed, judge_all, mut tally)?
     } catch {
         std.Malformed { .. } => { tally.untyped += 1 }
-        blood.Rejected { .. } => { tally.untyped += 1 }
-        blood.Unsupported { .. } => { tally.untyped += 1 }
+        luce.Rejected { .. } => { tally.untyped += 1 }
+        luce.Unsupported { .. } => { tally.untyped += 1 }
     }
     (!strict || tally.unjudged == unjudged_before) && tally.unstable == unstable_before
 }
@@ -424,17 +424,17 @@ test "own fuzz: the generator is deterministic and varies by seed" {
 }
 
 test "own fuzz: fz_deps_closing maps closing slots through env0 without dedup" {
-    let source = blood.parse("namespace t; fn f() {}")?
-    let names = blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: blood.resolve.std_prelude() }
-    let d = blood.resolve.resolve_at(source, 0u32, names, "std/own_fuzz.blood")?.def
-    let h0 = blood.Hash { a: 1u64, b: 0u64, c: 0u64, d: 0u64 }
-    let h1 = blood.Hash { a: 2u64, b: 0u64, c: 0u64, d: 0u64 }
-    let h2 = blood.Hash { a: 3u64, b: 0u64, c: 0u64, d: 0u64 }
-    let h3 = blood.Hash { a: 4u64, b: 0u64, c: 0u64, d: 0u64 }
-    let deps = blood.Sigs { slot: [], defs: [h0, h1, h2], sigs: [], edges: [] }
+    let source = luce.parse("namespace t; fn f() {}")?
+    let names = luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: luce.resolve.std_prelude() }
+    let d = luce.resolve.resolve_at(source, 0u32, names, "std/own_fuzz.luce")?.def
+    let h0 = luce.Hash { a: 1u64, b: 0u64, c: 0u64, d: 0u64 }
+    let h1 = luce.Hash { a: 2u64, b: 0u64, c: 0u64, d: 0u64 }
+    let h2 = luce.Hash { a: 3u64, b: 0u64, c: 0u64, d: 0u64 }
+    let h3 = luce.Hash { a: 4u64, b: 0u64, c: 0u64, d: 0u64 }
+    let deps = luce.Sigs { slot: [], defs: [h0, h1, h2], sigs: [], edges: [] }
     d.slots = [
-        blood.Slot { target: h1, iface: true, body: true, calls: false },
-        blood.Slot { target: h3, iface: false, body: true, calls: false },
+        luce.Slot { target: h1, iface: true, body: true, calls: false },
+        luce.Slot { target: h3, iface: false, body: true, calls: false },
     ]
     let env0_slot: Vec<u32> = [2u32, 1u32]
     // closing: 1 -> row 1 (must duplicate d.slots[0], not dedup), 0 -> row 2, 9 -> out-of-range (u32.MAX).
@@ -442,7 +442,7 @@ test "own fuzz: fz_deps_closing maps closing slots through env0 without dedup" {
     assert env.slot == [1u32, std.u32.MAX, 1u32, 2u32, std.u32.MAX, 0u32]
 }
 
-test "own fuzz: synthesized programs judged by blood.own, the same verdict twice" {
+test "own fuzz: synthesized programs judged by luce.own, the same verdict twice" {
     provide { std.sys.LuceOs } {
         let seeds = fz_env_u64("LUCE_OWN_FUZZ_SEEDS", 80u64)
         let base = fz_env_u64("LUCE_OWN_FUZZ_BASE", 0u64)
@@ -456,8 +456,8 @@ test "own fuzz: synthesized programs judged by blood.own, the same verdict twice
             (!strict || tally.unjudged == unjudged_before) && tally.unstable == unstable_before
         } catch {
             std.Malformed { .. } => false
-            blood.Rejected { .. } => false
-            blood.Unsupported { .. } => false
+            luce.Rejected { .. } => false
+            luce.Unsupported { .. } => false
         }
         assert prelude_ok
         verify.property(name: "own_fuzz_synthesized_programs", seed: base, trials: seeds, shrink_replays: 64u64) { mut tape =>

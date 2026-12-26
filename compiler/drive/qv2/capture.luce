@@ -1,4 +1,4 @@
-namespace blood.drive
+namespace luce.drive
 
 // ---------------------------------------------------------------------------------------------
 // The opt-in dispatcher
@@ -6,18 +6,18 @@ namespace blood.drive
 
 priv fn k2_cache_marker_path(db: str, branch: str, leaf: str) -> Option<str> {
     try { Option<str>.Some { value: branch_state_path_in(k2_cache_dir(db), branch, leaf)? } } catch {
-        blood.drive_core.Corrupt { .. } => Option<str>.None
+        luce.drive_core.Corrupt { .. } => Option<str>.None
     }
 }
 
-priv fn k2_cache_marker_bytes(mut disk: blood.drive_core.Disk, path: str) -> Option<Vec<u8>> {
-    try { Option<Vec<u8>>.Some { value: blood.drive_core.disk_read(mut disk, path)? } } catch {
+priv fn k2_cache_marker_bytes(mut disk: luce.drive_core.Disk, path: str) -> Option<Vec<u8>> {
+    try { Option<Vec<u8>>.Some { value: luce.drive_core.disk_read(mut disk, path)? } } catch {
         NotFound {} => Option<Vec<u8>>.None
-        blood.drive_core.IoFailed { .. } => Option<Vec<u8>>.None
+        luce.drive_core.IoFailed { .. } => Option<Vec<u8>>.None
     }
 }
 
-priv fn k2_cache_marker_read(mut disk: blood.drive_core.Disk, db: str, branch: str, leaf: str) -> Option<str> {
+priv fn k2_cache_marker_read(mut disk: luce.drive_core.Disk, db: str, branch: str, leaf: str) -> Option<str> {
     let .Some(path) = k2_cache_marker_path(db, branch, leaf) else { return Option<str>.None }
     let .Some(bytes) = k2_cache_marker_bytes(mut disk, path) else { return Option<str>.None }
     let recorded = std.bytes.to_str(bytes.view_of()) ?? return Option<str>.None
@@ -26,25 +26,25 @@ priv fn k2_cache_marker_read(mut disk: blood.drive_core.Disk, db: str, branch: s
     Option<str>.Some { value: trimmed }
 }
 
-priv fn k2_cache_marker_write(mut disk: blood.drive_core.Disk, db: str, branch: str, leaf: str, value: str) {
+priv fn k2_cache_marker_write(mut disk: luce.drive_core.Disk, db: str, branch: str, leaf: str, value: str) {
     let .Some(path) = k2_cache_marker_path(db, branch, leaf) else { return }
     if k2_cache_marker_bytes(mut disk, path) is Option.Some(bytes) {
         let prior = std.bytes.to_str(bytes.view_of()) ?? ""
         if prior == value { return }
     }
     qv2_mkdir(mut disk, k2_cache_dir(db))
-    let _ = try blood.drive_core.disk_replace(mut disk, path, [value.byte(i) for i in 0..value.len])
+    let _ = try luce.drive_core.disk_replace(mut disk, path, [value.byte(i) for i in 0..value.len])
 }
 
 /// Read the trimmed K2 root marker text, never the V1 checkout-root file. A stale V1
 /// marker is another driver's local state and cannot redirect a K2 capture.
-priv fn k2_checkout_root_raw(mut disk: blood.drive_core.Disk, db: str, branch: str) -> Option<str> {
+priv fn k2_checkout_root_raw(mut disk: luce.drive_core.Disk, db: str, branch: str) -> Option<str> {
     k2_cache_marker_read(mut disk, db, branch, "checkout-root")
 }
 
 /// Read only the K2 root marker, never the V1 checkout-root file. A stale V1
 /// marker is another driver's local state and cannot redirect a K2 capture.
-priv fn k2_checkout_root(mut disk: blood.drive_core.Disk, db: str, branch: str) -> Option<str> needs { std.sys.LuceOs } {
+priv fn k2_checkout_root(mut disk: luce.drive_core.Disk, db: str, branch: str) -> Option<str> needs { std.sys.LuceOs } {
     let .Some(recorded) = k2_checkout_root_raw(mut disk, db, branch) else { return Option<str>.None }
     checkout_root_key(disk, db, recorded)
 }
@@ -53,7 +53,7 @@ priv fn k2_checkout_root(mut disk: blood.drive_core.Disk, db: str, branch: str) 
 /// store, or the canonical absolute path otherwise. Absolute markers also pin the store's own
 /// canonical path in `checkout-store.<branch>` so a copied or relocated external store is detected
 /// without overriding intentional cross-directory `--db` invocations. Repeat hits refresh it too.
-fn k2_remember_root(mut disk: blood.drive_core.Disk, db: str, branch: str, root: str) needs { std.sys.LuceOs } {
+fn k2_remember_root(mut disk: luce.drive_core.Disk, db: str, branch: str, root: str) needs { std.sys.LuceOs } {
     let Option.Some(recorded) = checkout_root_record(disk, db, root) else { return }
     k2_cache_marker_write(mut disk, db, branch, "checkout-root", recorded)
     if !disk.is_system() { return }
@@ -65,20 +65,20 @@ fn k2_remember_root(mut disk: blood.drive_core.Disk, db: str, branch: str, root:
     }
     if k2_cache_marker_path(db, branch, "checkout-store") is .Some(store_path) {
         if k2_cache_marker_bytes(mut disk, store_path) is .Some(_) {
-            blood.drive_core.disk_remove(mut disk, store_path)
+            luce.drive_core.disk_remove(mut disk, store_path)
         }
     }
 }
 
 /// Discover the workspace or package root above `.`, canonicalized on a live disk so absolute and
 /// parent-bouncing targets strip cleanly against `root` (matching `k2_checkout_root`).
-priv fn query_v2_cwd_root(mut disk: blood.drive_core.Disk) -> Option<str> needs { std.sys.LuceOs } {
+priv fn query_v2_cwd_root(mut disk: luce.drive_core.Disk) -> Option<str> needs { std.sys.LuceOs } {
     query_v2_cwd_root_from(mut disk, ".")
 }
 
 /// Discover the workspace or package root above `launch_dir`, canonicalized on a live disk.
-priv fn query_v2_cwd_root_from(mut disk: blood.drive_core.Disk, launch_dir: str) -> Option<str> needs { std.sys.LuceOs } {
-    match blood.drive_core.pkg_root_above(mut disk, launch_dir) {
+priv fn query_v2_cwd_root_from(mut disk: luce.drive_core.Disk, launch_dir: str) -> Option<str> needs { std.sys.LuceOs } {
+    match luce.drive_core.pkg_root_above(mut disk, launch_dir) {
         .Some(r) => .Some(checkout_dir_key(disk, r) ?? r)
         .None => .None
     }
@@ -98,11 +98,11 @@ priv fn query_v2_cwd_root_from(mut disk: blood.drive_core.Disk, launch_dir: str)
 ///   path under a non-project `.luce/` parent, and `checkout-store.<branch>` does not match `db`'s
 ///   canonical path (copied, relocated, or unpinned), prefer the caller-supplied canonical
 ///   `local` workspace or package root when it differs (`!sync_roots_match`).
-priv fn query_v2_marker_root(mut disk: blood.drive_core.Disk, db: str, branch: str, local: Option<str>) -> Option<str> needs { std.sys.LuceOs } {
+priv fn query_v2_marker_root(mut disk: luce.drive_core.Disk, db: str, branch: str, local: Option<str>) -> Option<str> needs { std.sys.LuceOs } {
     let .Some(recorded) = k2_checkout_root_raw(mut disk, db, branch) else { return Option<str>.None }
     if disk.is_system() {
         let flavor = std.path.host_flavor()
-        let lex_raw = cli_dot_blood_root_for(flavor, db)
+        let lex_raw = cli_dot_luce_root_for(flavor, db)
         let real_owner = checkout_store_project(db)
         if lex_raw is .Some(raw_owner) {
             let lex_owner = checkout_dir_key(disk, raw_owner)
@@ -143,7 +143,7 @@ priv fn query_v2_marker_root(mut disk: blood.drive_core.Disk, db: str, branch: s
 }
 
 /// Whether two checkout roots name the same directory under the disk's path normalization rules.
-priv fn query_v2_same_root(disk: blood.drive_core.Disk, a: str, b: str) -> bool {
+priv fn query_v2_same_root(disk: luce.drive_core.Disk, a: str, b: str) -> bool {
     if !disk.is_system() { return cli_path_key(a) == cli_path_key(b) }
     let flavor = std.path.host_flavor()
     cli_collapse_path_key_for(flavor, a) == cli_collapse_path_key_for(flavor, b)
@@ -157,7 +157,7 @@ priv fn query_v2_db_flag_label(argv: Vec<str>) -> str {
 /// Whether `path` is a regular file without opening it: `lstat` on a system disk so a symlink,
 /// FIFO or directory returns `false` without blocking or following links, and membership in the
 /// `Mem` file table otherwise.
-priv fn qv2_has_regular_manifest(disk: blood.drive_core.Disk, path: str) -> bool needs { std.sys.LuceOs } {
+priv fn qv2_has_regular_manifest(disk: luce.drive_core.Disk, path: str) -> bool needs { std.sys.LuceOs } {
     if !disk.is_system() { return disk.mem_contains(path) }
     let st: std.sys.Stat = try {
         provide { std.sys.SystemFs } { std.sys.Fs.lstat(path)? }
@@ -169,9 +169,9 @@ priv fn qv2_has_regular_manifest(disk: blood.drive_core.Disk, path: str) -> bool
 
 /// Join a manifest leaf under `base`, normalized for system and Mem disks so roots (`/`, `C:/`)
 /// never produce a double separator and a Mem `.` stays `./leaf`.
-priv fn qv2_manifest_path(disk: blood.drive_core.Disk, base: str, leaf: str) -> str {
+priv fn qv2_manifest_path(disk: luce.drive_core.Disk, base: str, leaf: str) -> str {
     if disk.is_system() { return cli_join_rel_in(std.path.host_flavor(), base, leaf) }
-    blood.drive_core.path_join_sep(cli_path_key(base), leaf)
+    luce.drive_core.path_join_sep(cli_path_key(base), leaf)
 }
 
 /// Replaces ASCII control bytes (`< 0x20` and `0x7F`) and UTF-8 C1 controls (`0xC2` followed by
@@ -201,12 +201,12 @@ priv fn qv2_sanitize_ctrl(s: str) -> str {
     (try out.to_str()).ok() ?? "?"
 }
 
-priv fn query_v2_load_target_dir(disk: blood.drive_core.Disk, dir: str, launch_dir: str) -> str {
+priv fn query_v2_load_target_dir(disk: luce.drive_core.Disk, dir: str, launch_dir: str) -> str {
     let flavor: std.path.PathFlavor = if disk.is_system() { std.path.host_flavor() } else { .Posix }
     if dir == "." {
         if launch_dir != "" { launch_dir.clone() } else { dir.clone() }
     } else if launch_dir != "." && launch_dir != "" {
-        let abs = if disk.is_system() { cli_split_root_in(flavor, dir).is_abs } else { blood.drive_core.path_split_root(dir).is_abs }
+        let abs = if disk.is_system() { cli_split_root_in(flavor, dir).is_abs } else { luce.drive_core.path_split_root(dir).is_abs }
         let win_rooted = flavor is .Windows && std.path.parse_win_prefix(dir).kind is .Rooted
         if !abs || win_rooted { std.path.join_in(flavor, launch_dir, dir) } else { dir.clone() }
     } else {
@@ -218,7 +218,7 @@ priv fn query_v2_load_target_dir(disk: blood.drive_core.Disk, dir: str, launch_d
 /// workspace root: loading the member alone leaves sibling workspace dependencies unresolved, so
 /// the command should run `luce load .` from the workspace root instead. Never fails on missing,
 /// unreadable, or malformed manifests; a failed probe simply produces no hint.
-priv fn query_v2_load_member_hint(mut disk: blood.drive_core.Disk, dir: str, launch_dir: str) -> Option<str> needs { std.sys.LuceOs } {
+priv fn query_v2_load_member_hint(mut disk: luce.drive_core.Disk, dir: str, launch_dir: str) -> Option<str> needs { std.sys.LuceOs } {
     if dir == "" { return Option<str>.None }
     let flavor = if disk.is_system() { std.path.host_flavor() } else { std.path.PathFlavor.Posix }
     let target_dir = query_v2_load_target_dir(disk, dir, launch_dir)
@@ -231,13 +231,13 @@ priv fn query_v2_load_member_hint(mut disk: blood.drive_core.Disk, dir: str, lau
         if k == "" { return Option<str>.None }
         k
     }
-    if !qv2_has_regular_manifest(disk, qv2_manifest_path(disk, target_key, "package.blood")) {
+    if !qv2_has_regular_manifest(disk, qv2_manifest_path(disk, target_key, "package.luce")) {
         return Option<str>.None
     }
-    if blood.drive_core.pkg_has_workspace_manifest(mut disk, qv2_manifest_path(disk, target_key, "workspace.blood")) {
+    if luce.drive_core.pkg_has_workspace_manifest(mut disk, qv2_manifest_path(disk, target_key, "workspace.luce")) {
         return Option<str>.None
     }
-    let .Some(ws_root) = blood.drive_core.pkg_root_above(mut disk, target_key) else { return Option<str>.None }
+    let .Some(ws_root) = luce.drive_core.pkg_root_above(mut disk, target_key) else { return Option<str>.None }
     let ws_key: str = if disk.is_system() {
         checkout_dir_key(disk, ws_root) ?? ws_root.clone()
     } else {
@@ -262,13 +262,13 @@ priv fn query_v2_load_member_hint(mut disk: blood.drive_core.Disk, dir: str, lau
         if seg == "" || seg == "." || seg == ".." { return Option<str>.None }
     }
     let ws = try {
-        blood.drive_core.pkg_read_workspace(mut disk, qv2_manifest_path(disk, ws_norm, "workspace.blood"))?
+        luce.drive_core.pkg_read_workspace(mut disk, qv2_manifest_path(disk, ws_norm, "workspace.luce"))?
     } catch {
-        blood.drive_core.WorkspaceFault.Missing { .. } => return Option<str>.None
-        blood.drive_core.WorkspaceFault.Unreadable { .. } => return Option<str>.None
-        blood.drive_core.WorkspaceFault.Malformed { .. } => return Option<str>.None
+        luce.drive_core.WorkspaceFault.Missing { .. } => return Option<str>.None
+        luce.drive_core.WorkspaceFault.Unreadable { .. } => return Option<str>.None
+        luce.drive_core.WorkspaceFault.Malformed { .. } => return Option<str>.None
     }
-    if !blood.drive_core.pkg_workspace_member_covers(ws.members, rel) { return Option<str>.None }
+    if !luce.drive_core.pkg_workspace_member_covers(ws.members, rel) { return Option<str>.None }
     let launch_display: str = if launch_dir == "" {
         ""
     } else if disk.is_system() {
@@ -291,7 +291,7 @@ priv fn query_v2_load_member_hint(mut disk: blood.drive_core.Disk, dir: str, lau
 /// `LUCE_DB`) redirects from the workspace above `launch_dir` to a different checkout root, or a
 /// member-dir load hint when `load` targets a declared workspace member from outside its root.
 priv fn query_v2_resolve_root_from(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     cmd: Command,
     db: str,
     branch: str,
@@ -321,7 +321,7 @@ priv fn query_v2_resolve_root_from(
 /// Resolve the enclosing workspace for a K2 command and write any explicit-store workspace mismatch
 /// warning or workspace-member load hint to stderr so stdout (including `--json`) stays untouched.
 priv fn query_v2_root_or_warn(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     cmd: Command,
     db: str,
     branch: str,
@@ -341,11 +341,11 @@ priv fn query_v2_root_or_warn(
 /// canonical workspace above the launch directory first, so a clone or sibling worktree with a
 /// copied store checks its own tree instead of redirecting. V1 checkout-root markers are never
 /// consulted here.
-priv fn query_v2_root(mut disk: blood.drive_core.Disk, cmd: Command, db: str, branch: str, db_explicit: bool) -> str needs { std.sys.LuceOs } {
+priv fn query_v2_root(mut disk: luce.drive_core.Disk, cmd: Command, db: str, branch: str, db_explicit: bool) -> str needs { std.sys.LuceOs } {
     query_v2_root_from(mut disk, cmd, db, branch, db_explicit, ".")
 }
 
-priv fn query_v2_root_from(mut disk: blood.drive_core.Disk, cmd: Command, db: str, branch: str, db_explicit: bool, launch_dir: str) -> str needs { std.sys.LuceOs } {
+priv fn query_v2_root_from(mut disk: luce.drive_core.Disk, cmd: Command, db: str, branch: str, db_explicit: bool, launch_dir: str) -> str needs { std.sys.LuceOs } {
     if cmd is .Load { dir, .. } { return dir.clone() }
     query_v2_resolve_root_from(mut disk, cmd, db, branch, db_explicit, "--db", launch_dir).0
 }
@@ -376,9 +376,9 @@ priv fn qv2_source_root(flavor: std.path.PathFlavor, root: str) -> str {
 /// (bounded only by `std.sys.MAX_FILE_LEN - 1`) and do NOT inherit the 16 MiB manifest cap, so
 /// `lint --fix` planning, re-read, and rollback handle files over 16 MiB identically on both disks
 /// while System keeps descriptor-pinned `openat` / `O_NOFOLLOW` / regular-file checks.
-priv fn qv2_read(mut disk: blood.drive_core.Disk, root: str, path: str, package_cache: Option<str> = .None) -> Result<Vec<u8>, blood.ingest.LocatedFault> needs { std.sys.LuceOs } {
+priv fn qv2_read(mut disk: luce.drive_core.Disk, root: str, path: str, package_cache: Option<str> = .None) -> Result<Vec<u8>, luce.ingest.LocatedFault> needs { std.sys.LuceOs } {
     if path.contains("\\") {
-        return Result<Vec<u8>, blood.ingest.LocatedFault>.Err {
+        return Result<Vec<u8>, luce.ingest.LocatedFault>.Err {
             error: qv2_fault(path, "source path contains a literal backslash (`\\`); source paths must use `/` separators"),
         }
     }
@@ -387,32 +387,32 @@ priv fn qv2_read(mut disk: blood.drive_core.Disk, root: str, path: str, package_
     let read: Option<CheckoutRead> = try {
         .Some(ing_read_checkout(mut disk, clean, path, mem_path, .None, package_cache)?)
     } catch {
-        blood.drive_core.IoFailed { .. } => Option<CheckoutRead>.None
+        luce.drive_core.IoFailed { .. } => Option<CheckoutRead>.None
     }
     let .Some(got) = read else {
-        return Result<Vec<u8>, blood.ingest.LocatedFault>.Err { error: qv2_fault(path, "cannot read this file") }
+        return Result<Vec<u8>, luce.ingest.LocatedFault>.Err { error: qv2_fault(path, "cannot read this file") }
     }
     match got {
-        CheckoutRead.Bytes { bytes } => Result<Vec<u8>, blood.ingest.LocatedFault>.Ok { value: bytes }
-        CheckoutRead.Missing => Result<Vec<u8>, blood.ingest.LocatedFault>.Err { error: qv2_fault(path, "cannot read this file") }
-        CheckoutRead.Refused { why } => Result<Vec<u8>, blood.ingest.LocatedFault>.Err { error: qv2_fault(path, "cannot read this file: $why") }
+        CheckoutRead.Bytes { bytes } => Result<Vec<u8>, luce.ingest.LocatedFault>.Ok { value: bytes }
+        CheckoutRead.Missing => Result<Vec<u8>, luce.ingest.LocatedFault>.Err { error: qv2_fault(path, "cannot read this file") }
+        CheckoutRead.Refused { why } => Result<Vec<u8>, luce.ingest.LocatedFault>.Err { error: qv2_fault(path, "cannot read this file: $why") }
     }
 }
 
-priv fn qv2_text(raw: Vec<u8>, path: str) -> Result<str, blood.ingest.LocatedFault> {
+priv fn qv2_text(raw: Vec<u8>, path: str) -> Result<str, luce.ingest.LocatedFault> {
     try {
-        Result<str, blood.ingest.LocatedFault>.Ok { value: std.bytes.to_str(raw.view_of())? }
+        Result<str, luce.ingest.LocatedFault>.Ok { value: std.bytes.to_str(raw.view_of())? }
     } catch {
-        std.Malformed { at } => Result<str, blood.ingest.LocatedFault>.Err { error: qv2_fault_code(path, blood.Code.Syntax, "invalid UTF-8 at byte $at") }
+        std.Malformed { at } => Result<str, luce.ingest.LocatedFault>.Err { error: qv2_fault_code(path, luce.Code.Syntax, "invalid UTF-8 at byte $at") }
     }
 }
 
 /// One capture as the logical delta the binder stages, plus the files it could not decode. A
 /// file that is not UTF-8 is that file's fault, never the store's.
 priv struct QueryCapture {
-    priv delta: blood.ingest.IngestDelta
-    priv faults: Vec<blood.ingest.LocatedFault>
-    priv digests: Vec<blood_core.ContentDigest>
+    priv delta: luce.ingest.IngestDelta
+    priv faults: Vec<luce.ingest.LocatedFault>
+    priv digests: Vec<luce_core.ContentDigest>
     priv omitted: Set<u64>
     priv test_paths: Set<str> = Set.new()
 }
@@ -420,20 +420,20 @@ priv struct QueryCapture {
 /// Counter-only sub-span timers: no clock read when profiling is off, no RSS probes, and no
 /// overlapping wall intervals (so outer-phase intervals stay strictly contiguous). Gates
 /// phase-level nested sub-stages on `RunProfile.record_sub_stages`.
-priv fn qv2_sub_begin(prof: blood.drive_core.RunProfile) -> Option<u64> {
-    if !blood.drive_core.RunProfile.record_sub_stages(prof) { Option<u64>.None } else { Option<u64>.Some { value: blood.drive_core.clock_now_ns() } }
+priv fn qv2_sub_begin(prof: luce.drive_core.RunProfile) -> Option<u64> {
+    if !luce.drive_core.RunProfile.record_sub_stages(prof) { Option<u64>.None } else { Option<u64>.Some { value: luce.drive_core.clock_now_ns() } }
 }
 
 /// Counter-only timer for per-file nested sub-stages (`CaptureStat`, `CaptureReadHash`):
 /// gated on `RunProfile.record_file_sub_stages` so default `ProfileSink.Telemetry` runs avoid
 /// per-file clock reads.
-priv fn qv2_file_sub_begin(prof: blood.drive_core.RunProfile) -> Option<u64> {
-    if !blood.drive_core.RunProfile.record_file_sub_stages(prof) { Option<u64>.None } else { Option<u64>.Some { value: blood.drive_core.clock_now_ns() } }
+priv fn qv2_file_sub_begin(prof: luce.drive_core.RunProfile) -> Option<u64> {
+    if !luce.drive_core.RunProfile.record_file_sub_stages(prof) { Option<u64>.None } else { Option<u64>.Some { value: luce.drive_core.clock_now_ns() } }
 }
 
-priv fn qv2_sub_end(mut prof: blood.drive_core.RunProfile, stage: blood.drive_core.ProfileStage, started: Option<u64>) {
+priv fn qv2_sub_end(mut prof: luce.drive_core.RunProfile, stage: luce.drive_core.ProfileStage, started: Option<u64>) {
     if started is Option.Some(t0) {
-        blood.drive_core.record_stage(mut prof, stage, blood.drive_core.profile_since_ns(t0, blood.drive_core.clock_now_ns()))
+        luce.drive_core.record_stage(mut prof, stage, luce.drive_core.profile_since_ns(t0, luce.drive_core.clock_now_ns()))
     }
 }
 
@@ -463,7 +463,7 @@ priv fn capture_dir_cursor_close(move c: CaptureDirCursor) needs { std.sys.LuceO
     capture_close_opt_dir(move parent_fd)
 }
 
-priv fn capture_probe_from_raw(raw: std.sys.CStat) -> Option<blood.drive_core.ProbeStat> {
+priv fn capture_probe_from_raw(raw: std.sys.CStat) -> Option<luce.drive_core.ProbeStat> {
     let mode = std.sys.stat_mode(raw)
     // Reject symlinks (0o120000 = 0xa000), matching `luce.drive_core.ProbeStat.read`.
     if (mode & STAT_V3_TYPE_MASK) == 0xa000u16 { return .None }
@@ -471,13 +471,13 @@ priv fn capture_probe_from_raw(raw: std.sys.CStat) -> Option<blood.drive_core.Pr
     if size < 0 { return .None }
     let mt = std.sys.stat_mtime(raw)
     let ct = std.sys.stat_ctime(raw)
-    .Some(blood.drive_core.ProbeStat {
+    .Some(luce.drive_core.ProbeStat {
         dev: std.sys.stat_dev(raw), ino: std.sys.stat_ino(raw), mode, size: size.to_u64(),
         mtime_sec: mt.sec, mtime_nsec: mt.nsec, ctime_sec: ct.sec, ctime_nsec: ct.nsec,
     })
 }
 
-priv fn capture_dir_probe(root_fd: std.os.DirFd, mut c: CaptureDirCursor, rel: str) -> Option<blood.drive_core.ProbeStat> needs { std.sys.LuceOs } {
+priv fn capture_dir_probe(root_fd: std.os.DirFd, mut c: CaptureDirCursor, rel: str) -> Option<luce.drive_core.ProbeStat> needs { std.sys.LuceOs } {
     let rb = std.bytes.of_str(rel)
     if rb.len() == 0u64 { return .None }
     let i = rb.len()
@@ -568,20 +568,20 @@ priv fn capture_dir_probe_close(move p: CaptureDirProbe) needs { std.sys.LuceOs 
 /// Kept as the live capture entry (`luce.drive.capture_file`) that invokes `capture_dir_probe`,
 /// because `compiler/emit/stage_cone.luce` roots the `query` stage digest here.
 fn capture_file(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
     path: str,
     cutoff: (i64, i64),
     mut probe: CaptureDirProbe,
     mut stats: StatCacheV3,
     reuse: bool,
-    mut prof: blood.drive_core.RunProfile,
+    mut prof: luce.drive_core.RunProfile,
     package_cache: Option<str> = .None,
-) -> Result<(str, blood.Hash, bool), blood.ingest.LocatedFault> needs { std.sys.LuceOs } {
+) -> Result<(str, luce.Hash, bool), luce.ingest.LocatedFault> needs { std.sys.LuceOs } {
     let stat_t0 = qv2_file_sub_begin(prof)
-    let observe = disk.is_system() && !blood.drive_core.pkg_external_dir(path) && checkout_rel_fault(path) is .None
+    let observe = disk.is_system() && !luce.drive_core.pkg_external_dir(path) && checkout_rel_fault(path) is .None
     let parents_checked = false
-    let before: Option<blood.drive_core.ProbeStat> = if observe {
+    let before: Option<luce.drive_core.ProbeStat> = if observe {
         if probe.active {
             if probe.root_fd is .Some(rfd) {
                 match capture_dir_probe(rfd, mut probe.parent, path) {
@@ -593,7 +593,7 @@ fn capture_file(
                 }
             } else { .None }
         } else {
-            blood.drive_core.probe_stat(cli_disk_for_rel(root, path))
+            luce.drive_core.probe_stat(cli_disk_for_rel(root, path))
         }
     } else { .None }
     // Windows Stat.ctime is creation time until pal_win_fs uses FileBasicInfo.ChangeTime: an
@@ -604,17 +604,17 @@ fn capture_file(
             stat_v3_regular(stamp.mode) &&
             stat_v3_hit(saved, stamp, row.digest, cutoff) &&
             (parents_checked || stat_v3_parents(root, path)) {
-            qv2_sub_end(mut prof, blood.drive_core.ProfileStage.CaptureStat, stat_t0)
+            qv2_sub_end(mut prof, luce.drive_core.ProfileStage.CaptureStat, stat_t0)
             return .Ok(("", row.digest, true))
         }
     }
-    qv2_sub_end(mut prof, blood.drive_core.ProfileStage.CaptureStat, stat_t0)
+    qv2_sub_end(mut prof, luce.drive_core.ProfileStage.CaptureStat, stat_t0)
     let read_t0 = qv2_file_sub_begin(prof)
     let raw = match qv2_read(mut disk, root, path, package_cache) {
         .Ok(bytes) => bytes
         .Err(fault) => {
             stat_v3_evict(mut stats, path)
-            qv2_sub_end(mut prof, blood.drive_core.ProfileStage.CaptureReadHash, read_t0)
+            qv2_sub_end(mut prof, luce.drive_core.ProfileStage.CaptureReadHash, read_t0)
             return .Err(fault)
         }
     }
@@ -622,24 +622,24 @@ fn capture_file(
         .Ok(s) => s
         .Err(fault) => {
             stat_v3_evict(mut stats, path)
-            qv2_sub_end(mut prof, blood.drive_core.ProfileStage.CaptureReadHash, read_t0)
+            qv2_sub_end(mut prof, luce.drive_core.ProfileStage.CaptureReadHash, read_t0)
             return .Err(fault)
         }
     }
-    let digest = blood.ingest.source_digest(text)
+    let digest = luce.ingest.source_digest(text)
     // Re-stat via the path string (not only the pinned `probe`) so a mid-loop ancestor swap
     // between `before` and `qv2_read` cannot record `before`'s stamp for bytes read through a link.
-    if before is .Some(stamp) && stat_v3_regular(stamp.mode) && blood.drive_core.probe_stat_safe(stamp, cutoff) &&
-        blood.drive_core.probe_stat(cli_disk_for_rel(root, path)) == before && stat_v3_parents(root, path) {
+    if before is .Some(stamp) && stat_v3_regular(stamp.mode) && luce.drive_core.probe_stat_safe(stamp, cutoff) &&
+        luce.drive_core.probe_stat(cli_disk_for_rel(root, path)) == before && stat_v3_parents(root, path) {
         stats.sources.insert(path.clone(), StatFileV3 { observed: stamp, digest })
         stats.dirty = true
     } else { stat_v3_evict(mut stats, path) }
-    qv2_sub_end(mut prof, blood.drive_core.ProfileStage.CaptureReadHash, read_t0)
+    qv2_sub_end(mut prof, luce.drive_core.ProfileStage.CaptureReadHash, read_t0)
     .Ok((text, digest, false))
 }
 
-priv fn query_v2_capture(mut disk: blood.drive_core.Disk, root: str, program: blood.drive_core.PkgProgram, mut stats: StatCacheV3, reuse: bool) -> QueryCapture needs { std.sys.LuceOs } {
-    let off = blood.drive_core.RunProfile.off()
+priv fn query_v2_capture(mut disk: luce.drive_core.Disk, root: str, program: luce.drive_core.PkgProgram, mut stats: StatCacheV3, reuse: bool) -> QueryCapture needs { std.sys.LuceOs } {
+    let off = luce.drive_core.RunProfile.off()
     query_v2_capture_with_ops(mut disk, root, program, Map.new<str, str>(), mut stats, reuse, true, mut off)
 }
 
@@ -648,48 +648,48 @@ priv fn query_v2_capture(mut disk: blood.drive_core.Disk, root: str, program: bl
 /// `digests` aligned 1:1 with `program.files` even for unsaved new files not yet written to disk
 /// or files with invalid UTF-8 on disk. Cached external dependencies under `.luce/pkgs/<hash>`
 /// always read their locked bytes from disk and never take overlays.
-priv fn query_v2_capture_with_overlays(mut disk: blood.drive_core.Disk, root: str, program: blood.drive_core.PkgProgram, overlays: Map<str, str>, mut stats: StatCacheV3, reuse: bool) -> QueryCapture needs { std.sys.LuceOs } {
-    let off = blood.drive_core.RunProfile.off()
+priv fn query_v2_capture_with_overlays(mut disk: luce.drive_core.Disk, root: str, program: luce.drive_core.PkgProgram, overlays: Map<str, str>, mut stats: StatCacheV3, reuse: bool) -> QueryCapture needs { std.sys.LuceOs } {
+    let off = luce.drive_core.RunProfile.off()
     query_v2_capture_with_ops(mut disk, root, program, overlays, mut stats, reuse, true, mut off)
 }
 
 /// Capture content digests and read/UTF-8 faults without materializing `delta.ops`, `omitted`, or
 /// `delta.pkgs`, for callers (such as `k2_run_probe` when not verifying a frozen head) that never
 /// inspect the delta.
-priv fn query_v2_capture_digests(mut disk: blood.drive_core.Disk, root: str, program: blood.drive_core.PkgProgram, mut stats: StatCacheV3, reuse: bool) -> QueryCapture needs { std.sys.LuceOs } {
-    let off = blood.drive_core.RunProfile.off()
+priv fn query_v2_capture_digests(mut disk: luce.drive_core.Disk, root: str, program: luce.drive_core.PkgProgram, mut stats: StatCacheV3, reuse: bool) -> QueryCapture needs { std.sys.LuceOs } {
+    let off = luce.drive_core.RunProfile.off()
     query_v2_capture_with_ops(mut disk, root, program, Map.new<str, str>(), mut stats, reuse, false, mut off)
 }
 
-priv fn query_v2_capture_profiled(mut disk: blood.drive_core.Disk, root: str, program: blood.drive_core.PkgProgram, mut stats: StatCacheV3, reuse: bool, mut prof: blood.drive_core.RunProfile) -> QueryCapture needs { std.sys.LuceOs } {
+priv fn query_v2_capture_profiled(mut disk: luce.drive_core.Disk, root: str, program: luce.drive_core.PkgProgram, mut stats: StatCacheV3, reuse: bool, mut prof: luce.drive_core.RunProfile) -> QueryCapture needs { std.sys.LuceOs } {
     query_v2_capture_with_ops(mut disk, root, program, Map.new<str, str>(), mut stats, reuse, true, mut prof)
 }
 
-priv fn query_v2_capture_with_ops(mut disk: blood.drive_core.Disk, root: str, program: blood.drive_core.PkgProgram, overlays: Map<str, str>, mut stats: StatCacheV3, reuse: bool, want_ops: bool, mut prof: blood.drive_core.RunProfile) -> QueryCapture needs { std.sys.LuceOs } {
+priv fn query_v2_capture_with_ops(mut disk: luce.drive_core.Disk, root: str, program: luce.drive_core.PkgProgram, overlays: Map<str, str>, mut stats: StatCacheV3, reuse: bool, want_ops: bool, mut prof: luce.drive_core.RunProfile) -> QueryCapture needs { std.sys.LuceOs } {
     let n = program.files.len()
     let has_overlays = overlays.len() != 0u64
     let has_saved = reuse && stats.sources.len() != 0
-    let ops: Vec<blood.ingest.DeltaOp> = if want_ops { Vec.with_capacity<blood.ingest.DeltaOp>(n) } else { [] }
-    let faults: Vec<blood.ingest.LocatedFault> = []
-    let digests = Vec.with_capacity<blood_core.ContentDigest>(n)
+    let ops: Vec<luce.ingest.DeltaOp> = if want_ops { Vec.with_capacity<luce.ingest.DeltaOp>(n) } else { [] }
+    let faults: Vec<luce.ingest.LocatedFault> = []
+    let digests = Vec.with_capacity<luce_core.ContentDigest>(n)
     let omitted = if want_ops && has_saved { Set.with_capacity<u64>(n) } else { Set.new<u64>() }
     let test_paths = Set.new<str>()
-    let cutoff = blood.drive_core.probe_cutoff()
+    let cutoff = luce.drive_core.probe_cutoff()
     // Only open a pinned root/parent DirFd when reuse can actually hit the stat cache; cold or
     // non-reusing captures skip pre-read `stat_v3_parents` walks and would otherwise pay extra
     // `openat`/`close` syscalls.
     let use_dirfd = has_saved && n != 0 && disk.is_system() && (std.os.target() is .Linux | .MacOs)
     let probe = capture_dir_probe_open(root, use_dirfd)
     defer capture_dir_probe_close(move probe)
-    for path in program.unnameable { faults.push(qv2_fault_code(path, blood.Code.Syntax, "source name is not UTF-8")) }
+    for path in program.unnameable { faults.push(qv2_fault_code(path, luce.Code.Syntax, "source name is not UTF-8")) }
     for f in program.files {
-        if has_overlays && !blood.drive_core.pkg_external_dir(f.path) {
+        if has_overlays && !luce.drive_core.pkg_external_dir(f.path) {
             if overlays.get_cloned_str(cli_path_key(f.path)) is .Some(ov_text) {
-                let hash = blood.ingest.source_digest(ov_text)
-                digests.push(blood.query.as_digest(hash))
+                let hash = luce.ingest.source_digest(ov_text)
+                digests.push(luce.query.as_digest(hash))
                 if want_ops {
                     if f.is_test { let _ = test_paths.insert(f.path.clone()) }
-                    ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: f.path.clone(), batch: f.batch.clone(), text: ov_text } })
+                    ops.push(.Upsert { unit: luce.ingest.SourceUnit { path: f.path.clone(), batch: f.batch.clone(), text: ov_text } })
                 }
                 continue
             }
@@ -698,15 +698,15 @@ priv fn query_v2_capture_with_ops(mut disk: blood.drive_core.Disk, root: str, pr
             .Ok(row) => row
             .Err(fault) => { faults.push(fault); continue }
         }
-        digests.push(blood.query.as_digest(hash))
+        digests.push(luce.query.as_digest(hash))
         if want_ops {
             if skipped { let _ = omitted.insert(ops.len()) }
             if f.is_test { let _ = test_paths.insert(f.path.clone()) }
-            ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: f.path.clone(), batch: f.batch.clone(), text } })
+            ops.push(.Upsert { unit: luce.ingest.SourceUnit { path: f.path.clone(), batch: f.batch.clone(), text } })
         }
     }
     let pkgs = if want_ops { program.pkgs.clone() } else { [] }
-    QueryCapture { delta: blood.ingest.IngestDelta { ops, pkgs }, faults, digests, omitted, test_paths }
+    QueryCapture { delta: luce.ingest.IngestDelta { ops, pkgs }, faults, digests, omitted, test_paths }
 }
 
 /// The code every K2 answer can depend on: the four stage closures K2's phases run (`sig`,
@@ -721,29 +721,29 @@ priv fn query_v2_capture_with_ops(mut disk: blood.drive_core.Disk, root: str, pr
 /// A binary with no current stage record (`BinaryIdentity.from_hash`, a seed-built or `--dev`
 /// compiler) answers `StageIds.whole_image` stages and `query = image`, so it still pins its
 /// whole image here.
-priv fn qv2_toolchain(identity: blood.emit.BinaryIdentity) -> blood_core.ContentDigest {
-    let parts: Vec<blood.Hash> = [
-        blood.drive_core.StageId.digest(identity.stages.sig),
-        blood.drive_core.StageId.digest(identity.stages.check),
-        blood.drive_core.StageId.digest(identity.stages.access),
-        blood.drive_core.StageId.digest(identity.stages.body),
+priv fn qv2_toolchain(identity: luce.emit.BinaryIdentity) -> luce_core.ContentDigest {
+    let parts: Vec<luce.Hash> = [
+        luce.drive_core.StageId.digest(identity.stages.sig),
+        luce.drive_core.StageId.digest(identity.stages.check),
+        luce.drive_core.StageId.digest(identity.stages.access),
+        luce.drive_core.StageId.digest(identity.stages.body),
         identity.query,
     ]
     let out: Vec<u8> = Vec.with_capacity<u8>(parts.len() * 32)
     for h in parts.view_of() { bind.Pack.pack(h, mut out.items) }
-    blood_core.digest("b2.drive.toolchain.v3", out.view_of())
+    luce_core.digest("b2.drive.toolchain.v3", out.view_of())
 }
 
 /// The one digest that names a canonical `target` triple: the options half of every K2 stage domain
 /// ([[qv2_domains]]) and the directory of a cross target's cache ([[qv2_target_cache_root]]).
-priv fn qv2_target_digest(target: str) -> blood_core.ContentDigest {
-    blood_core.digest("b2.drive.target.v1", std.bytes.of_str(target))
+priv fn qv2_target_digest(target: str) -> luce_core.ContentDigest {
+    luce_core.digest("b2.drive.target.v1", std.bytes.of_str(target))
 }
 
 /// Hex digest leaf under `k2-cache/targets/` for a non-physical-host `triple`, or `None` for
 /// the physical host (which uses `cache_root` directly).
 priv fn qv2_target_cache_leaf(triple: str) -> Option<str> {
-    if triple == "" || triple == blood.drive_core.physical_host_target().triple() { return .None }
+    if triple == "" || triple == luce.drive_core.physical_host_target().triple() { return .None }
     .Some(qv2_hex(qv2_target_digest(triple)))
 }
 
@@ -761,32 +761,32 @@ priv fn qv2_target_cache_root(cache_root: str, triple: str) -> str {
 }
 
 /// Active K2 query cache mode for this process (`Cold` when `LUCE_QUERY_V2_COLD=1`).
-priv fn qv2_cache_mode() -> blood.query.CacheMode needs { std.sys.LuceOs } {
-    if blood.drive_core.env_text("LUCE_QUERY_V2_COLD") == "1" { .Cold } else { .Incremental }
+priv fn qv2_cache_mode() -> luce.query.CacheMode needs { std.sys.LuceOs } {
+    if luce.drive_core.env_text("LUCE_QUERY_V2_COLD") == "1" { .Cold } else { .Incremental }
 }
 
 /// Every probe uses the certificate for its own producer: `Contract` is `front_run_sig`'s,
 /// `Check` `front_run_types`', `Access` `body_run_waves`' and `solve_access`', and every phase the
 /// BIR VM or lowering answers (`Expand`, `Members`, derivers, `Bake`, `Instance`, `Unit`, `Link`,
 /// `Test`) the body stage's (`compiler/emit/stage_cone.luce`).
-priv fn qv2_domains(identity: blood.emit.BinaryIdentity, target: str) -> blood.query.StageDomains {
+priv fn qv2_domains(identity: luce.emit.BinaryIdentity, target: str) -> luce.query.StageDomains {
     let options = qv2_target_digest(target)
-    let runtime = blood.query.as_digest(identity.query)
-    let sig = blood.query.as_digest(blood.drive_core.StageId.digest(identity.stages.sig))
-    let check = blood.query.as_digest(blood.drive_core.StageId.digest(identity.stages.check))
-    let access = blood.query.as_digest(blood.drive_core.StageId.digest(identity.stages.access))
-    let body = blood.query.as_digest(blood.drive_core.StageId.digest(identity.stages.body))
-    let space = blood_core.CacheSpace { toolchain: qv2_toolchain(identity), format: blood_core.CACHE_FORMAT }
-    blood.query.StageDomains {
-        expand: blood_core.domain(space, body, options, runtime),
-        contract: blood_core.domain(space, sig, options, runtime),
-        check: blood_core.domain(space, check, options, runtime),
-        access: blood_core.domain(space, access, options, runtime),
-        emit: blood_core.domain(space, body, options, runtime),
-        bake: blood_core.domain(space, body, options, runtime),
-        instance: blood_core.domain(space, body, options, runtime),
-        link: blood_core.domain(space, body, options, runtime),
-        tests: blood_core.domain(space, body, options, runtime),
+    let runtime = luce.query.as_digest(identity.query)
+    let sig = luce.query.as_digest(luce.drive_core.StageId.digest(identity.stages.sig))
+    let check = luce.query.as_digest(luce.drive_core.StageId.digest(identity.stages.check))
+    let access = luce.query.as_digest(luce.drive_core.StageId.digest(identity.stages.access))
+    let body = luce.query.as_digest(luce.drive_core.StageId.digest(identity.stages.body))
+    let space = luce_core.CacheSpace { toolchain: qv2_toolchain(identity), format: luce_core.CACHE_FORMAT }
+    luce.query.StageDomains {
+        expand: luce_core.domain(space, body, options, runtime),
+        contract: luce_core.domain(space, sig, options, runtime),
+        check: luce_core.domain(space, check, options, runtime),
+        access: luce_core.domain(space, access, options, runtime),
+        emit: luce_core.domain(space, body, options, runtime),
+        bake: luce_core.domain(space, body, options, runtime),
+        instance: luce_core.domain(space, body, options, runtime),
+        link: luce_core.domain(space, body, options, runtime),
+        tests: luce_core.domain(space, body, options, runtime),
     }
 }
 
@@ -794,21 +794,21 @@ priv fn qv2_domains(identity: blood.emit.BinaryIdentity, target: str) -> blood.q
 /// strict/export request a media flush, and the ban fence is private to this cache.
 /// Emitter settings and native sources are observed by the host planner.
 /// A native-input build cannot reuse an incremental image (dev_stream).
-priv fn qv2_request(db: str, cmd: Command, identity: blood.emit.BinaryIdentity) -> blood.query.QueryRequest needs { std.sys.LuceOs } {
+priv fn qv2_request(db: str, cmd: Command, identity: luce.emit.BinaryIdentity) -> luce.query.QueryRequest needs { std.sys.LuceOs } {
     let triple = qv2_target_triple(cmd)
     let domains = qv2_domains(identity, triple)
     let mode = qv2_cache_mode()
-    let sync = if blood.drive_core.env_text("LUCE_QUERY_V2_STRICT") == "1" { blood.query.SyncPolicy.StableCi } else { blood.query.SyncPolicy.LocalDev }
+    let sync = if luce.drive_core.env_text("LUCE_QUERY_V2_STRICT") == "1" { luce.query.SyncPolicy.StableCi } else { luce.query.SyncPolicy.LocalDev }
     let space = domains.check.space
-    let params = Map.new<blood_core.InputKey, Vec<u8>>()
-    params.insert(blood.query.close_target_key(), blood_core.packed(blood.query.CloseTarget { dev_image: qv2_native(cmd, triple), triple }))
-    blood.query.QueryRequest {
+    let params = Map.new<luce_core.InputKey, Vec<u8>>()
+    params.insert(luce.query.close_target_key(), luce_core.packed(luce.query.CloseTarget { dev_image: qv2_native(cmd, triple), triple }))
+    luce.query.QueryRequest {
         cache_dir: k2_cache_dir(db), parameters: params,
         mode,
         sync,
         domains,
-        ban: blood.query.BanFence { space, state: blood.query.BanState.Clean, epoch: K2_BAN_EPOCH },
-        scope: blood.query.QueryScope.Workspace([]),
+        ban: luce.query.BanFence { space, state: luce.query.BanState.Clean, epoch: K2_BAN_EPOCH },
+        scope: luce.query.QueryScope.Workspace([]),
     }
 }
 
@@ -818,26 +818,26 @@ priv fn qv2_request(db: str, cmd: Command, identity: blood.emit.BinaryIdentity) 
 /// checker is handed, so a rename or a cap tightening moves the seal. Only a `.Std` package from
 /// a mounted upstream standard-library store is durable: a local workspace `std/` is ordinary
 /// editable source whose edits move the delta.
-priv fn qv2_pkg_parameters(names: Map<blood.PackageId, str>, pkgs: Vec<blood.PkgMeta>, mounted: Vec<blood.PkgMeta>, mut request: blood.query.QueryRequest) {
+priv fn qv2_pkg_parameters(names: Map<luce.PackageId, str>, pkgs: Vec<luce.PkgMeta>, mounted: Vec<luce.PkgMeta>, mut request: luce.query.QueryRequest) {
     for meta in pkgs {
         match names.get_view(meta.id) {
             Option.Some(pkg_name) => {
                 if meta.trust is .Std && request.upstream is .Some && mounted.contains(meta) && !request.durable.contains(pkg_name) { request.durable.push(pkg_name.to_owned()) }
-                request.parameters.insert(blood.query.pkg_meta_key(pkg_name), blood_core.packed(meta))
+                request.parameters.insert(luce.query.pkg_meta_key(pkg_name), luce_core.packed(meta))
             }
             Option.None => ()
         }
     }
 }
 
-priv fn qv2_cache_fault_text(f: blood.query.CacheFault) -> str {
+priv fn qv2_cache_fault_text(f: luce.query.CacheFault) -> str {
     match f {
-        blood.query.CacheFault.Missing => "missing"
-        blood.query.CacheFault.Damaged => "damaged"
-        blood.query.CacheFault.Stale => "stale"
-        blood.query.CacheFault.Exhausted => "exhausted"
-        blood.query.CacheFault.Storage => "storage"
-        blood.query.CacheFault.Invariant => "invariant"
+        luce.query.CacheFault.Missing => "missing"
+        luce.query.CacheFault.Damaged => "damaged"
+        luce.query.CacheFault.Stale => "stale"
+        luce.query.CacheFault.Exhausted => "exhausted"
+        luce.query.CacheFault.Storage => "storage"
+        luce.query.CacheFault.Invariant => "invariant"
     }
 }
 
@@ -847,17 +847,17 @@ priv const SUPERSEDED_SUFFIX: str = "was superseded by a newer owner"
 /// The source-refusal sentence a superseded writer reports; the CLI appends the owner stamp to it.
 priv const SUPERSEDED_MSG: str = "source ${SUPERSEDED_SUFFIX}"
 
-priv fn qv2_source_fault_text(f: blood_core.SourceFault) -> str {
+priv fn qv2_source_fault_text(f: luce_core.SourceFault) -> str {
     match f {
-        blood_core.SourceFault.Superseded => SUPERSEDED_SUFFIX.clone()
-        blood_core.SourceFault.Unavailable => "is unavailable"
-        blood_core.SourceFault.Corrupt => "is corrupt"
-        blood_core.SourceFault.Conflict => "is in conflict"
-        blood_core.SourceFault.Exhausted => "is exhausted"
+        luce_core.SourceFault.Superseded => SUPERSEDED_SUFFIX.clone()
+        luce_core.SourceFault.Unavailable => "is unavailable"
+        luce_core.SourceFault.Corrupt => "is corrupt"
+        luce_core.SourceFault.Conflict => "is in conflict"
+        luce_core.SourceFault.Exhausted => "is exhausted"
     }
 }
 
-fn qv2_phase_text(phase: blood_core.Phase) -> str {
+fn qv2_phase_text(phase: luce_core.Phase) -> str {
     match phase {
         .Contract => "contract"
         .Expand => "expand"
@@ -878,36 +878,36 @@ fn qv2_phase_text(phase: blood_core.Phase) -> str {
 
 /// One request fault as the line the driver prints. A cache fault forces a clean rebuild; an
 /// unavailable authoritative input cannot, and says so.
-priv fn qv2_query_fault_text(f: blood.query.QueryFault) -> str {
+priv fn qv2_query_fault_text(f: luce.query.QueryFault) -> str {
     match f {
-        blood.query.QueryFault.Cache(c) => "cache fault (${qv2_cache_fault_text(c)})"
-        blood.query.QueryFault.Disk(_) => "the compiler store could not be read"
-        blood.query.QueryFault.Source(s) => if s is blood_core.SourceFault.Superseded {
+        luce.query.QueryFault.Cache(c) => "cache fault (${qv2_cache_fault_text(c)})"
+        luce.query.QueryFault.Disk(_) => "the compiler store could not be read"
+        luce.query.QueryFault.Source(s) => if s is luce_core.SourceFault.Superseded {
             SUPERSEDED_MSG.clone()
         } else {
             "source ${qv2_source_fault_text(s)}"
         }
-        blood.query.QueryFault.Conflict(_) => "the batch conflicts with the branch"
-        blood.query.QueryFault.Producer { product, .. } => {
+        luce.query.QueryFault.Conflict(_) => "the batch conflicts with the branch"
+        luce.query.QueryFault.Producer { product, .. } => {
             let phase = qv2_phase_text(product.phase)
             let member = if product.subject is .Member(id) { " for ${id.hi}:${id.lo}" } else { "" }
             "inconsistent $phase input$member"
         }
-        blood.query.QueryFault.Read(_) => "a stage read an inconsistent fact"
-        .Io(err) => "I/O fault: ${blood.drive_core.io_error_text(err)}"
-        blood.query.QueryFault.CycleNoConvergence => "recursive queries did not converge"
-        blood.query.QueryFault.MissingMemo => "expected query memo is missing"
-        blood.query.QueryFault.MissingFacet => "expected query output facet is missing or not ready"
-        blood.query.QueryFault.MissingInput => "expected declaration binding input is missing"
-        blood.query.QueryFault.MissingSeal => "expected cache seal or accepted verdict is missing or mismatched"
-        blood.query.QueryFault.MissingTrace => "dependency trace is missing or already consumed"
-        blood.query.QueryFault.SchedulerFault => "query scheduler round did not complete"
-        blood.query.QueryFault.Unsettled => "query wave did not settle cleanly"
-        blood.query.QueryFault.Invalid => "the request is invalid"
-        blood.query.QueryFault.LinkFrame { size, at } => if size > blood.codec.DERIVED_FRAME_MAX {
-            "link plan is $size bytes, exceeding the ${blood.codec.DERIVED_FRAME_MAX}-byte record limit"
+        luce.query.QueryFault.Read(_) => "a stage read an inconsistent fact"
+        .Io(err) => "I/O fault: ${luce.drive_core.io_error_text(err)}"
+        luce.query.QueryFault.CycleNoConvergence => "recursive queries did not converge"
+        luce.query.QueryFault.MissingMemo => "expected query memo is missing"
+        luce.query.QueryFault.MissingFacet => "expected query output facet is missing or not ready"
+        luce.query.QueryFault.MissingInput => "expected declaration binding input is missing"
+        luce.query.QueryFault.MissingSeal => "expected cache seal or accepted verdict is missing or mismatched"
+        luce.query.QueryFault.MissingTrace => "dependency trace is missing or already consumed"
+        luce.query.QueryFault.SchedulerFault => "query scheduler round did not complete"
+        luce.query.QueryFault.Unsettled => "query wave did not settle cleanly"
+        luce.query.QueryFault.Invalid => "the request is invalid"
+        luce.query.QueryFault.LinkFrame { size, at } => if size > luce.codec.DERIVED_FRAME_MAX {
+            "link plan is $size bytes, exceeding the ${luce.codec.DERIVED_FRAME_MAX}-byte record limit"
         } else { "malformed link plan at byte $at of $size" }
-        blood.query.QueryFault.Unavailable => "the compiler query engine is unavailable"
+        luce.query.QueryFault.Unavailable => "the compiler query engine is unavailable"
     }
 }
 
@@ -923,42 +923,42 @@ priv fn qv2_wants_tests(cmd: Command, frozen: bool) -> bool {
 }
 
 /// The manifests as a program (including local `.Test` batches), or the refusal line.
-priv fn query_v2_discover(mut disk: blood.drive_core.Disk, root: str) -> Result<blood.drive_core.PkgProgram, str> needs { std.sys.LuceOs } {
+priv fn query_v2_discover(mut disk: luce.drive_core.Disk, root: str) -> Result<luce.drive_core.PkgProgram, str> needs { std.sys.LuceOs } {
     query_v2_discover_for(mut disk, root, true)
 }
 
 /// The manifests as a program for either a test-bearing load (`include_tests == true`) or an
 /// ordinary build (`LoadPurpose.Ordinary`, `include_tests == false`), or the refusal line.
-priv fn query_v2_discover_for(mut disk: blood.drive_core.Disk, root: str, include_tests: bool) -> Result<blood.drive_core.PkgProgram, str> needs { std.sys.LuceOs } {
+priv fn query_v2_discover_for(mut disk: luce.drive_core.Disk, root: str, include_tests: bool) -> Result<luce.drive_core.PkgProgram, str> needs { std.sys.LuceOs } {
     query_v2_discover_with_overlays(mut disk, root, include_tests, [])
 }
 
 /// The manifests as a program with optional unsaved checkout-relative `.luce` overlay paths
 /// admitted into local packages under the same discovery rules as disk files.
-priv fn query_v2_discover_with_overlays(mut disk: blood.drive_core.Disk, root: str, include_tests: bool, overlays: [str]) -> Result<blood.drive_core.PkgProgram, str> needs { std.sys.LuceOs } {
+priv fn query_v2_discover_with_overlays(mut disk: luce.drive_core.Disk, root: str, include_tests: bool, overlays: [str]) -> Result<luce.drive_core.PkgProgram, str> needs { std.sys.LuceOs } {
     try {
         let mode = if include_tests {
-            blood.drive_core.DiscoveryPurpose.CheckoutWithTests
+            luce.drive_core.DiscoveryPurpose.CheckoutWithTests
         } else {
-            blood.drive_core.DiscoveryPurpose.Checkout
+            luce.drive_core.DiscoveryPurpose.Checkout
         }
         let program = if overlays.len() > 0u64 {
-            blood.drive_core.pkg_discover_with_overlays(mut disk, root, mode, overlays)?
+            luce.drive_core.pkg_discover_with_overlays(mut disk, root, mode, overlays)?
         } else if include_tests {
-            blood.drive_core.pkg_discover_with(mut disk, root, mode)?
+            luce.drive_core.pkg_discover_with(mut disk, root, mode)?
         } else {
-            blood.drive_core.pkg_discover(mut disk, root)?
+            luce.drive_core.pkg_discover(mut disk, root)?
         }
-        Result<blood.drive_core.PkgProgram, str>.Ok { value: program }
+        Result<luce.drive_core.PkgProgram, str>.Ok { value: program }
     } catch {
-        blood.drive_core.WorkspaceFault.Missing { path } => Result<blood.drive_core.PkgProgram, str>.Err { error: "manifest missing: $path" }
-        blood.drive_core.WorkspaceFault.Unreadable { path } => Result<blood.drive_core.PkgProgram, str>.Err { error: "cannot read $path" }
-        blood.drive_core.WorkspaceFault.Malformed { path, at } => Result<blood.drive_core.PkgProgram, str>.Err { error: "$path: $at" }
-        err => Result<blood.drive_core.PkgProgram, str>.Err { error: blood.drive_core.pkg_manifest_refusal_text(err) }
+        luce.drive_core.WorkspaceFault.Missing { path } => Result<luce.drive_core.PkgProgram, str>.Err { error: "manifest missing: $path" }
+        luce.drive_core.WorkspaceFault.Unreadable { path } => Result<luce.drive_core.PkgProgram, str>.Err { error: "cannot read $path" }
+        luce.drive_core.WorkspaceFault.Malformed { path, at } => Result<luce.drive_core.PkgProgram, str>.Err { error: "$path: $at" }
+        err => Result<luce.drive_core.PkgProgram, str>.Err { error: luce.drive_core.pkg_manifest_refusal_text(err) }
     }
 }
 
-fn load_context(delta: blood.ingest.IngestDelta, path: str) -> Option<blood.diag.DiagSpanContext> {
+fn load_context(delta: luce.ingest.IngestDelta, path: str) -> Option<luce.diag.DiagSpanContext> {
     for op in delta.ops {
         if op is .Upsert { unit } && unit.path == path {
             return .Some(.Text { path: path.clone(), source: unit.text.clone(), default_ns: unit.default_ns.clone() })
@@ -967,14 +967,14 @@ fn load_context(delta: blood.ingest.IngestDelta, path: str) -> Option<blood.diag
     .None
 }
 
-priv fn qv2_is_parse_code(code: blood.Code) -> bool {
-    code is blood.Code.Syntax
-        | blood.Code.UnclosedDelimiter
-        | blood.Code.OldSyntax
-        | blood.Code.UnterminatedString
+priv fn qv2_is_parse_code(code: luce.Code) -> bool {
+    code is luce.Code.Syntax
+        | luce.Code.UnclosedDelimiter
+        | luce.Code.OldSyntax
+        | luce.Code.UnterminatedString
 }
 
-priv fn qv2_is_whole_file_parse(lf: blood.ingest.LocatedFault) -> bool {
+priv fn qv2_is_whole_file_parse(lf: luce.ingest.LocatedFault) -> bool {
     if !lf.whole_file { return false }
     for d in lf.diags {
         if qv2_is_parse_code(d.code) { return true }
@@ -983,7 +983,7 @@ priv fn qv2_is_whole_file_parse(lf: blood.ingest.LocatedFault) -> bool {
 }
 
 /// A member with broken sources and its dependents cannot be bound independently.
-priv fn qv2_add_dependents(program: blood.drive_core.PkgProgram, mut members: Set<blood.PackageId>) {
+priv fn qv2_add_dependents(program: luce.drive_core.PkgProgram, mut members: Set<luce.PackageId>) {
     loop {
         let before = members.len()
         for (from, to) in program.dependencies {
@@ -996,17 +996,17 @@ priv fn qv2_add_dependents(program: blood.drive_core.PkgProgram, mut members: Se
 /// Manifest edges can prove a target is blocked, but their absence says nothing about
 /// callers: any member can use a public namespace, and std is implicit.
 priv fn qv2_path_selection(
-    program: blood.drive_core.PkgProgram, targets: [str], faults: Vec<blood.ingest.LocatedFault>,
+    program: luce.drive_core.PkgProgram, targets: [str], faults: Vec<luce.ingest.LocatedFault>,
 ) -> Vec<u64> {
     if targets.len() == 0 || program.member_dirs.len() < 2 { return [] }
-    let blocked = Set.new<blood.PackageId>()
+    let blocked = Set.new<luce.PackageId>()
     let broken = Set.new<str>()
     for f in faults {
         // An unbound sibling may also declare a public name the target uses. Without
         // a complete binding for that file, even a suspected cascade must fail closed.
         if !qv2_is_whole_file_parse(f) { return [] }
         let _ = broken.insert_str_view(f.path)
-        let _ = blocked.insert(blood.ingest.pkg_id_of_path(program.pkgs, f.path))
+        let _ = blocked.insert(luce.ingest.pkg_id_of_path(program.pkgs, f.path))
     }
     if broken.len() == 0 { return [] }
     qv2_add_dependents(program, mut blocked)
@@ -1018,7 +1018,7 @@ priv fn qv2_path_selection(
         let hit = false
         for file in program.files {
             if !k2_file_hit(key, file.path) { continue }
-            if blocked.contains(blood.ingest.pkg_id_of_path(program.pkgs, file.path)) { return [] }
+            if blocked.contains(luce.ingest.pkg_id_of_path(program.pkgs, file.path)) { return [] }
             hit = true
         }
         if !hit { return [] }
@@ -1032,22 +1032,22 @@ priv enum CheckoutRetry { Disabled, Paths(Vec<str>) }
 
 priv struct CheckoutImport {
     priv workers: u64
-    priv rule: blood.ingest.CommitRule
+    priv rule: luce.ingest.CommitRule
     priv retry: CheckoutRetry
-    priv errors: blood.diag.ErrorLimit
-    priv format: blood.diag.RenderFormat
+    priv errors: luce.diag.ErrorLimit
+    priv format: luce.diag.RenderFormat
 }
 
 priv enum CheckoutProjection { Complete, Projected(str) }
 
-priv fn qv2_check_retry(disk: blood.drive_core.Disk, root: str, cmd: Command, policy: blood.drive.admit.AdmitPolicy) -> CheckoutRetry {
+priv fn qv2_check_retry(disk: luce.drive_core.Disk, root: str, cmd: Command, policy: luce.drive.admit.AdmitPolicy) -> CheckoutRetry {
     if policy.is_frozen() { return .Disabled }
     let .Check { names } = cmd else { return .Disabled }
     let targets: Vec<str> = []
     for name in names {
         let key = qv2_target_for_disk(disk, root, name)
         if key.ends_with("/") { targets.push(key[0..key.len() - 1].clone()) }
-        else if (key.ends_with(".luce") || key.ends_with(".blood")) { targets.push(key) }
+        else if (key.ends_with(".luce")) { targets.push(key) }
         else { return .Disabled }
     }
     .Paths(move targets)
@@ -1056,9 +1056,9 @@ priv fn qv2_check_retry(disk: blood.drive_core.Disk, root: str, cmd: Command, po
 /// A rejected parse leaves the owner untouched. Retry once with the same captured bytes.
 /// Keep the original diagnostic until the test planner can prove the paths are local.
 priv fn qv2_import_checkout(
-    mut owner: blood.store_v2.Session, lib: QueryStd, mut program: blood.drive_core.PkgProgram,
+    mut owner: luce.store_v2.Session, lib: QueryStd, mut program: luce.drive_core.PkgProgram,
     mut capture: QueryCapture, mut decls: Vec<V2Decl>, mut sites: ImportSites, options: CheckoutImport,
-) -> (Vec<blood_core.EditOp>, CheckoutProjection) needs { std.sys.Fs } fails { ImportFault } {
+) -> (Vec<luce_core.EditOp>, CheckoutProjection) needs { std.sys.Fs } fails { ImportFault } {
     try {
         let edits = import_query_edits(mut owner, lib, capture.delta, options.rule, [], options.workers, program.names, mut decls, mut sites, capture.test_paths)?
         (move edits, .Complete)
@@ -1068,7 +1068,7 @@ priv fn qv2_import_checkout(
             let .Rejected(faults) = fault else { fail fault }
             let indices = qv2_path_selection(program, targets.view_of(), faults)
             if indices.len() == 0 || indices.len() == program.files.len() { fail fault }
-            let delta = blood.ingest.IngestDelta {
+            let delta = luce.ingest.IngestDelta {
                 ops: [capture.delta.ops[i].clone() for i in indices], pkgs: capture.delta.pkgs.clone()
             }
             let test_paths = qv2_filter_test_paths(capture.test_paths, delta.ops.view_of())
@@ -1090,26 +1090,26 @@ priv fn qv2_import_checkout(
     }
 }
 
-priv fn qv2_is_unbound_only(lf: blood.ingest.LocatedFault) -> bool {
+priv fn qv2_is_unbound_only(lf: luce.ingest.LocatedFault) -> bool {
     if lf.diags.len() == 0 { return false }
     for d in lf.diags {
-        if !(d.code is blood.Code.UnboundName) { return false }
+        if !(d.code is luce.Code.UnboundName) { return false }
     }
     true
 }
 
-priv fn qv2_push_load_fault(mut out: str, lf: blood.ingest.LocatedFault, delta: blood.ingest.IngestDelta, fmt: blood.diag.RenderFormat) {
-    out.push(blood.diag.render_fault_with_context(blood.drive_core.Fault.rejected(blood.drive_core.Stage.Load, lf.path, lf.diags), load_context(delta, lf.path), fmt))
+priv fn qv2_push_load_fault(mut out: str, lf: luce.ingest.LocatedFault, delta: luce.ingest.IngestDelta, fmt: luce.diag.RenderFormat) {
+    out.push(luce.diag.render_fault_with_context(luce.drive_core.Fault.rejected(luce.drive_core.Stage.Load, lf.path, lf.diags), load_context(delta, lf.path), fmt))
     out.push("\n")
 }
 
-priv fn qv2_load_fold_note(parse_files: u64, blocked: u64, errors: blood.diag.ErrorLimit) -> str {
+priv fn qv2_load_fold_note(parse_files: u64, blocked: u64, errors: luce.diag.ErrorLimit) -> str {
     let noun = if parse_files == 1 { "1 file failed to parse" } else { "$parse_files files failed to parse" }
     let refs = if blocked == 1 { "1 unbound_name reference" } else { "$blocked unbound_name references" }
     let fix = if parse_files == 1 { "the parse error" } else { "the parse errors" }
     match errors {
-        blood.diag.ErrorLimit.Default => "root cause: $noun ($refs hidden; may be downstream); fix $fix first (pass --all-errors to show all)\n"
-        blood.diag.ErrorLimit.All => "root cause: $noun ($refs also reported; may be downstream); fix $fix first\n"
+        luce.diag.ErrorLimit.Default => "root cause: $noun ($refs hidden; may be downstream); fix $fix first (pass --all-errors to show all)\n"
+        luce.diag.ErrorLimit.All => "root cause: $noun ($refs also reported; may be downstream); fix $fix first\n"
     }
 }
 
@@ -1121,7 +1121,7 @@ priv struct FoldedLoadFaults {
 /// Order `faults` for human rendering when whole-file parse errors fold downstream
 /// `unbound_name`-only cascades, returning indices into `faults` and any trailing
 /// root-cause summary line (empty when no folding applies).
-priv fn qv2_fold_load_faults(faults: Vec<blood.ingest.LocatedFault>, errors: blood.diag.ErrorLimit) -> FoldedLoadFaults {
+priv fn qv2_fold_load_faults(faults: Vec<luce.ingest.LocatedFault>, errors: luce.diag.ErrorLimit) -> FoldedLoadFaults {
     let parse_files = Set.new<str>()
     let parses: Vec<u64> = []
     let others: Vec<u64> = []
@@ -1147,7 +1147,7 @@ priv fn qv2_fold_load_faults(faults: Vec<blood.ingest.LocatedFault>, errors: blo
     let blocked = unbounds.len()
     let order = move parses
     for i in others { order.push(i) }
-    if errors is blood.diag.ErrorLimit.All {
+    if errors is luce.diag.ErrorLimit.All {
         for i in unbounds { order.push(i) }
     }
     FoldedLoadFaults { order, note: qv2_load_fold_note(parse_files.len(), blocked, errors) }
@@ -1158,11 +1158,11 @@ priv fn qv2_fold_load_faults(faults: Vec<blood.ingest.LocatedFault>, errors: blo
 /// When `fold` is true, `fmt` is not `.Json`, and at least one file aborted whole-file parsing,
 /// `unbound_name`-only faults fold into a single root-cause line under `ErrorLimit.Default`
 /// (or print after root faults with the same trailing summary under `ErrorLimit.All`).
-priv fn qv2_import_text(f: ImportFault, delta: blood.ingest.IngestDelta, fmt: blood.diag.RenderFormat, errors: blood.diag.ErrorLimit = blood.diag.ErrorLimit.Default, fold: bool = true) -> str {
+priv fn qv2_import_text(f: ImportFault, delta: luce.ingest.IngestDelta, fmt: luce.diag.RenderFormat, errors: luce.diag.ErrorLimit = luce.diag.ErrorLimit.Default, fold: bool = true) -> str {
     match f {
         ImportFault.Rejected(faults) => {
             let out = ""
-            if !fold || fmt is blood.diag.RenderFormat.Json {
+            if !fold || fmt is luce.diag.RenderFormat.Json {
                 for lf in faults { qv2_push_load_fault(mut out, lf, delta, fmt) }
                 return out
             }
@@ -1172,7 +1172,7 @@ priv fn qv2_import_text(f: ImportFault, delta: blood.ingest.IngestDelta, fmt: bl
             out
         }
         ImportFault.Duplicate(name) => {
-            let label = blood.declared_join(name.ns, name.label)
+            let label = luce.declared_join(name.ns, name.label)
             "error: '${name.pkg}:$label' is claimed twice or against the wrong branch\n"
         }
         ImportFault.Malformed(text) => "error: import: $text\n"

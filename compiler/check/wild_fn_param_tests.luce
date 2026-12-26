@@ -1,7 +1,7 @@
 /// Wildcard `_` parameters in function, method, trait, impl, service, layer, extern, and test signatures.
 /// All `_: T` parameter syntax stays inside string fixtures so this file compiles
 /// independently of the bootstrap seed.
-namespace blood.check;
+namespace luce.check;
 
 priv const WFP_STD_CORE: str = """
 namespace std;
@@ -10,56 +10,56 @@ pub struct Site { rec: u64 }
 pub trait Discard {}
 """
 
-priv fn wfp_diag_text(diags: Vec<blood.Diag>) -> str {
+priv fn wfp_diag_text(diags: Vec<luce.Diag>) -> str {
     if diags.len() == 0 { return "" }
     let word = for a in diags[0].args {
-        if a is blood.DiagArg.Word { text } { break " (${text})" }
+        if a is luce.DiagArg.Word { text } { break " (${text})" }
     } else { "" }
-    "${blood.code_name(diags[0].code)}${word}"
+    "${luce.code_name(diags[0].code)}${word}"
 }
 
 priv fn wfp_status(std_files: Vec<(str, str)>, src: str, entry: str) -> str {
     try { "ok ${check_k2_run(std_files, src, entry, 400000)?}" } catch {
-        blood.drive.CloseFault.Check { fault } => match fault.why {
-            blood.drive.Why.Unsupported { gap } => "unsupported ${blood.feature_name(gap.feature)} in ${fault.item}"
-            blood.drive.Why.Rejected { diags } => "rejected ${wfp_diag_text(diags)} in ${fault.item}"
+        luce.drive.CloseFault.Check { fault } => match fault.why {
+            luce.drive.Why.Unsupported { gap } => "unsupported ${luce.feature_name(gap.feature)} in ${fault.item}"
+            luce.drive.Why.Rejected { diags } => "rejected ${wfp_diag_text(diags)} in ${fault.item}"
             _ => "check fault in ${fault.item}"
         }
-        blood.drive.CloseFault.Unsupported { item, gap } => "unsupported ${blood.feature_name(gap.feature)} in $item"
-        blood.Unsupported { feature, .. } => "unsupported ${blood.feature_name(feature)}"
-        blood.Rejected { diags } => "rejected ${wfp_diag_text(diags)}"
-        blood.eval.Trap { .. } => "trap"
-        blood.eval.Gap { what } => "eval gap $what"
-        blood.drive.CloseFault.InvalidBir { item, reason } => "invalid bir $reason in $item"
-        blood.drive.CloseFault.BodyGap { item, reason } => "body gap $reason in $item"
-        blood.drive.CloseFault.MissingRuntime { missing } => "missing runtime ${std.text.join(missing, ", ")}"
-        blood.drive.CloseFault.Malformed { item, at } => "close malformed $at in $item"
+        luce.drive.CloseFault.Unsupported { item, gap } => "unsupported ${luce.feature_name(gap.feature)} in $item"
+        luce.Unsupported { feature, .. } => "unsupported ${luce.feature_name(feature)}"
+        luce.Rejected { diags } => "rejected ${wfp_diag_text(diags)}"
+        luce.eval.Trap { .. } => "trap"
+        luce.eval.Gap { what } => "eval gap $what"
+        luce.drive.CloseFault.InvalidBir { item, reason } => "invalid bir $reason in $item"
+        luce.drive.CloseFault.BodyGap { item, reason } => "body gap $reason in $item"
+        luce.drive.CloseFault.MissingRuntime { missing } => "missing runtime ${std.text.join(missing, ", ")}"
+        luce.drive.CloseFault.Malformed { item, at } => "close malformed $at in $item"
         NotFound { .. } => "not found"
-        blood.drive.CloseFault.ConstEval { item, what } => "const eval $what in $item"
-        blood.drive.CloseFault.SymbolCollision { symbol } => "symbol collision $symbol"
-        blood.drive.CloseFault.InvalidTarget { target } => "invalid target $target"
-        blood.drive.CloseFault.EmptyTests => "empty tests"
+        luce.drive.CloseFault.ConstEval { item, what } => "const eval $what in $item"
+        luce.drive.CloseFault.SymbolCollision { symbol } => "symbol collision $symbol"
+        luce.drive.CloseFault.InvalidTarget { target } => "invalid target $target"
+        luce.drive.CloseFault.EmptyTests => "empty tests"
     }
 }
 
 test "wild fn params: resolve preserves param indices, omits empty scope binding, and rejects from/unbound" {
-    let names = blood.resolve.spec_names(["std.caller", "std.Site", "t.Svc"])
+    let names = luce.resolve.spec_names(["std.caller", "std.Site", "t.Svc"])
 
     // `y` stays at Param { index: 1 } after `_`, and `z` at index 2 after two `_`.
-    let r2 = blood.resolve.resolve_presented(blood.parse("namespace t;\nfn f(_: u64, y: u64) -> u64 { y }\n")?, 0, names.clone())?
+    let r2 = luce.resolve.resolve_presented(luce.parse("namespace t;\nfn f(_: u64, y: u64) -> u64 { y }\n")?, 0, names.clone())?
     assert r2.presentation.locals == ["", "y"]
     assert match r2.draft.def.kind {
-        blood.DefKind.Fn { func } => func.params.len() == 2 && match r2.draft.def.exprs[func.body.id] {
+        luce.DefKind.Fn { func } => func.params.len() == 2 && match r2.draft.def.exprs[func.body.id] {
             std.meta.ExprNode.Param { index } => index == 1u32
             _ => false
         }
         _ => false
     }
 
-    let r3 = blood.resolve.resolve_presented(blood.parse("namespace t;\nfn f(_: u64, _: str, z: u64) -> u64 { z }\n")?, 0, names.clone())?
+    let r3 = luce.resolve.resolve_presented(luce.parse("namespace t;\nfn f(_: u64, _: str, z: u64) -> u64 { z }\n")?, 0, names.clone())?
     assert r3.presentation.locals == ["", "", "z"]
     assert match r3.draft.def.kind {
-        blood.DefKind.Fn { func } => func.params.len() == 3 && match r3.draft.def.exprs[func.body.id] {
+        luce.DefKind.Fn { func } => func.params.len() == 3 && match r3.draft.def.exprs[func.body.id] {
             std.meta.ExprNode.Param { index } => index == 2u32
             _ => false
         }
@@ -67,15 +67,15 @@ test "wild fn params: resolve preserves param indices, omits empty scope binding
     }
 
     // Codec round-trips wildcard fn Def unchanged (param names live only in Presentation, not Param).
-    let wire = blood.codec.encode(r3.draft.def)?
-    let decoded = blood.codec.decode(wire.view_of())?
-    assert blood.codec.encode(decoded)? == wire
+    let wire = luce.codec.encode(r3.draft.def)?
+    let decoded = luce.codec.decode(wire.view_of())?
+    assert luce.codec.encode(decoded)? == wire
 
     // Escaped `r#_` stays distinct from wildcard `_` and sits at Param { index: 1 }.
-    let re = blood.resolve.resolve_presented(blood.parse("namespace t;\nfn f(_: u64, r#_: u64) -> u64 { r#_ }\n")?, 0, names.clone())?
+    let re = luce.resolve.resolve_presented(luce.parse("namespace t;\nfn f(_: u64, r#_: u64) -> u64 { r#_ }\n")?, 0, names.clone())?
     assert re.presentation.locals == ["", "_"]
     assert match re.draft.def.kind {
-        blood.DefKind.Fn { func } => match re.draft.def.exprs[func.body.id] {
+        luce.DefKind.Fn { func } => match re.draft.def.exprs[func.body.id] {
             std.meta.ExprNode.Param { index } => index == 1u32
             _ => false
         }
@@ -83,28 +83,28 @@ test "wild fn params: resolve preserves param indices, omits empty scope binding
     }
 
     // `_` does not bind `r#_` in the body.
-    let unbound_raw = try { let _ = blood.resolve.resolve_presented(blood.parse("namespace t;\nfn f(_: u64) -> u64 { r#_ }\n")?, 0, names.clone())?; false } catch {
-        blood.Rejected { diags } => diags.len() > 0 && diags[0].code is blood.Code.UnboundName
-        blood.Unsupported { .. } => false
+    let unbound_raw = try { let _ = luce.resolve.resolve_presented(luce.parse("namespace t;\nfn f(_: u64) -> u64 { r#_ }\n")?, 0, names.clone())?; false } catch {
+        luce.Rejected { diags } => diags.len() > 0 && diags[0].code is luce.Code.UnboundName
+        luce.Unsupported { .. } => false
     }
     assert unbound_raw
 
     // Synthetic empty-string name in `from_param` and `closure_ceiling` never matches a wildcard param.
-    let surf_wild = blood.parse("namespace t;\nfn f(_: str, y: str) -> view str { y }\n")?
-    let surf_params = match surf_wild.items[0].kind { blood.SurfaceItemKind.Fn { params, .. } => params.clone(), _ => [] }
-    assert blood.resolve.from_param(surf_params.clone(), "") is Option.None
-    assert blood.resolve.from_param(surf_params, "y") is Option.Some(1u32)
+    let surf_wild = luce.parse("namespace t;\nfn f(_: str, y: str) -> view str { y }\n")?
+    let surf_params = match surf_wild.items[0].kind { luce.SurfaceItemKind.Fn { params, .. } => params.clone(), _ => [] }
+    assert luce.resolve.from_param(surf_params.clone(), "") is Option.None
+    assert luce.resolve.from_param(surf_params, "y") is Option.Some(1u32)
 
-    let surf_ceil = blood.parse("namespace t;\nfn f(_: str, g: () -> view str from { a }) -> u64 { 0u64 }\n")?
+    let surf_ceil = luce.parse("namespace t;\nfn f(_: str, g: () -> view str from { a }) -> u64 { 0u64 }\n")?
     for ti in 0..surf_ceil.types.len() {
         let cur_kind = surf_ceil.types[ti].kind.clone()
-        if cur_kind is blood.SurfaceTypeKind.Closure { params, ret, forwards_fails, .. } {
-            surf_ceil.types[ti].kind = blood.SurfaceTypeKind.Closure { params: params.clone(), ret, forwards_fails, from_clause: Option.Some([""]) }
+        if cur_kind is luce.SurfaceTypeKind.Closure { params, ret, forwards_fails, .. } {
+            surf_ceil.types[ti].kind = luce.SurfaceTypeKind.Closure { params: params.clone(), ret, forwards_fails, from_clause: Option.Some([""]) }
         }
     }
-    let ceil_rejected = try { let _ = blood.resolve.resolve_presented(surf_ceil, 0, names.clone())?; false } catch {
-        blood.Rejected { diags } => diags.len() > 0 && diags[0].code is blood.Code.UnboundName
-        blood.Unsupported { .. } => false
+    let ceil_rejected = try { let _ = luce.resolve.resolve_presented(surf_ceil, 0, names.clone())?; false } catch {
+        luce.Rejected { diags } => diags.len() > 0 && diags[0].code is luce.Code.UnboundName
+        luce.Unsupported { .. } => false
     }
     assert ceil_rejected
 
@@ -115,31 +115,31 @@ test "wild fn params: resolve preserves param indices, omits empty scope binding
         "namespace t;\nservice Svc { fn m(@caller _: std.Site); }\n",
         "namespace t;\nservice Svc { fn m(); }\nlayer L(@caller _: std.Site): Svc { fn m() { () } }\n",
     ] {
-        let parsed = blood.parse(bad)?
+        let parsed = luce.parse(bad)?
         let idx = parsed.items.len() - 1u64
-        let msg = try { let _ = blood.resolve.resolve_presented(parsed, idx.to_u32(), names)?; "" } catch {
-            blood.Rejected { diags } => wfp_diag_text(diags)
-            blood.Unsupported { .. } => "unsupported"
+        let msg = try { let _ = luce.resolve.resolve_presented(parsed, idx.to_u32(), names)?; "" } catch {
+            luce.Rejected { diags } => wfp_diag_text(diags)
+            luce.Unsupported { .. } => "unsupported"
         }
         assert msg.contains("parameter '_'")
     }
 
     // Typed hole omits wildcard parameter and keeps named sibling.
     let hole_checked = try { let _ = seal_check_last("namespace t;\nfn f(_: u64, y: u64) -> u64 { $$todo }\n")?; "" } catch {
-        blood.Rejected { diags } => {
-            let hole_names = blood.drive_core.slot_names_of(Option.Some(blood.Presentation { name: "t.f", docs: "", locals: ["", "y"], slots: [] }))
-            let locals = blood.diag.hole_locals(diags[0], hole_names)
+        luce.Rejected { diags } => {
+            let hole_names = luce.drive_core.slot_names_of(Option.Some(luce.Presentation { name: "t.f", docs: "", locals: ["", "y"], slots: [] }))
+            let locals = luce.diag.hole_locals(diags[0], hole_names)
             if locals.len() == 1 && locals[0].name == "y" { "ok" } else { "bad" }
         }
-        blood.Unsupported { .. } => "unsupported"
+        luce.Unsupported { .. } => "unsupported"
         std.Malformed { .. } => "malformed"
-        blood.codec.Unsupported { .. } => "codec_unsupported"
+        luce.codec.Unsupported { .. } => "codec_unsupported"
     }
     assert hole_checked == "ok"
 
     // C header identifier fallback turns empty wildcard parameter names into pN.
-    assert blood.emit.cdylib_c_ident("", "p0") == "p0"
-    assert blood.emit.cdylib_c_ident("", "p2") == "p2"
+    assert luce.emit.cdylib_c_ident("", "p0") == "p0"
+    assert luce.emit.cdylib_c_ident("", "p2") == "p2"
 }
 
 test "wild fn params: end-to-end fn, companion, generic, mut, move, default, @caller, trait/impl, service/layer" {
@@ -196,7 +196,7 @@ fn entry() -> u64 {
     }
 }
 """
-    let e2e = wfp_status([("core.blood", WFP_STD_CORE)], src, "app.entry")
+    let e2e = wfp_status([("core.luce", WFP_STD_CORE)], src, "app.entry")
     assert e2e == "ok 1"
 }
 
@@ -209,7 +209,7 @@ fn burn(move t: Ticket) -> u64 { let Ticket { id } = move t; id }
     let drop_concrete = wfp_status([], "${hdr}fn bad(move _: Ticket) -> u64 { 1u64 }\nfn entry() -> u64 { bad(move Ticket { id: 1u64 }) }\n", "app.entry")
     assert drop_concrete.contains("linear_not_consumed")
 
-    let drop_generic = wfp_status([("core.blood", WFP_STD_CORE)], "${hdr}fn bad<T: ?Discard>(move _: T) -> u64 { 1u64 }\nfn entry() -> u64 { bad<Ticket>(move Ticket { id: 1u64 }) }\n", "app.entry")
+    let drop_generic = wfp_status([("core.luce", WFP_STD_CORE)], "${hdr}fn bad<T: ?Discard>(move _: T) -> u64 { 1u64 }\nfn entry() -> u64 { bad<Ticket>(move Ticket { id: 1u64 }) }\n", "app.entry")
     assert drop_generic.contains("linear_not_consumed")
 
     let borrow_ok = wfp_status([], "${hdr}fn peek(_: Ticket) -> u64 { 2u64 }\nfn touch(mut _: Ticket) -> u64 { 3u64 }\nfn entry() -> u64 { let t = Ticket { id: 7u64 }; let a = peek(t); let b = touch(mut t); a + b + burn(move t) }\n", "app.entry")

@@ -17,30 +17,30 @@
 /// image), so an edit to any `compiler/lint/*` file moves `lint` alone and never a stage id.
 /// The roots and the unit graph under them are `compiler/emit/stage_cone.luce`'s; a binary
 /// that binds some stage roots and not others is rejected here by the root it lost.
-namespace blood.emit;
+namespace luce.emit;
 
 /// Every nominal layout of one program packed once (`bind.Pack`), with the layouts each names in
 /// the order a closure walk follows them (a struct's `defs`, an enum's `group` then `defs`), so the
 /// six closure walks of [[compute_program_stage_ids]] append bytes instead of each cloning and
 /// re-packing the layouts they share.
 priv struct StageNominals {
-    priv slot: Map<blood.link.LayoutId, u64>
+    priv slot: Map<luce.link.LayoutId, u64>
     priv packed: Vec<Vec<u8>>
-    priv names: Vec<Vec<blood.link.LayoutId>>
+    priv names: Vec<Vec<luce.link.LayoutId>>
 }
 
-priv fn stage_nominals_index(all: Map<blood.link.LayoutId, blood.link.NominalLayout>) -> StageNominals {
-    let slot = Map.with_capacity<blood.link.LayoutId, u64>(all.len())
+priv fn stage_nominals_index(all: Map<luce.link.LayoutId, luce.link.NominalLayout>) -> StageNominals {
+    let slot = Map.with_capacity<luce.link.LayoutId, u64>(all.len())
     let packed: Vec<Vec<u8>> = Vec.with_capacity(all.len())
-    let names: Vec<Vec<blood.link.LayoutId>> = Vec.with_capacity(all.len())
+    let names: Vec<Vec<luce.link.LayoutId>> = Vec.with_capacity(all.len())
     for id in all.keys_view() {
         let .Some(nom) = all.lookup(id) else { continue }
         let bytes: Vec<u8> = []
         bind.Pack.pack(nom, mut bytes.items)
-        let named: Vec<blood.link.LayoutId> = []
+        let named: Vec<luce.link.LayoutId> = []
         match nom {
-            blood.link.NominalLayout.Struct { defs } => for d in defs { named.push(d) }
-            blood.link.NominalLayout.Enum { group, defs } => {
+            luce.link.NominalLayout.Struct { defs } => for d in defs { named.push(d) }
+            luce.link.NominalLayout.Enum { group, defs } => {
                 for g in group { named.push(g) }
                 for d in defs { named.push(d) }
             }
@@ -54,9 +54,9 @@ priv fn stage_nominals_index(all: Map<blood.link.LayoutId, blood.link.NominalLay
 
 /// Breadth-first nominal closure of `roots` (each `LayoutId` once, in first-reached order),
 /// yielding each layout's index into `noms.packed` (`Some`) or `None` when absent from `noms`.
-priv fn stage_walk_nominals(noms: StageNominals, roots: Vec<blood.link.LayoutId>) -> Vec<Option<u64>> {
-    let seen = Set.new<blood.link.LayoutId>()
-    let pending: Vec<blood.link.LayoutId> = []
+priv fn stage_walk_nominals(noms: StageNominals, roots: Vec<luce.link.LayoutId>) -> Vec<Option<u64>> {
+    let seen = Set.new<luce.link.LayoutId>()
+    let pending: Vec<luce.link.LayoutId> = []
     for r in roots { if seen.insert(r) { pending.push(r) } }
     let reached: Vec<Option<u64>> = []
     loop (at: u64 = 0) {
@@ -88,14 +88,14 @@ priv fn stage_pack_nominals_closure(noms: StageNominals, mut walk: StageWalk) {
 
 /// Digest one stage closure: its bytes and label always, `cc` only for a target-bound stage.
 /// The order `closure ‖ cc ‖ label` keeps every existing `Emit` digest bit-identical.
-priv fn digest_stage_closure(closure: Vec<u8>, label: str, target: StageTarget, cc: CcIdentity) -> blood.Hash {
+priv fn digest_stage_closure(closure: Vec<u8>, label: str, target: StageTarget, cc: CcIdentity) -> luce.Hash {
     let out = closure.clone()
     if target is StageTarget.Bound { bind.Pack.pack(cc, mut out.items) }
     bind.Pack.pack(label, mut out.items)
-    blood.digest(STAGE_CLOSURE_DOMAIN, out.view_of())
+    luce.digest(STAGE_CLOSURE_DOMAIN, out.view_of())
 }
 
-priv fn hash_stage_closure(prog: blood.query.ClosedBundle, graph: StageGraph, noms: StageNominals, cc: CcIdentity, roots: Vec<u64>, label: str, target: StageTarget) -> (blood.Hash, u64) {
+priv fn hash_stage_closure(prog: luce.query.ClosedBundle, graph: StageGraph, noms: StageNominals, cc: CcIdentity, roots: Vec<u64>, label: str, target: StageTarget) -> (luce.Hash, u64) {
     let walk = stage_walk(prog, graph, roots)
     stage_pack_nominals_closure(noms, mut walk)
     let reached = walk.work_u.len()
@@ -109,7 +109,7 @@ priv fn hash_stage_closure(prog: blood.query.ClosedBundle, graph: StageGraph, no
 priv fn lint_batch_name(sym: compiler.SymbolName) -> Option<str> {
     match sym {
         compiler.SymbolName.Private { file, name, .. } => if file.starts_with("compiler/lint/") { Option<str>.Some("${file}:${name}") } else { Option<str>.None },
-        compiler.SymbolName.Public { qualified, .. } => if stage_root_name(qualified).starts_with("blood.lint.") { Option<str>.Some(qualified.clone()) } else { Option<str>.None },
+        compiler.SymbolName.Public { qualified, .. } => if stage_root_name(qualified).starts_with("luce.lint.") { Option<str>.Some(qualified.clone()) } else { Option<str>.None },
         _ => Option<str>.None,
     }
 }
@@ -117,7 +117,7 @@ priv fn lint_batch_name(sym: compiler.SymbolName) -> Option<str> {
 /// The key of one definition the `lint` batch owns (`lint_batch_name`) paired with `code`, its
 /// implementation digest, or `None` for any other. A sorted key list answers the batch and no
 /// rename or body edit can collide.
-priv fn lint_batch_key(sym: compiler.SymbolName, code: blood.Hash) -> Option<str> {
+priv fn lint_batch_key(sym: compiler.SymbolName, code: luce.Hash) -> Option<str> {
     match lint_batch_name(sym) { .Some(n) => Option<str>.Some("${n}:${code.hex()}"), .None => Option<str>.None }
 }
 
@@ -131,9 +131,9 @@ priv fn lint_batch_key(sym: compiler.SymbolName, code: blood.Hash) -> Option<str
 /// its referenced constants name) and a constant by its definition, link slice and baked payload
 /// (`stage_const_digest`, paired with `slice.defs`), never by the lineage it was emitted for, so a
 /// rule body, constant or layout edited in place moves the digest.
-priv fn lint_batch_digest(prog: blood.query.ClosedBundle, graph: StageGraph, noms: StageNominals) -> (blood.Hash, u64) {
+priv fn lint_batch_digest(prog: luce.query.ClosedBundle, graph: StageGraph, noms: StageNominals) -> (luce.Hash, u64) {
     let keys: Vec<str> = []
-    let roots: Vec<Vec<blood.link.LayoutId>> = []
+    let roots: Vec<Vec<luce.link.LayoutId>> = []
     for i in 0..prog.units.len() {
         if prog.units[i].unit.symbol is .Some(sym) && lint_batch_name(sym) is .Some(_) {
             let (code, unit_noms) = stage_unit_digest(prog, graph, i, STAGE_LINT_BATCH_DOMAIN)
@@ -151,7 +151,7 @@ priv fn lint_batch_digest(prog: blood.query.ClosedBundle, graph: StageGraph, nom
     order.sort_by(|a: u64, b: u64| -> Ordering { keys[a].cmp(keys[b]) })
     let out: Vec<u8> = []
     bind.put_le(mut out.items, order.len(), 8)
-    let nom_roots: Vec<blood.link.LayoutId> = []
+    let nom_roots: Vec<luce.link.LayoutId> = []
     for k in order {
         bind.Pack.pack(keys[k], mut out.items)
         for lh in roots[k] { nom_roots.push(lh) }
@@ -164,7 +164,7 @@ priv fn lint_batch_digest(prog: blood.query.ClosedBundle, graph: StageGraph, nom
             .None => out.push(0u8),
         }
     }
-    (blood.digest(STAGE_LINT_BATCH_DOMAIN, out.view_of()), order.len())
+    (luce.digest(STAGE_LINT_BATCH_DOMAIN, out.view_of()), order.len())
 }
 
 /// Bound compiler entry-root unit indices for the six closure walks of [[stage_digest_of]].
@@ -180,13 +180,13 @@ priv struct StageCompilerRoots {
 /// Digest slot `k` of `STAGE_RECORD_DIGESTS`: the `lint` batch, or one closure walk from the roots
 /// its role names.
 priv fn stage_digest_of(
-    prog: blood.query.ClosedBundle,
+    prog: luce.query.ClosedBundle,
     graph: StageGraph,
     noms: StageNominals,
     cc: CcIdentity,
     k: u64,
     roots: StageCompilerRoots,
-) -> (blood.Hash, u64) {
+) -> (luce.Hash, u64) {
     let spec = STAGE_RECORD_DIGESTS[k]
     match spec.role {
         .Lint => lint_batch_digest(prog, graph, noms)
@@ -207,7 +207,7 @@ priv fn stage_digest_of(
 /// Compute per-stage closure digests when `prog` is a Luce compiler binary (binds every stage and
 /// `query` root); returns `None` for ordinary user or test executables and rejects a
 /// compiler that lost a root to a rename.
-priv fn compute_program_stage_ids(prog: blood.query.ClosedBundle, cc: CcIdentity) -> Option<StageCodeHashes> needs { std.sys.LuceOs } fails { EmitFault } {
+priv fn compute_program_stage_ids(prog: luce.query.ClosedBundle, cc: CcIdentity) -> Option<StageCodeHashes> needs { std.sys.LuceOs } fails { EmitFault } {
     let started = std.rt.monotonic_ns()
     let roots = match stage_roots(stage_public_index(prog)) {
         .NotACompiler => return .None
@@ -220,7 +220,7 @@ priv fn compute_program_stage_ids(prog: blood.query.ClosedBundle, cc: CcIdentity
     // own closure on a `PoolTasks` worker, answered in `STAGE_RECORD_DIGESTS` order.
     let ix: Vec<u64> = [k for k in 0..STAGE_RECORD_DIGESTS.len]
     let digests = provide { std.tasks.Tasks = std.tasks.PoolTasks } {
-        std.tasks.par_map(ix.view_of(), |k: u64| -> (blood.Hash, u64) {
+        std.tasks.par_map(ix.view_of(), |k: u64| -> (luce.Hash, u64) {
             stage_digest_of(prog, graph, noms, cc, k, roots)
         })
     }
@@ -232,7 +232,7 @@ priv fn compute_program_stage_ids(prog: blood.query.ClosedBundle, cc: CcIdentity
         sid_set(mut hashes, spec.role, digest)
         trace.push(" ${spec.label}=$count")
     }
-    blood.drive_core.test_phase_trace(trace, started)
+    luce.drive_core.test_phase_trace(trace, started)
     Option<StageCodeHashes>.Some(hashes)
 }
 
@@ -242,17 +242,17 @@ priv fn compute_program_stage_ids(prog: blood.query.ClosedBundle, cc: CcIdentity
 /// `stages.emit`.
 priv fn stage_hashes_to_ids_and_emitter(
     sc: StageCodeHashes,
-    emitter_override: Option<blood.Hash>,
+    emitter_override: Option<luce.Hash>,
     tool_flags: str,
-) -> (blood.drive_core.StageIds, compiler.UnitEmitterId) fails { EmitFault } {
+) -> (luce.drive_core.StageIds, compiler.UnitEmitterId) fails { EmitFault } {
     let stages = try { StageCodeHashes.to_stage_ids(sc)? } catch {
-        blood.drive_core.StageUnknown {} => fail EmitFault.BodyGap { item: "emitter", reason: "embedded stage hash is zero" }
+        luce.drive_core.StageUnknown {} => fail EmitFault.BodyGap { item: "emitter", reason: "embedded stage hash is zero" }
     }
     let emit_digest = match emitter_override {
         .Some(h) => h
-        .None => blood.drive_core.StageId.digest(stages.emit)
+        .None => luce.drive_core.StageId.digest(stages.emit)
     }
-    let emitter = try { compiler.unit_emitter_id(blood.Hash.def(emit_digest), tool_flags)? } catch {
+    let emitter = try { compiler.unit_emitter_id(luce.Hash.def(emit_digest), tool_flags)? } catch {
         compiler.BodyGap { reason } => fail EmitFault.BodyGap { item: "emitter", reason }
     }
     (stages, emitter)
@@ -261,15 +261,15 @@ priv fn stage_hashes_to_ids_and_emitter(
 /// Build a whole-image `BinaryIdentity` from `image` and an explicit `emit_hash`, mapping
 /// `StageUnknown` (with `zero_reason`) and `compiler.BodyGap` into `EmitFault.BodyGap`.
 priv fn whole_image_identity(
-    image: blood.Hash,
-    emit_hash: blood.Hash,
+    image: luce.Hash,
+    emit_hash: luce.Hash,
     tool_flags: str,
     move zero_reason: str,
 ) -> BinaryIdentity fails { EmitFault } {
-    let stages = try { blood.drive_core.StageIds.whole_image(image)? } catch {
-        blood.drive_core.StageUnknown {} => fail EmitFault.BodyGap { item: "emitter", reason: move zero_reason }
+    let stages = try { luce.drive_core.StageIds.whole_image(image)? } catch {
+        luce.drive_core.StageUnknown {} => fail EmitFault.BodyGap { item: "emitter", reason: move zero_reason }
     }
-    let emitter = try { compiler.unit_emitter_id(blood.Hash.def(emit_hash), tool_flags)? } catch {
+    let emitter = try { compiler.unit_emitter_id(luce.Hash.def(emit_hash), tool_flags)? } catch {
         compiler.BodyGap { reason } => fail EmitFault.BodyGap { item: "emitter", reason }
     }
     BinaryIdentity { image, stages, emitter, query: image }
@@ -283,7 +283,7 @@ priv fn binary_identity_from_raw(bytes: [u8], tool_flags: str, linked: Option<St
     if bytes.len == 0 {
         fail EmitFault.BodyGap { item: "emitter", reason: "executing binary is empty" }
     }
-    let image = blood.hash_from_bytes(std.hash.blake3(bytes))
+    let image = luce.hash_from_bytes(std.hash.blake3(bytes))
     let found = match linked { .Some(value) => Option.Some(value), .None => extract_stage_code_hashes(bytes) }
     // A record with an unset digest certifies nothing: the image keys every stage instead.
     let certified: Option<StageCodeHashes> = match found {
@@ -292,12 +292,12 @@ priv fn binary_identity_from_raw(bytes: [u8], tool_flags: str, linked: Option<St
     }
     match certified {
         .Some(hs) => {
-            let (stages, emitter) = stage_hashes_to_ids_and_emitter(hs, Option<blood.Hash>.None, tool_flags)?
+            let (stages, emitter) = stage_hashes_to_ids_and_emitter(hs, Option<luce.Hash>.None, tool_flags)?
             BinaryIdentity { image, stages, emitter, query: hs.query }
         }
         .None => {
-            let stages = try { blood.drive_core.StageIds.whole_image(image)? } catch {
-                blood.drive_core.StageUnknown {} => fail EmitFault.BodyGap { item: "emitter", reason: "executing binary hash is zero" }
+            let stages = try { luce.drive_core.StageIds.whole_image(image)? } catch {
+                luce.drive_core.StageUnknown {} => fail EmitFault.BodyGap { item: "emitter", reason: "executing binary hash is zero" }
             }
             let emitter = try {
                 compiler.unit_emitter_id_from_bytes(bytes, tool_flags)?
@@ -312,7 +312,7 @@ priv fn binary_identity_from_raw(bytes: [u8], tool_flags: str, linked: Option<St
 /// Render a standalone LLVM IR module holding `@__b2_stage_ids_v1` retained via `@llvm.used`.
 /// Every record byte becomes `\\XX`, so the text is ASCII and cannot fail.
 pub fn render_stage_ids_ll(target: str, record: Vec<u8>, attrs: compiler.TargetCpuAttrs) -> str {
-    let out = "source_filename = \"blood\"\ntarget triple = \"${target}\"\n@${STAGE_RECORD_SYMBOL} = private constant [${record.len()} x i8] c\""
+    let out = "source_filename = \"luce\"\ntarget triple = \"${target}\"\n@${STAGE_RECORD_SYMBOL} = private constant [${record.len()} x i8] c\""
     let esc: Vec<u8> = []
     for b in record {
         esc.push(92u8)
@@ -334,9 +334,9 @@ pub fn render_stage_ids_ll(target: str, record: Vec<u8>, attrs: compiler.TargetC
 /// Build a `BinaryIdentity` directly from an embedded `StageCodeHashes` record in O(1)
 /// without reading or hashing the executable image from disk.
 priv fn binary_identity_from_stage_hashes(sc: StageCodeHashes, tool_flags: str) -> BinaryIdentity fails { EmitFault } {
-    let (stages, emitter) = stage_hashes_to_ids_and_emitter(sc, Option<blood.Hash>.None, tool_flags)?
+    let (stages, emitter) = stage_hashes_to_ids_and_emitter(sc, Option<luce.Hash>.None, tool_flags)?
     let rec = pack_stage_ids_record(sc)
-    let image = blood.digest(STAGE_RECORD_IMAGE_DOMAIN, rec.view_of())
+    let image = luce.digest(STAGE_RECORD_IMAGE_DOMAIN, rec.view_of())
     BinaryIdentity { image, stages, emitter, query: sc.query }
 }
 
@@ -367,27 +367,27 @@ priv fn stage_ids_native_x64_image(record: Vec<u8>) -> compiler.ObjImage {
 }
 
 /// The stage-id record module a compiler build embeds; `None` for a non-compiler or test.
-priv fn stage_ids_unit(prog: blood.query.ClosedBundle, cfg: EmitConfig) -> Option<EmittedUnit> needs { std.sys.LuceOs } fails { EmitFault } {
-    if !(cfg.purpose is blood.drive_core.EmitPurpose.Release || cfg.purpose is blood.drive_core.EmitPurpose.Dev) {
+priv fn stage_ids_unit(prog: luce.query.ClosedBundle, cfg: EmitConfig) -> Option<EmittedUnit> needs { std.sys.LuceOs } fails { EmitFault } {
+    if !(cfg.purpose is luce.drive_core.EmitPurpose.Release || cfg.purpose is luce.drive_core.EmitPurpose.Dev) {
         return Option<EmittedUnit>.None
     }
     let .Some(hs) = compute_program_stage_ids(prog, cfg.cc)? else { return Option<EmittedUnit>.None }
     let ll = render_stage_ids_ll(prog.target, pack_stage_ids_record(hs), emit_target_cpu_attrs(cfg.cc))
     let bytes_hex = emit_bytes_hex(ll)
-    Option<EmittedUnit>.Some(EmittedUnit { name: "stage_ids", ir: ll, key: blood.Hash.def(blood.zero_hash()), bytes_hex, shared: [] })
+    Option<EmittedUnit>.Some(EmittedUnit { name: "stage_ids", ir: ll, key: luce.Hash.def(luce.zero_hash()), bytes_hex, shared: [] })
 }
 
 /// Compute and link the embedded stage-id object file for a Release or Dev compiler build, returning
 /// its path together with the compile's PGO report, or `None` for non-compiler or test builds.
 /// On `x86_64-unknown-linux-gnu`, emits a native ELF64 object directly (zero LLVM/clang).
-pub fn stage_ids_object(prog: blood.query.ClosedBundle, cfg: EmitConfig, objs_dir: str) -> Option<(str, PgoReport)> needs { std.sys.LuceOs } fails { EmitFault } {
-    if !(cfg.purpose is blood.drive_core.EmitPurpose.Release || cfg.purpose is blood.drive_core.EmitPurpose.Dev) {
+pub fn stage_ids_object(prog: luce.query.ClosedBundle, cfg: EmitConfig, objs_dir: str) -> Option<(str, PgoReport)> needs { std.sys.LuceOs } fails { EmitFault } {
+    if !(cfg.purpose is luce.drive_core.EmitPurpose.Release || cfg.purpose is luce.drive_core.EmitPurpose.Dev) {
         return Option<(str, PgoReport)>.None
     }
     if prog.target == "x86_64-unknown-linux-gnu" {
         let .Some(hs) = compute_program_stage_ids(prog, cfg.cc)? else { return Option<(str, PgoReport)>.None }
         let rec = pack_stage_ids_record(hs)
-        let hex = blood.digest("luce.stage_ids.x64.v1", rec.view_of()).hex()
+        let hex = luce.digest("luce.stage_ids.x64.v1", rec.view_of()).hex()
         let objs_fd: std.os.DirFd = emit_ensure_real_dir(objs_dir)?
         defer std.os.DirFd.close_quiet(move objs_fd)
         let obj = "${objs_dir}/stage_ids_${hex}.o"
@@ -411,9 +411,9 @@ pub fn stage_ids_object(prog: blood.query.ClosedBundle, cfg: EmitConfig, objs_di
 /// digests, and emitter.
 @derive(Copy)
 priv struct BinHashes {
-    priv image: blood.Hash
+    priv image: luce.Hash
     priv stages: Option<StageCodeHashes>
-    priv emitter: blood.Hash
+    priv emitter: luce.Hash
 }
 
 /// The executable's file identity (device, inode, size, mtime, ctime) as one line; any rebuild changes it.
@@ -433,25 +433,25 @@ pub fn exe_stamp(path: str) -> Option<str> needs { std.sys.LuceOs } {
 
 /// The hashes kept in `cache` for `stamp`: stamp line, mode (`per-stage`/`whole-image`), and hex digests.
 priv fn cached_bin_hashes(cache: str, stamp: str) -> Option<BinHashes> {
-    let disk = blood.drive_core.system_disk()
-    let .Ok { bytes: raw } = blood.drive_core.disk_read_bounded(mut disk, cache, 16 * 1024) ?? return .None else { return .None }
+    let disk = luce.drive_core.system_disk()
+    let .Ok { bytes: raw } = luce.drive_core.disk_read_bounded(mut disk, cache, 16 * 1024) ?? return .None else { return .None }
     let text = std.bytes.to_str(raw.view_of()) ?? return .None
     let lines = text.split("\n")
     if lines.len() < 4 || lines[0] != stamp { return Option<BinHashes>.None }
     let result: Option<BinHashes> = try {
         if lines[1] == "per-stage" && lines.len() >= 11 {
             let hs = StageCodeHashes {
-                sig: blood.Hash.from_hex(lines[3])?,
-                check: blood.Hash.from_hex(lines[4])?,
-                access: blood.Hash.from_hex(lines[5])?,
-                body: blood.Hash.from_hex(lines[6])?,
-                emit: blood.Hash.from_hex(lines[7])?,
-                query: blood.Hash.from_hex(lines[8])?,
-                lint: blood.Hash.from_hex(lines[9])?,
+                sig: luce.Hash.from_hex(lines[3])?,
+                check: luce.Hash.from_hex(lines[4])?,
+                access: luce.Hash.from_hex(lines[5])?,
+                body: luce.Hash.from_hex(lines[6])?,
+                emit: luce.Hash.from_hex(lines[7])?,
+                query: luce.Hash.from_hex(lines[8])?,
+                lint: luce.Hash.from_hex(lines[9])?,
             }
-            .Some(BinHashes { image: blood.Hash.from_hex(lines[2])?, stages: .Some(hs), emitter: blood.Hash.from_hex(lines[10])? })
+            .Some(BinHashes { image: luce.Hash.from_hex(lines[2])?, stages: .Some(hs), emitter: luce.Hash.from_hex(lines[10])? })
         } else if lines[1] == "whole-image" && lines.len() >= 4 {
-            .Some(BinHashes { image: blood.Hash.from_hex(lines[2])?, stages: .None, emitter: blood.Hash.from_hex(lines[3])? })
+            .Some(BinHashes { image: luce.Hash.from_hex(lines[2])?, stages: .None, emitter: luce.Hash.from_hex(lines[3])? })
         } else { .None }
     } catch { std.Malformed { .. } => .None }
     if result is .Some(hs) && text == format_bin_hashes(stamp, hs) { return result }
@@ -461,7 +461,7 @@ priv fn cached_bin_hashes(cache: str, stamp: str) -> Option<BinHashes> {
 priv fn identity_of_hashes(hs: BinHashes) -> BinaryIdentity fails { EmitFault } {
     match hs.stages {
         .Some(sc) => {
-            let (stages, emitter) = stage_hashes_to_ids_and_emitter(sc, Option<blood.Hash>.Some(hs.emitter), "")?
+            let (stages, emitter) = stage_hashes_to_ids_and_emitter(sc, Option<luce.Hash>.Some(hs.emitter), "")?
             BinaryIdentity { image: hs.image, stages, emitter, query: sc.query }
         }
         .None => whole_image_identity(hs.image, hs.emitter, "", "executing binary hash is zero")?
@@ -474,7 +474,7 @@ priv fn format_bin_hashes(stamp: str, hs: BinHashes) -> str {
         .None => "$stamp\nwhole-image\n${hs.image.hex()}\n${hs.emitter.hex()}\n"
     }
     let raw = std.bytes.of_str(body)
-    let seal = blood.digest("b2.bin-identity.v8", raw.view_of())
+    let seal = luce.digest("b2.bin-identity.v8", raw.view_of())
     "$body${seal.hex()}\n"
 }
 
@@ -494,16 +494,16 @@ priv fn identity_cache_dir_in(flavor: std.path.PathFlavor, root: str) -> str {
 /// forks, and test processes on a best-effort basis. Returns `""` (skipping caching) when no valid
 /// usable cache root is configured.
 priv fn identity_cache_file(stamp: str) -> str needs { std.sys.LuceOs } {
-    let env = provide { std.sys.SystemEnv } { blood.host.CacheEnv.from_env() }
+    let env = provide { std.sys.SystemEnv } { luce.host.CacheEnv.from_env() }
     let .Some(root) = env.root() else { return "" }
-    if !blood.drive_core.is_cache_dir_usable(root, IDENTITY_CACHE_SUBDIRS, .ReadWrite) { return "" }
+    if !luce.drive_core.is_cache_dir_usable(root, IDENTITY_CACHE_SUBDIRS, .ReadWrite) { return "" }
     let dir = identity_cache_dir_in(env.flavor, root)
-    try { blood.drive_core.ensure_cache_dir(dir)? } catch { std.os.Errno { .. } => return "" }
+    try { luce.drive_core.ensure_cache_dir(dir)? } catch { std.os.Errno { .. } => return "" }
     // Re-check every component from `root` because `ensure_cache_dir` checks only the leaf.
-    if !blood.drive_core.is_cache_dir_usable(root, IDENTITY_CACHE_SUBDIRS, .ReadWrite) { return "" }
+    if !luce.drive_core.is_cache_dir_usable(root, IDENTITY_CACHE_SUBDIRS, .ReadWrite) { return "" }
     let key = {
         let bs = std.bytes.of_str(stamp)
-        blood.hash_from_bytes(std.hash.blake3(bs.view_of())).hex()
+        luce.hash_from_bytes(std.hash.blake3(bs.view_of())).hex()
     }
     std.path.join_in(env.flavor, dir, "$key.cache")
 }
@@ -520,7 +520,7 @@ pub fn resolve_binary_identity_cached() -> BinaryIdentity needs { std.sys.LuceOs
 /// Clients outside the registered stage closures need the executable's own digest even
 /// when it embeds stage IDs. The file stamp caches the stabilized image hash across runs.
 pub fn resolve_image_identity_cached() -> BinaryIdentity needs { std.sys.LuceOs } fails { EmitFault } {
-    let located = blood.drive_core.self_image_path() ?? fail EmitFault.BodyGap { item: "emitter", reason: "could not locate running executable" }
+    let located = luce.drive_core.self_image_path() ?? fail EmitFault.BodyGap { item: "emitter", reason: "could not locate running executable" }
     // The running image is this process's own: resolve a launch through a symlink to the file it
     // names, so `exe_stamp`'s `O_NOFOLLOW` reads the real image and its identity cache still hits.
     let path: str = try { provide { std.sys.SystemFs } { std.sys.Fs.resolve(located)? } } catch { std.sys.IoError { .. } => located.clone() }
@@ -535,27 +535,27 @@ pub fn resolve_image_identity_cached() -> BinaryIdentity needs { std.sys.LuceOs 
     }
     if buf.len() == 0 { fail EmitFault.BodyGap { item: "emitter", reason: "executing binary is empty" } }
     let stable = stabilize_identity_image(std.bytes.Bytes.into_vec(move buf))
-    let image = blood.hash_from_bytes(std.hash.blake3(stable.view_of()))
+    let image = luce.hash_from_bytes(std.hash.blake3(stable.view_of()))
     let hs: BinHashes = match extract_stage_code_hashes(stable.view_of()) {
         .Some(sc) => {
-            let emit_digest = blood.drive_core.StageId.digest(blood.drive_core.StageId.per_stage(sc.emit, blood.zero_hash()))
+            let emit_digest = luce.drive_core.StageId.digest(luce.drive_core.StageId.per_stage(sc.emit, luce.zero_hash()))
             BinHashes { image, stages: Option<StageCodeHashes>.Some(sc), emitter: emit_digest }
         }
         .None => {
-            let stages = try { blood.drive_core.StageIds.whole_image(image)? } catch {
-                blood.drive_core.StageUnknown {} => fail EmitFault.BodyGap { item: "emitter", reason: "executing binary image hash is zero" }
+            let stages = try { luce.drive_core.StageIds.whole_image(image)? } catch {
+                luce.drive_core.StageUnknown {} => fail EmitFault.BodyGap { item: "emitter", reason: "executing binary image hash is zero" }
             }
             BinHashes {
                 image,
                 stages: Option<StageCodeHashes>.None,
-                emitter: blood.drive_core.StageId.digest(stages.emit),
+                emitter: luce.drive_core.StageId.digest(stages.emit),
             }
         }
     }
     if before is .Some(b) && cache != "" && exe_stamp(path) is .Some(a) && a == b {
         let line = format_bin_hashes(b, hs)
-        let disk = blood.drive_core.system_disk()
-        blood.drive_core.disk_replace_fast(mut disk, cache, [line.byte(i) for i in 0..line.len]) ?? ()
+        let disk = luce.drive_core.system_disk()
+        luce.drive_core.disk_replace_fast(mut disk, cache, [line.byte(i) for i in 0..line.len]) ?? ()
     }
     identity_of_hashes(hs)?
 }

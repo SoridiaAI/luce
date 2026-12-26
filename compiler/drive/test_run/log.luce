@@ -4,7 +4,7 @@
 /// serialized with an advisory `run.lock`, pinned to a `DirFd` on POSIX to avoid symlink
 /// TOCTOU races, and best-effort so `--frozen`, missing directories, or read-only stores
 /// never fail a test run.
-namespace blood.drive;
+namespace luce.drive;
 
 pub const TEST_RUN_LOG_SCHEMA: u64 = 1u64
 pub const TEST_RUN_LOG_LEAF: str = "test-runs"
@@ -46,7 +46,7 @@ pub struct TestRunReplay {
 
 pub enum FailedTargetsOutcome {
     Targets { targets: Vec<K2ExactTarget>, replays: Map<str, TestRunReplay> = Map.new() },
-    Done { rendered: blood.diag.Rendered },
+    Done { rendered: luce.diag.Rendered },
 }
 
 @derive(std.Json)
@@ -120,15 +120,15 @@ priv fn test_run_log_parse_seq(name: str) -> Option<u64> {
 }
 
 /// Parse a `K2Choice.id` formatted as `"<hi>:<lo>"` decimal words into `luce_core.DefId`.
-priv fn test_run_log_parse_def_id(id: str) -> Option<blood_core.DefId> {
-    if id.len() == 0u64 { return Option<blood_core.DefId>.None }
+priv fn test_run_log_parse_def_id(id: str) -> Option<luce_core.DefId> {
+    if id.len() == 0u64 { return Option<luce_core.DefId>.None }
     let sep: Option<u64> = for i in 0u64..id.len() {
         if id.byte(i) == ':' { break Option<u64>.Some(i) }
     } else { Option<u64>.None }
-    let .Some(at) = sep else { return Option<blood_core.DefId>.None }
-    let .Some(hi) = test_run_log_parse_digits(id[0u64..at]) else { return Option<blood_core.DefId>.None }
-    let .Some(lo) = test_run_log_parse_digits(id[at + 1u64..id.len()]) else { return Option<blood_core.DefId>.None }
-    Option<blood_core.DefId>.Some(blood_core.DefId { hi, lo })
+    let .Some(at) = sep else { return Option<luce_core.DefId>.None }
+    let .Some(hi) = test_run_log_parse_digits(id[0u64..at]) else { return Option<luce_core.DefId>.None }
+    let .Some(lo) = test_run_log_parse_digits(id[at + 1u64..id.len()]) else { return Option<luce_core.DefId>.None }
+    Option<luce_core.DefId>.Some(luce_core.DefId { hi, lo })
 }
 
 priv fn test_run_log_kind(path: str) -> Option<std.sys.FileKind> needs { std.sys.Fs } {
@@ -318,7 +318,7 @@ priv fn test_run_log_decode_slot(raw: Vec<u8>) -> TestRunLoad {
     TestRunLoad.Found { log }
 }
 
-priv fn test_run_log_replay_token(o: blood.runner.TestObservation) -> str {
+priv fn test_run_log_replay_token(o: luce.runner.TestObservation) -> str {
     if o.reduced.starts_with("bt1_") { return o.reduced.clone() }
     if o.original.starts_with("bt1_") { return o.original.clone() }
     ""
@@ -343,13 +343,13 @@ priv fn test_run_log_from_receipt(r: K2Receipt, timestamp: str, failed_only: boo
         if c.refusal is Option.Some || !(c.engine is Option.Some) || !(c.tier is Option.Some) || c.cases == 0u64 { continue }
         let .Some(o) = c.observation else { continue }
         let verdict_opt: Option<str> = match o.stop {
-            blood.runner.TestStop.Failed => Option<str>.Some("fail")
-            blood.runner.TestStop.Timeout => Option<str>.Some("timeout")
-            blood.runner.TestStop.Crash => Option<str>.Some("crash")
-            blood.runner.TestStop.Complete => Option<str>.None
+            luce.runner.TestStop.Failed => Option<str>.Some("fail")
+            luce.runner.TestStop.Timeout => Option<str>.Some("timeout")
+            luce.runner.TestStop.Crash => Option<str>.Some("crash")
+            luce.runner.TestStop.Complete => Option<str>.None
             .Skipped => .None
-            blood.runner.TestStop.Gap => Option<str>.None
-            blood.runner.TestStop.Drift => Option<str>.None
+            luce.runner.TestStop.Gap => Option<str>.None
+            luce.runner.TestStop.Drift => Option<str>.None
         }
         let .Some(verdict) = verdict_opt else { continue }
         let (detail, _) = test_run_log_cap(o.detail, TEST_RUN_LOG_DETAIL_CAP)
@@ -571,7 +571,7 @@ priv fn test_run_log_read_attempt_fs(dir: str) -> TestRunAttempt needs { std.sys
     if !(st_held.kind is std.sys.FileKind.File) || st_held.file_id() != st_named.file_id() || st_held.len > TEST_RUN_LOG_MAX_BYTES {
         return TestRunAttempt.Done { load: TestRunLoad.Invalid { why: "cannot read regular log file" } }
     }
-    let raw = blood.store_v2.read_range(fd, 0u64, st_held.len) ?? return TestRunAttempt.Done { load: TestRunLoad.Invalid { why: "cannot read regular log file" } }
+    let raw = luce.store_v2.read_range(fd, 0u64, st_held.len) ?? return TestRunAttempt.Done { load: TestRunLoad.Invalid { why: "cannot read regular log file" } }
     TestRunAttempt.Done { load: test_run_log_decode_slot(raw) }
 }
 
@@ -635,8 +635,8 @@ pub fn test_run_log_failed_replays(log: TestRunLog) -> Map<str, TestRunReplay> {
 
 /// Render a saved run for `luce test --last` (exit 0 on stdout when present; JSON carries the
 /// saved run's `ok` and `exit_code` fields).
-pub fn render_test_run_last(log: TestRunLog, fmt: blood.diag.RenderFormat) -> blood.diag.Rendered {
-    if fmt is blood.diag.RenderFormat.Json { return blood.diag.Rendered.json(log, 0u8) }
+pub fn render_test_run_last(log: TestRunLog, fmt: luce.diag.RenderFormat) -> luce.diag.Rendered {
+    if fmt is luce.diag.RenderFormat.Json { return luce.diag.Rendered.json(log, 0u8) }
     let text = "last test run #${log.seq}"
     if log.timestamp != "" { text.push(" (${log.timestamp})") }
     text.push(" mode=${log.mode} scope=${log.scope}")
@@ -663,7 +663,7 @@ pub fn render_test_run_last(log: TestRunLog, fmt: blood.diag.RenderFormat) -> bl
     if log.omitted > 0u64 { text.push(" omitted=${log.omitted}") }
     text.push("\n")
     if log.failed_only { text.push("note: failed-only rerun (not a full suite run); run `luce test` to verify all tests\n") }
-    blood.diag.Rendered { text, code: 0u8 }
+    luce.diag.Rendered { text, code: 0u8 }
 }
 
 /// Best-effort hook called by `dispatch_test_plan_k2` after a test run finishes.
@@ -687,7 +687,7 @@ priv fn test_run_log_load_for_db(db: str) -> TestRunLoad needs { std.sys.LuceOs 
 }
 
 /// Read-only `luce test --last` entry point.
-pub fn exec_test_last(db: str, fmt: blood.diag.RenderFormat) -> blood.diag.Rendered needs { std.sys.LuceOs } {
+pub fn exec_test_last(db: str, fmt: luce.diag.RenderFormat) -> luce.diag.Rendered needs { std.sys.LuceOs } {
     match test_run_log_load_for_db(db) {
         TestRunLoad.Found { log } => render_test_run_last(log, fmt)
         TestRunLoad.Missing => cli_usage_refusal("no saved test run found; run `luce test` first", fmt)
@@ -696,7 +696,7 @@ pub fn exec_test_last(db: str, fmt: blood.diag.RenderFormat) -> blood.diag.Rende
 }
 
 /// Read-only target resolver for `luce test --failed`.
-pub fn resolve_test_failed_targets(db: str, fmt: blood.diag.RenderFormat) -> FailedTargetsOutcome needs { std.sys.LuceOs } {
+pub fn resolve_test_failed_targets(db: str, fmt: luce.diag.RenderFormat) -> FailedTargetsOutcome needs { std.sys.LuceOs } {
     match test_run_log_load_for_db(db) {
         TestRunLoad.Missing => FailedTargetsOutcome.Done { rendered: cli_usage_refusal("no saved test run found; run `luce test` first", fmt) }
         TestRunLoad.Invalid { why } => FailedTargetsOutcome.Done { rendered: cli_usage_refusal("last saved test run is unreadable ($why); run `luce test` to replace it", fmt) }
@@ -708,9 +708,9 @@ pub fn resolve_test_failed_targets(db: str, fmt: blood.diag.RenderFormat) -> Fai
             let msg = if log.refused > 0u64 {
                 "no failed tests in the last saved run (refused=${log.refused}; run `luce test --last` to inspect)"
             } else { "no failed tests in the last saved run (passed=${log.passed})" }
-            let rendered = if fmt is blood.diag.RenderFormat.Json {
-                blood.diag.Rendered.json(TestRunNoFailuresJson { ok: true, failed: 0u64, refused: log.refused, message: msg }, 0u8)
-            } else { blood.diag.Rendered { text: "$msg\n", code: 0u8 } }
+            let rendered = if fmt is luce.diag.RenderFormat.Json {
+                luce.diag.Rendered.json(TestRunNoFailuresJson { ok: true, failed: 0u64, refused: log.refused, message: msg }, 0u8)
+            } else { luce.diag.Rendered { text: "$msg\n", code: 0u8 } }
             FailedTargetsOutcome.Done { rendered }
         }
     }

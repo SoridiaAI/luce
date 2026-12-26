@@ -1,7 +1,7 @@
 /// Unit tests for batched `by_file` removal in `drop_file_synth_keys`
 /// (`compiler/ingest/derive_claims/expand.luce`) and `dc_collect_and_drop_bundles`
 /// (`compiler/ingest/derive_claims/plan.luce`).
-namespace blood.ingest;
+namespace luce.ingest;
 
 priv fn dcd_lin(hi: u64, lo: u64) -> Lineage {
     Lineage { hi, lo }
@@ -16,7 +16,7 @@ priv fn dcd_priv_key(file: str, name: str) -> BindKey {
 }
 
 priv fn dcd_file_origin(path: str) -> UnitOrigin {
-    UnitOrigin.File { path: path.clone(), digest: blood.zero_hash() }
+    UnitOrigin.File { path: path.clone(), digest: luce.zero_hash() }
 }
 
 priv fn dcd_seed_pub(mut ix: NameIndex, file: str, name: str, lin: Lineage) -> BindKey {
@@ -52,7 +52,7 @@ priv fn dcd_assert_key_vec(got: Vec<BindKey>, expected: Vec<BindKey>) {
 priv fn dcd_bundle_setup(mut ix: NameIndex, bundle_lin: Lineage, leaf_lin: Lineage) -> ExpandMemo {
     ix.trait_outputs.insert(bundle_lin, TraitDeriveOutputs {
         lex: "app",
-        file: "app/bundle.blood",
+        file: "app/bundle.luce",
         expand_derives: ["Leaf"],
     })
     let memo_entries: Map<Lineage, BundleMemo> = Map.new()
@@ -131,57 +131,57 @@ test "drop_file_synth_keys handles absent, empty, single, missing, foreign, dupl
     let seen: Set<BindKey> = Set.new()
 
     // Absent file is a no-op.
-    drop_file_synth_keys(mut ix, "src/absent.blood", mut diff, mut seen)
+    drop_file_synth_keys(mut ix, "src/absent.luce", mut diff, mut seen)
     assert diff.changed.len() == 0u64
 
     // Empty synth list clears synth_by_file without touching entries or by_file.
-    let k_keep_a = dcd_seed_pub(mut ix, "src/a.blood", "KeepA", dcd_lin(1u64, 1u64))
-    let k_single = dcd_seed_pub(mut ix, "src/a.blood", "Single", dcd_lin(1u64, 2u64))
-    let k_foreign = dcd_seed_pub(mut ix, "src/b.blood", "Foreign", dcd_lin(2u64, 1u64))
+    let k_keep_a = dcd_seed_pub(mut ix, "src/a.luce", "KeepA", dcd_lin(1u64, 1u64))
+    let k_single = dcd_seed_pub(mut ix, "src/a.luce", "Single", dcd_lin(1u64, 2u64))
+    let k_foreign = dcd_seed_pub(mut ix, "src/b.luce", "Foreign", dcd_lin(2u64, 1u64))
     let k_missing = dcd_pub_key("Missing")
     let empty_keys: Vec<BindKey> = []
-    ix.synth_by_file.insert("src/a.blood", empty_keys)
-    drop_file_synth_keys(mut ix, "src/a.blood", mut diff, mut seen)
-    assert ix.synth_by_file.get_view("src/a.blood") is Option.None
+    ix.synth_by_file.insert("src/a.luce", empty_keys)
+    drop_file_synth_keys(mut ix, "src/a.luce", mut diff, mut seen)
+    assert ix.synth_by_file.get_view("src/a.luce") is Option.None
     assert diff.changed.len() == 0u64
-    dcd_assert_by_file(ix, "src/a.blood", [k_keep_a.clone(), k_single.clone()])
+    dcd_assert_by_file(ix, "src/a.luce", [k_keep_a.clone(), k_single.clone()])
 
     // Single-key fast path removes only the targeted key and preserves sibling entries.
-    ix.synth_by_file.insert("src/a.blood", [k_single.clone()])
-    drop_file_synth_keys(mut ix, "src/a.blood", mut diff, mut seen)
+    ix.synth_by_file.insert("src/a.luce", [k_single.clone()])
+    drop_file_synth_keys(mut ix, "src/a.luce", mut diff, mut seen)
     assert lookup_key(ix, k_single) is ProbeHit.Missing
     assert !ix.used_lineages.contains(dcd_lin(1u64, 2u64))
-    dcd_assert_by_file(ix, "src/a.blood", [k_keep_a.clone()])
+    dcd_assert_by_file(ix, "src/a.luce", [k_keep_a.clone()])
     dcd_assert_key_vec(diff.changed, [k_single.clone()])
 
     // Missing and foreign keys leave by_file and foreign entries untouched.
-    ix.synth_by_file.insert("src/a.blood", [k_missing.clone(), k_foreign.clone()])
-    drop_file_synth_keys(mut ix, "src/a.blood", mut diff, mut seen)
-    assert ix.synth_by_file.get_view("src/a.blood") is Option.None
+    ix.synth_by_file.insert("src/a.luce", [k_missing.clone(), k_foreign.clone()])
+    drop_file_synth_keys(mut ix, "src/a.luce", mut diff, mut seen)
+    assert ix.synth_by_file.get_view("src/a.luce") is Option.None
     assert lookup_key(ix, k_foreign) is ProbeHit.Hit
-    dcd_assert_by_file(ix, "src/a.blood", [k_keep_a.clone()])
-    dcd_assert_by_file(ix, "src/b.blood", [k_foreign.clone()])
+    dcd_assert_by_file(ix, "src/a.luce", [k_keep_a.clone()])
+    dcd_assert_by_file(ix, "src/b.luce", [k_foreign.clone()])
     assert diff.changed.len() == 1u64
 
     // Duplicate keys, pre-seeded seen, and side tables (including private owner).
     let l_dup = dcd_lin(1u64, 3u64)
-    let k_dup = dcd_seed_pub(mut ix, "src/a.blood", "Dup", l_dup)
-    dcd_push_by_file(mut ix, "src/a.blood", k_dup)
+    let k_dup = dcd_seed_pub(mut ix, "src/a.luce", "Dup", l_dup)
+    dcd_push_by_file(mut ix, "src/a.luce", k_dup)
     let _ = ix.type_owners.insert(l_dup)
     ix.owner_homes.insert(l_dup, "app")
     ix.owner_seeds.insert(l_dup, OwnerSeed.Fixed { home: "app" })
     ix.service_ops.insert(l_dup, ["ping"])
 
     let l_priv = dcd_lin(1u64, 4u64)
-    let k_priv = dcd_priv_key("src/a.blood", "Hidden")
-    seed_binding(mut ix, k_priv, l_priv, dcd_file_origin("src/a.blood"), Option.None)
-    let pk = NsShortKey { pkg: pkg_id_of_path(ix.pkgs, "src/a.blood"), ns: "app", short: "Hidden" }
+    let k_priv = dcd_priv_key("src/a.luce", "Hidden")
+    seed_binding(mut ix, k_priv, l_priv, dcd_file_origin("src/a.luce"), Option.None)
+    let pk = NsShortKey { pkg: pkg_id_of_path(ix.pkgs, "src/a.luce"), ns: "app", short: "Hidden" }
     assert ix.privs.get_view(pk) is Option.Some(_)
 
     let _ = seen.insert(k_priv.clone())
-    ix.synth_by_file.insert("src/a.blood", [k_dup.clone(), k_missing, k_dup.clone(), k_priv.clone(), k_foreign.clone()])
-    ix.synth_by_file.insert("src/b.blood", [k_foreign.clone()])
-    drop_file_synth_keys(mut ix, "src/a.blood", mut diff, mut seen)
+    ix.synth_by_file.insert("src/a.luce", [k_dup.clone(), k_missing, k_dup.clone(), k_priv.clone(), k_foreign.clone()])
+    ix.synth_by_file.insert("src/b.luce", [k_foreign.clone()])
+    drop_file_synth_keys(mut ix, "src/a.luce", mut diff, mut seen)
 
     assert lookup_key(ix, k_dup) is ProbeHit.Missing
     assert lookup_key(ix, k_priv) is ProbeHit.Missing
@@ -192,14 +192,14 @@ test "drop_file_synth_keys handles absent, empty, single, missing, foreign, dupl
     assert ix.owner_seeds.get_view(l_dup) is Option.None
     assert ix.service_ops.get_view(l_dup) is Option.None
     assert ix.privs.get_view(pk) is Option.None
-    assert ix.synth_by_file.get_view("src/b.blood") is Option.Some(_)
-    dcd_assert_by_file(ix, "src/a.blood", [k_keep_a.clone()])
+    assert ix.synth_by_file.get_view("src/b.luce") is Option.Some(_)
+    dcd_assert_by_file(ix, "src/a.luce", [k_keep_a.clone()])
     dcd_assert_key_vec(diff.changed, [k_single.clone(), k_dup.clone()])
 
     // Dropping the last key deletes the by_file slot.
-    ix.synth_by_file.insert("src/a.blood", [k_keep_a.clone()])
-    drop_file_synth_keys(mut ix, "src/a.blood", mut diff, mut seen)
-    assert ix.by_file.get_view("src/a.blood") is Option.None
+    ix.synth_by_file.insert("src/a.luce", [k_keep_a.clone()])
+    drop_file_synth_keys(mut ix, "src/a.luce", mut diff, mut seen)
+    assert ix.by_file.get_view("src/a.luce") is Option.None
     dcd_assert_key_vec(diff.changed, [k_single, k_dup, k_keep_a])
 }
 
@@ -209,8 +209,8 @@ test "drop_file_synth_keys handles empty file path and file absent from by_file"
     let k_snip_keep = dcd_seed_pub(mut ix, "", "SnipKeep", dcd_lin(3u64, 2u64))
     dcd_push_by_file(mut ix, "", k_snip)
     dcd_push_by_file(mut ix, "", k_snip_keep)
-    let k_owned = dcd_seed_pub(mut ix, "src/c.blood", "Owned", dcd_lin(3u64, 3u64))
-    let k_owned_keep = dcd_seed_pub(mut ix, "src/c.blood", "OwnedKeep", dcd_lin(3u64, 4u64))
+    let k_owned = dcd_seed_pub(mut ix, "src/c.luce", "Owned", dcd_lin(3u64, 3u64))
+    let k_owned_keep = dcd_seed_pub(mut ix, "src/c.luce", "OwnedKeep", dcd_lin(3u64, 4u64))
     let k_miss = dcd_pub_key("NoSuch")
 
     let diff = IndexDiff {}
@@ -223,22 +223,22 @@ test "drop_file_synth_keys handles empty file path and file absent from by_file"
     assert lookup_key(ix, k_snip_keep) is ProbeHit.Hit
     assert lookup_key(ix, k_owned_keep) is ProbeHit.Hit
     dcd_assert_by_file(ix, "", [k_snip_keep.clone()])
-    dcd_assert_by_file(ix, "src/c.blood", [k_owned_keep.clone()])
+    dcd_assert_by_file(ix, "src/c.luce", [k_owned_keep.clone()])
     dcd_assert_key_vec(diff.changed, [k_snip.clone(), k_owned.clone()])
 
     // Entry present in ix.entries with by_file entry already removed.
-    let k_orphan = dcd_seed_pub(mut ix, "src/orphan.blood", "Orphan", dcd_lin(3u64, 5u64))
-    let _ = ix.by_file.remove("src/orphan.blood")
-    ix.synth_by_file.insert("src/orphan.blood", [k_orphan.clone()])
-    drop_file_synth_keys(mut ix, "src/orphan.blood", mut diff, mut seen)
+    let k_orphan = dcd_seed_pub(mut ix, "src/orphan.luce", "Orphan", dcd_lin(3u64, 5u64))
+    let _ = ix.by_file.remove("src/orphan.luce")
+    ix.synth_by_file.insert("src/orphan.luce", [k_orphan.clone()])
+    drop_file_synth_keys(mut ix, "src/orphan.luce", mut diff, mut seen)
     assert lookup_key(ix, k_orphan) is ProbeHit.Missing
-    assert ix.by_file.get_view("src/orphan.blood") is Option.None
+    assert ix.by_file.get_view("src/orphan.luce") is Option.None
     dcd_assert_key_vec(diff.changed, [k_snip, k_owned, k_orphan])
 }
 
 test "drop_file_synth_keys bulk-drops more than 32 keys preserving order" {
     let ix = NameIndex {}
-    let file = "src/bulk.blood"
+    let file = "src/bulk.luce"
     let kept: Vec<BindKey> = []
     let synth: Vec<BindKey> = []
     for i in 0u64..48u64 {
@@ -281,7 +281,7 @@ test "dc_collect_and_drop_bundles handles empty and single bundle jobs" {
     // Empty input.
     let empty_children: Vec<ResolvedChild> = []
     let empty_lins: Vec<Vec<Lineage>> = []
-    let pkgs: Vec<blood.PkgMeta> = []
+    let pkgs: Vec<luce.PkgMeta> = []
     let bad_bundles: Set<Lineage> = Set.new()
     let empty_infos: Vec<M1FileInfo> = []
     let rev_built0 = false
@@ -295,7 +295,7 @@ test "dc_collect_and_drop_bundles handles empty and single bundle jobs" {
     assert diff0.changed.len() == 0u64 && plan0.dropped_keys.len() == 0u64 && plan0.dropped.len() == 0u64
 
     // Single bundle job (unbatched fast path) plus one non-bundle primary child.
-    let file = "src/one.blood"
+    let file = "src/one.luce"
     let parent_lin = dcd_lin(11u64, 1u64)
     let prim_lin = dcd_lin(11u64, 2u64)
     let plain_trait = dcd_lin(10u64, 9u64)
@@ -338,9 +338,9 @@ test "dc_collect_and_drop_bundles preserves order across files, skips missing/fo
     let leaf_lin = dcd_lin(20u64, 2u64)
     let expand_memo = dcd_bundle_setup(mut ix, bundle_lin, leaf_lin)
 
-    let fa = "src/a.blood"
-    let fb = "src/b.blood"
-    let fc = "src/c.blood"
+    let fa = "src/a.luce"
+    let fb = "src/b.luce"
+    let fc = "src/c.luce"
     let pa = dcd_lin(21u64, 1u64)
     let pb = dcd_lin(22u64, 1u64)
     let pc = dcd_lin(23u64, 1u64)
@@ -368,7 +368,7 @@ test "dc_collect_and_drop_bundles preserves order across files, skips missing/fo
 
     let infos: Vec<M1FileInfo> = [ia, ib, ic]
     let own_lins: Vec<Vec<Lineage>> = [la, lb, lc]
-    let pkgs: Vec<blood.PkgMeta> = []
+    let pkgs: Vec<luce.PkgMeta> = []
     let bad_bundles: Set<Lineage> = Set.new()
     let rev_built = false
     let rev: Map<Lineage, BindKey> = Map.new()
@@ -420,9 +420,9 @@ test "dc_collect_and_drop_bundles handles empty file path across actual owners" 
     let k_s2 = dcd_seed_pub(mut ix, "", "S2", dcd_lin(31u64, 11u64))
     dcd_push_by_file(mut ix, "", k_s1)
     dcd_push_by_file(mut ix, "", k_s2)
-    let k_f1 = dcd_seed_pub(mut ix, "src/owned.blood", "F1", dcd_lin(31u64, 12u64))
-    let k_f2 = dcd_seed_pub(mut ix, "src/owned.blood", "F2", dcd_lin(31u64, 13u64))
-    let k_fkeep = dcd_seed_pub(mut ix, "src/owned.blood", "FKeep", dcd_lin(31u64, 14u64))
+    let k_f1 = dcd_seed_pub(mut ix, "src/owned.luce", "F1", dcd_lin(31u64, 12u64))
+    let k_f2 = dcd_seed_pub(mut ix, "src/owned.luce", "F2", dcd_lin(31u64, 13u64))
+    let k_fkeep = dcd_seed_pub(mut ix, "src/owned.luce", "FKeep", dcd_lin(31u64, 14u64))
 
     let ps = dcd_lin(31u64, 1u64)
     let (info, lins) = dcd_unit_with_target(UnitOrigin.Snippet { file: "" }, "TS", ps)
@@ -434,7 +434,7 @@ test "dc_collect_and_drop_bundles handles empty file path across actual owners" 
 
     let infos: Vec<M1FileInfo> = [info]
     let own_lins: Vec<Vec<Lineage>> = [lins]
-    let pkgs: Vec<blood.PkgMeta> = []
+    let pkgs: Vec<luce.PkgMeta> = []
     let bad_bundles: Set<Lineage> = Set.new()
     let rev_built = false
     let rev: Map<Lineage, BindKey> = Map.new()
@@ -445,7 +445,7 @@ test "dc_collect_and_drop_bundles handles empty file path across actual owners" 
     let _ = dc_collect_and_drop_bundles(input, mut infos, mut rev_built, mut rev, mut ix, mut diff, mut seen, mut plan)
 
     assert ix.by_file.get_view("") is Option.None
-    dcd_assert_by_file(ix, "src/owned.blood", [k_fkeep])
+    dcd_assert_by_file(ix, "src/owned.luce", [k_fkeep])
     let want: Vec<BindKey> = [k_s1, k_f1, k_s2, k_f2]
     dcd_assert_key_vec(diff.changed, want)
     dcd_assert_key_vec(plan.dropped_keys, want)
@@ -457,7 +457,7 @@ test "dc_collect_and_drop_bundles bulk-drops more than 32 keys in one file" {
     let leaf_lin = dcd_lin(40u64, 2u64)
     let expand_memo = dcd_bundle_setup(mut ix, bundle_lin, leaf_lin)
 
-    let file = "src/many.blood"
+    let file = "src/many.luce"
     let parent_lin = dcd_lin(41u64, 1u64)
     let (info, lins) = dcd_unit_with_target(dcd_file_origin(file), "T", parent_lin)
     let children: Vec<ResolvedChild> = []
@@ -481,7 +481,7 @@ test "dc_collect_and_drop_bundles bulk-drops more than 32 keys in one file" {
 
     let infos: Vec<M1FileInfo> = [info]
     let own_lins: Vec<Vec<Lineage>> = [lins]
-    let pkgs: Vec<blood.PkgMeta> = []
+    let pkgs: Vec<luce.PkgMeta> = []
     let bad_bundles: Set<Lineage> = Set.new()
     let rev_built = false
     let rev: Map<Lineage, BindKey> = Map.new()

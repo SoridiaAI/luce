@@ -2,7 +2,7 @@
 /// `off`, and a rejected command's record kept with its exit code and fault codes. The file is the
 /// environment's to name, so each test points `LUCE_CALLS` at its own file under a temp directory
 /// and reads the line back.
-namespace blood.diag;
+namespace luce.diag;
 
 /// POSIX `setenv`: the only way a test points `LUCE_CALLS` at its own file.
 pub extern service TelEnv {
@@ -15,8 +15,8 @@ priv fn tel_set(name: str, value: str) {
     }
 }
 
-priv fn tel_id() -> blood.emit.BinaryIdentity fails { blood.emit.EmitFault } {
-    blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 0x61, b: 0x62, c: 0x63, d: 0x64 }, "")?
+priv fn tel_id() -> luce.emit.BinaryIdentity fails { luce.emit.EmitFault } {
+    luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 0x61, b: 0x62, c: 0x63, d: 0x64 }, "")?
 }
 
 priv fn tel_bytes(s: str) -> Vec<u8> { [s.byte(i) for i in 0..s.len] }
@@ -53,13 +53,13 @@ test "telemetry: a load appends one record naming its verb, exit, wall and count
             let _ = try std.os.remove_all(dir)
         }
         tel_set("LUCE_STD_STORE", "")
-        blood.drive.b2b_put(proj, "package.blood", "Package { name: \"demo\", version: \"0.1.0\" }\n")
-        blood.drive.b2b_put(proj, "src/ok.blood", tel_ok_src())
-        let disk = blood.drive_core.system_disk()
+        luce.drive.b2b_put(proj, "package.luce", "Package { name: \"demo\", version: \"0.1.0\" }\n")
+        luce.drive.b2b_put(proj, "src/ok.luce", tel_ok_src())
+        let disk = luce.drive_core.system_disk()
         let id = tel_id()?
         tel_set("LUCE_CALLS", calls)
 
-        let ld = blood.drive.drive_run_default(mut disk, ["--db", db.clone(), "load", proj.clone()], db.clone(), id.clone())
+        let ld = luce.drive.drive_run_default(mut disk, ["--db", db.clone(), "load", proj.clone()], db.clone(), id.clone())
         assert ld.code == 0u8
 
         let text = std.sys.Fs.read_text(calls) ?? ""
@@ -91,18 +91,18 @@ test "telemetry: LUCE_CALLS=off appends nothing" {
             let _ = try std.os.remove_all(dir)
         }
         tel_set("LUCE_STD_STORE", "")
-        blood.drive.b2b_put(proj, "package.blood", "Package { name: \"demo\", version: \"0.1.0\" }\n")
-        blood.drive.b2b_put(proj, "src/ok.blood", tel_ok_src())
-        let disk = blood.drive_core.system_disk()
+        luce.drive.b2b_put(proj, "package.luce", "Package { name: \"demo\", version: \"0.1.0\" }\n")
+        luce.drive.b2b_put(proj, "src/ok.luce", tel_ok_src())
+        let disk = luce.drive_core.system_disk()
         let id = tel_id()?
         tel_set("LUCE_CALLS", calls)
-        let first = blood.drive.drive_run_default(mut disk, ["--db", db.clone(), "load", proj], db.clone(), id.clone())
+        let first = luce.drive.drive_run_default(mut disk, ["--db", db.clone(), "load", proj], db.clone(), id.clone())
         assert first.code == 0u8
         let recorded = std.sys.Fs.read_text(calls) ?? ""
         assert tel_lines(recorded) == 1
 
         tel_set("LUCE_CALLS", "off")
-        let quiet = blood.drive.drive_run_default(mut disk, ["--db", db.clone(), "check"], db, id)
+        let quiet = luce.drive.drive_run_default(mut disk, ["--db", db.clone(), "check"], db, id)
         assert quiet.code == 0u8
         let after = std.sys.Fs.read_text(calls) ?? ""
         assert tel_lines(after) == 1
@@ -124,13 +124,13 @@ test "telemetry: a rejected load keeps its record, with the exit code and counts
             let _ = try std.os.remove_all(dir)
         }
         tel_set("LUCE_STD_STORE", "")
-        blood.drive.b2b_put(proj, "package.blood", "Package { name: \"demo\", version: \"0.1.0\" }\n")
-        blood.drive.b2b_put(proj, "src/bad.blood", tel_bad_src())
-        let disk = blood.drive_core.system_disk()
+        luce.drive.b2b_put(proj, "package.luce", "Package { name: \"demo\", version: \"0.1.0\" }\n")
+        luce.drive.b2b_put(proj, "src/bad.luce", tel_bad_src())
+        let disk = luce.drive_core.system_disk()
         let id = tel_id()?
         tel_set("LUCE_CALLS", calls)
 
-        let ld = blood.drive.drive_run_default(mut disk, ["--db", db.clone(), "load", proj.clone()], db.clone(), id.clone())
+        let ld = luce.drive.drive_run_default(mut disk, ["--db", db.clone(), "load", proj.clone()], db.clone(), id.clone())
         assert ld.code == 1u8
         let text = std.sys.Fs.read_text(calls) ?? ""
         assert tel_lines(text) == 1
@@ -159,7 +159,7 @@ priv fn tel_fault_json(faults: Vec<CallTally>) -> str {
             branch: "main"
             start_ns: 0u64
         }
-        compiler: blood.drive_core.short_hash(blood.zero_hash())
+        compiler: luce.drive_core.short_hash(luce.zero_hash())
         mode: Option<str>.None
         exit: 1u8
         wall_ms: 5u64
@@ -186,23 +186,23 @@ test "telemetry: a query record names rebuilds, seal_hit, rechecked and fallback
         let calls = "$dir/calls.jsonl"
         tel_set("LUCE_CALLS", calls)
         let tel = CallTelemetry.begin(["check"], "check", "st", "main", false)
-        let prof = blood.drive_core.RunProfile.on(0u64)
-        blood.drive_core.RunProfile.add_query(mut prof, blood.drive_core.QueryProfile { seal_hits: 1u64 })
-        blood.drive_core.RunProfile.add_query(mut prof, blood.drive_core.QueryProfile {
-            rebuilds: 1u64, rechecked: 12u64, seal_misses: 1u64, fallback: blood.drive_core.QueryFallback.LayoutChanged
+        let prof = luce.drive_core.RunProfile.on(0u64)
+        luce.drive_core.RunProfile.add_query(mut prof, luce.drive_core.QueryProfile { seal_hits: 1u64 })
+        luce.drive_core.RunProfile.add_query(mut prof, luce.drive_core.QueryProfile {
+            rebuilds: 1u64, rechecked: 12u64, seal_misses: 1u64, fallback: luce.drive_core.QueryFallback.LayoutChanged
         })
-        CallTelemetry.finish(mut tel, 0u8, prof, blood.zero_hash())
+        CallTelemetry.finish(mut tel, 0u8, prof, luce.zero_hash())
         let hit_tel = CallTelemetry.begin(["check"], "check", "st", "main", false)
-        let hit_prof = blood.drive_core.RunProfile.on(0u64)
-        blood.drive_core.RunProfile.add_query(mut hit_prof, blood.drive_core.QueryProfile { seal_hits: 1u64 })
-        blood.drive_core.RunProfile.add_query(mut hit_prof, blood.drive_core.QueryProfile { close_passes: 2u64 })
-        CallTelemetry.finish(mut hit_tel, 0u8, hit_prof, blood.zero_hash())
+        let hit_prof = luce.drive_core.RunProfile.on(0u64)
+        luce.drive_core.RunProfile.add_query(mut hit_prof, luce.drive_core.QueryProfile { seal_hits: 1u64 })
+        luce.drive_core.RunProfile.add_query(mut hit_prof, luce.drive_core.QueryProfile { close_passes: 2u64 })
+        CallTelemetry.finish(mut hit_tel, 0u8, hit_prof, luce.zero_hash())
         let cnt_tel = CallTelemetry.begin(["build"], "build", "st", "main", false)
-        let cnt_prof = blood.drive_core.RunProfile.on(0u64)
-        blood.drive_core.RunProfile.add_query(mut cnt_prof, blood.drive_core.QueryProfile { close_passes: 3u64 })
-        CallTelemetry.finish(mut cnt_tel, 0u8, cnt_prof, blood.zero_hash())
+        let cnt_prof = luce.drive_core.RunProfile.on(0u64)
+        luce.drive_core.RunProfile.add_query(mut cnt_prof, luce.drive_core.QueryProfile { close_passes: 3u64 })
+        CallTelemetry.finish(mut cnt_tel, 0u8, cnt_prof, luce.zero_hash())
         let plain = CallTelemetry.begin(["edit"], "edit", "st", "main", false)
-        CallTelemetry.finish(mut plain, 0u8, blood.drive_core.RunProfile.off(), blood.zero_hash())
+        CallTelemetry.finish(mut plain, 0u8, luce.drive_core.RunProfile.off(), luce.zero_hash())
         let lines = std.text.lines(std.sys.Fs.read_text(calls) ?? "")
         assert lines.len() == 4
         let first = lines[0].clone()
@@ -236,7 +236,7 @@ priv fn tel_counts_json(move counts: CallCounts) -> str {
             branch: "main"
             start_ns: 0u64
         }
-        compiler: blood.drive_core.short_hash(blood.zero_hash())
+        compiler: luce.drive_core.short_hash(luce.zero_hash())
         mode: Option<str>.None
         exit: 1u8
         wall_ms: 5u64
@@ -281,8 +281,8 @@ test "telemetry: an empty environment reads the turn from the store's .b2-sessio
         tel_set("LUCE_SESSION", "")
         let stamp = tel_bytes("ses_from_store\n")
         std.fs_ops.write_atomic("$store/.b2-session", stamp.view_of())?
-        let tel = CallTelemetry.begin(["test", "src/drive/x_tests.blood"], "test", store, "main", true)
-        CallTelemetry.finish(mut tel, 0u8, blood.drive_core.RunProfile.off(), blood.zero_hash())
+        let tel = CallTelemetry.begin(["test", "src/drive/x_tests.luce"], "test", store, "main", true)
+        CallTelemetry.finish(mut tel, 0u8, luce.drive_core.RunProfile.off(), luce.zero_hash())
         let text = std.sys.Fs.read_text(calls) ?? ""
         assert tel_lines(text) == 1
         assert tel_valid_json(text)
@@ -311,15 +311,15 @@ test "telemetry: LUCE_SESSION names the turn before the store's stamped file" {
         tel_set("LUCE_SESSION", "ses_from_env")
         let stamp = tel_bytes("ses_from_store\n")
         std.fs_ops.write_atomic("$store/.b2-session", stamp.view_of())?
-        let tel = CallTelemetry.begin(["test", "src/drive/x_tests.blood"], "test", store, "main", true)
-        CallTelemetry.finish(mut tel, 0u8, blood.drive_core.RunProfile.off(), blood.zero_hash())
+        let tel = CallTelemetry.begin(["test", "src/drive/x_tests.luce"], "test", store, "main", true)
+        CallTelemetry.finish(mut tel, 0u8, luce.drive_core.RunProfile.off(), luce.zero_hash())
         let text = std.sys.Fs.read_text(calls) ?? ""
         assert text.contains("\"session\":\"ses_from_env\"")
     }
 }
 
 priv fn tel_get_env(name: str) -> str {
-    if name.starts_with("BLOOD_") { return call_env_knob(name[6u64..name.len]) ?? "" }
+    if name.starts_with("LUCE_") { return call_env_knob(name[6u64..name.len]) ?? "" }
     call_env_nonempty(name) ?? ""
 }
 
@@ -346,7 +346,7 @@ test "telemetry: env array records non-default verifier, cache, and sanitizer fl
         let clean_path = "$dir/clean.jsonl"
         tel_set("LUCE_CALLS", clean_path)
         let t0 = CallTelemetry.begin(["status"], "status", "st", "main", false)
-        CallTelemetry.finish(mut t0, 0u8, blood.drive_core.RunProfile.off(), blood.zero_hash())
+        CallTelemetry.finish(mut t0, 0u8, luce.drive_core.RunProfile.off(), luce.zero_hash())
         let clean_txt = std.sys.Fs.read_text(clean_path) ?? ""
         assert tel_valid_json(clean_txt)
         assert !clean_txt.contains("\"env\":")
@@ -357,8 +357,8 @@ test "telemetry: env array records non-default verifier, cache, and sanitizer fl
         tel_set("LUCE_RT_NOCACHE", "1")
         let active_path = "$dir/active.jsonl"
         tel_set("LUCE_CALLS", active_path)
-        let t1 = CallTelemetry.begin(["test", "a_tests.blood"], "test", "st", "main", false)
-        CallTelemetry.finish(mut t1, 0u8, blood.drive_core.RunProfile.off(), blood.zero_hash())
+        let t1 = CallTelemetry.begin(["test", "a_tests.luce"], "test", "st", "main", false)
+        CallTelemetry.finish(mut t1, 0u8, luce.drive_core.RunProfile.off(), luce.zero_hash())
         let active_txt = std.sys.Fs.read_text(active_path) ?? ""
         assert tel_valid_json(active_txt)
         assert active_txt.contains("\"env\":[\"LUCE_VERIFY=1\",\"LUCE_OBJ_CACHE=0\",\"LUCE_RT_SCRUB=1\",\"LUCE_RT_NOCACHE=1\"]")
@@ -366,23 +366,23 @@ test "telemetry: env array records non-default verifier, cache, and sanitizer fl
 }
 
 test "telemetry: call_phases ignores trailing stats past profile_stages" {
-    let n = blood.drive_core.profile_stages().len()
-    let stats: Vec<blood.drive_core.StageStat> = [blood.drive_core.StageStat { calls: 0, total_ns: 0 } for _ in 0..n]
-    stats[0] = blood.drive_core.StageStat { calls: 1, total_ns: 5000000 }
-    stats.push(blood.drive_core.StageStat { calls: 2, total_ns: 9000000 })
-    let prof = blood.drive_core.RunProfile { mode: blood.drive_core.ProfileMode.On { top_k: 0 }, stats }
+    let n = luce.drive_core.profile_stages().len()
+    let stats: Vec<luce.drive_core.StageStat> = [luce.drive_core.StageStat { calls: 0, total_ns: 0 } for _ in 0..n]
+    stats[0] = luce.drive_core.StageStat { calls: 1, total_ns: 5000000 }
+    stats.push(luce.drive_core.StageStat { calls: 2, total_ns: 9000000 })
+    let prof = luce.drive_core.RunProfile { mode: luce.drive_core.ProfileMode.On { top_k: 0 }, stats }
     let rows = call_phases(prof)
     assert rows.len() == 1 && rows[0].n == 5
 }
 
 test "telemetry: default_calls_path_from validates absolute roots and respects Windows precedence" {
-    assert default_calls_path_from(.Windows, .Some("C:\\Users\\Ada\\AppData\\Local\\"), .Some("C:\\Users\\Ada"), .Some("D:\\Ada")) == .Some("C:\\Users\\Ada\\AppData\\Local\\blood\\calls.jsonl")
-    assert default_calls_path_from(.Windows, .None, .Some("C:\\Users\\Ada\\"), .Some("D:\\Ada")) == .Some("C:\\Users\\Ada\\.blood\\calls.jsonl")
-    assert default_calls_path_from(.Windows, .None, .None, .Some("D:\\Ada")) == .Some("D:\\Ada\\.blood\\calls.jsonl")
+    assert default_calls_path_from(.Windows, .Some("C:\\Users\\Ada\\AppData\\Local\\"), .Some("C:\\Users\\Ada"), .Some("D:\\Ada")) == .Some("C:\\Users\\Ada\\AppData\\Local\\luce\\calls.jsonl")
+    assert default_calls_path_from(.Windows, .None, .Some("C:\\Users\\Ada\\"), .Some("D:\\Ada")) == .Some("C:\\Users\\Ada\\.luce\\calls.jsonl")
+    assert default_calls_path_from(.Windows, .None, .None, .Some("D:\\Ada")) == .Some("D:\\Ada\\.luce\\calls.jsonl")
     assert default_calls_path_from(.Windows, .None, .None, .Some("/home/ada")) is .None
     assert default_calls_path_from(.Windows, .Some("."), .Some("C:\\Users\\Ada"), .Some("D:\\Ada")) is .None
     assert default_calls_path_from(.Windows, .None, .Some("rel\\ada"), .Some("D:\\Ada")) is .None
-    assert default_calls_path_from(.Linux, .Some("C:\\AppData"), .Some("C:\\Users\\Ada"), .Some("/home/ada/")) == .Some("/home/ada/.blood/calls.jsonl")
+    assert default_calls_path_from(.Linux, .Some("C:\\AppData"), .Some("C:\\Users\\Ada"), .Some("/home/ada/")) == .Some("/home/ada/.luce/calls.jsonl")
     assert default_calls_path_from(.Linux, .None, .None, .Some(".")) is .None
     assert default_calls_path_from(.Linux, .None, .None, .Some("rel/home")) is .None
     assert default_calls_path_from(.Linux, .None, .None, .Some("/home/../ada")) is .None
@@ -409,7 +409,7 @@ test "telemetry: a refused std-store records std_store_refused" {
         }
         tel_set("LUCE_CALLS", "$dir/calls.jsonl")
         let tel = CallTelemetry.begin(["check"], "check", "st", "main", false)
-        let refused = blood.drive_core.BackingRefused { dir: "/opt/std-store", fault: blood.drive_core.BackingFault.Vintage { expected: blood.zero_hash(), recorded: blood.zero_hash() } }
+        let refused = luce.drive_core.BackingRefused { dir: "/opt/std-store", fault: luce.drive_core.BackingFault.Vintage { expected: luce.zero_hash(), recorded: luce.zero_hash() } }
         let out = CallTelemetry.fail_store(mut tel, StoreError.StdStoreRefused { refused }, RenderFormat.Compact)
         assert out.code == 2u8 && out.text.starts_with("error: std-store /opt/std-store was built by a different compiler")
         assert tel_fault_json(tel.faults).contains("\"faults\":{\"std_store_refused\":1}")
@@ -420,13 +420,13 @@ test "telemetry: env array normalizes full, dirty, off, unknown, and empty LUCE_
     provide { std.sys.LuceOs, std.sys.SystemFs } {
         let dir = std.os.temp_dir("/tmp", "b2-call-verify-ssot")?
         let old_calls = tel_get_env("LUCE_CALLS")
-        let old_blood_v = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_VERIFY") } ?? ""
+        let old_luce_v = provide { std.sys.SystemEnv } { std.sys.Env.var("LUCE_VERIFY") } ?? ""
         let old_c = tel_get_env("LUCE_OBJ_CACHE")
         let old_p = tel_get_env("LUCE_RT_SCRUB")
         let old_n = tel_get_env("LUCE_RT_NOCACHE")
         defer {
             tel_set("LUCE_CALLS", if old_calls == "" { "off" } else { old_calls })
-            blood.drive_core.host_setenv("LUCE_VERIFY", old_blood_v)
+            luce.drive_core.host_setenv("LUCE_VERIFY", old_luce_v)
             tel_set("LUCE_OBJ_CACHE", old_c)
             tel_set("LUCE_RT_SCRUB", old_p)
             tel_set("LUCE_RT_NOCACHE", old_n)
@@ -449,9 +449,9 @@ test "telemetry: env array normalizes full, dirty, off, unknown, and empty LUCE_
             let path = "$dir/case-$idx.jsonl"
             idx = idx + 1u64
             tel_set("LUCE_CALLS", path)
-            blood.drive_core.host_setenv("LUCE_VERIFY", bv)
+            luce.drive_core.host_setenv("LUCE_VERIFY", bv)
             let rec = CallTelemetry.begin(["status"], "status", "st", "main", false)
-            CallTelemetry.finish(mut rec, 0u8, blood.drive_core.RunProfile.off(), blood.zero_hash())
+            CallTelemetry.finish(mut rec, 0u8, luce.drive_core.RunProfile.off(), luce.zero_hash())
             let txt = std.sys.Fs.read_text(path) ?? ""
             assert tel_valid_json(txt)
             match expected {
@@ -535,7 +535,7 @@ priv fn telt_record_json(move argv: Vec<str>) -> str {
             branch: "main"
             start_ns: 0u64
         }
-        compiler: blood.drive_core.short_hash(blood.zero_hash())
+        compiler: luce.drive_core.short_hash(luce.zero_hash())
         mode: Option<str>.None
         exit: 0u8
         wall_ms: 5u64
@@ -568,7 +568,7 @@ test "telemetry: CallTelemetry.begin is off by default and requires opt-in" {
         tel_set("LUCE_CALLS", "")
         let empty = CallTelemetry.begin(["status"], "status", "st", "main", true)
         assert empty.sink is Option.None
-        blood.drive_core.host_unsetenv(blood.drive_core.CALLS_ENV)
+        luce.drive_core.host_unsetenv(luce.drive_core.CALLS_ENV)
         let unset = CallTelemetry.begin(["status"], "status", "st", "main", true)
         assert unset.sink is Option.None
         tel_set("LUCE_CALLS", "1")
@@ -578,23 +578,23 @@ test "telemetry: CallTelemetry.begin is off by default and requires opt-in" {
             let old_home = provide { std.sys.SystemEnv } { std.sys.Env.var("HOME") }
             defer {
                 match old_home {
-                    Option.Some(v) => blood.drive_core.host_setenv("HOME", v)
-                    Option.None => blood.drive_core.host_unsetenv("HOME")
+                    Option.Some(v) => luce.drive_core.host_setenv("HOME", v)
+                    Option.None => luce.drive_core.host_unsetenv("HOME")
                 }
             }
             let home = std.os.temp_dir("/tmp", "b2-call-home")?
             defer { let _ = try std.os.remove_all(home) }
             tel_set("HOME", home)
             let live = CallTelemetry.begin(["status"], "status", "st", "main", true)
-            assert live.sink == Option<str>.Some("$home/.blood/calls.jsonl")
+            assert live.sink == Option<str>.Some("$home/.luce/calls.jsonl")
         }
     }
 }
 
 test "telemetry: call_redact_argv_for redacts direct script args without --" {
-    assert call_redact_argv_for("run", ["script.blood", "--token", "secret"]) == ["script.blood", "<redacted>"]
-    assert call_redact_argv_for("run", ["script.blood"]) == ["script.blood"]
-    assert call_redact_argv_for("check", ["script.blood", "--json"]) == ["script.blood", "--json"]
+    assert call_redact_argv_for("run", ["script.luce", "--token", "secret"]) == ["script.luce", "<redacted>"]
+    assert call_redact_argv_for("run", ["script.luce"]) == ["script.luce"]
+    assert call_redact_argv_for("check", ["script.luce", "--json"]) == ["script.luce", "--json"]
 }
 
 test "telemetry: CallTelemetry.begin redacts its own argv for enabled and disabled sinks" {
@@ -607,35 +607,35 @@ test "telemetry: CallTelemetry.begin redacts its own argv for enabled and disabl
             let _ = try std.os.remove_all(dir)
         }
         tel_set("LUCE_CALLS", calls)
-        let on = CallTelemetry.begin(["run", "app.blood", "--", "secret"], "run", "st", "main", false)
+        let on = CallTelemetry.begin(["run", "app.luce", "--", "secret"], "run", "st", "main", false)
         assert on.sink == Option<str>.Some(calls.clone())
-        assert on.argv == ["run", "app.blood", "--", "<redacted>"]
-        let script = CallTelemetry.begin(["app.blood", "--token", "secret"], "run", "st", "main", false)
-        assert script.argv == ["app.blood", "<redacted>"]
+        assert on.argv == ["run", "app.luce", "--", "<redacted>"]
+        let script = CallTelemetry.begin(["app.luce", "--token", "secret"], "run", "st", "main", false)
+        assert script.argv == ["app.luce", "<redacted>"]
         tel_set("LUCE_CALLS", "off")
-        let off = CallTelemetry.begin(["run", "app.blood", "--", "secret"], "run", "st", "main", false)
+        let off = CallTelemetry.begin(["run", "app.luce", "--", "secret"], "run", "st", "main", false)
         assert off.sink is Option.None
-        assert off.argv == ["run", "app.blood", "--", "<redacted>"]
+        assert off.argv == ["run", "app.luce", "--", "<redacted>"]
     }
 }
 
 test "telemetry: call_redact_argv_for collapses arguments after --" {
-    assert call_redact_argv_for("", ["run", "app.blood", "--", "--token", "s3cr3t"]) == ["run", "app.blood", "--", "<redacted>"]
-    assert call_redact_argv_for("", ["run", "app.blood", "--", "one"]) == ["run", "app.blood", "--", "<redacted>"]
-    assert call_redact_argv_for("", ["run", "app.blood", "--"]) == ["run", "app.blood", "--"]
-    assert call_redact_argv_for("", ["check", "src/a.blood", "--format", "json"]) == ["check", "src/a.blood", "--format", "json"]
+    assert call_redact_argv_for("", ["run", "app.luce", "--", "--token", "s3cr3t"]) == ["run", "app.luce", "--", "<redacted>"]
+    assert call_redact_argv_for("", ["run", "app.luce", "--", "one"]) == ["run", "app.luce", "--", "<redacted>"]
+    assert call_redact_argv_for("", ["run", "app.luce", "--"]) == ["run", "app.luce", "--"]
+    assert call_redact_argv_for("", ["check", "src/a.luce", "--format", "json"]) == ["check", "src/a.luce", "--format", "json"]
     assert call_redact_argv_for("", ["run", "--", "a", "--", "b"]) == ["run", "--", "<redacted>"]
     assert call_redact_argv_for("", ["run", "--", "<redacted>"]) == ["run", "--", "<redacted>"]
 }
 
 test "telemetry: call_record_json redacts direct CallRecord argv after --" {
-    let js = telt_record_json(["run", "app.blood", "--", "direct-secret"])
+    let js = telt_record_json(["run", "app.luce", "--", "direct-secret"])
     assert tel_valid_json(js)
-    assert js.contains("\"argv\":[\"run\",\"app.blood\",\"--\",\"<redacted>\"]")
+    assert js.contains("\"argv\":[\"run\",\"app.luce\",\"--\",\"<redacted>\"]")
     assert !js.contains("direct-secret")
-    let direct = telt_record_json(["script.blood", "--token", "secret"])
+    let direct = telt_record_json(["script.luce", "--token", "secret"])
     assert tel_valid_json(direct)
-    assert direct.contains("\"argv\":[\"script.blood\",\"<redacted>\"]")
+    assert direct.contains("\"argv\":[\"script.luce\",\"<redacted>\"]")
     assert direct.contains("\"<redacted>\"")
     assert !direct.contains("secret")
 }
@@ -650,12 +650,12 @@ test "telemetry: a recorded run redacts argv after -- in the written record" {
             let _ = try std.os.remove_all(dir)
         }
         tel_set("LUCE_CALLS", calls)
-        let tel = CallTelemetry.begin(["run", "app.blood", "--", "super-secret-token"], "run", "st", "main", false)
-        CallTelemetry.finish(mut tel, 0u8, blood.drive_core.RunProfile.off(), blood.zero_hash())
+        let tel = CallTelemetry.begin(["run", "app.luce", "--", "super-secret-token"], "run", "st", "main", false)
+        CallTelemetry.finish(mut tel, 0u8, luce.drive_core.RunProfile.off(), luce.zero_hash())
         let text = std.sys.Fs.read_text(calls) ?? ""
         assert tel_lines(text) == 1
         assert tel_valid_json(text)
-        assert text.contains("\"argv\":[\"run\",\"app.blood\",\"--\",\"<redacted>\"]")
+        assert text.contains("\"argv\":[\"run\",\"app.luce\",\"--\",\"<redacted>\"]")
         assert text.contains("\"<redacted>\"")
         assert !text.contains("super-secret-token")
     }

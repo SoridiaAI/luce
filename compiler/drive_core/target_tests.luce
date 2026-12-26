@@ -1,7 +1,7 @@
 /// Tests for `target.luce`: projection parity with `compiler/codegen/target_profile.luce` across
 /// all eighteen `TARGET_PROFILES` rows and both Linux musl environments, short-name/triple/Pack
 /// round-trips, negative parsing refusals, and platform-specific manifest native inputs.
-namespace blood.drive_core;
+namespace luce.drive_core;
 
 priv struct TargetSpecCase {
     target: Target,
@@ -614,28 +614,28 @@ test "cartesian arch-vendor-os-env matrix accepts only aliases of the twenty can
 test "pkg_native_link selects platform-specific manifest sections across targets and refuses invalid targets" {
     provide { std.sys.LuceOs } {
         let d = mem_files()
-        disk_replace(mut d, "repo/package.blood", std.bytes.of_str("Package {\n  name: \"cross\"\n  ffi: .Some { value: Ffi {\n    symbols: [\"cross_*\"]\n    common: Link { libs: [\"cbase\"] }\n    linux: Link { libs: [\"dl\", \"pthread\"] }\n    macos: Link { frameworks: [\"CoreFoundation\"] }\n    windows: Link { libs: [\"ws2_32\"] }\n  } }\n}\n"))?
-        disk_replace(mut d, "repo/main.blood", std.bytes.of_str("namespace cross;\nfn main() { () }\n"))?
+        disk_replace(mut d, "repo/package.luce", std.bytes.of_str("Package {\n  name: \"cross\"\n  ffi: .Some { value: Ffi {\n    symbols: [\"cross_*\"]\n    common: Link { libs: [\"cbase\"] }\n    linux: Link { libs: [\"dl\", \"pthread\"] }\n    macos: Link { frameworks: [\"CoreFoundation\"] }\n    windows: Link { libs: [\"ws2_32\"] }\n  } }\n}\n"))?
+        disk_replace(mut d, "repo/main.luce", std.bytes.of_str("namespace cross;\nfn main() { () }\n"))?
 
         for lin_target in ["linux-x64", "linux-arm64", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"] {
-            let spec = pkg_native_link(mut d, "repo", "main.blood", lin_target)?
+            let spec = pkg_native_link(mut d, "repo", "main.luce", lin_target)?
             assert spec.libs == ["cbase", "dl", "pthread"] && spec.frameworks.len() == 0
         }
         for mac_target in ["macos-arm64", "macos-x64", "aarch64-apple-darwin", "x86_64-apple-darwin", "arm64-apple-macosx15.0"] {
-            let spec = pkg_native_link(mut d, "repo", "main.blood", mac_target)?
+            let spec = pkg_native_link(mut d, "repo", "main.luce", mac_target)?
             assert spec.libs == ["cbase"] && spec.frameworks == ["CoreFoundation"]
         }
         for win_target in ["windows-x64", "windows-arm64", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"] {
-            let spec = pkg_native_link(mut d, "repo", "main.blood", win_target)?
+            let spec = pkg_native_link(mut d, "repo", "main.luce", win_target)?
             assert spec.libs == ["cbase", "ws2_32"] && spec.frameworks.len() == 0
         }
         for common_only in ["wasm32-unknown", "wasm32-wasi", "wasm32-unknown-unknown", "wasm32-wasip1", "ios-arm64", "ios-sim-arm64", "maccatalyst-arm64", "tvos-arm64", "visionos-arm64", "watchos-arm64", "android-arm64", "aarch64-unknown-linux-android28"] {
-            let spec = pkg_native_link(mut d, "repo", "main.blood", common_only)?
+            let spec = pkg_native_link(mut d, "repo", "main.luce", common_only)?
             assert spec.libs == ["cbase"] && spec.frameworks.len() == 0
         }
         for invalid in ["", "x86_64-linux-msvc", "aarch64-windows-gnu", "wasm64-unknown-unknown", "x86_64-apple-ios17.0-simulator", "arm64-apple-watchos10.0"] {
             let failed: bool = try {
-                let _ = pkg_native_link(mut d, "repo", "main.blood", invalid)?
+                let _ = pkg_native_link(mut d, "repo", "main.luce", invalid)?
                 false
             } catch {
                 WorkspaceFault.Malformed { at, .. } => at.contains("unrecognized target") && at.contains("supported:"),

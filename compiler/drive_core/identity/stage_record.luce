@@ -2,7 +2,7 @@
 /// `namespace luce.emit` so `drive_core` can read the running binary's stage record without
 /// depending on the `emit` batch; `compiler/emit/stage_ids.luce` adds the closure computation
 /// and LLVM rendering on top of it.
-namespace blood.emit;
+namespace luce.emit;
 
 /// Emitted LLVM global symbol holding the integrity-checked stage-id record (`@llvm.used`).
 pub const STAGE_RECORD_SYMBOL: str = "__b2_stage_ids_v1"
@@ -24,37 +24,37 @@ pub const STAGE_RECORD_IMAGE_DOMAIN: str = "b2.stage-ids.image.v1"
 /// `StageId`.
 @derive(Eq, Copy)
 pub struct StageCodeHashes {
-    sig: blood.Hash
-    check: blood.Hash
-    access: blood.Hash
-    body: blood.Hash
-    emit: blood.Hash
-    query: blood.Hash
-    lint: blood.Hash
+    sig: luce.Hash
+    check: luce.Hash
+    access: luce.Hash
+    body: luce.Hash
+    emit: luce.Hash
+    query: luce.Hash
+    lint: luce.Hash
 }
 
 /// Whether any digest is unset, which no sealed record may hold.
 pub fn StageCodeHashes.is_zero(h: StageCodeHashes) -> bool {
-    let z = blood.zero_hash()
+    let z = luce.zero_hash()
     h.sig.eq(z) || h.check.eq(z) || h.access.eq(z) || h.body.eq(z) || h.emit.eq(z) || h.query.eq(z) || h.lint.eq(z)
 }
 
 /// Convert five non-zero stage digests into certified per-stage `luce.drive_core.StageIds`; `query`
 /// travels in `BinaryIdentity.query` and `lint` in the record's image, never in the stage ids.
-pub fn StageCodeHashes.to_stage_ids(h: StageCodeHashes) -> blood.drive_core.StageIds fails { blood.drive_core.StageUnknown } {
-    if StageCodeHashes.is_zero(h) { fail blood.drive_core.StageUnknown {} }
-    let z = blood.zero_hash()
-    blood.drive_core.StageIds {
-        sig: blood.drive_core.StageId.per_stage(h.sig, z),
-        check: blood.drive_core.StageId.per_stage(h.check, z),
-        access: blood.drive_core.StageId.per_stage(h.access, z),
-        body: blood.drive_core.StageId.per_stage(h.body, z),
-        emit: blood.drive_core.StageId.per_stage(h.emit, z),
+pub fn StageCodeHashes.to_stage_ids(h: StageCodeHashes) -> luce.drive_core.StageIds fails { luce.drive_core.StageUnknown } {
+    if StageCodeHashes.is_zero(h) { fail luce.drive_core.StageUnknown {} }
+    let z = luce.zero_hash()
+    luce.drive_core.StageIds {
+        sig: luce.drive_core.StageId.per_stage(h.sig, z),
+        check: luce.drive_core.StageId.per_stage(h.check, z),
+        access: luce.drive_core.StageId.per_stage(h.access, z),
+        body: luce.drive_core.StageId.per_stage(h.body, z),
+        emit: luce.drive_core.StageId.per_stage(h.emit, z),
     }
 }
 
-priv fn sid_read_hash(bytes: [u8], off: u64) -> blood.Hash {
-    blood.Hash {
+priv fn sid_read_hash(bytes: [u8], off: u64) -> luce.Hash {
+    luce.Hash {
         a: std.bytes.load_u64_le(bytes, off), b: std.bytes.load_u64_le(bytes, off + 8),
         c: std.bytes.load_u64_le(bytes, off + 16), d: std.bytes.load_u64_le(bytes, off + 24),
     }
@@ -77,7 +77,7 @@ pub enum StageTarget {
 /// `STAGE_RECORD_IMAGE_DOMAIN` image (`luce.lint.lint_stage_id`).
 @derive(Eq, Copy)
 pub enum StageDigestRole {
-    Stage { slot: blood.drive_core.StageSlot }
+    Stage { slot: luce.drive_core.StageSlot }
     Query
     Lint
 }
@@ -91,11 +91,11 @@ pub struct StageDigestSpec {
 }
 
 pub const STAGE_RECORD_DIGESTS: [StageDigestSpec; 7] = [
-    StageDigestSpec { label: "sig",      role: StageDigestRole.Stage { slot: blood.drive_core.StageSlot.Sig },    target: StageTarget.Free },
-    StageDigestSpec { label: "check",    role: StageDigestRole.Stage { slot: blood.drive_core.StageSlot.Check },  target: StageTarget.Free },
-    StageDigestSpec { label: "access",   role: StageDigestRole.Stage { slot: blood.drive_core.StageSlot.Access }, target: StageTarget.Free },
-    StageDigestSpec { label: "body",     role: StageDigestRole.Stage { slot: blood.drive_core.StageSlot.Body },   target: StageTarget.Free },
-    StageDigestSpec { label: "emit",     role: StageDigestRole.Stage { slot: blood.drive_core.StageSlot.Emit },   target: StageTarget.Bound },
+    StageDigestSpec { label: "sig",      role: StageDigestRole.Stage { slot: luce.drive_core.StageSlot.Sig },    target: StageTarget.Free },
+    StageDigestSpec { label: "check",    role: StageDigestRole.Stage { slot: luce.drive_core.StageSlot.Check },  target: StageTarget.Free },
+    StageDigestSpec { label: "access",   role: StageDigestRole.Stage { slot: luce.drive_core.StageSlot.Access }, target: StageTarget.Free },
+    StageDigestSpec { label: "body",     role: StageDigestRole.Stage { slot: luce.drive_core.StageSlot.Body },   target: StageTarget.Free },
+    StageDigestSpec { label: "emit",     role: StageDigestRole.Stage { slot: luce.drive_core.StageSlot.Emit },   target: StageTarget.Bound },
     StageDigestSpec { label: "query",    role: StageDigestRole.Query,                                       target: StageTarget.Free },
     StageDigestSpec { label: "lint",     role: StageDigestRole.Lint,                                        target: StageTarget.Free },
 ]
@@ -111,17 +111,17 @@ pub fn stage_digest_offset(i: u64) -> u64 {
 }
 
 /// A hash as the 32 little-endian bytes a stage closure and the stage-id record hold.
-pub fn stage_put_hash(h: blood.Hash, mut out: buf<u8>) {
+pub fn stage_put_hash(h: luce.Hash, mut out: buf<u8>) {
     bind.put_le(mut out, h.a, 8); bind.put_le(mut out, h.b, 8)
     bind.put_le(mut out, h.c, 8); bind.put_le(mut out, h.d, 8)
 }
 
 priv fn sid_empty() -> StageCodeHashes {
-    let z = blood.zero_hash()
+    let z = luce.zero_hash()
     StageCodeHashes { sig: z, check: z, access: z, body: z, emit: z, query: z, lint: z }
 }
 
-priv fn sid_set(mut h: StageCodeHashes, role: StageDigestRole, digest: blood.Hash) {
+priv fn sid_set(mut h: StageCodeHashes, role: StageDigestRole, digest: luce.Hash) {
     match role {
         StageDigestRole.Query => { h.query = digest }
         StageDigestRole.Lint => { h.lint = digest }
@@ -135,7 +135,7 @@ priv fn sid_set(mut h: StageCodeHashes, role: StageDigestRole, digest: blood.Has
     }
 }
 
-priv fn sid_get(h: StageCodeHashes, role: StageDigestRole) -> blood.Hash {
+priv fn sid_get(h: StageCodeHashes, role: StageDigestRole) -> luce.Hash {
     match role {
         StageDigestRole.Query => h.query
         StageDigestRole.Lint => h.lint
@@ -156,7 +156,7 @@ pub fn pack_stage_ids_record(h: StageCodeHashes) -> Vec<u8> {
     for spec in STAGE_RECORD_DIGESTS {
         stage_put_hash(sid_get(h, spec.role), mut out.items)
     }
-    let mac = blood.digest(STAGE_RECORD_MAC_DOMAIN, out.view_of())
+    let mac = luce.digest(STAGE_RECORD_MAC_DOMAIN, out.view_of())
     stage_put_hash(mac, mut out.items)
     out
 }
@@ -173,7 +173,7 @@ priv fn extract_stage_code_hashes(bytes: [u8]) -> Option<StageCodeHashes> {
     for i in 0..limit {
         if bytes[i] != STAGE_RECORD_MAGIC[0] { continue }
         if !sid_magic_matches(bytes, i) { continue }
-        let want = blood.digest(STAGE_RECORD_MAC_DOMAIN, bytes[i..i + STAGE_RECORD_PAYLOAD])
+        let want = luce.digest(STAGE_RECORD_MAC_DOMAIN, bytes[i..i + STAGE_RECORD_PAYLOAD])
         if !want.eq(sid_read_hash(bytes, i + STAGE_RECORD_PAYLOAD)) { continue }
         let hs = sid_empty()
         for j in 0..STAGE_RECORD_DIGESTS.len() {

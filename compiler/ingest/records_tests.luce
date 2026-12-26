@@ -1,5 +1,5 @@
 /// Live record-key, form-meta, and private-twin identity tests relocated when retiring V1 store.
-namespace blood.ingest;
+namespace luce.ingest;
 
 /// A `Kind.Text` record for source text `text`.
 priv fn text_record(text: str) -> Record {
@@ -18,12 +18,12 @@ test "record_key reads a kept payload as a view, so a stored record hashes witho
 }
 
 @budget(max_heap_allocs: 0)
-priv fn record_key_view_zero_alloc(k: Kind, payload: [u8]) -> blood.Hash {
+priv fn record_key_view_zero_alloc(k: Kind, payload: [u8]) -> luce.Hash {
     record_key_view(k, payload)
 }
 
 test "record_key_view matches Blake3.derive_key across all kinds and boundaries with zero heap allocs" {
-    let all_kinds: Vec<Kind> = blood.codec.WireValues.wire_values()
+    let all_kinds: Vec<Kind> = luce.codec.WireValues.wire_values()
     assert all_kinds.len() == 19u64
     let max_len = 4096u64
     let buf: Vec<u8> = Vec.with_capacity<u8>(max_len)
@@ -32,7 +32,7 @@ test "record_key_view matches Blake3.derive_key across all kinds and boundaries 
     }
     let raw = buf.view_of()
     let sample = raw[0u64..17u64]
-    let seen: Set<blood.Hash> = Set.new()
+    let seen: Set<luce.Hash> = Set.new()
     let joined: Vec<u8> = Vec.with_capacity<u8>(max_len + 1u64)
     for k in all_kinds {
         let got = record_key_view_zero_alloc(k, sample)
@@ -40,11 +40,11 @@ test "record_key_view matches Blake3.derive_key across all kinds and boundaries 
         let ref_h = std.hash.Blake3.derive_key(RECORD_KEY_DOMAIN)
         ref_h.update(kb)
         ref_h.update(sample)
-        assert got.eq(blood.hash_from_bytes(ref_h.finish()))
+        assert got.eq(luce.hash_from_bytes(ref_h.finish()))
         joined.clear()
         joined.push(kind_byte(k))
         joined.push_bytes(sample)
-        assert got.eq(blood.hash_from_bytes(std.hash.blake3_derive_key(RECORD_KEY_DOMAIN, joined.view_of())))
+        assert got.eq(luce.hash_from_bytes(std.hash.blake3_derive_key(RECORD_KEY_DOMAIN, joined.view_of())))
         assert seen.insert(got)
     }
     assert seen.len() == all_kinds.len()
@@ -62,7 +62,7 @@ test "record_key_view matches Blake3.derive_key across all kinds and boundaries 
     let tk: [u8; 1] = [kind_byte(Kind.Text)]
     kh.update(tk)
     kh.update(sample)
-    assert !record_key_view_zero_alloc(Kind.Text, sample).eq(blood.hash_from_bytes(kh.finish()))
+    assert !record_key_view_zero_alloc(Kind.Text, sample).eq(luce.hash_from_bytes(kh.finish()))
     // Cover empty, 1-byte, BLAKE3 64-byte block, 1024-byte chunk, and 4096-byte 4-chunk boundaries (total = 1 + n).
     let lens: [u64; 13] = [0u64, 1u64, 62u64, 63u64, 64u64, 65u64, 1022u64, 1023u64, 1024u64, 1025u64, 2047u64, 2048u64, 4096u64]
     for n in lens {
@@ -71,7 +71,7 @@ test "record_key_view matches Blake3.derive_key across all kinds and boundaries 
         joined.clear()
         joined.push(kind_byte(Kind.SlotForm))
         joined.push_bytes(slice)
-        assert got.eq(blood.hash_from_bytes(std.hash.blake3_derive_key(RECORD_KEY_DOMAIN, joined.view_of())))
+        assert got.eq(luce.hash_from_bytes(std.hash.blake3_derive_key(RECORD_KEY_DOMAIN, joined.view_of())))
         let owned: Vec<u8> = Vec.with_capacity<u8>(n)
         owned.push_bytes(slice)
         assert got.eq(record_key(Kind.SlotForm, owned))
@@ -80,15 +80,15 @@ test "record_key_view matches Blake3.derive_key across all kinds and boundaries 
 
 test "form_meta_of_slot_form: open trait dot members are indexed and deduplicated" {
     let sf = SlotForm {
-        stem: blood.zero_hash(),
-        iface_stem: blood.zero_hash(),
+        stem: luce.zero_hash(),
+        iface_stem: luce.zero_hash(),
         canon: [0u8],
         uses: [],
         slots: [],
         open: [
-            blood.Open.DotCall { expr: 0, member: "pack" },
-            blood.Open.DotCall { expr: 1, member: "pack" },
-            blood.Open.DotCall { expr: 2, member: "unpack" },
+            luce.Open.DotCall { expr: 0, member: "pack" },
+            luce.Open.DotCall { expr: 1, member: "pack" },
+            luce.Open.DotCall { expr: 2, member: "unpack" },
         ],
     }
     let meta = form_meta_of_slot_form(sf)
@@ -99,7 +99,7 @@ test "form_meta_of_slot_form: open trait dot members are indexed and deduplicate
 
 test "identity twins: written private names beat a colliding local hash" {
     let src = "namespace one;\npriv fn left() -> bool { true }\npriv fn right() -> bool { true }\nfn caller_left() -> bool { left() }\nfn caller_right() -> bool { right() }\n"
-    let unit = SourceUnit { path: "src/one.blood", batch: "t", text: src }
+    let unit = SourceUnit { path: "src/one.luce", batch: "t", text: src }
     let cand = stage_projected(IngestDelta { ops: [DeltaOp.Upsert { unit }] }, CommitRule.WhenClean, 1)?
     assert cand.faults.len() == 0
     let rows: Map<str, Binding> = Map.new()
@@ -116,18 +116,18 @@ priv fn rec_test_binding(name: str, lo: u64, path: str) -> Binding {
     Binding {
         name: name.clone(),
         lineage: Lineage { hi: 0u64, lo },
-        form: blood.zero_hash(),
+        form: luce.zero_hash(),
         targets: [],
-        def: blood.zero_hash(),
-        text: Option<blood.Hash>.None,
+        def: luce.zero_hash(),
+        text: Option<luce.Hash>.None,
         path: path.clone(),
     }
 }
 
 test "canonical_moves keeps Remove->Set and rejects distinct duplicate Move.Set entries" {
-    let b1 = rec_test_binding("app.x", 1u64, "src/a.blood")
-    let b2 = rec_test_binding("app.x", 2u64, "src/b.blood")
-    let b_ok = rec_test_binding("app.ok", 3u64, "src/ok.blood")
+    let b1 = rec_test_binding("app.x", 1u64, "src/a.luce")
+    let b2 = rec_test_binding("app.x", 2u64, "src/b.luce")
+    let b_ok = rec_test_binding("app.ok", 3u64, "src/ok.luce")
 
     // Remove followed by Set succeeds with zero conflicts.
     let (m_rs, c_rs) = canonical_moves([Move.Remove { name: "app.ok" }, Move.Set { binding: b_ok.clone() }])
@@ -141,7 +141,7 @@ test "canonical_moves keeps Remove->Set and rejects distinct duplicate Move.Set 
         Move.Set { binding: b2.clone() },
     ])
     assert c_dup.len() == 1
-    assert c_dup[0] == MoveConflict { name: "app.x", first_path: "src/a.blood", second_path: "src/b.blood" }
+    assert c_dup[0] == MoveConflict { name: "app.x", first_path: "src/a.luce", second_path: "src/b.luce" }
     assert m_dup.len() == 1 && m_dup[0] is Move.Set { binding } && binding.name == "app.ok"
 
     // Identical Set entries collapse cleanly with zero conflicts.
@@ -164,7 +164,7 @@ priv fn assert_move_conflict_both(a: Binding, b: Binding) {
 test "canonical_moves compares full Binding fields in both orders" {
     let h1 = file_digest("1")
     let h2 = file_digest("2")
-    let base = rec_test_binding("app.x", 1u64, "src/a.blood")
+    let base = rec_test_binding("app.x", 1u64, "src/a.luce")
 
     // Differing text hash (Some vs Some, None vs Some) in both orders.
     let t1 = Binding { text: .Some(h1), ..base.clone() }
@@ -186,7 +186,7 @@ test "canonical_moves compares full Binding fields in both orders" {
     assert_move_conflict_both(base, Binding { form: h1, ..base.clone() })
     assert_move_conflict_both(base, Binding { def: h1, ..base.clone() })
     assert_move_conflict_both(base, Binding { realm: .Std, ..base.clone() })
-    assert_move_conflict_both(base, Binding { path: "src/b.blood", ..base.clone() })
+    assert_move_conflict_both(base, Binding { path: "src/b.luce", ..base.clone() })
     assert_move_conflict_both(base, Binding { targets: [Target.Follow { lineage: Lineage { hi: 0u64, lo: 5u64 } }], ..base.clone() })
 
     // Fully populated identical bindings collapse cleanly.
@@ -198,7 +198,7 @@ test "canonical_moves compares full Binding fields in both orders" {
         def: h1,
         text: .Some(h1),
         realm: .Compiler,
-        path: "src/a.blood",
+        path: "src/a.luce",
         facts: MoveFacts { tag: HEAD_IMPL_TAG, slot: .Some(Lineage { hi: 0u64, lo: 7u64 }) },
     }
     let (m_eq, c_eq) = canonical_moves([Move.Set { binding: rich.clone() }, Move.Set { binding: rich }])
@@ -206,15 +206,15 @@ test "canonical_moves compares full Binding fields in both orders" {
 }
 
 test "canonical_moves reports actual conflicting path for Set(A), Set(B), Set(A)" {
-    let a = rec_test_binding("app.x", 1u64, "src/a.blood")
-    let b = rec_test_binding("app.x", 2u64, "src/b.blood")
+    let a = rec_test_binding("app.x", 1u64, "src/a.luce")
+    let b = rec_test_binding("app.x", 2u64, "src/b.luce")
     let (m_aba, c_aba) = canonical_moves([
         Move.Set { binding: a.clone() },
         Move.Set { binding: b },
         Move.Set { binding: a },
     ])
     assert m_aba.len() == 0 && c_aba.len() == 1
-    assert c_aba[0] == MoveConflict { name: "app.x", first_path: "src/a.blood", second_path: "src/b.blood" }
+    assert c_aba[0] == MoveConflict { name: "app.x", first_path: "src/a.luce", second_path: "src/b.luce" }
 }
 
 /// Name of move `i` in the parity list: names over 16 bytes sharing their first 16, names at and
@@ -235,7 +235,7 @@ priv fn cm_parity_remove(i: u64) -> bool { (i + i / 7) % 3 == 0 }
 /// Move `i` in the parity list; a `Set` carries `i` in its lineage and a deterministic path.
 priv fn cm_parity_move(i: u64) -> Move {
     if cm_parity_remove(i) { return Move.Remove { name: cm_parity_name(i) } }
-    rec_set_move(cm_parity_name(i), i, "src/p${i % 7}.blood")
+    rec_set_move(cm_parity_name(i), i, "src/p${i % 7}.luce")
 }
 
 priv fn rec_set_move(name: str, lo: u64, path: str) -> Move {
@@ -286,10 +286,10 @@ test "canonical_moves_on: a pool sort matches serial moves and conflicts across 
     assert rems > 0 && sets > 0 && serial_c.len() > 0 && serial_m.len() + serial_c.len() < n
 }
 
-priv fn sf_test_form(move slots: Vec<blood.SlotUse>, move dots: Vec<StoredDot>, move open: Vec<blood.Open>) -> SlotForm {
+priv fn sf_test_form(move slots: Vec<luce.SlotUse>, move dots: Vec<StoredDot>, move open: Vec<luce.Open>) -> SlotForm {
     SlotForm {
-        stem: blood.zero_hash(),
-        iface_stem: blood.zero_hash(),
+        stem: luce.zero_hash(),
+        iface_stem: luce.zero_hash(),
         canon: [0u8],
         uses: [],
         slots,
@@ -310,12 +310,12 @@ priv fn sf_assert_dot_keys(got: Vec<u64>, want: Vec<u64>) {
 }
 
 test "form_meta_of_slot_form: deduplicates and preserves order across empty, 16, 17, and 96 entries" {
-    let iface_use = blood.SlotUse { iface: true, body: false, calls: false }
+    let iface_use = luce.SlotUse { iface: true, body: false, calls: false }
     let iface_bits = iface_use.pack_bits()
 
     // Empty dots and open keep existing slot uses untouched.
     let empty_dots: Vec<StoredDot> = []
-    let empty_open: Vec<blood.Open> = []
+    let empty_open: Vec<luce.Open> = []
     let empty_meta = form_meta_of_slot_form(sf_test_form([iface_use], move empty_dots, move empty_open))
     assert empty_meta.dots.len() == 0u64
     assert empty_meta.uses.len() == 1u64 && empty_meta.uses[0] == iface_bits
@@ -325,7 +325,7 @@ test "form_meta_of_slot_form: deduplicates and preserves order across empty, 16,
     for n in counts {
         let split = n / 2u64
         let dots: Vec<StoredDot> = []
-        let open: Vec<blood.Open> = []
+        let open: Vec<luce.Open> = []
         let want: Vec<u64> = []
         for i in 0u64..split {
             dots.push(sf_test_dot("m_${i}", 0u16))
@@ -338,23 +338,23 @@ test "form_meta_of_slot_form: deduplicates and preserves order across empty, 16,
         if split > 0u64 {
             dots.push(sf_test_dot("m_0", 99u16))
             dots.push(sf_test_dot("m_${split - 1u64}", 2u16))
-            open.push(blood.Open.DotCall { expr: 0u32, member: "m_0" })
-            open.push(blood.Open.DotCall { expr: 1u32, member: "m_${split - 1u64}" })
+            open.push(luce.Open.DotCall { expr: 0u32, member: "m_0" })
+            open.push(luce.Open.DotCall { expr: 1u32, member: "m_${split - 1u64}" })
         }
-        open.push(blood.Open.LetType { expr: 2u32 })
+        open.push(luce.Open.LetType { expr: 2u32 })
         for i in split..n {
-            open.push(blood.Open.DotCall { expr: i.to_u32(), member: "m_${i}" })
+            open.push(luce.Open.DotCall { expr: i.to_u32(), member: "m_${i}" })
             want.push(dir_member_key("m_${i}"))
             if i % 4u64 == 0u64 {
-                open.push(blood.Open.DotCall { expr: (i + 1000u64).to_u32(), member: "m_${i}" })
+                open.push(luce.Open.DotCall { expr: (i + 1000u64).to_u32(), member: "m_${i}" })
             }
             if split > 0u64 && i % 5u64 == 0u64 {
-                open.push(blood.Open.DotCall { expr: (i + 2000u64).to_u32(), member: "m_${i % split}" })
+                open.push(luce.Open.DotCall { expr: (i + 2000u64).to_u32(), member: "m_${i % split}" })
             }
         }
-        open.push(blood.Open.LetType { expr: 3u32 })
-        open.push(blood.Open.DotCall { expr: 4u32, member: "m_${n - 1u64}" })
-        let slots: Vec<blood.SlotUse> = [iface_use, blood.SlotUse.none(), blood.SlotUse.none(), blood.SlotUse.none()]
+        open.push(luce.Open.LetType { expr: 3u32 })
+        open.push(luce.Open.DotCall { expr: 4u32, member: "m_${n - 1u64}" })
+        let slots: Vec<luce.SlotUse> = [iface_use, luce.SlotUse.none(), luce.SlotUse.none(), luce.SlotUse.none()]
         let meta = form_meta_of_slot_form(sf_test_form(move slots, move dots, move open))
         sf_assert_dot_keys(meta.dots, want)
         if split > 0u64 {
@@ -367,11 +367,11 @@ test "form_meta_of_slot_form: deduplicates and preserves order across empty, 16,
 
     // 16 unique keys repeated 5 times (80 raw dots) plus overlapping open duplicates stay exact.
     let rep_dots: Vec<StoredDot> = []
-    let rep_open: Vec<blood.Open> = []
+    let rep_open: Vec<luce.Open> = []
     let rep_want: Vec<u64> = []
     for i in 0u64..16u64 {
         rep_want.push(dir_member_key("k_${i}"))
-        rep_open.push(blood.Open.DotCall { expr: i.to_u32(), member: "k_${i}" })
+        rep_open.push(luce.Open.DotCall { expr: i.to_u32(), member: "k_${i}" })
     }
     for r in 0u64..5u64 {
         for i in 0u64..16u64 {
@@ -379,35 +379,35 @@ test "form_meta_of_slot_form: deduplicates and preserves order across empty, 16,
             rep_dots.push(sf_test_dot("k_${i}", slot_idx))
         }
     }
-    let rep_meta = form_meta_of_slot_form(sf_test_form([blood.SlotUse.none(), blood.SlotUse.none()], move rep_dots, move rep_open))
+    let rep_meta = form_meta_of_slot_form(sf_test_form([luce.SlotUse.none(), luce.SlotUse.none()], move rep_dots, move rep_open))
     sf_assert_dot_keys(rep_meta.dots, rep_want)
     assert rep_meta.uses[0] == SLOT_DOT && rep_meta.uses[1] == SLOT_DOT
 
     // Promotion occurring mid-open (10 unique in dots, 10 new in open crossing 16 -> 17) with non-dot opens.
     let mid_dots: Vec<StoredDot> = []
-    let mid_open: Vec<blood.Open> = []
+    let mid_open: Vec<luce.Open> = []
     let mid_want: Vec<u64> = []
     for i in 0u64..10u64 {
         mid_dots.push(sf_test_dot("x_${i}", 0u16))
         mid_want.push(dir_member_key("x_${i}"))
     }
-    for i in 0u64..20u64 { mid_open.push(blood.Open.LetType { expr: i.to_u32() }) }
+    for i in 0u64..20u64 { mid_open.push(luce.Open.LetType { expr: i.to_u32() }) }
     for i in 10u64..16u64 {
-        mid_open.push(blood.Open.DotCall { expr: i.to_u32(), member: "x_${i}" })
+        mid_open.push(luce.Open.DotCall { expr: i.to_u32(), member: "x_${i}" })
         mid_want.push(dir_member_key("x_${i}"))
     }
     // Duplicates right at the 16-unique mark before promotion, then 17th promotes.
-    mid_open.push(blood.Open.DotCall { expr: 100u32, member: "x_0" })
-    mid_open.push(blood.Open.DotCall { expr: 101u32, member: "x_15" })
+    mid_open.push(luce.Open.DotCall { expr: 100u32, member: "x_0" })
+    mid_open.push(luce.Open.DotCall { expr: 101u32, member: "x_15" })
     for i in 16u64..20u64 {
-        mid_open.push(blood.Open.DotCall { expr: i.to_u32(), member: "x_${i}" })
+        mid_open.push(luce.Open.DotCall { expr: i.to_u32(), member: "x_${i}" })
         mid_want.push(dir_member_key("x_${i}"))
     }
     // Duplicates after promotion hitting keys from both dots and open (including 16th and 17th).
-    mid_open.push(blood.Open.DotCall { expr: 200u32, member: "x_15" })
-    mid_open.push(blood.Open.DotCall { expr: 201u32, member: "x_16" })
-    mid_open.push(blood.Open.DotCall { expr: 202u32, member: "x_5" })
-    let mid_meta = form_meta_of_slot_form(sf_test_form([blood.SlotUse.none()], move mid_dots, move mid_open))
+    mid_open.push(luce.Open.DotCall { expr: 200u32, member: "x_15" })
+    mid_open.push(luce.Open.DotCall { expr: 201u32, member: "x_16" })
+    mid_open.push(luce.Open.DotCall { expr: 202u32, member: "x_5" })
+    let mid_meta = form_meta_of_slot_form(sf_test_form([luce.SlotUse.none()], move mid_dots, move mid_open))
     sf_assert_dot_keys(mid_meta.dots, mid_want)
 
     // All-dots > 64 with reverse-order duplicates and empty open.
@@ -420,28 +420,28 @@ test "form_meta_of_slot_form: deduplicates and preserves order across empty, 16,
     for i in 0u64..80u64 {
         all_dots.push(sf_test_dot("d_${79u64 - i}", 0u16))
     }
-    let no_slots: Vec<blood.SlotUse> = []
-    let no_open: Vec<blood.Open> = []
+    let no_slots: Vec<luce.SlotUse> = []
+    let no_open: Vec<luce.Open> = []
     sf_assert_dot_keys(form_meta_of_slot_form(sf_test_form(move no_slots, move all_dots, move no_open)).dots, all_dots_want)
 
     // All-open > 64 with reverse-order duplicates and empty dots.
-    let all_open: Vec<blood.Open> = []
+    let all_open: Vec<luce.Open> = []
     let all_open_want: Vec<u64> = []
     for i in 0u64..80u64 {
-        all_open.push(blood.Open.DotCall { expr: i.to_u32(), member: "o_${i}" })
+        all_open.push(luce.Open.DotCall { expr: i.to_u32(), member: "o_${i}" })
         all_open_want.push(dir_member_key("o_${i}"))
     }
     for i in 0u64..80u64 {
-        all_open.push(blood.Open.DotCall { expr: (80u64 + i).to_u32(), member: "o_${79u64 - i}" })
+        all_open.push(luce.Open.DotCall { expr: (80u64 + i).to_u32(), member: "o_${79u64 - i}" })
     }
-    let no_slots2: Vec<blood.SlotUse> = []
+    let no_slots2: Vec<luce.SlotUse> = []
     let no_dots: Vec<StoredDot> = []
     sf_assert_dot_keys(form_meta_of_slot_form(sf_test_form(move no_slots2, move no_dots, move all_open)).dots, all_open_want)
 }
 
 priv fn roundtrip_binding(b: Binding) -> Binding fails { std.Malformed } {
-    let raw = blood.codec.pack(b)
-    blood.codec.unpack_bytes(raw.view_of())?
+    let raw = luce.codec.pack(b)
+    luce.codec.unpack_bytes(raw.view_of())?
 }
 
 test "MoveFacts stores canonical owner tags and matches across bind.Pack round-trips" {
@@ -457,7 +457,7 @@ test "MoveFacts stores canonical owner tags and matches across bind.Pack round-t
 
     // Non-canonical literals compare equal to their packed owner-tag form in `binding_eq`
     // and collapse in `canonical_moves`, while distinct owner categories and slots still conflict.
-    let base = rec_test_binding("app.x", 1, "src/a.blood")
+    let base = rec_test_binding("app.x", 1, "src/a.luce")
     let raw_plain = Binding { facts: MoveFacts { tag: 5, slot: .None }, ..base.clone() }
     let packed_plain = roundtrip_binding(raw_plain)?
     assert packed_plain.facts.tag == 0
@@ -495,7 +495,7 @@ test "MoveFacts stores canonical owner tags and matches across bind.Pack round-t
     let src_b = "pub trait Flag { fn count(x: Self) -> u64 }\npub struct Row { pub n: u64 }\n"
     let src_c = "impl Flag for Row { fn count(x: Self) -> u64 { x.n } }\n"
     let src = "${src_a}${src_b}${src_c}"
-    let cand = stage_projected(sv3_upsert_delta([sv3_unit("src/a.blood", src)]), .WhenClean, 1)?
+    let cand = stage_projected(sv3_upsert_delta([sv3_unit("src/a.luce", src)]), .WhenClean, 1)?
     assert cand.faults.len() == 0
     let fn_b = sv3_binding(cand, "p.f")?
     assert fn_b.facts.tag == 0

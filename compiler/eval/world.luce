@@ -1,17 +1,17 @@
 /// The eval world's per-member doc text, and its definition-relative reference resolution.
-namespace blood.eval
+namespace luce.eval
 
 @derive(std.Eq, bind.Pack)
 pub enum DocMember { Field { variant: Option<str>, name: str }, Variant { name: str }, Op { name: str } }
 @derive(bind.Pack)
 pub struct MemberDoc { pub member: DocMember, pub text: str }
 
-priv fn world_member_doc(w: World, owner: blood.Hash, member: DocMember) -> str {
+priv fn world_member_doc(w: World, owner: luce.Hash, member: DocMember) -> str {
     let .Some(mi) = w.member_docs.index_of_opt(owner) else { return "" }
     for d in w.member_docs.values[mi] { if d.member == member { break d.text.clone() } } else { "" }
 }
 
-priv fn world_ref(d: blood.Def, owner: blood.Hash, rf: std.meta.Def) -> blood.Hash fails { Gap } {
+priv fn world_ref(d: luce.Def, owner: luce.Hash, rf: std.meta.Def) -> luce.Hash fails { Gap } {
     if rf.id >= d.refs.len() { fail Gap { what: "reference index outside definition" } }
     match d.refs[rf.id] {
         .SelfRef => owner
@@ -22,7 +22,7 @@ priv fn world_ref(d: blood.Def, owner: blood.Hash, rf: std.meta.Def) -> blood.Ha
         .Member(index) => {
             let group = d.group ?? fail Gap { what: "sibling reference outside group" }
             if index >= group.count { fail Gap { what: "sibling index outside group" } }
-            blood.member_hash(group.group_hash, index.to_u64())
+            luce.member_hash(group.group_hash, index.to_u64())
         }
         .Open => fail Gap { what: "unresolved open reference in eval" }
     }
@@ -30,30 +30,30 @@ priv fn world_ref(d: blood.Def, owner: blood.Hash, rf: std.meta.Def) -> blood.Ha
 
 // Shared structural derivation helpers.
 
-priv fn world_ensure_slot(mut slots: Vec<blood.Slot>, target: blood.Hash) -> u16 fails { Gap } {
+priv fn world_ensure_slot(mut slots: Vec<luce.Slot>, target: luce.Hash) -> u16 fails { Gap } {
     let slot = for k in 0..slots.len() { if slots[k].target == target { break k } } else { slots.len() }
-    if !blood.slot_rows_ok(slot + 1) { fail Gap { what: "too many dependency slots" } }
-    if slot == slots.len() { slots.push(blood.Slot { target, iface: false, body: false, calls: false }) }
+    if !luce.slot_rows_ok(slot + 1) { fail Gap { what: "too many dependency slots" } }
+    if slot == slots.len() { slots.push(luce.Slot { target, iface: false, body: false, calls: false }) }
     slot.to_u16()
 }
 
 /// Indexes each slot target's earliest in-range slot, matching `world_ensure_slot`'s
 /// first-slot precedence so duplicate-target slots never shadow an earlier entry.
-priv fn world_slot_index(slots: Vec<blood.Slot>) -> Map<blood.Hash, u16> {
-    let idx: Map<blood.Hash, u16> = Map.new()
+priv fn world_slot_index(slots: Vec<luce.Slot>) -> Map<luce.Hash, u16> {
+    let idx: Map<luce.Hash, u16> = Map.new()
     for k in 0..slots.len() {
-        if !blood.slot_rows_ok(k + 1) { break }
+        if !luce.slot_rows_ok(k + 1) { break }
         let _ = idx.ensure(slots[k].target, k.to_u16())
     }
     idx
 }
 
-priv fn world_ensure_slot_indexed(mut slots: Vec<blood.Slot>, mut idx: Map<blood.Hash, u16>, target: blood.Hash) -> u16 fails { Gap } {
+priv fn world_ensure_slot_indexed(mut slots: Vec<luce.Slot>, mut idx: Map<luce.Hash, u16>, target: luce.Hash) -> u16 fails { Gap } {
     if idx.get_cloned(target) is .Some(slot) { return slot }
     let slot = slots.len()
-    if !blood.slot_rows_ok(slot + 1) { fail Gap { what: "too many dependency slots" } }
+    if !luce.slot_rows_ok(slot + 1) { fail Gap { what: "too many dependency slots" } }
     let out = slot.to_u16()
-    slots.push(blood.Slot { target, iface: false, body: false, calls: false })
+    slots.push(luce.Slot { target, iface: false, body: false, calls: false })
     idx.insert(target, out)
     out
 }
@@ -62,7 +62,7 @@ priv fn world_mark_ref_use(r: std.meta.Def, mut used: Vec<bool>) {
     if r.id < used.len() { used[r.id] = true }
 }
 
-priv fn world_def_idx(w: World, h: blood.Hash) -> u64 fails { Gap } {
+priv fn world_def_idx(w: World, h: luce.Hash) -> u64 fails { Gap } {
     if w.defs.index_of_opt(h) is .Some(i) { return i }
     if w.gaps.index_of_opt(h) is .Some(gi) && w.gaps.values[gi] != "" {
         fail Gap { what: "definition unavailable: ${hash_hex(h)}: ${w.gaps.values[gi]}" }
@@ -70,9 +70,9 @@ priv fn world_def_idx(w: World, h: blood.Hash) -> u64 fails { Gap } {
     fail Gap { what: "definition unavailable: ${hash_hex(h)}" }
 }
 
-priv fn world_def(w: World, h: blood.Hash) -> blood.Def fails { Gap } { w.defs.values[world_def_idx(w, h)?].clone() }
+priv fn world_def(w: World, h: luce.Hash) -> luce.Def fails { Gap } { w.defs.values[world_def_idx(w, h)?].clone() }
 
-priv fn eval_alias(w: World, h: blood.Hash) -> str fails { NotFound } {
+priv fn eval_alias(w: World, h: luce.Hash) -> str fails { NotFound } {
     let ni = w.names.by_hash.index_of_opt(h) ?? fail NotFound {}
     let paths = w.names.by_hash.values[ni]
     if paths.len() == 0 { fail NotFound {} }
@@ -81,7 +81,7 @@ priv fn eval_alias(w: World, h: blood.Hash) -> str fails { NotFound } {
     paths[best_i].clone()
 }
 
-priv fn drv_name(w: World, h: blood.Hash) -> str {
+priv fn drv_name(w: World, h: luce.Hash) -> str {
     eval_alias(w, h) ?? {
         let hex = hash_hex(h)
         "#${hex[0..12]}"
@@ -94,23 +94,23 @@ priv fn drv_label(owner: str, part: str) -> str {
     let label = owner[start..owner.len()].clone()
     label.push("__")
     label.push(part)
-    if blood.derive_out_ident_ok(label) { label } else { "" }
+    if luce.derive_out_ident_ok(label) { label } else { "" }
 }
 
-priv fn derived_label(w: World, h: blood.Hash, part: str) -> str { drv_label(drv_name(w, h), part) }
-priv fn drv_decoded(bytes: Vec<u8>) -> blood.Def fails { Gap } {
-    try { blood.codec.decode(bytes.view_of())? } catch {
-        blood.codec.Unsupported { what } => fail Gap { what: "decode derived: $what" }
+priv fn derived_label(w: World, h: luce.Hash, part: str) -> str { drv_label(drv_name(w, h), part) }
+priv fn drv_decoded(bytes: Vec<u8>) -> luce.Def fails { Gap } {
+    try { luce.codec.decode(bytes.view_of())? } catch {
+        luce.codec.Unsupported { what } => fail Gap { what: "decode derived: $what" }
         Malformed { at } => fail Gap { what: "decode derived: malformed at $at" }
     }
 }
 
 /// Refined type rule as pure predicate `fn(v: base) -> bool`, hash `derived_def_hash_str(refined, "refine", "rule")`.
-priv fn rule_fn(w: World, refined: blood.Hash) -> Derived fails { Gap } {
+priv fn rule_fn(w: World, refined: luce.Hash) -> Derived fails { Gap } {
     let d = world_def(w, refined)?
     let .Refined { base, rule, .. } = d.kind else { fail Gap { what: "rule_fn requires a refined type" } }
     let orig_refs_len = d.refs.len()
-    let member_targets: Vec<Option<blood.Hash>> = Vec.with_capacity(orig_refs_len)
+    let member_targets: Vec<Option<luce.Hash>> = Vec.with_capacity(orig_refs_len)
     let has_member_ref = false
     for k in 0..orig_refs_len {
         if d.refs[k] is .Member {
@@ -123,14 +123,14 @@ priv fn rule_fn(w: World, refined: blood.Hash) -> Derived fails { Gap } {
     let out = d
     let bool_ty = std.meta.Ty { id: out.types.len() }
     out.types.push(.Bool)
-    out.kind = .Fn(blood.DefFn {
+    out.kind = .Fn(luce.DefFn {
         type_params: [], budget: .None, todo: .None,
-        params: [blood.Param { binder: .View(base), attrs: [] }],
+        params: [luce.Param { binder: .View(base), attrs: [] }],
         ret: bool_ty, from_clause: std.meta.FromClause { rows: [] },
         errors: [], services: [], pre: [], post: [], body: rule,
         overflow: .Default, always_inline: false
     })
-    let local0 = blood.codec.expr_local_name(0)
+    let local0 = luce.codec.expr_local_name(0)
     for expr in mut out.exprs {
         if expr is .Local(name) && name == local0 { expr = .Param(0) }
     }
@@ -150,7 +150,7 @@ priv fn rule_fn(w: World, refined: blood.Hash) -> Derived fails { Gap } {
             match node {
                 .Def { target, .. } => world_mark_ref_use(target, mut used_other)
                 .Call { callee, has_member, member, .. } => {
-                    if has_member && blood.builtin_self_member(member) && callee.id < orig_refs_len && out.refs[callee.id] is .SelfRef {
+                    if has_member && luce.builtin_self_member(member) && callee.id < orig_refs_len && out.refs[callee.id] is .SelfRef {
                         used_builtin[callee.id] = true
                     } else {
                         world_mark_ref_use(callee, mut used_other)
@@ -216,7 +216,7 @@ priv fn rule_fn(w: World, refined: blood.Hash) -> Derived fails { Gap } {
             for expr in move old_exprs {
                 match move expr {
                     .Call { callee, type_args, has_member, member, args } => {
-                        if has_member && blood.builtin_self_member(member) && callee.id < orig_refs_len && used_other[callee.id] && out.refs[callee.id] is .SelfRef {
+                        if has_member && luce.builtin_self_member(member) && callee.id < orig_refs_len && used_other[callee.id] && out.refs[callee.id] is .SelfRef {
                             rebuilt.push(.Call { callee: std.meta.Def { id: builtin_row }, type_args, has_member, member, args })
                         } else {
                             rebuilt.push(.Call { callee, type_args, has_member, member, args })
@@ -249,27 +249,27 @@ priv fn rule_fn(w: World, refined: blood.Hash) -> Derived fails { Gap } {
     Derived { kind: .Rule, hash: derived_def_hash_str(refined, "refine", "rule"), def: drv_decoded(bytes)?, bytes, names: names_rule(w, refined, derived_label(w, refined, "rule"))? }
 }
 
-pub fn derived_def_hash_str(parent: blood.Hash, purpose: str, name: str) -> blood.Hash {
+pub fn derived_def_hash_str(parent: luce.Hash, purpose: str, name: str) -> luce.Hash {
     let key = std.bytes.of_str(name)
-    blood.derived_def_hash(parent, purpose, key.view_of())
+    luce.derived_def_hash(parent, purpose, key.view_of())
 }
 
-pub fn hash_hex(h: blood.Hash) -> str { blood.Hash.hex(h) }
+pub fn hash_hex(h: luce.Hash) -> str { luce.Hash.hex(h) }
 
 /// Sort digests in canonical bytewise order (matches lowercase `hash_hex` order with zero string allocs).
-pub fn sort_hashes_canon(hs: [blood.Hash]) -> Vec<blood.Hash> {
+pub fn sort_hashes_canon(hs: [luce.Hash]) -> Vec<luce.Hash> {
     let sorted = hs.to_vec()
     sorted.sort_unstable_by { a, b =>
-        if blood.hash_before(a, b) { .Less }
+        if luce.hash_before(a, b) { .Less }
         else if a.eq(b) { .Equal }
         else { .Greater }
     }
     sorted
 }
 
-pub fn encoded(d: blood.Def) -> Vec<u8> fails { Gap } {
-    try { blood.codec.encode(d)? } catch {
-        blood.codec.Unsupported { what } => fail Gap { what: "encode: $what" }
+pub fn encoded(d: luce.Def) -> Vec<u8> fails { Gap } {
+    try { luce.codec.encode(d)? } catch {
+        luce.codec.Unsupported { what } => fail Gap { what: "encode: $what" }
         Malformed { at } => fail Gap { what: "encode: malformed at $at" }
     }
 }

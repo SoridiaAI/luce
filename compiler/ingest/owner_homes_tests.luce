@@ -1,12 +1,12 @@
 /// Regression tests for `compiler/ingest/stage_v3/owner_homes.luce`: lazy
 /// `EntryLineageIndex` lookup in `sv3_find_parent_key` and indexed topological
 /// resolution of same-depth `Detached` strata in `sv3_refresh_priv_file_only`.
-namespace blood.ingest;
+namespace luce.ingest;
 
 priv fn oh_lin(lo: u64) -> Lineage { Lineage { hi: 0x4F48u64, lo } }
 
-priv fn oh_pkgs() -> Vec<blood.PkgMeta> {
-    [blood.PkgMeta { id: blood.PackageId.of_root("app"), trust: .User, allow_ffi: false, root: "app", entry: "" }]
+priv fn oh_pkgs() -> Vec<luce.PkgMeta> {
+    [luce.PkgMeta { id: luce.PackageId.of_root("app"), trust: .User, allow_ffi: false, root: "app", entry: "" }]
 }
 
 priv fn oh_pub_key(ns: str, name: str) -> BindKey {
@@ -17,7 +17,7 @@ priv fn oh_priv_key(path: str, ns: str, name: str) -> BindKey {
     BindKey.Item { scope: VisScope.Private { unit_path: path.clone() }, ns: ns.clone(), name: name.clone() }
 }
 
-priv fn oh_seed_pub_owner(mut ix: NameIndex, pkgs: Vec<blood.PkgMeta>, path: str, ns: str, name: str, lin: Lineage) {
+priv fn oh_seed_pub_owner(mut ix: NameIndex, pkgs: Vec<luce.PkgMeta>, path: str, ns: str, name: str, lin: Lineage) {
     let origin = sv3_origin(path)
     let pkg = pkg_id_of_path(pkgs, path)
     let trust = sv3_owner_trust(pkgs, path)
@@ -25,7 +25,7 @@ priv fn oh_seed_pub_owner(mut ix: NameIndex, pkgs: Vec<blood.PkgMeta>, path: str
     let _ = ix.type_owners.insert(lin)
 }
 
-priv fn oh_seed_priv(mut ix: NameIndex, pkgs: Vec<blood.PkgMeta>, path: str, ns: str, name: str, lin: Lineage, file_only: bool) {
+priv fn oh_seed_priv(mut ix: NameIndex, pkgs: Vec<luce.PkgMeta>, path: str, ns: str, name: str, lin: Lineage, file_only: bool) {
     let pkg = pkg_id_of_path(pkgs, path)
     let trust = sv3_owner_trust(pkgs, path)
     let k = oh_priv_key(path, ns, name)
@@ -35,7 +35,7 @@ priv fn oh_seed_priv(mut ix: NameIndex, pkgs: Vec<blood.PkgMeta>, path: str, ns:
 
 priv fn oh_seed_detached(
     mut ix: NameIndex,
-    pkgs: Vec<blood.PkgMeta>,
+    pkgs: Vec<luce.PkgMeta>,
     path: str,
     ns: str,
     name: str,
@@ -57,7 +57,7 @@ priv fn oh_seed_detached(
 }
 
 /// Reference bounded full-scan implementation matching the unindexed fixed-point contract.
-priv fn oh_refresh_priv_file_only_ref(mut ix: NameIndex, pkgs: Vec<blood.PkgMeta>, mut flipped: Set<BindKey>) {
+priv fn oh_refresh_priv_file_only_ref(mut ix: NameIndex, pkgs: Vec<luce.PkgMeta>, mut flipped: Set<BindKey>) {
     let n = ix.priv_fold_lex.len()
     let m = ix.priv_fold_deps.len()
     if n == 0 && m == 0 { return }
@@ -117,7 +117,7 @@ priv fn oh_refresh_priv_file_only_ref(mut ix: NameIndex, pkgs: Vec<blood.PkgMeta
     }
 }
 
-priv fn oh_assert_refresh_parity(base: NameIndex, pkgs: Vec<blood.PkgMeta>, seed_flipped: Set<BindKey>) -> (NameIndex, Set<BindKey>) needs { std.test.Asserts } {
+priv fn oh_assert_refresh_parity(base: NameIndex, pkgs: Vec<luce.PkgMeta>, seed_flipped: Set<BindKey>) -> (NameIndex, Set<BindKey>) needs { std.test.Asserts } {
     let got_ix = base.clone()
     let ref_ix = base.clone()
     let got_fl = seed_flipped.clone()
@@ -138,7 +138,7 @@ priv fn oh_assert_refresh_parity(base: NameIndex, pkgs: Vec<blood.PkgMeta>, seed
 }
 
 test "owner_homes: sv3_find_parent_key lazy index thresholds, overrides, and first-wins parity" {
-    let path = "app/src/p.blood"
+    let path = "app/src/p.luce"
     let empty = NameIndex.empty()
     let parent_keys: Map<Lineage, BindKey> = Map.new()
     let ei_empty = EntryLineageIndex {}
@@ -195,7 +195,7 @@ test "owner_homes: sv3_find_parent_key lazy index thresholds, overrides, and fir
 
 test "owner_homes: sv3_refresh_priv_file_only reverse detached chains across threshold boundaries" {
     let pkgs = oh_pkgs()
-    let path = "app/src/c.blood"
+    let path = "app/src/c.luce"
     let sizes: Vec<u64> = [0u64, 1u64, 15u64, 16u64, 17u64, 18u64, 48u64]
     for sz in sizes {
         // Propagate false -> true along a reverse-ordered chain (0 depends on 1 ... sz-1 depends on ext).
@@ -236,7 +236,7 @@ test "owner_homes: sv3_refresh_priv_file_only reverse detached chains across thr
 
 test "owner_homes: sv3_refresh_priv_file_only alternating bits, converged fast path, and none-parent fast path" {
     let pkgs = oh_pkgs()
-    let path = "app/src/alt.blood"
+    let path = "app/src/alt.luce"
     let n: u64 = 33u64
     let ix = NameIndex.empty()
     oh_seed_pub_owner(mut ix, pkgs, path, "a", "Box", oh_lin(1u64))
@@ -279,8 +279,8 @@ test "owner_homes: sv3_refresh_priv_file_only alternating bits, converged fast p
 
 test "owner_homes: sv3_refresh_priv_file_only mixed acyclic, cycles, self-loop, foreign owner, and mirror" {
     let pkgs = oh_pkgs()
-    let path = "app/src/mix.blood"
-    let other = "app/src/other.blood"
+    let path = "app/src/mix.luce"
+    let other = "app/src/other.luce"
     let ix = NameIndex.empty()
     oh_seed_pub_owner(mut ix, pkgs, path, "a", "Box", oh_lin(1u64))
     let ext_true = oh_priv_key(path, "a", "Ext")
@@ -342,8 +342,8 @@ test "owner_homes: sv3_refresh_priv_file_only mixed acyclic, cycles, self-loop, 
 
 test "owner_homes: sv3_refresh_priv_file_only depth-0 root-namespace row falls back accurately" {
     let pkgs = oh_pkgs()
-    let owner_path = "app/src/root.blood"
-    let use_path = "app/src/use.blood"
+    let owner_path = "app/src/root.luce"
+    let use_path = "app/src/use.luce"
     let ix = NameIndex.empty()
     let ext_true = oh_priv_key(use_path, "ext.Ns", "Parent")
     oh_seed_priv(mut ix, pkgs, use_path, "ext.Ns", "Parent", oh_lin(1u64), true)

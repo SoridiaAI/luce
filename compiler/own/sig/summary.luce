@@ -1,13 +1,13 @@
-namespace blood.own;
+namespace luce.own;
 
 /// The `needs` slot this body takes `std.mem.Arena` at, when it does: the slot a loan on the
 /// caller's arena is published under (`OriginSource.ScopedService`), so a caller can map it to its
 /// own `provide { Arena }` block or forward it as its own slot.
-priv fn sg_arena_slot(env: blood.Sigs, needs: Vec<blood.SlotPath>) -> Option<u16> {
+priv fn sg_arena_slot(env: luce.Sigs, needs: Vec<luce.SlotPath>) -> Option<u16> {
     for i: u64 in 0..needs.len() {
-        if blood.row_from(env, std.u32.MAX, needs[i]) is Option.Some { value: row } && row.to_u64() < env.sig_count() {
+        if luce.row_from(env, std.u32.MAX, needs[i]) is Option.Some { value: row } && row.to_u64() < env.sig_count() {
             let sig = env.sig_view(row.to_u64())
-            if sig.node is blood.SigNode.Service { origin } && origin == STD_MEM_ARENA_ORIGIN { return Option.Some { value: i.to_u16() } }
+            if sig.node is luce.SigNode.Service { origin } && origin == STD_MEM_ARENA_ORIGIN { return Option.Some { value: i.to_u16() } }
         }
     }
     Option.None
@@ -17,15 +17,15 @@ priv fn sg_arena_slot(env: blood.Sigs, needs: Vec<blood.SlotPath>) -> Option<u16
 /// and not reached through a handle the parameter already holds), so `sg_sources` preserves
 /// same-parameter sibling-field borrows (e.g. `h.v = h.data[0..4]` and `h.vv = id(h.v)`) in
 /// `sig.escapes`.
-priv fn sg_is_self_storage(domains: BodyDomains, role: LoanRole, src: blood.OriginSource, slot_addr: bool) -> bool {
-    !(role is LoanRole.Entry) && src is blood.OriginSource.Storage { input, steps } && !sg_param_held(domains, input, steps, slot_addr)
+priv fn sg_is_self_storage(domains: BodyDomains, role: LoanRole, src: luce.OriginSource, slot_addr: bool) -> bool {
+    !(role is LoanRole.Entry) && src is luce.OriginSource.Storage { input, steps } && !sg_param_held(domains, input, steps, slot_addr)
 }
 
 /// Whether `li` is a `move` parameter's entry loan on a `Storage` slot behind a handle (e.g.
 /// `s[]` of `move s: [T]`). `flow_seed_entry_loans` mints it `Mut` for opaque aliasing inside the
 /// body, while callers still treat it as `Held` (and not `Mut`) so ref-free instantiations such
 /// as `T = Vec<u64>` do not inherit the slice's borrow on `.clone()`.
-priv fn moved_held_entry(g: blood.cfg.Cfg, domains: BodyDomains, loans: LoanTable, li: u64) -> bool {
+priv fn moved_held_entry(g: luce.cfg.Cfg, domains: BodyDomains, loans: LoanTable, li: u64) -> bool {
     if !(loans.metas[li].kind is .Mut) || !flow_entry_move_formal(g, domains, loans, li) { return false }
     let lender = loans.lender_pool[loans.metas[li].lender_off.to_u64()]
     path_handle(domains, lender) == .Storage && flow_behind_handle(domains, lender)
@@ -36,13 +36,13 @@ priv fn moved_held_entry(g: blood.cfg.Cfg, domains: BodyDomains, loans: LoanTabl
 /// its parameter kept; `Arena` is the caller's arena, published as `arena`'s service slot; every
 /// other source is a local lender J4 refuses at the exit.
 priv fn sg_sources(
-    g: blood.cfg.Cfg, domains: BodyDomains, flow: FlowResult, words: Vec<u64>, into: Option<OwnPathId>,
-    arena: Option<u16>, mut srcs: Vec<blood.OriginSource>, mut kept: Vec<bool>, mut is_mut: bool,
+    g: luce.cfg.Cfg, domains: BodyDomains, flow: FlowResult, words: Vec<u64>, into: Option<OwnPathId>,
+    arena: Option<u16>, mut srcs: Vec<luce.OriginSource>, mut kept: Vec<bool>, mut is_mut: bool,
 ) {
     let pc = g.header.param_count.to_u64()
     let skip_param: Option<u64> = match into {
-        .Some(path) => match domains.tree.paths[blood.Ordinal.index(path)].root {
-            blood.cfg.Root.Local { local } => .Some(blood.Ordinal.index(local))
+        .Some(path) => match domains.tree.paths[luce.Ordinal.index(path)].root {
+            luce.cfg.Root.Local { local } => .Some(luce.Ordinal.index(local))
             _ => .None
         }
         .None => .None
@@ -62,7 +62,7 @@ priv fn sg_sources(
                     let callable_read = check_callable_place_marker(g, domains, flow.loans, li)
                     let moved_held = moved_held_entry(g, domains, flow.loans, li)
                     let src = match origin.param() {
-                        .Some(p) => if own_entry_held(g, domains, flow.loans, li) || callable_read || moved_held { blood.OriginSource.Held { input: p.input, steps: p.steps.clone() } } else { sg_param_source(domains, meta.kind, p.input, p.steps, slot_addr) }
+                        .Some(p) => if own_entry_held(g, domains, flow.loans, li) || callable_read || moved_held { luce.OriginSource.Held { input: p.input, steps: p.steps.clone() } } else { sg_param_source(domains, meta.kind, p.input, p.steps, slot_addr) }
                         Option.None => origin.clone()
                     }
                     let same = origin.input() is Option.Some { value: input } && skip_param is Option.Some { value: sp } && sp == input.to_u64()
@@ -70,7 +70,7 @@ priv fn sg_sources(
                     // handle reaches another slot of the same formal, the caller must transfer
                     // it there too: replacing the source field cannot end the copied loan.
                     let moved_entry = same && meta.role is LoanRole.Entry && into is .Some(path)
-                        && src.param() is .Some(p) && !sg_steps_eq(p.steps, domains.tree.paths[blood.Ordinal.index(path)].steps)
+                        && src.param() is .Some(p) && !sg_steps_eq(p.steps, domains.tree.paths[luce.Ordinal.index(path)].steps)
                         && (src is .Held { .. } || sg_param_held(domains, p.input, p.steps, slot_addr))
                     if !same || moved_entry || sg_is_self_storage(domains, meta.role, src, slot_addr) {
                         sg_note_source(mut srcs, src)
@@ -81,26 +81,26 @@ priv fn sg_sources(
                 // the block it opened (or forwards it again). A body that opened a `provide { Arena }`
                 // of its own is refused at that block's `Leave` before any caller reads this.
                 LoanSource.Arena { .. } => if arena is Option.Some { value: slot } {
-                    sg_note_source(mut srcs, blood.OriginSource.ScopedService { slot })
-                    if meta.kind is blood.LoanKind.Mut { is_mut = true }
+                    sg_note_source(mut srcs, luce.OriginSource.ScopedService { slot })
+                    if meta.kind is luce.LoanKind.Mut { is_mut = true }
                 }
                 LoanSource.CopiedStrParam { param } => if param.to_u64() < kept.len() { kept[param.to_u64()] = true }
                 LoanSource.Static => if meta.role is LoanRole.Copy && flow_static_bound(meta) {
-                    sg_note_source(mut srcs, blood.OriginSource.CopiedReadOnly)
+                    sg_note_source(mut srcs, luce.OriginSource.CopiedReadOnly)
                 }
                 LoanSource.FrameLocal { .. } | LoanSource.Reborrow { .. } | LoanSource.LentHeap { .. } => {
                     for k: u64 in 0..meta.lender_len.to_u64() {
                         let at = meta.lender_off.to_u64() + k
                         if at >= flow.loans.lender_pool.len() { break }
-                        let path = domains.tree.paths[blood.Ordinal.index(flow.loans.lender_pool[at])]
-                        if path.root is blood.cfg.Root.Local { local } {
-                            let i = blood.Ordinal.index(local)
-                            if i < pc && !(g.locals.rows[i].binder is blood.Binder.Move) {
+                        let path = domains.tree.paths[luce.Ordinal.index(flow.loans.lender_pool[at])]
+                        if path.root is luce.cfg.Root.Local { local } {
+                            let i = luce.Ordinal.index(local)
+                            if i < pc && !(g.locals.rows[i].binder is luce.Binder.Move) {
                                 let src = sg_param_source(domains, meta.kind, i.to_u32(), path.steps, slot_addr)
                                 let same = skip_param is Option.Some { value: sp } && sp == i
                                 if !same || sg_is_self_storage(domains, meta.role, src, slot_addr) {
                                     sg_note_source(mut srcs, src)
-                                    if meta.kind is blood.LoanKind.Mut { is_mut = true }
+                                    if meta.kind is luce.LoanKind.Mut { is_mut = true }
                                 }
                             }
                         }
@@ -113,8 +113,8 @@ priv fn sg_sources(
 }
 
 priv fn sg_note_escape(
-    mut rows: Vec<blood.EscapeRow>, into: u32, steps: Vec<blood.PathStep>, kind: blood.LoanKind,
-    sources: Vec<blood.OriginSource>, transfer: blood.EscapeTransfer = .Borrow,
+    mut rows: Vec<luce.EscapeRow>, into: u32, steps: Vec<luce.PathStep>, kind: luce.LoanKind,
+    sources: Vec<luce.OriginSource>, transfer: luce.EscapeTransfer = .Borrow,
 ) {
     let lo: u64 = 0
     let hi: u64 = rows.len()
@@ -129,24 +129,24 @@ priv fn sg_note_escape(
         if rows[lo].transfer != transfer || transfer is .MoveWhole && (rows[lo].sources != sources || rows[lo].kind != kind) {
             rows[lo].transfer = .Borrow
         }
-        let merged = std.mem.replace<Vec<blood.OriginSource>>(mut rows[lo].sources, Vec.new<blood.OriginSource>())
+        let merged = std.mem.replace<Vec<luce.OriginSource>>(mut rows[lo].sources, Vec.new<luce.OriginSource>())
         sg_note_sources(mut merged, sources)
-        let _ = std.mem.replace<Vec<blood.OriginSource>>(mut rows[lo].sources, move merged)
-        if kind is blood.LoanKind.Mut { rows[lo].kind = blood.LoanKind.Mut }
+        let _ = std.mem.replace<Vec<luce.OriginSource>>(mut rows[lo].sources, move merged)
+        if kind is luce.LoanKind.Mut { rows[lo].kind = luce.LoanKind.Mut }
         return
     }
-    let row = blood.EscapeRow { into_param: into, into_steps: steps.clone(), kind, sources: sources.clone(), transfer }
-    std.Vec.insert<blood.EscapeRow>(mut rows, lo, move row) ?? assert false
+    let row = luce.EscapeRow { into_param: into, into_steps: steps.clone(), kind, sources: sources.clone(), transfer }
+    std.Vec.insert<luce.EscapeRow>(mut rows, lo, move row) ?? assert false
 }
 
 /// The backing Storage source of a proven direct slice result, and its row and source indices.
-priv fn sg_direct_slice(sig: blood.FactsSig) -> Option<(blood.ParamPath, u64, u64)> {
+priv fn sg_direct_slice(sig: luce.FactsSig) -> Option<(luce.ParamPath, u64, u64)> {
     if sig.result_origins.len() == 0 { return .None }
     for i in 0..sig.result_origins[0].len() {
         let row = sig.result_origins[0][i]
         if row.direct_slice is .Some(index) && row.out_steps.len() == 0 && index.to_u64() < row.sources.len()
-            && row.sources[index.to_u64()] is blood.OriginSource.Storage { input, steps } {
-            return .Some((blood.ParamPath { input, steps: steps.clone() }, i, index.to_u64()))
+            && row.sources[index.to_u64()] is luce.OriginSource.Storage { input, steps } {
+            return .Some((luce.ParamPath { input, steps: steps.clone() }, i, index.to_u64()))
         }
     }
     .None
@@ -158,21 +158,21 @@ priv enum SgCopyEndpoint { Source, Destination }
 /// A copy endpoint must be a formal or its own fields. A whole temporary may be
 /// its unique read, or (for the source) a buffer slice of those same element cells.
 priv fn sg_copy_formal(
-    g: blood.cfg.Cfg, d: BodyDomains, oracle: CalleeOracle, defs: Vec<Option<blood.cfg.OpId>>,
-    arg: blood.cfg.Arg, endpoint: SgCopyEndpoint,
-) -> Option<blood.ParamPath> {
+    g: luce.cfg.Cfg, d: BodyDomains, oracle: CalleeOracle, defs: Vec<Option<luce.cfg.OpId>>,
+    arg: luce.cfg.Arg, endpoint: SgCopyEndpoint,
+) -> Option<luce.ParamPath> {
     let path = flow_arg_path(g, d, arg) ?? return .None
-    let p = d.tree.paths[blood.Ordinal.index(path)]
-    if p.root is blood.cfg.Root.Temp { temp } {
-        let ti = blood.Ordinal.index(temp)
+    let p = d.tree.paths[luce.Ordinal.index(path)]
+    if p.root is luce.cfg.Root.Temp { temp } {
+        let ti = luce.Ordinal.index(temp)
         if p.steps.len() != 0 || ti >= defs.len() || g.blocks.rows.any({ block => block.params.any({ param => param.temp == temp }) }) { return .None }
         let op = defs[ti] ?? return .None
         path = match g.op_view(op) {
-            blood.cfg.Op.Read { site, .. } => flow_path(g, d, g.use_site(site).place)
-            blood.cfg.Op.Intrinsic { row: blood.intrinsics.IntrinsicId.BufSlice | blood.intrinsics.IntrinsicId.BufSliceMut, args } if endpoint is .Source && args.len() > 0 =>
+            luce.cfg.Op.Read { site, .. } => flow_path(g, d, g.use_site(site).place)
+            luce.cfg.Op.Intrinsic { row: luce.intrinsics.IntrinsicId.BufSlice | luce.intrinsics.IntrinsicId.BufSliceMut, args } if endpoint is .Source && args.len() > 0 =>
                 flow_arg_path(g, d, args[0]) ?? return .None
-            blood.cfg.Op.Call { callee: .Slot { .. }, args } if endpoint is .Source => {
-                let si = oracle_sig_idx(oracle, blood.Ordinal.index(op))
+            luce.cfg.Op.Call { callee: .Slot { .. }, args } if endpoint is .Source => {
+                let si = oracle_sig_idx(oracle, luce.Ordinal.index(op))
                 if si == std.u32.MAX { return .None }
                 let (src, _, _) = sg_direct_slice(oracle.summaries[si.to_u64()]) ?? return .None
                 if src.input.to_u64() >= args.len() { return .None }
@@ -182,20 +182,20 @@ priv fn sg_copy_formal(
             _ => return .None
         }
     }
-    let origin = d.tree.paths[blood.Ordinal.index(path)]
-    let blood.cfg.Root.Local { local } = origin.root else { return .None }
-    let li = blood.Ordinal.index(local)
+    let origin = d.tree.paths[luce.Ordinal.index(path)]
+    let luce.cfg.Root.Local { local } = origin.root else { return .None }
+    let li = luce.Ordinal.index(local)
     if li >= g.header.param_count.to_u64() || flow_behind_handle(d, path)
         || !origin.steps.all({ step => step is .Field { .. } }) { return .None }
-    .Some(blood.ParamPath { input: li.to_u32(), steps: origin.steps.clone() })
+    .Some(luce.ParamPath { input: li.to_u32(), steps: origin.steps.clone() })
 }
 
 /// Translate the callee's field path ending in Element to the wrapper's formal.
 priv fn sg_copy_element(
-    g: blood.cfg.Cfg, d: BodyDomains, oracle: CalleeOracle, defs: Vec<Option<blood.cfg.OpId>>,
-    arg: blood.cfg.Arg, formal: Vec<blood.PathStep>, endpoint: SgCopyEndpoint,
-) -> Option<blood.ParamPath> {
-    if formal.len() == 0 || !(formal[formal.len() - 1] is blood.PathStep.Element) { return .None }
+    g: luce.cfg.Cfg, d: BodyDomains, oracle: CalleeOracle, defs: Vec<Option<luce.cfg.OpId>>,
+    arg: luce.cfg.Arg, formal: Vec<luce.PathStep>, endpoint: SgCopyEndpoint,
+) -> Option<luce.ParamPath> {
+    if formal.len() == 0 || !(formal[formal.len() - 1] is luce.PathStep.Element) { return .None }
     for i in 0..formal.len() - 1 { if !(formal[i] is .Field { .. }) { return .None } }
     let p = sg_copy_formal(g, d, oracle, defs, arg, endpoint) ?? return .None
     for step in formal { p.steps.push(step) }
@@ -205,15 +205,15 @@ priv fn sg_copy_element(
 @derive(Copy)
 priv enum SgCopyOp {
     Local, LocalValue, TempScalar,
-    FormalFill { input: u32, src: blood.cfg.TempId },
-    Call { sig: u32, dst: blood.cfg.TempId },
+    FormalFill { input: u32, src: luce.cfg.TempId },
+    Call { sig: u32, dst: luce.cfg.TempId },
     Other,
 }
 
 /// Classify operations once for the transparent copy, direct slice, and whole-move
 /// proofs. The first two allow only scalar local writes. A whole move may also write
 /// a whole local value, and must have exactly one whole mutable-formal fill.
-priv fn sg_copy_op(g: blood.cfg.Cfg, oracle: CalleeOracle, oi: u64) -> SgCopyOp {
+priv fn sg_copy_op(g: luce.cfg.Cfg, oracle: CalleeOracle, oi: u64) -> SgCopyOp {
     match g.ops.rows[oi] {
         .Pure { .. } | .ScopeEnd { .. } | .Assert { .. } | .Read { .. } => .Local
         .Fill { dst, src } => {
@@ -223,7 +223,7 @@ priv fn sg_copy_op(g: blood.cfg.Cfg, oracle: CalleeOracle, oi: u64) -> SgCopyOp 
             match p.root {
                 .Temp { .. } => if scalar { .TempScalar } else { .Other }
                 .Local { local } => {
-                    let i = blood.Ordinal.index(local)
+                    let i = luce.Ordinal.index(local)
                     if i >= g.header.param_count.to_u64() { if scalar { .Local } else { .LocalValue } }
                     else if g.locals.rows[i].binder is .Mut { .FormalFill { input: i.to_u32(), src } }
                     else { .Other }
@@ -232,7 +232,7 @@ priv fn sg_copy_op(g: blood.cfg.Cfg, oracle: CalleeOracle, oi: u64) -> SgCopyOp 
             }
         }
         .Bind { local, .. } => {
-            if blood.Ordinal.index(local) < g.header.param_count.to_u64() { .Other }
+            if luce.Ordinal.index(local) < g.header.param_count.to_u64() { .Other }
             else if plan_is_plain_scalar_ty(g, g.local_of(local).ty) { .Local }
             else { .LocalValue }
         }
@@ -250,38 +250,38 @@ priv fn sg_copy_op(g: blood.cfg.Cfg, oracle: CalleeOracle, oi: u64) -> SgCopyOp 
 /// through an element. A later write, arbitrary reborrow, or assembled source keeps
 /// the ordinary Held interpretation.
 priv fn sg_forward_element_copies(
-    g: blood.cfg.Cfg, d: BodyDomains, mode: ModeResult, oracle: CalleeOracle, mut rows: Vec<blood.EscapeRow>,
+    g: luce.cfg.Cfg, d: BodyDomains, mode: ModeResult, oracle: CalleeOracle, mut rows: Vec<luce.EscapeRow>,
 ) {
     if rows.len() == 0 || !oracle.summaries.any({ s => s.escapes.any({ r => r.transfer is .CopyHeld }) }) { return }
     let defs = own_temp_defs(g, TempDefMode.Unique)
-    let copied: Vec<(blood.ParamPath, blood.ParamPath)> = []
-    let copy_ops: Vec<blood.cfg.OpId> = []
-    let prepares: Vec<blood.cfg.OpId> = []
-    let prepared: Vec<blood.ParamPath> = []
+    let copied: Vec<(luce.ParamPath, luce.ParamPath)> = []
+    let copy_ops: Vec<luce.cfg.OpId> = []
+    let prepares: Vec<luce.cfg.OpId> = []
+    let prepared: Vec<luce.ParamPath> = []
     let wrapped = false
     for oi in 0..g.ops.rows.len() {
-        let op: blood.cfg.OpId = blood.Ordinal.of(oi)
+        let op: luce.cfg.OpId = luce.Ordinal.of(oi)
         let si = match sg_copy_op(g, oracle, oi) {
             .Local | .TempScalar => continue
             .Call { sig, .. } => sig
             _ => return
         }
         let args = match g.ops.rows[oi] {
-            blood.cfg.Op.Call { args, .. } | blood.cfg.Op.Intrinsic { args, .. } => args
+            luce.cfg.Op.Call { args, .. } | luce.cfg.Op.Intrinsic { args, .. } => args
             _ => return
         }
         let sig = oracle.summaries[si.to_u64()]
         if sig.escapes.len() == 0 {
             if !sig.changes.any({ paths => paths.len() > 0 }) { continue }
             // A mutable slice requires exclusive access but does not change the element cells.
-            if g.ops.rows[oi] is blood.cfg.Op.Intrinsic { row: blood.intrinsics.IntrinsicId.BufSliceMut }
+            if g.ops.rows[oi] is luce.cfg.Op.Intrinsic { row: luce.intrinsics.IntrinsicId.BufSliceMut }
                 || (g.ops.rows[oi] is .Call { .. } && sg_direct_slice(sig) is .Some(_)) { continue }
-            if g.ops.rows[oi] is blood.cfg.Op.Intrinsic { row: blood.intrinsics.IntrinsicId.BufCopyBytes | blood.intrinsics.IntrinsicId.BufGrowU8 | blood.intrinsics.IntrinsicId.BufTruncate } { continue }
-            let target: Option<blood.ParamPath> = .None
+            if g.ops.rows[oi] is luce.cfg.Op.Intrinsic { row: luce.intrinsics.IntrinsicId.BufCopyBytes | luce.intrinsics.IntrinsicId.BufGrowU8 | luce.intrinsics.IntrinsicId.BufTruncate } { continue }
+            let target: Option<luce.ParamPath> = .None
             for i in 0..args.len() {
                 let ty = sg_arg_ty(g, args[i])
-                if check_arg_binder(g, oracle, op, i, args.len()) is blood.Binder.Mut {
-                    if target is .Some(_) || !(g.type_node(ty) is .Some(blood.TyNode.Buf { .. }))
+                if check_arg_binder(g, oracle, op, i, args.len()) is luce.Binder.Mut {
+                    if target is .Some(_) || !(g.type_node(ty) is .Some(luce.TyNode.Buf { .. }))
                         || i >= sig.changes.len() || sig.changes[i].any({ p => p.steps.len() != 0 }) { return }
                     target = sg_copy_formal(g, d, oracle, defs, args[i], .Destination)
                     if target is .None { return }
@@ -298,8 +298,8 @@ priv fn sg_forward_element_copies(
             if r.into_param.to_u64() >= args.len() { return }
             let dest = sg_copy_element(g, d, oracle, defs, args[r.into_param.to_u64()], r.into_steps, .Destination) ?? return
             for source in r.sources {
-                if source is blood.OriginSource.CopiedReadOnly { continue }
-                let blood.OriginSource.Held { input, steps } = source else { return }
+                if source is luce.OriginSource.CopiedReadOnly { continue }
+                let luce.OriginSource.Held { input, steps } = source else { return }
                 if input.to_u64() >= args.len() { return }
                 let src = sg_copy_element(g, d, oracle, defs, args[input.to_u64()], steps, .Source) ?? return
                 copied.push((dest.clone(), move src))
@@ -312,27 +312,27 @@ priv fn sg_forward_element_copies(
         let seen = Vec.filled(g.ops.rows.len(), false)
         for block in g.blocks.rows {
             for op in block.ops {
-                let oi = blood.Ordinal.index(op)
+                let oi = luce.Ordinal.index(op)
                 if seen[oi] && copy_ops.contains(op) { return }
                 seen[oi] = true
             }
         }
-        if copy_ops.any({ op => !seen[blood.Ordinal.index(op)] }) { return }
+        if copy_ops.any({ op => !seen[luce.Ordinal.index(op)] }) { return }
     }
-    if wrapped && (copy_ops.len() != 1 || mode.cyclic[blood.Ordinal.index(mode.rpo.op_block[blood.Ordinal.index(copy_ops[0])])]) { return }
+    if wrapped && (copy_ops.len() != 1 || mode.cyclic[luce.Ordinal.index(mode.rpo.op_block[luce.Ordinal.index(copy_ops[0])])]) { return }
     for p in prepared {
         if copied.any({ pair => pair.1.input == p.input })
             || !copied.any({ pair => pair.0.steps.len() == p.steps.len() + 1 && sg_covers(p, pair.0) }) { return }
     }
     for op in copy_ops {
-        if check_reaches_any(g, mode.rpo, op, blood.Ordinal.of(g.ops.rows.len()), prepares) { return }
+        if check_reaches_any(g, mode.rpo, op, luce.Ordinal.of(g.ops.rows.len()), prepares) { return }
     }
     for ri in 0..rows.len() {
         let row = rows[ri]
         if !row.sources.any({ s => s.param() is .Some(_) }) { continue }
-        let dest = blood.ParamPath { input: row.into_param, steps: row.into_steps.clone() }
+        let dest = luce.ParamPath { input: row.into_param, steps: row.into_steps.clone() }
         let exact = for source in row.sources {
-            if source is blood.OriginSource.CopiedReadOnly { continue }
+            if source is luce.OriginSource.CopiedReadOnly { continue }
             let p = source.param() ?? break false
             if !copied.contains((dest.clone(), p)) { break false }
         } else { true }
@@ -340,10 +340,10 @@ priv fn sg_forward_element_copies(
             // A writable entry handle is ordinarily summarized as Storage, since a
             // reborrow would keep its slot exclusive. The operation proof establishes
             // that only the existing element handles were copied, even from a mut formal.
-            let held: Vec<blood.OriginSource> = []
+            let held: Vec<luce.OriginSource> = []
             for source in row.sources {
-                if source is blood.OriginSource.CopiedReadOnly { sg_note_source(mut held, source) }
-                else if source.param() is .Some(p) { sg_note_source(mut held, blood.OriginSource.Held { input: p.input, steps: p.steps.clone() }) }
+                if source is luce.OriginSource.CopiedReadOnly { sg_note_source(mut held, source) }
+                else if source.param() is .Some(p) { sg_note_source(mut held, luce.OriginSource.Held { input: p.input, steps: p.steps.clone() }) }
             }
             rows[ri].sources = move held
             rows[ri].transfer = .CopyHeld
@@ -354,9 +354,9 @@ priv fn sg_forward_element_copies(
 /// A body whose only non-local store fills a mut formal with a direct move of a whole formal.
 /// A plain root Storage row otherwise covers the entire argument and destination, even
 /// when its child rows already describe where their loans went.
-priv fn sg_mark_whole_move(g: blood.cfg.Cfg, mode: ModeResult, oracle: CalleeOracle, mut rows: Vec<blood.EscapeRow>) {
+priv fn sg_mark_whole_move(g: luce.cfg.Cfg, mode: ModeResult, oracle: CalleeOracle, mut rows: Vec<luce.EscapeRow>) {
     if !rows.any({ r => r.into_steps.len() == 0 && r.sources.len() == 1 && r.sources[0] is .Storage { .. } }) { return }
-    let store: Option<(u32, blood.cfg.TempId)> = .None
+    let store: Option<(u32, luce.cfg.TempId)> = .None
     for oi in 0..g.ops.rows.len() {
         match sg_copy_op(g, oracle, oi) {
             .Local | .LocalValue => ()
@@ -365,18 +365,18 @@ priv fn sg_mark_whole_move(g: blood.cfg.Cfg, mode: ModeResult, oracle: CalleeOra
         }
     }
     let (into, src) = store ?? return
-    let si = blood.Ordinal.index(src)
+    let si = luce.Ordinal.index(src)
     let defs = own_temp_defs(g, TempDefMode.Unique)
     if si >= defs.len() || g.blocks.rows.any({ b => b.params.any({ p => p.temp == src }) }) { return }
     let id = defs[si] ?? return
-    let blood.cfg.Op.Read { site, .. } = g.op_view(id) else { return }
+    let luce.cfg.Op.Read { site, .. } = g.op_view(id) else { return }
     let use_site = g.use_site(site)
     let place = g.place_view(use_site.place)
-    if use_site.how != blood.cfg.Use.Move || mode.releases[blood.Ordinal.index(site)] != blood.Release.Take || place.steps.len() != 0 { return }
-    let blood.cfg.Root.Local { local } = place.root else { return }
-    let input = blood.Ordinal.index(local)
-    if input >= g.header.param_count.to_u64() || g.locals.rows[input].binder != blood.Binder.Move { return }
-    let source = blood.OriginSource.Storage { input: input.to_u32(), steps: [] }
+    if use_site.how != luce.cfg.Use.Move || mode.releases[luce.Ordinal.index(site)] != luce.Release.Take || place.steps.len() != 0 { return }
+    let luce.cfg.Root.Local { local } = place.root else { return }
+    let input = luce.Ordinal.index(local)
+    if input >= g.header.param_count.to_u64() || g.locals.rows[input].binder != luce.Binder.Move { return }
+    let source = luce.OriginSource.Storage { input: input.to_u32(), steps: [] }
     for row in mut rows {
         if row.into_param == into && row.into_steps.len() == 0 && row.sources.len() == 1 && row.sources[0] == source { row.transfer = .MoveWhole }
     }
@@ -386,18 +386,18 @@ priv fn sg_mark_whole_move(g: blood.cfg.Cfg, mode: ModeResult, oracle: CalleeOra
 /// and otherwise only read or compute scalars. A general slice result may assemble new
 /// element reborrows, so its root loan must still cover the whole result.
 priv fn sg_mark_direct_slice(
-    g: blood.cfg.Cfg, d: BodyDomains, mode: ModeResult, oracle: CalleeOracle,
-    mut results: Vec<Vec<blood.ResultOrigin>>,
+    g: luce.cfg.Cfg, d: BodyDomains, mode: ModeResult, oracle: CalleeOracle,
+    mut results: Vec<Vec<luce.ResultOrigin>>,
 ) {
-    if results.len() == 0 || !(g.type_node(g.header.ret) is .Some(blood.TyNode.Slice { .. }))
+    if results.len() == 0 || !(g.type_node(g.header.ret) is .Some(luce.TyNode.Slice { .. }))
         || !flow_slice_elem_can_hold(d, g, g.header.ret) { return }
-    let slice: Option<(blood.cfg.OpId, blood.cfg.TempId, blood.cfg.Arg, blood.LoanKind)> = .None
+    let slice: Option<(luce.cfg.OpId, luce.cfg.TempId, luce.cfg.Arg, luce.LoanKind)> = .None
     for oi in 0..g.ops.rows.len() {
-        let op: blood.cfg.OpId = blood.Ordinal.of(oi)
+        let op: luce.cfg.OpId = luce.Ordinal.of(oi)
         match g.ops.rows[oi] {
-            blood.cfg.Op.Intrinsic { dst, row, args } if row is blood.intrinsics.IntrinsicId.BufSlice | blood.intrinsics.IntrinsicId.BufSliceMut => {
-                if slice is .Some(_) || args.len() == 0 || !(g.type_node(sg_arg_ty(g, args[0])) is .Some(blood.TyNode.Buf { .. })) { return }
-                slice = .Some((op, dst, args[0], if row is blood.intrinsics.IntrinsicId.BufSliceMut { blood.LoanKind.Mut } else { blood.LoanKind.View }))
+            luce.cfg.Op.Intrinsic { dst, row, args } if row is luce.intrinsics.IntrinsicId.BufSlice | luce.intrinsics.IntrinsicId.BufSliceMut => {
+                if slice is .Some(_) || args.len() == 0 || !(g.type_node(sg_arg_ty(g, args[0])) is .Some(luce.TyNode.Buf { .. })) { return }
+                slice = .Some((op, dst, args[0], if row is luce.intrinsics.IntrinsicId.BufSliceMut { luce.LoanKind.Mut } else { luce.LoanKind.View }))
             }
             _ => match sg_copy_op(g, oracle, oi) {
                 .Local | .TempScalar => ()
@@ -411,20 +411,20 @@ priv fn sg_mark_direct_slice(
     }
     let (op, dst, arg, kind) = slice ?? return
     let defs = own_temp_defs(g, TempDefMode.Unique)
-    if blood.Ordinal.index(dst) >= defs.len() || defs[blood.Ordinal.index(dst)] != .Some(op)
+    if luce.Ordinal.index(dst) >= defs.len() || defs[luce.Ordinal.index(dst)] != .Some(op)
         || g.blocks.rows.any({ block => block.params.any({ p => p.temp == dst }) }) { return }
     let returns = false
     for bi in 0..g.blocks.rows.len() {
         if bi < mode.rpo.reached.len() && !mode.rpo.reached[bi] { continue }
-        if g.blocks.rows[bi].term is blood.cfg.Term.Return { value } {
+        if g.blocks.rows[bi].term is luce.cfg.Term.Return { value } {
             if value != dst { return }
             returns = true
         }
     }
     if !returns { return }
     let p = sg_copy_formal(g, d, oracle, defs, arg, .Destination) ?? return
-    if g.locals.rows[p.input.to_u64()].binder is blood.Binder.Move { return }
-    let source = blood.OriginSource.Storage { input: p.input, steps: p.steps.clone() }
+    if g.locals.rows[p.input.to_u64()].binder is luce.Binder.Move { return }
+    let source = luce.OriginSource.Storage { input: p.input, steps: p.steps.clone() }
     for row in mut results[0] {
         if row.out_steps.len() != 0 || row.kind != kind { continue }
         for i in 0..row.sources.len() {
@@ -434,15 +434,15 @@ priv fn sg_mark_direct_slice(
 }
 
 /// Sorted by domain then slot, one merged kind per (domain, slot) pair.
-priv fn sorted_slot_bounds(bounds: Vec<blood.SlotBound>) -> Vec<blood.SlotBound> {
-    let out: Vec<blood.SlotBound> = []
+priv fn sorted_slot_bounds(bounds: Vec<luce.SlotBound>) -> Vec<luce.SlotBound> {
+    let out: Vec<luce.SlotBound> = []
     for b in bounds {
-        let next: Vec<blood.SlotBound> = []
+        let next: Vec<luce.SlotBound> = []
         let placed = false
-        let bd = blood.SlotBoundKind.domain(b.kind)
+        let bd = luce.SlotBoundKind.domain(b.kind)
         for o in out {
-            let od = blood.SlotBoundKind.domain(o.kind)
-            if !placed && bd == od && b.slot == o.slot { next.push(blood.SlotBound { slot: o.slot, kind: blood.SlotBoundKind.join(o.kind, b.kind) }); placed = true }
+            let od = luce.SlotBoundKind.domain(o.kind)
+            if !placed && bd == od && b.slot == o.slot { next.push(luce.SlotBound { slot: o.slot, kind: luce.SlotBoundKind.join(o.kind, b.kind) }); placed = true }
             else if !placed && (bd < od || (bd == od && b.slot < o.slot)) { next.push(b); next.push(o); placed = true }
             else { next.push(o) }
         }
@@ -459,42 +459,42 @@ priv fn sorted_slot_bounds(bounds: Vec<blood.SlotBound>) -> Vec<blood.SlotBound>
 /// `CopiedStrParam` taint) leaves; totality and determinism fold the reachable ops' summaries,
 /// where any reachable `Term.Interrupt` (and interruptible callee, spliced call, or closure)
 /// sets `may_interrupt` and clears `deterministic`.
-priv fn summarize_body(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, mode: ModeResult, flow: FlowResult, oracle: CalleeOracle, slot_bounds: Vec<blood.SlotBound>) -> blood.FactsSig fails { blood.Unsupported } {
+priv fn summarize_body(g: luce.cfg.Cfg, env: luce.Sigs, domains: BodyDomains, mode: ModeResult, flow: FlowResult, oracle: CalleeOracle, slot_bounds: Vec<luce.SlotBound>) -> luce.FactsSig fails { luce.Unsupported } {
     let pc = g.header.param_count.to_u64()
     if pc > g.locals.rows.len() { fail sg_malformed(0) }
-    let results: Vec<Vec<blood.ResultOrigin>> = Vec.filled(g.header.fails.len() + 1, Vec.new<blood.ResultOrigin>())
-    let reads: Vec<Vec<blood.ParamPath>> = []
-    let changes: Vec<Vec<blood.ParamPath>> = []
+    let results: Vec<Vec<luce.ResultOrigin>> = Vec.filled(g.header.fails.len() + 1, Vec.new<luce.ResultOrigin>())
+    let reads: Vec<Vec<luce.ParamPath>> = []
+    let changes: Vec<Vec<luce.ParamPath>> = []
     for i: u64 in 0..pc {
-        let r: Vec<blood.ParamPath> = if i < flow.param_reads.len() { flow.param_reads[i].clone() } else { [] }
+        let r: Vec<luce.ParamPath> = if i < flow.param_reads.len() { flow.param_reads[i].clone() } else { [] }
         sg_canonicalize_paths(mut r, false)
         reads.push(r)
-        let c: Vec<blood.ParamPath> = if i < flow.param_changes.len() { flow.param_changes[i].clone() } else { [] }
+        let c: Vec<luce.ParamPath> = if i < flow.param_changes.len() { flow.param_changes[i].clone() } else { [] }
         sg_canonicalize_paths(mut c, true)
         changes.push(c)
     }
     let total = true
     let deterministic = true
     let worker_sync = true
-    let unshared_extern: Option<blood.NominalOrigin> = Option.None
+    let unshared_extern: Option<luce.NominalOrigin> = Option.None
     let host_reach: u32 = sg_spliced_host_reach(g, env, oracle.slot_sigs, g.ops.rows.len().to_u32(), oracle.target_os_mask)?
     let may_interrupt: bool = sg_spliced_may_interrupt(g, env, oracle.slot_sigs, g.ops.rows.len().to_u32())?
     if may_interrupt { deterministic = false }
     let cl_seen: Vec<u8> = []
-    let cl_memo: Vec<Option<blood.NominalOrigin>> = []
+    let cl_memo: Vec<Option<luce.NominalOrigin>> = []
     let cl_hr_seen: Vec<u8> = []
     let cl_hr_memo: Vec<u32> = []
     let cl_mi_seen: Vec<u8> = []
     let cl_mi_memo: Vec<bool> = []
-    let result: Vec<blood.OriginSource> = []
+    let result: Vec<luce.OriginSource> = []
     let kept: Vec<bool> = Vec.filled(pc, false)
     for i: u64 in 0..pc { if i < flow.copy_lost.len() && flow.copy_lost[i] { kept[i] = true } }
     // The arena this body lends from its caller, if it does: what a loan bumped from it publishes.
     let arena = sg_arena_slot(env, g.header.needs)
-    let escapes: Vec<blood.EscapeRow> = []
+    let escapes: Vec<luce.EscapeRow> = []
     let cur_opt: Option<StateCursor> = Option.None
     let words: Vec<u64> = []
-    let sources: Vec<blood.OriginSource> = []
+    let sources: Vec<luce.OriginSource> = []
     let spliced_unshared = sg_spliced_unshared(g, env, oracle.slot_sigs, g.ops.rows.len().to_u32())?
     if spliced_unshared is Option.Some {
         unshared_extern = unshared_join(unshared_extern, spliced_unshared)
@@ -505,14 +505,14 @@ priv fn summarize_body(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, 
         if bi < mode.rpo.reached.len() && !mode.rpo.reached[bi] { continue }
         let blk = g.blocks.rows[bi]
         // A contract's own stop keeps `total` as the `Unreachable` it replaced did; any other trap clears it.
-        if blk.loop_head is Option.Some || (blk.term is blood.cfg.Term.Trap && !blood.cfg.term_is_contract_trap(blk.term)) { total = false }
-        if blk.term is blood.cfg.Term.Interrupt { deterministic = false; may_interrupt = true }
+        if blk.loop_head is Option.Some || (blk.term is luce.cfg.Term.Trap && !luce.cfg.term_is_contract_trap(blk.term)) { total = false }
+        if blk.term is luce.cfg.Term.Interrupt { deterministic = false; may_interrupt = true }
         for op in blk.ops {
-            let oi = blood.Ordinal.index(op)
+            let oi = luce.Ordinal.index(op)
             match g.op(op) {
-                blood.cfg.Op.Pure { traps, .. } => if traps { total = false }
-                blood.cfg.Op.Call { callee, evidence, .. } => {
-                    if callee is blood.Callee.SelfRef || callee is blood.Callee.Member { total = false }
+                luce.cfg.Op.Pure { traps, .. } => if traps { total = false }
+                luce.cfg.Op.Call { callee, evidence, .. } => {
+                    if callee is luce.Callee.SelfRef || callee is luce.Callee.Member { total = false }
                     sg_fold(oracle, oi, mut total, mut deterministic, mut worker_sync, mut unshared_extern, mut host_reach, mut may_interrupt)
                     for ev in evidence {
                         unshared_extern = unshared_join(unshared_extern, sg_evidence_unshared(g.evidence, env, oracle.slot_sigs, oi.to_u32(), ev, 0)?)
@@ -520,11 +520,11 @@ priv fn summarize_body(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, 
                     host_reach = host_reach | sg_call_evidence_host_reach(g.evidence, env, oracle.slot_sigs, oi.to_u32(), evidence, sg_call_recv_op(env, callee), oracle.target_os_mask)?
                     if !may_interrupt && sg_call_evidence_may_interrupt(g.evidence, env, oracle.slot_sigs, oi.to_u32(), evidence, sg_call_recv_op(env, callee))? { may_interrupt = true; deterministic = false }
                 }
-                blood.cfg.Op.Closure { closure, .. } => {
+                luce.cfg.Op.Closure { closure, .. } => {
                     if g.closures.rows.len() != 0 {
                         if cl_seen.len() == 0 {
                             cl_seen = Vec.filled(g.closures.rows.len(), 0u8)
-                            cl_memo = Vec.filled(g.closures.rows.len(), Option<blood.NominalOrigin>.None)
+                            cl_memo = Vec.filled(g.closures.rows.len(), Option<luce.NominalOrigin>.None)
                             cl_hr_seen = Vec.filled(g.closures.rows.len(), 0u8)
                             cl_hr_memo = Vec.filled(g.closures.rows.len(), 0u32)
                             cl_mi_seen = Vec.filled(g.closures.rows.len(), 0u8)
@@ -535,14 +535,14 @@ priv fn summarize_body(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, 
                         if !may_interrupt && sg_closure_may_interrupt(g, env, oracle, closure, mut cl_mi_seen, mut cl_mi_memo, oi.to_u32())? { may_interrupt = true; deterministic = false }
                     }
                 }
-                blood.cfg.Op.Intrinsic { .. } => sg_fold(oracle, oi, mut total, mut deterministic, mut worker_sync, mut unshared_extern, mut host_reach, mut may_interrupt)
+                luce.cfg.Op.Intrinsic { .. } => sg_fold(oracle, oi, mut total, mut deterministic, mut worker_sync, mut unshared_extern, mut host_reach, mut may_interrupt)
                 _ => ()
             }
         }
         let exit = match blk.term {
-            blood.cfg.Term.Return { value } => Option.Some { value: (0u64, value) }
-            blood.cfg.Term.Raise { value, row } => Option.Some { value: (blood.Ordinal.index(row), value) }
-            _ => Option<(u64, blood.cfg.TempId)>.None
+            luce.cfg.Term.Return { value } => Option.Some { value: (0u64, value) }
+            luce.cfg.Term.Raise { value, row } => Option.Some { value: (luce.Ordinal.index(row), value) }
+            _ => Option<(u64, luce.cfg.TempId)>.None
         }
         if mode_is_exit_term(blk.term) {
             let cur_taken = std.mem.replace<Option<StateCursor>>(mut cur_opt, Option.None)
@@ -550,20 +550,20 @@ priv fn summarize_body(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, 
                 Option.Some { value: c } => c
                 Option.None => flow_cursor(g, domains, flow.slabs, g.entry)
             }
-            flow_replay_block(g, domains, mode, flow, oracle, blood.Ordinal.of(bi), mut cur)
+            flow_replay_block(g, domains, mode, flow, oracle, luce.Ordinal.of(bi), mut cur)
             {
                 let sc = cur.origins
                 for slot in sc.touched {
-                    let path = domains.tree.paths[blood.Ordinal.index(domains.view_slots[blood.Ordinal.index(slot)])]
+                    let path = domains.tree.paths[luce.Ordinal.index(domains.view_slots[luce.Ordinal.index(slot)])]
                     let target_exit: Option<u64> = Option.None
-                    if exit is Option.Some { value: (e, value) } && path.root == (blood.cfg.Root.Temp { temp: value }) {
+                    if exit is Option.Some { value: (e, value) } && path.root == (luce.cfg.Root.Temp { temp: value }) {
                         target_exit = Option.Some { value: e }
                     }
                     let target_param: Option<u64> = Option.None
                     if target_exit is Option.None {
-                        if path.root is blood.cfg.Root.Local { local } {
-                            let i = blood.Ordinal.index(local)
-                            if i >= pc || !(g.locals.rows[i].binder == blood.Binder.Mut || domains.type_own[blood.Ordinal.index(g.locals.rows[i].ty)].holds_ref || domains.type_own[blood.Ordinal.index(g.locals.rows[i].ty)].is_scope_frame) { continue }
+                        if path.root is luce.cfg.Root.Local { local } {
+                            let i = luce.Ordinal.index(local)
+                            if i >= pc || !(g.locals.rows[i].binder == luce.Binder.Mut || domains.type_own[luce.Ordinal.index(g.locals.rows[i].ty)].holds_ref || domains.type_own[luce.Ordinal.index(g.locals.rows[i].ty)].is_scope_frame) { continue }
                             target_param = Option.Some { value: i }
                         } else { continue }
                     }
@@ -581,11 +581,11 @@ priv fn summarize_body(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, 
                         sg_sources(g, domains, flow, words, Option.None, arena, mut sources, mut kept, mut is_mut)
                         sg_note_sources(mut result, sources)
                         if sources.len() > 0 && e < results.len() {
-                            sg_result_row(mut results[e], path.steps, if is_mut { blood.LoanKind.Mut } else { blood.LoanKind.View }, sources)
+                            sg_result_row(mut results[e], path.steps, if is_mut { luce.LoanKind.Mut } else { luce.LoanKind.View }, sources)
                         }
                     } else if target_param is Option.Some { value: i } {
-                        sg_sources(g, domains, flow, words, .Some(domains.view_slots[blood.Ordinal.index(slot)]), arena, mut sources, mut kept, mut is_mut)
-                        if sources.len() > 0 { sg_note_escape(mut escapes, i.to_u32(), path.steps, if is_mut { blood.LoanKind.Mut } else { blood.LoanKind.View }, sources) }
+                        sg_sources(g, domains, flow, words, .Some(domains.view_slots[luce.Ordinal.index(slot)]), arena, mut sources, mut kept, mut is_mut)
+                        if sources.len() > 0 { sg_note_escape(mut escapes, i.to_u32(), path.steps, if is_mut { luce.LoanKind.Mut } else { luce.LoanKind.View }, sources) }
                     }
                 }
             }
@@ -593,12 +593,12 @@ priv fn summarize_body(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, 
         }
     }
     let captured: Vec<bool> = Vec.filled(pc, false)
-    for cl in g.closures.rows { for c in cl.captures { if blood.Ordinal.index(c) < pc { captured[blood.Ordinal.index(c)] = true } } }
+    for cl in g.closures.rows { for c in cl.captures { if luce.Ordinal.index(c) < pc { captured[luce.Ordinal.index(c)] = true } } }
     for op in g.ops.rows {
         match op {
-            blood.cfg.Op.Call { callee: blood.Callee.Local { local }, .. } if local.to_u64() < pc => { captured[local.to_u64()] = true }
-            blood.cfg.Op.Closure { captures, .. } => for ui in captures {
-                if g.place(g.use_site(ui).place).root is blood.cfg.Root.Local { local } && blood.Ordinal.index(local) < pc { captured[blood.Ordinal.index(local)] = true }
+            luce.cfg.Op.Call { callee: luce.Callee.Local { local }, .. } if local.to_u64() < pc => { captured[local.to_u64()] = true }
+            luce.cfg.Op.Closure { captures, .. } => for ui in captures {
+                if g.place(g.use_site(ui).place).root is luce.cfg.Root.Local { local } && luce.Ordinal.index(local) < pc { captured[luce.Ordinal.index(local)] = true }
             }
             _ => ()
         }
@@ -607,7 +607,7 @@ priv fn summarize_body(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, 
     let lent_only: Vec<u32> = []
     for i: u64 in 0..pc {
         let binder = g.locals.rows[i].binder
-        if binder is blood.Binder.Mut || captured[i] || kept[i] { continue }
+        if binder is luce.Binder.Mut || captured[i] || kept[i] { continue }
         lent_only.push(i.to_u32())
         if sg_sources_name(result, i) || sg_escapes_name(escapes, i) { continue }
         transient.push(i.to_u32())
@@ -615,20 +615,20 @@ priv fn summarize_body(g: blood.cfg.Cfg, env: blood.Sigs, domains: BodyDomains, 
     sg_forward_element_copies(g, domains, mode, oracle, mut escapes)
     sg_mark_whole_move(g, mode, oracle, mut escapes)
     sg_mark_direct_slice(g, domains, mode, oracle, mut results)
-    let origins: Vec<Vec<Vec<blood.ParamPath>>> = Vec.filled(results.len(), Vec.new<Vec<blood.ParamPath>>())
+    let origins: Vec<Vec<Vec<luce.ParamPath>>> = Vec.filled(results.len(), Vec.new<Vec<luce.ParamPath>>())
     for e: u64 in 0..results.len() {
         for row in results[e] {
-            let paths: Vec<blood.ParamPath> = []
+            let paths: Vec<luce.ParamPath> = []
             for source in row.sources { if source.param() is Option.Some { value: p } { sg_note(mut paths, p) } }
             origins[e].push(paths)
         }
     }
-    let out = blood.FactsSig { hash: blood.zero_hash(), reads, changes, origins, total, deterministic, worker_sync, transient, lent_only, slot_bounds: sorted_slot_bounds(slot_bounds), result_origins: results, escapes, unshared_extern, host_reach, may_interrupt }
+    let out = luce.FactsSig { hash: luce.zero_hash(), reads, changes, origins, total, deterministic, worker_sync, transient, lent_only, slot_bounds: sorted_slot_bounds(slot_bounds), result_origins: results, escapes, unshared_extern, host_reach, may_interrupt }
     out.hash = sig_hash(out)
     out
 }
 
-priv fn sg_fold(oracle: CalleeOracle, oi: u64, mut total: bool, mut deterministic: bool, mut worker_sync: bool, mut unshared_extern: Option<blood.NominalOrigin>, mut host_reach: u32, mut may_interrupt: bool) {
+priv fn sg_fold(oracle: CalleeOracle, oi: u64, mut total: bool, mut deterministic: bool, mut worker_sync: bool, mut unshared_extern: Option<luce.NominalOrigin>, mut host_reach: u32, mut may_interrupt: bool) {
     let si = oracle_sig_idx(oracle, oi)
     if si != std.u32.MAX {
         let s = oracle.summaries[si.to_u64()]
@@ -645,13 +645,13 @@ priv fn sg_fold(oracle: CalleeOracle, oi: u64, mut total: bool, mut deterministi
     total = false; deterministic = false; worker_sync = false
 }
 
-priv fn sg_result_row(mut rows: Vec<blood.ResultOrigin>, steps: Vec<blood.PathStep>, kind: blood.LoanKind, sources: Vec<blood.OriginSource>) {
+priv fn sg_result_row(mut rows: Vec<luce.ResultOrigin>, steps: Vec<luce.PathStep>, kind: luce.LoanKind, sources: Vec<luce.OriginSource>) {
     for i: u64 in 0..rows.len() {
         if rows[i].out_steps == steps {
             sg_note_sources(mut rows[i].sources, sources)
-            if kind == blood.LoanKind.Mut { rows[i].kind = kind }
+            if kind == luce.LoanKind.Mut { rows[i].kind = kind }
             return
         }
     }
-    rows.push(blood.ResultOrigin { out_steps: steps.clone(), kind, sources: sources.clone() })
+    rows.push(luce.ResultOrigin { out_steps: steps.clone(), kind, sources: sources.clone() })
 }

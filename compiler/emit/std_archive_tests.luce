@@ -1,7 +1,7 @@
 /// Unit and outside-judge tests for `std_archive.luce`, `unit_const_rows_weak`,
 /// `unit_library_metadata_weak`, `emit_backing_spec_for_std_archive`, `load_verified_std_archive_at`,
 /// `plan_std_archive_filter`, and deterministic `.a` creation/linking.
-namespace blood.emit;
+namespace luce.emit;
 
 /// Open and verify a standalone `std` static archive entry directory without traversing a
 /// `<target>/<key_hex>` tree.
@@ -20,7 +20,7 @@ priv fn filter_std_archive_plan(
     mut plan: ShardPlan,
     mut inp: DirectEmitInput,
     verified: VerifiedStdArchive,
-    kind: blood.drive_core.LinkKind,
+    kind: luce.drive_core.LinkKind,
     const_trap_none: bool,
     rt_prefix: str,
     spec: BackingObjSpec,
@@ -31,22 +31,22 @@ priv fn filter_std_archive_plan(
     }
     let index = verified.index.clone()
     let arch_by_sym = std_archive_take_sym_map(mut index.units, member_count)?
-    let empty_sources = Map.new<blood.link.UnitId, compiler.UnitSource>()
+    let empty_sources = Map.new<luce.link.UnitId, compiler.UnitSource>()
     let filtered = plan_std_archive_filter(plan, mut inp, index, arch_by_sym, kind, const_trap_none, rt_prefix, spec, empty_sources)?
     apply_std_archive_filter(mut plan, mut inp, move filtered, true)
     .Some(verified.archive_path.clone())
 }
 
-priv fn sat_hash(n: u64) -> blood.Hash {
-    blood.Hash { a: n, b: n * 3u64 + 7u64, c: n * 11u64 + 19u64, d: n * 29u64 + 43u64 }
+priv fn sat_hash(n: u64) -> luce.Hash {
+    luce.Hash { a: n, b: n * 3u64 + 7u64, c: n * 11u64 + 19u64, d: n * 29u64 + 43u64 }
 }
 
-priv fn sat_row_key(tag: str) -> blood_core.ContentDigest {
-    blood_core.digest("test.std-archive.row", std.bytes.of_str(tag).view_of())
+priv fn sat_row_key(tag: str) -> luce_core.ContentDigest {
+    luce_core.digest("test.std-archive.row", std.bytes.of_str(tag).view_of())
 }
 
 priv fn sat_emitter(seed: u64, tool_flags: str) -> compiler.UnitEmitterId fails { EmitFault } {
-    try { compiler.unit_emitter_id(blood.Hash.def(sat_hash(seed)), tool_flags)? } catch {
+    try { compiler.unit_emitter_id(luce.Hash.def(sat_hash(seed)), tool_flags)? } catch {
         compiler.BodyGap { reason } => fail EmitFault.BodyGap { item: "emitter", reason }
     }
 }
@@ -145,14 +145,14 @@ priv fn sat_put_memo(dir_path: str, memo_name: str, memo: StdArchiveCacheMemo) -
 }
 
 priv fn sat_find_cc() -> Option<str> needs { std.sys.LuceOs } {
-    if blood.drive_core.find_host_tool("clang", blood.drive_core.ToolKind.Llvm) is Option.Some(p) {
+    if luce.drive_core.find_host_tool("clang", luce.drive_core.ToolKind.Llvm) is Option.Some(p) {
         return Option.Some(p)
     }
-    blood.drive_core.find_host_tool("cc", blood.drive_core.ToolKind.Plain)
+    luce.drive_core.find_host_tool("cc", luce.drive_core.ToolKind.Plain)
 }
 
 priv fn sat_host_supported_triple() -> Option<(str, compiler.LlvmTarget)> {
-    let triple = blood.drive_core.host_target_triple()
+    let triple = luce.drive_core.host_target_triple()
     let target = compiler.target_from_triple(triple)?
     if !std_archive_supported_target(target) { return Option.None }
     Option.Some((triple, target))
@@ -169,12 +169,12 @@ priv fn sat_ir_unit(name: str, ir: str, emitter: compiler.UnitEmitterId) -> Emit
     }
 }
 
-priv fn sat_empty_unit(seed: u64) -> blood.Unit {
-    blood.Unit { hash: sat_hash(seed), strings: [], types: [], refs: [], body: [], type_args: [] }
+priv fn sat_empty_unit(seed: u64) -> luce.Unit {
+    luce.Unit { hash: sat_hash(seed), strings: [], types: [], refs: [], body: [], type_args: [] }
 }
 
-priv fn sat_fn_unit_with_hash(sh: compiler.SymbolHash, seed: u64) -> (blood.query.CloseNode, DirectFnUnit) {
-    let uid = blood.link.unit_id_symbol(sh)
+priv fn sat_fn_unit_with_hash(sh: compiler.SymbolHash, seed: u64) -> (luce.query.CloseNode, DirectFnUnit) {
+    let uid = luce.link.unit_id_symbol(sh)
     let memo = sat_hash(seed)
     let fu = DirectFnUnit {
         fname: compiler.symbol_fn_file_name(sh),
@@ -190,11 +190,11 @@ priv fn sat_fn_unit_with_hash(sh: compiler.SymbolHash, seed: u64) -> (blood.quer
     (.Inst { memo }, fu)
 }
 
-priv fn sat_fn_unit(name: str, seed: u64, counted: bool) -> (blood.query.CloseNode, DirectFnUnit, str) fails { EmitFault } {
+priv fn sat_fn_unit(name: str, seed: u64, counted: bool) -> (luce.query.CloseNode, DirectFnUnit, str) fails { EmitFault } {
     let sh = compiler.symbol_hash(compiler.public_symbol(name))
     let (node, fu) = sat_fn_unit_with_hash(sh, seed)
     fu.counted = counted
-    let raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(fu.id, Map.new<blood.link.UnitId, str>())?.fn_sym))
+    let raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(fu.id, Map.new<luce.link.UnitId, str>())?.fn_sym))
     (node, fu, raw)
 }
 
@@ -225,10 +225,10 @@ priv fn sat_make_plan_and_inp(
     cc: CcIdentity,
     _emitter: compiler.UnitEmitterId,
     table: EmitFrozenTable,
-    bucket_rows: Vec<(u8, Vec<(blood.query.CloseNode, DirectFnUnit)>)>,
+    bucket_rows: Vec<(u8, Vec<(luce.query.CloseNode, DirectFnUnit)>)>,
 ) -> (ShardPlan, DirectEmitInput, ShardDepIndex) {
     let dep = emit_shard_dep_index(table.clone())
-    let fn_units = Map.new<blood.query.CloseNode, DirectFnUnit>()
+    let fn_units = Map.new<luce.query.CloseNode, DirectFnUnit>()
     let shards: Vec<ShardSpec> = [ShardSpec { kind: ShardKind.RtShard, spec_digest: sat_hash(1u64), members: [] }]
     let nc = emit_refs_cache()
     for (bucket_raw, pairs) in bucket_rows {
@@ -252,10 +252,10 @@ priv fn sat_make_plan_and_inp(
         shards.push(ShardSpec { kind: ShardKind.FnShard { bucket }, spec_digest: sdig, members })
     }
     shards.push(ShardSpec { kind: ShardKind.EntryShard, spec_digest: sat_hash(2u64), members: [] })
-    let dummy_eu = EmittedUnit { name: "rt", ir: "", key: blood.Hash.def(sat_hash(3u64)), bytes_hex: "", shared: [] }
-    let plan = ShardPlan { roots: blood.query.RootSpec.Tests { tests: [] }, target: target.clone(), nodes: [], shards }
+    let dummy_eu = EmittedUnit { name: "rt", ir: "", key: luce.Hash.def(sat_hash(3u64)), bytes_hex: "", shared: [] }
+    let plan = ShardPlan { roots: luce.query.RootSpec.Tests { tests: [] }, target: target.clone(), nodes: [], shards }
     let inp = DirectEmitInput {
-        purpose: blood.drive_core.EmitPurpose.Release,
+        purpose: luce.drive_core.EmitPurpose.Release,
         cc_path: "clang",
         cc: cc.clone(),
         objs_dir: "",
@@ -285,13 +285,13 @@ priv fn sat_u32_const_row(target: str, sym_raw: str, name: str, val: u8) -> Cons
         side: [],
         strings: [],
     }
-    ConstShardRow { name: name.clone(), input, key: blood.Hash.def(sat_hash(val.to_u64() + 50u64)), id: Option.None }
+    ConstShardRow { name: name.clone(), input, key: luce.Hash.def(sat_hash(val.to_u64() + 50u64)), id: Option.None }
 }
 
 priv fn sat_export_fn_unit(sym_name: str, seed: u64, export_name: Option<str>, arena: bool, frame: bool) -> DirectFnUnit fails { std.Malformed } {
     let h = sat_hash(seed)
     let sh = compiler.symbol_hash(compiler.public_symbol(sym_name.clone()))
-    let uid = blood.link.unit_id_symbol(sh)
+    let uid = luce.link.unit_id_symbol(sh)
     let no_rc = compiler.RcFlags { needs_zero: false, borrowed: false }
     let no_io = compiler.InstOwnership { dead_uses: [], single_use_dead: [], unused_def: Option.None, changes: [] }
     let f = compiler.BirFunction {
@@ -301,8 +301,8 @@ priv fn sat_export_fn_unit(sym_name: str, seed: u64, export_name: Option<str>, a
         uses_arena: false, fails: Option.None, wired: [], needs: [], call_caps: [], export_name: export_name.clone(),
     }
     let strs: Vec<str> = []
-    let body = blood.link.write_function(f, mut strs, compiler.WIRE_VERSION)?
-    let unit = blood.Unit { hash: h, strings: strs, body, types: [.Scalar(.U64)], refs: [.Here], type_args: [] }
+    let body = luce.link.write_function(f, mut strs, compiler.WIRE_VERSION)?
+    let unit = luce.Unit { hash: h, strings: strs, body, types: [.Scalar(.U64)], refs: [.Here], type_args: [] }
     DirectFnUnit { fname: compiler.symbol_fn_file_name(sh), id: uid, content: h, unit, unit_refs: [.Some(h)], refs: [], counted: false, uses_arena_cone: arena, uses_frame_cone: frame }
 }
 
@@ -316,11 +316,11 @@ test "std_archive_key normalizes Dev/Test vs Release, distinguishes O1/O3, and i
     let cc_o1_llvm = CcIdentity { version: "libLLVM 20.0.1", target: "x86_64-unknown-linux-gnu", flags: sat_with_flag(base_flags.clone(), "-o/tmp/ephemeral.o"), backend: CcBackend.LibLlvm }
     let cc_o3 = CcIdentity { version: "clang 19.1.0", target: "x86_64-unknown-linux-gnu", flags: sat_replace_flag(base_flags.clone(), "-O1", "-O3"), backend: CcBackend.Clang }
 
-    let sp_dev = emit_backing_spec_for_std_archive(cc_o1_clang, blood.drive_core.EmitPurpose.Dev, false)
-    let sp_test = emit_backing_spec_for_std_archive(cc_o1_clang, blood.drive_core.EmitPurpose.Test, false)
-    let sp_rel_o1 = emit_backing_spec_for_std_archive(cc_o1_clang, blood.drive_core.EmitPurpose.Release, false)
-    let sp_rel_o1_alt = emit_backing_spec_for_std_archive(cc_o1_llvm, blood.drive_core.EmitPurpose.Release, false)
-    let sp_rel_o3 = emit_backing_spec_for_std_archive(cc_o3, blood.drive_core.EmitPurpose.Release, false)
+    let sp_dev = emit_backing_spec_for_std_archive(cc_o1_clang, luce.drive_core.EmitPurpose.Dev, false)
+    let sp_test = emit_backing_spec_for_std_archive(cc_o1_clang, luce.drive_core.EmitPurpose.Test, false)
+    let sp_rel_o1 = emit_backing_spec_for_std_archive(cc_o1_clang, luce.drive_core.EmitPurpose.Release, false)
+    let sp_rel_o1_alt = emit_backing_spec_for_std_archive(cc_o1_llvm, luce.drive_core.EmitPurpose.Release, false)
+    let sp_rel_o3 = emit_backing_spec_for_std_archive(cc_o3, luce.drive_core.EmitPurpose.Release, false)
 
     assert sp_dev.purpose == 0u8 && sp_test.purpose == 0u8 && sp_rel_o1.purpose == 1u8
     assert emit_backing_spec_eligible(sp_dev) && emit_backing_spec_eligible(sp_rel_o1) && emit_backing_spec_eligible(sp_rel_o3)
@@ -340,8 +340,8 @@ test "std_archive_key normalizes Dev/Test vs Release, distinguishes O1/O3, and i
     // Darwin kernel suffix normalization via `cc_target_normalized`.
     let mac14 = CcIdentity { version: "apple-clang 16", target: "arm64-apple-darwin24.0.0", flags: ["-O3", "--target=arm64-apple-darwin24.0.0"] }
     let mac15 = CcIdentity { version: "apple-clang 17", target: "arm64-apple-darwin27.0.0", flags: ["-O3", "--target=arm64-apple-darwin27.0.0"] }
-    let sm14 = emit_backing_spec_for_std_archive(mac14, blood.drive_core.EmitPurpose.Release, false)
-    let sm15 = emit_backing_spec_for_std_archive(mac15, blood.drive_core.EmitPurpose.Release, false)
+    let sm14 = emit_backing_spec_for_std_archive(mac14, luce.drive_core.EmitPurpose.Release, false)
+    let sm15 = emit_backing_spec_for_std_archive(mac15, luce.drive_core.EmitPurpose.Release, false)
     assert std_archive_key(rk1, em1, sm14) == std_archive_key(rk1, em1, sm15)
 
     // Key domain v4 differs from legacy v1/v2/v3 so older archives cannot be reused.
@@ -352,17 +352,17 @@ test "std_archive_key normalizes Dev/Test vs Release, distinguishes O1/O3, and i
     bind.Pack.pack(sp_rel_o1, mut key_raw.items)
     bind.Pack.pack(0u8, mut key_raw.items)
     bind.Pack.pack(false, mut key_raw.items)
-    assert k_rel_o1 != blood.digest("b2.emit.std-archive-key.v1", key_raw.view_of())
-    assert k_rel_o1 != blood.digest("b2.emit.std-archive-key.v2", key_raw.view_of())
-    assert k_rel_o1 != blood.digest("b2.emit.std-archive-key.v3", key_raw.view_of())
-    assert k_rel_o1 == blood.digest("b2.emit.std-archive-key.v4", key_raw.view_of())
+    assert k_rel_o1 != luce.digest("b2.emit.std-archive-key.v1", key_raw.view_of())
+    assert k_rel_o1 != luce.digest("b2.emit.std-archive-key.v2", key_raw.view_of())
+    assert k_rel_o1 != luce.digest("b2.emit.std-archive-key.v3", key_raw.view_of())
+    assert k_rel_o1 == luce.digest("b2.emit.std-archive-key.v4", key_raw.view_of())
 }
 
 test "BackingObjSpec rejects native CPU, LTO, PGO, sanitizer, remarks, and -Xclang" {
     let base_flags = sat_base_flags()
     let base_cc = CcIdentity { version: "clang 19", target: "x86_64-unknown-linux-gnu", flags: base_flags.clone() }
-    assert emit_backing_spec_eligible(emit_backing_spec_for_std_archive(base_cc, blood.drive_core.EmitPurpose.Release, false))
-    assert !emit_backing_spec_eligible(emit_backing_spec_for_std_archive(base_cc, blood.drive_core.EmitPurpose.Release, true))
+    assert emit_backing_spec_eligible(emit_backing_spec_for_std_archive(base_cc, luce.drive_core.EmitPurpose.Release, false))
+    assert !emit_backing_spec_eligible(emit_backing_spec_for_std_archive(base_cc, luce.drive_core.EmitPurpose.Release, true))
 
     let bad_list: Vec<Vec<str>> = [
         sat_replace_flag(base_flags.clone(), "-march=x86-64-v3", "-march=native"),
@@ -383,10 +383,10 @@ test "BackingObjSpec rejects native CPU, LTO, PGO, sanitizer, remarks, and -Xcla
     ]
     for flags in bad_list {
         let cc = CcIdentity { version: "clang 19", target: "x86_64-unknown-linux-gnu", flags: flags.clone() }
-        assert !emit_backing_spec_eligible(emit_backing_spec_for_std_archive(cc, blood.drive_core.EmitPurpose.Release, false))
+        assert !emit_backing_spec_eligible(emit_backing_spec_for_std_archive(cc, luce.drive_core.EmitPurpose.Release, false))
     }
     let blank = CcIdentity { version: "clang 19", target: "", flags: ["-O1"] }
-    assert !emit_backing_spec_eligible(emit_backing_spec_for_std_archive(blank, blood.drive_core.EmitPurpose.Release, false))
+    assert !emit_backing_spec_eligible(emit_backing_spec_for_std_archive(blank, luce.drive_core.EmitPurpose.Release, false))
 }
 
 test "load_verified_std_archive rejects symlinks, truncation, bad archive_name, and flipped archive bytes" {
@@ -402,7 +402,7 @@ test "load_verified_std_archive rejects symlinks, truncation, bad archive_name, 
     let payload = std.bytes.of_str("!<arch>\nfake-deterministic-archive-payload-bytes\n")
     let h = std.hash.Blake3.new()
     h.update(payload.view_of())
-    let digest = blood.hash_from_bytes(h.finish())
+    let digest = luce.hash_from_bytes(h.finish())
     let aname = std_archive_file_name(digest)
     let index = StdArchiveIndex {
         format_version: 1u8,
@@ -453,7 +453,7 @@ test "load_verified_std_archive rejects symlinks, truncation, bad archive_name, 
 
     // Bad archive_name values rejected (even with valid self-authenticated envelope).
     let wrong_name = std_archive_file_name(sat_hash(999u64))
-    let bad_names: Vec<str> = ["../evil.a", "a/b.a", "a\\b.a", "..", "", "libblood_std-short.a", wrong_name]
+    let bad_names: Vec<str> = ["../evil.a", "a/b.a", "a\\b.a", "..", "", "libluce_std-short.a", wrong_name]
     let bi: u64 = 0u64
     for bn in bad_names {
         let bd = "$tmp/badname-$bi"
@@ -489,7 +489,7 @@ test "load_verified_std_archive_at rejects mismatched index key and target" {
         let payload = std.bytes.of_str("!<arch>\nfake-deterministic-archive-payload-bytes\n")
         let hasher = std.hash.Blake3.new()
         hasher.update(payload.view_of())
-        let digest = blood.hash_from_bytes(hasher.finish())
+        let digest = luce.hash_from_bytes(hasher.finish())
         let archive_name = std_archive_file_name(digest)
         let index = StdArchiveIndex {
             format_version: STD_ARCHIVE_FORMAT_VERSION,
@@ -573,7 +573,7 @@ test "filter_std_archive_plan handles skipping, direct blocking, transitive reve
     let target = "x86_64-unknown-linux-gnu"
     let em = sat_emitter(21u64, "")?
     let cc = CcIdentity { version: "clang 19", target: target.clone(), flags: sat_base_flags() }
-    let spec = emit_backing_spec_for_std_archive(cc, blood.drive_core.EmitPurpose.Release, false)
+    let spec = emit_backing_spec_for_std_archive(cc, luce.drive_core.EmitPurpose.Release, false)
     let table = sat_empty_table(target, em.clone())
 
     // Members: 0 -> 1 -> 2, and independent 3.
@@ -619,7 +619,7 @@ test "filter_std_archive_plan handles skipping, direct blocking, transitive reve
         (240u8, [(n3, u3.clone()), (n_user, u_user.clone())]),
         (241u8, [(n0, u0.clone()), (n1, u1.clone()), (n2a, u2a.clone()), (n2b, u2b.clone())]),
     ])
-    let got = filter_std_archive_plan(mut plan, mut inp, verified.clone(), blood.drive_core.LinkKind.Executable, true, "", spec.clone())
+    let got = filter_std_archive_plan(mut plan, mut inp, verified.clone(), luce.drive_core.LinkKind.Executable, true, "", spec.clone())
     assert got == Option.Some(archive_path.clone())
     assert !inp.fn_units.contains(n3)
     assert inp.fn_units.contains(n0) && inp.fn_units.contains(n1) && inp.fn_units.contains(n2a) && inp.fn_units.contains(n2b) && inp.fn_units.contains(n_user)
@@ -644,53 +644,53 @@ test "filter_std_archive_plan handles skipping, direct blocking, transitive reve
     let (plan_drop, inp_drop, _) = sat_make_plan_and_inp(target, cc, em.clone(), table.clone(), [
         (240u8, [(n3, u3.clone())]),
     ])
-    assert filter_std_archive_plan(mut plan_drop, mut inp_drop, verified.clone(), blood.drive_core.LinkKind.Executable, true, "", spec.clone()) == Option.Some(archive_path.clone())
+    assert filter_std_archive_plan(mut plan_drop, mut inp_drop, verified.clone(), luce.drive_core.LinkKind.Executable, true, "", spec.clone()) == Option.Some(archive_path.clone())
     assert inp_drop.fn_units.len() == 0u64
     let any_fn_shard = for sp in plan_drop.shards { if sp.kind is ShardKind.FnShard { .. } { break true } } else { false }
     assert !any_fn_shard
 
     // 3. Content mismatch and unit_stamp mismatch block directly and return `.None` if 0 skipped.
     let u3_bad_content = DirectFnUnit { content: sat_hash(9001u64), ..u3.clone() }
-    let n3_bad = blood.query.CloseNode.Inst { memo: u3_bad_content.content }
+    let n3_bad = luce.query.CloseNode.Inst { memo: u3_bad_content.content }
     let (p_bc, i_bc, _) = sat_make_plan_and_inp(target, cc, em.clone(), table.clone(), [(240u8, [(n3_bad, u3_bad_content)])])
-    assert filter_std_archive_plan(mut p_bc, mut i_bc, verified.clone(), blood.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
+    assert filter_std_archive_plan(mut p_bc, mut i_bc, verified.clone(), luce.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
     assert i_bc.fn_units.contains(n3_bad)
 
     let u3_bad_stamp = DirectFnUnit { unit: sat_empty_unit(9002u64), ..u3.clone() }
     let (p_bs, i_bs, _) = sat_make_plan_and_inp(target, cc, em.clone(), table.clone(), [(240u8, [(n3, u3_bad_stamp)])])
-    assert filter_std_archive_plan(mut p_bs, mut i_bs, verified.clone(), blood.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
+    assert filter_std_archive_plan(mut p_bs, mut i_bs, verified.clone(), luce.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
     assert i_bs.fn_units.contains(n3)
 
     // 4. Zero matching units returns `.None`.
     let (p_none, i_none, _) = sat_make_plan_and_inp(target, cc, em.clone(), table.clone(), [(0u8, [(n_user, u_user.clone())])])
-    assert filter_std_archive_plan(mut p_none, mut i_none, verified.clone(), blood.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
+    assert filter_std_archive_plan(mut p_none, mut i_none, verified.clone(), luce.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
 
     // 5. All bypass gates return `.None` without mutating `inp.fn_units`.
     let (p_g, i_g, _) = sat_make_plan_and_inp(target, cc, em.clone(), table.clone(), [(240u8, [(n3, u3.clone())])])
-    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), blood.drive_core.LinkKind.CDylib, true, "", spec.clone()) is Option.None
-    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), blood.drive_core.LinkKind.Executable, false, "", spec.clone()) is Option.None
-    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), blood.drive_core.LinkKind.Executable, true, "mypfx_", spec.clone()) is Option.None
-    let bad_spec = emit_backing_spec_for_std_archive(CcIdentity { flags: sat_with_flag(sat_base_flags(), "-flto=thin"), ..cc.clone() }, blood.drive_core.EmitPurpose.Release, false)
-    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), blood.drive_core.LinkKind.Executable, true, "", bad_spec) is Option.None
+    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), luce.drive_core.LinkKind.CDylib, true, "", spec.clone()) is Option.None
+    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), luce.drive_core.LinkKind.Executable, false, "", spec.clone()) is Option.None
+    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), luce.drive_core.LinkKind.Executable, true, "mypfx_", spec.clone()) is Option.None
+    let bad_spec = emit_backing_spec_for_std_archive(CcIdentity { flags: sat_with_flag(sat_base_flags(), "-flto=thin"), ..cc.clone() }, luce.drive_core.EmitPurpose.Release, false)
+    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), luce.drive_core.LinkKind.Executable, true, "", bad_spec) is Option.None
     i_g.cold_oracle = true
-    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), blood.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
+    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), luce.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
     i_g.cold_oracle = false; i_g.locate = compiler.LocateMode.Lines
-    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), blood.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
+    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), luce.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
     i_g.locate = compiler.LocateMode.Off; i_g.sanitizer = compiler.Sanitizer.Address
-    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), blood.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
+    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), luce.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
     i_g.sanitizer = compiler.Sanitizer.None; i_g.remarks = true
-    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), blood.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
+    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), luce.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
     i_g.remarks = false; i_g.table.apple_objc = true
-    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), blood.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
+    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), luce.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
     i_g.table.apple_objc = false; i_g.table.rt_mode = compiler.RtMode.Resident
-    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), blood.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
+    assert filter_std_archive_plan(mut p_g, mut i_g, verified.clone(), luce.drive_core.LinkKind.Executable, true, "", spec.clone()) is Option.None
     assert i_g.fn_units.contains(n3)
 
     // shared_rt mismatch bypasses cleanly.
     let bad_rt_idx = StdArchiveIndex { shared_rt: sat_hash(5555u64), ..base_index }
     let bad_rt_v = VerifiedStdArchive { dir: "/virtual", archive_path: archive_path.clone(), index: bad_rt_idx }
     let (p_rt, i_rt, _) = sat_make_plan_and_inp(target, cc, em, table, [(240u8, [(n3, u3)])])
-    assert filter_std_archive_plan(mut p_rt, mut i_rt, bad_rt_v, blood.drive_core.LinkKind.Executable, true, "", spec) is Option.None
+    assert filter_std_archive_plan(mut p_rt, mut i_rt, bad_rt_v, luce.drive_core.LinkKind.Executable, true, "", spec) is Option.None
     assert i_rt.fn_units.contains(n3)
     }
 }
@@ -700,7 +700,7 @@ test "std_archive_unit_stamp folds export cones only for @export units" {
     let dep = emit_shard_dep_index(sat_empty_table("x86_64-unknown-linux-gnu", em))
     let nc = emit_refs_cache()
     let plain_tt = sat_export_fn_unit("std.sa.plain", 40u64, .None, true, true)?
-    assert blood.link.decode_unit_parts(plain_tt.content, plain_tt.unit, plain_tt.unit_refs, plain_tt.unit.body)?.export_name is .None
+    assert luce.link.decode_unit_parts(plain_tt.content, plain_tt.unit, plain_tt.unit_refs, plain_tt.unit.body)?.export_name is .None
     let plain_tf = sat_export_fn_unit("std.sa.plain", 40u64, .None, true, false)?
     let plain_ft = sat_export_fn_unit("std.sa.plain", 40u64, .None, false, true)?
     let plain_ff = sat_export_fn_unit("std.sa.plain", 40u64, .None, false, false)?
@@ -721,11 +721,11 @@ test "std_archive_unit_stamp folds export cones only for @export units" {
     stamp_buf.push(1u8)
     stamp_buf.push(1u8)
     stamp_buf.push(1u8)
-    assert st_plain_elide != blood.digest("b2.emit.std-archive-stamp.v2", stamp_buf.view_of())
-    assert st_plain_elide == blood.digest("b2.emit.std-archive-stamp.v3", stamp_buf.view_of())
+    assert st_plain_elide != luce.digest("b2.emit.std-archive-stamp.v2", stamp_buf.view_of())
+    assert st_plain_elide == luce.digest("b2.emit.std-archive-stamp.v3", stamp_buf.view_of())
 
     let exp_tt = sat_export_fn_unit("std.sa.exp", 41u64, .Some("c_sa_exp"), true, true)?
-    assert blood.link.decode_unit_parts(exp_tt.content, exp_tt.unit, exp_tt.unit_refs, exp_tt.unit.body)?.export_name == .Some("c_sa_exp")
+    assert luce.link.decode_unit_parts(exp_tt.content, exp_tt.unit, exp_tt.unit_refs, exp_tt.unit.body)?.export_name == .Some("c_sa_exp")
     let exp_tf = sat_export_fn_unit("std.sa.exp", 41u64, .Some("c_sa_exp"), true, false)?
     let exp_ft = sat_export_fn_unit("std.sa.exp", 41u64, .Some("c_sa_exp"), false, true)?
     let exp_ff = sat_export_fn_unit("std.sa.exp", 41u64, .Some("c_sa_exp"), false, false)?
@@ -748,14 +748,14 @@ test "std_archive_unit_stamp folds export cones only for @export units" {
 
     // Malformed frames with non-empty body and strings fail closed as exported.
     let bad_base = sat_export_fn_unit("std.sa.bad", 42u64, .Some("c_sa_bad"), true, true)?
-    let bad_unit = blood.Unit { refs: [], ..bad_base.unit.clone() }
+    let bad_unit = luce.Unit { refs: [], ..bad_base.unit.clone() }
     let bad_tt = DirectFnUnit { unit: bad_unit.clone(), unit_refs: [], ..bad_base.clone() }
     let bad_ff = DirectFnUnit { unit: bad_unit, unit_refs: [], uses_arena_cone: false, uses_frame_cone: false, ..bad_base }
     assert bad_ff.unit.body.len() > 0 && bad_ff.unit.strings.len() > 0
-    assert try { let _ = blood.link.decode_unit_parts(bad_ff.content, bad_ff.unit, bad_ff.unit_refs, bad_ff.unit.body)?; false } catch { blood.Unsupported { .. } => true, std.Malformed { .. } => true }
+    assert try { let _ = luce.link.decode_unit_parts(bad_ff.content, bad_ff.unit, bad_ff.unit_refs, bad_ff.unit.body)?; false } catch { luce.Unsupported { .. } => true, std.Malformed { .. } => true }
     assert std_archive_unit_stamp(dep, bad_tt, mut nc) != std_archive_unit_stamp(dep, bad_ff, mut nc)
 
-    let src1 = compiler.UnitSource { file: "std/text.blood", name: "std.sa.plain", line: 10u32, expr_locs: [compiler.SourceLineCol { line: 12u32, col: 5u32 }] }
+    let src1 = compiler.UnitSource { file: "std/text.luce", name: "std.sa.plain", line: 10u32, expr_locs: [compiler.SourceLineCol { line: 12u32, col: 5u32 }] }
     let src_line = compiler.UnitSource { line: 11u32, ..src1.clone() }
     let src_dir = compiler.UnitSource { dir: "/workspace", ..src1.clone() }
     let plain_s1 = DirectFnUnit { source: Option.Some(src1.clone()), ..plain_tt.clone() }
@@ -844,8 +844,8 @@ test "std archive builds deterministic bytes and links weak_odr const/blame over
     defer { std.os.remove_all(tmp) ?? () }
     let out1 = "$tmp/build1"
     let out2 = "$tmp/build2"
-    let b1 = build_prepared_std_archive_at(prepared.clone(), rk, out1, blood.drive_core.EmitPurpose.Release, blood.drive_core.OptLevel.O1, cc_path)?
-    let b2 = build_prepared_std_archive_at(prepared, rk, out2, blood.drive_core.EmitPurpose.Release, blood.drive_core.OptLevel.O1, cc_path)?
+    let b1 = build_prepared_std_archive_at(prepared.clone(), rk, out1, luce.drive_core.EmitPurpose.Release, luce.drive_core.OptLevel.O1, cc_path)?
+    let b2 = build_prepared_std_archive_at(prepared, rk, out2, luce.drive_core.EmitPurpose.Release, luce.drive_core.OptLevel.O1, cc_path)?
 
     assert !b1.reused && !b2.reused
     assert b1.index.archive_digest == b2.index.archive_digest
@@ -880,7 +880,7 @@ test "std archive builds deterministic bytes and links weak_odr const/blame over
         std.sys.arg(mut cmd, "-o")
         std.sys.arg(mut cmd, obj)
         let out = provide { std.sys.SystemProcess } { std.sys.Process.run_status(cmd)? }
-        assert blood.drive_core.exit_code(out.status) == 0u32
+        assert luce.drive_core.exit_code(out.status) == 0u32
     }
 
     let link_cmd = std.sys.command(cc_path)
@@ -896,15 +896,15 @@ test "std archive builds deterministic bytes and links weak_odr const/blame over
     std.sys.arg(mut link_cmd, "-o")
     std.sys.arg(mut link_cmd, bin_path.clone())
     let link_out = provide { std.sys.SystemProcess } { std.sys.Process.run_status(link_cmd)? }
-    assert blood.drive_core.exit_code(link_out.status) == 0u32
+    assert luce.drive_core.exit_code(link_out.status) == 0u32
 
     let run_out = provide { std.sys.SystemProcess } { std.sys.Process.run_status(std.sys.command(bin_path))? }
-    assert blood.drive_core.exit_code(run_out.status) == 0u32
+    assert luce.drive_core.exit_code(run_out.status) == 0u32
     assert run_out.stdout == "K"
     }
 }
 
-priv fn sat_u64_unit(h: blood.Hash, op: compiler.BirOp) -> blood.Unit fails { std.Malformed } {
+priv fn sat_u64_unit(h: luce.Hash, op: compiler.BirOp) -> luce.Unit fails { std.Malformed } {
     let inst = compiler.BirInst { origin: Option.None, op: op.clone(), body_start: 0u64, body_len: 0u64 }
     let b = compiler.BirBlock { id: 0u32, label: "entry", insts: [inst], term: compiler.BirTerminator.Return { value: 0u32, origin: Option.None }, loop_origin: Option.None }
     let own = compiler.InstOwnership { dead_uses: [], single_use_dead: [], unused_def: Option.None, changes: [] }
@@ -915,20 +915,20 @@ priv fn sat_u64_unit(h: blood.Hash, op: compiler.BirOp) -> blood.Unit fails { st
         uses_arena: false, fails: Option.None, wired: [], needs: [], call_caps: [], export_name: Option.None,
     }
     let strings: Vec<str> = []
-    let body = blood.link.write_function(f, mut strings, compiler.WIRE_VERSION)?
-    blood.Unit {
+    let body = luce.link.write_function(f, mut strings, compiler.WIRE_VERSION)?
+    luce.Unit {
         hash: h, strings, types: [compiler.BirTypeNode.Scalar { scalar: compiler.BirScalar.U64 }],
-        refs: [blood.UnitRef.Here], body, type_args: [],
+        refs: [luce.UnitRef.Here], body, type_args: [],
     }
 }
 
-priv fn sat_fn_sig_nullary(ret: blood.TyNode) -> blood.Sig {
-    let types = blood.Types { nodes: [ret.clone()] }
-    let node = blood.SigNode.Fn {
-        params: [], ret: blood.Ordinal.of(0u64), needs: [], fails: [],
+priv fn sat_fn_sig_nullary(ret: luce.TyNode) -> luce.Sig {
+    let types = luce.Types { nodes: [ret.clone()] }
+    let node = luce.SigNode.Fn {
+        params: [], ret: luce.Ordinal.of(0u64), needs: [], fails: [],
         has_requires: false, intrinsic: Option.None, inline: false, budget: Option.None, from: [],
     }
-    blood.Sig { hash: blood.check.sig_digest([], types, node, [], [], []), generics: [], types, node }
+    luce.Sig { hash: luce.check.sig_digest([], types, node, [], [], []), generics: [], types, node }
 }
 
 priv fn sat_pick_bucket_name(prefix: str, width: u32, want: u32, match_want: bool, start: u64) -> (str, u32) {
@@ -948,7 +948,7 @@ test "std_archive_resolve_member_deps captures IR-only refs, glue/const/blame ch
     let target = "x86_64-unknown-linux-gnu"
     let em = sat_emitter(61u64, "")?
     let cc = CcIdentity { version: "clang 19", target: target.clone(), flags: sat_base_flags() }
-    let spec = emit_backing_spec_for_std_archive(cc, blood.drive_core.EmitPurpose.Release, false)
+    let spec = emit_backing_spec_for_std_archive(cc, luce.drive_core.EmitPurpose.Release, false)
     let table = sat_empty_table(target, em)
 
     let (n_live, u_live, r_live) = sat_fn_unit("std.dep.live", 610u64, false)?
@@ -998,13 +998,13 @@ test "std_archive_resolve_member_deps captures IR-only refs, glue/const/blame ch
 
     // Structured `CalleeEdge.Runtime` resolves via `RT_HELPERS` + `rt_member_by_name`, and
     // falls back conservatively to all archived runtime members for an out-of-range index.
-    let clock_idx: Option<u64> = for i: u64 in 0..blood.link.RT_HELPERS.len {
-        if blood.link.RT_HELPERS[i].name == blood.link.RT_CLOCK { break Option.Some(i) }
+    let clock_idx: Option<u64> = for i: u64 in 0..luce.link.RT_HELPERS.len {
+        if luce.link.RT_HELPERS[i].name == luce.link.RT_CLOCK { break Option.Some(i) }
     } else { Option.None }
     let Option.Some(ci) = clock_idx else { assert false; return }
     let rt_map = Map.new<str, u32>()
-    rt_map.insert(blood.link.RT_CLOCK.clone(), 1u32)
-    rt_map.insert(blood.link.RT_WALL.clone(), 4u32)
+    rt_map.insert(luce.link.RT_CLOCK.clone(), 1u32)
+    rt_map.insert(luce.link.RT_WALL.clone(), 4u32)
     let rt_exact = Set.new<u32>()
     std_archive_add_runtime_callee_dep(mut rt_exact, 0u32, ci.to_u16(), rt_map)
     assert std_archive_sorted_u32_set(rt_exact, Option.None) == [1u32]
@@ -1056,7 +1056,7 @@ test "std_archive_resolve_member_deps captures IR-only refs, glue/const/blame ch
         (0u8, [(n_live, u_live.clone()), (n_gcaller, u_gcaller.clone()), (n_ccaller, u_ccaller.clone()), (n_indep, u_indep.clone())]),
         (1u8, [(n_rt, u_rt.clone())]),
     ])
-    assert filter_std_archive_plan(mut plan_c, mut inp_c, verified, blood.drive_core.LinkKind.Executable, true, "", spec) == Option.Some(archive_path.clone())
+    assert filter_std_archive_plan(mut plan_c, mut inp_c, verified, luce.drive_core.LinkKind.Executable, true, "", spec) == Option.Some(archive_path.clone())
     assert inp_c.fn_units.contains(n_live)
     assert inp_c.fn_units.contains(n_gcaller)
     assert inp_c.fn_units.contains(n_ccaller)
@@ -1065,12 +1065,12 @@ test "std_archive_resolve_member_deps captures IR-only refs, glue/const/blame ch
 
     // Content-mismatched (non-counted) `rt_helper` also blocks 0, 1, 2, 3.
     let u_rt_diff = DirectFnUnit { counted: false, content: sat_hash(9611u64), ..u_rt }
-    let n_rt_diff = blood.query.CloseNode.Inst { memo: u_rt_diff.content }
+    let n_rt_diff = luce.query.CloseNode.Inst { memo: u_rt_diff.content }
     let (plan_m, inp_m, _) = sat_make_plan_and_inp(target, cc, em, table, [
         (0u8, [(n_live, u_live), (n_gcaller, u_gcaller), (n_ccaller, u_ccaller), (n_indep, u_indep)]),
         (1u8, [(n_rt_diff, u_rt_diff)]),
     ])
-    assert filter_std_archive_plan(mut plan_m, mut inp_m, verified, blood.drive_core.LinkKind.Executable, true, "", spec) == Option.Some(archive_path)
+    assert filter_std_archive_plan(mut plan_m, mut inp_m, verified, luce.drive_core.LinkKind.Executable, true, "", spec) == Option.Some(archive_path)
     assert inp_m.fn_units.contains(n_live)
     assert inp_m.fn_units.contains(n_gcaller)
     assert inp_m.fn_units.contains(n_ccaller)
@@ -1110,27 +1110,27 @@ test "prepare_std_archive_ir tracks implicit PerfCounter.NowNs and WallNs runtim
     let u_sib = sat_u64_unit(h_sib, compiler.BirOp.PerfCounter { dst: 0u32, counter: compiler.PerfCounter.NowNs })?
     let u_sib_wall = sat_u64_unit(h_sib_wall, compiler.BirOp.WallNs { dst: 0u32 })?
 
-    let link_units: Vec<blood.link.LinkUnit> = [
-        blood.link.LinkUnit { id: h_clock, unit: u_clock, refs: [Option.Some(h_clock)] },
-        blood.link.LinkUnit { id: h_wall, unit: u_wall, refs: [Option.Some(h_wall)] },
-        blood.link.LinkUnit { id: h_live, unit: blood.link.entry_test_unit(h_live, false)?, refs: [Option.Some(h_live)] },
-        blood.link.LinkUnit { id: h_sib, unit: u_sib, refs: [Option.Some(h_sib)] },
-        blood.link.LinkUnit { id: h_sib_wall, unit: u_sib_wall, refs: [Option.Some(h_sib_wall)] },
+    let link_units: Vec<luce.link.LinkUnit> = [
+        luce.link.LinkUnit { id: h_clock, unit: u_clock, refs: [Option.Some(h_clock)] },
+        luce.link.LinkUnit { id: h_wall, unit: u_wall, refs: [Option.Some(h_wall)] },
+        luce.link.LinkUnit { id: h_live, unit: luce.link.entry_test_unit(h_live, false)?, refs: [Option.Some(h_live)] },
+        luce.link.LinkUnit { id: h_sib, unit: u_sib, refs: [Option.Some(h_sib)] },
+        luce.link.LinkUnit { id: h_sib_wall, unit: u_sib_wall, refs: [Option.Some(h_sib_wall)] },
     ]
-    let sig_u64 = sat_fn_sig_nullary(blood.TyNode.Int { signed: false, bits: 64u8 })
-    let sig_unit = sat_fn_sig_nullary(blood.TyNode.Unit)
-    let lineages: Vec<blood.DefSubject> = [
-        blood.DefSubject.Instance { id: h_clock },
-        blood.DefSubject.Instance { id: h_wall },
-        blood.DefSubject.Instance { id: h_live },
-        blood.DefSubject.Instance { id: h_sib },
-        blood.DefSubject.Instance { id: h_sib_wall },
+    let sig_u64 = sat_fn_sig_nullary(luce.TyNode.Int { signed: false, bits: 64u8 })
+    let sig_unit = sat_fn_sig_nullary(luce.TyNode.Unit)
+    let lineages: Vec<luce.DefSubject> = [
+        luce.DefSubject.Instance { id: h_clock },
+        luce.DefSubject.Instance { id: h_wall },
+        luce.DefSubject.Instance { id: h_live },
+        luce.DefSubject.Instance { id: h_sib },
+        luce.DefSubject.Instance { id: h_sib_wall },
     ]
-    let defs: Vec<blood.Hash> = [h_clock, h_wall, h_live, h_sib, h_sib_wall]
-    let sigs_vec: Vec<blood.Sig> = [sig_u64.clone(), sig_u64.clone(), sig_unit, sig_u64.clone(), sig_u64]
+    let defs: Vec<luce.Hash> = [h_clock, h_wall, h_live, h_sib, h_sib_wall]
+    let sigs_vec: Vec<luce.Sig> = [sig_u64.clone(), sig_u64.clone(), sig_unit, sig_u64.clone(), sig_u64]
     let edges: Vec<Vec<Option<u32>>> = [[], [], [], [], []]
-    let syms = blood.query.PureSymbolTable.empty()
-    let named_rows: Vec<(blood.Hash, str)> = [
+    let syms = luce.query.PureSymbolTable.empty()
+    let named_rows: Vec<(luce.Hash, str)> = [
         (h_clock, clock_name.clone()),
         (h_wall, wall_name.clone()),
         (h_live, live_name.clone()),
@@ -1143,35 +1143,35 @@ test "prepare_std_archive_ir tracks implicit PerfCounter.NowNs and WallNs runtim
     }
     for i: u64 in 0..61 {
         let hf = sat_hash(7100u64 + i)
-        link_units.push(blood.link.LinkUnit { id: hf, unit: blood.link.entry_test_unit(hf, false)?, refs: [Option.Some(hf)] })
-        lineages.push(blood.DefSubject.Instance { id: hf })
+        link_units.push(luce.link.LinkUnit { id: hf, unit: luce.link.entry_test_unit(hf, false)?, refs: [Option.Some(hf)] })
+        lineages.push(luce.DefSubject.Instance { id: hf })
         defs.push(hf)
-        sigs_vec.push(sat_fn_sig_nullary(blood.TyNode.Unit))
+        sigs_vec.push(sat_fn_sig_nullary(luce.TyNode.Unit))
         edges.push([])
         syms.base.insert(hf, compiler.public_symbol("std.sa.filler_${i}"))
         syms.counts.insert(hf, 1u64)
     }
-    let sigs = blood.Sigs { lineages, slot: [], defs, sigs: sigs_vec, edges }
-    let closed = blood.query.finish_closed_program(
+    let sigs = luce.Sigs { lineages, slot: [], defs, sigs: sigs_vec, edges }
+    let closed = luce.query.finish_closed_program(
         target,
-        blood.query.CloseEntrySeed.Main { lineage: blood.ingest.Lineage { hi: 7u64, lo: 1u64 }, hash: h_live },
+        luce.query.CloseEntrySeed.Main { lineage: luce.ingest.Lineage { hi: 7u64, lo: 1u64 }, hash: h_live },
         move link_units,
         move sigs,
         syms,
         [],
         [
-            blood.link.RtBinding { name: blood.link.RT_CLOCK, id: h_clock },
-            blood.link.RtBinding { name: blood.link.RT_WALL, id: h_wall },
+            luce.link.RtBinding { name: luce.link.RT_CLOCK, id: h_clock },
+            luce.link.RtBinding { name: luce.link.RT_WALL, id: h_wall },
         ],
     )?
     let labels = emit_program_label_map(closed)
     let prepared = prepare_std_archive_ir(move closed, .Release, cc, em, Map.new(), Map.new(), 1u64)?
     assert prepared.members.len() == 4u64
-    let live_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(live_name))), labels)?.fn_sym))
-    let sib_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(sib_name))), labels)?.fn_sym))
-    let sib_wall_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(sib_wall_name))), labels)?.fn_sym))
-    let clock_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(clock_name))), labels)?.fn_sym))
-    let wall_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(wall_name))), labels)?.fn_sym))
+    let live_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(live_name))), labels)?.fn_sym))
+    let sib_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(sib_name))), labels)?.fn_sym))
+    let sib_wall_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(sib_wall_name))), labels)?.fn_sym))
+    let clock_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(clock_name))), labels)?.fn_sym))
+    let wall_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(wall_name))), labels)?.fn_sym))
 
     let Option.Some(p_mem) = sat_member_of(prepared.units, live_raw) else { assert false; return }
     let Option.Some(s_mem) = sat_member_of(prepared.units, sib_raw) else { assert false; return }
@@ -1196,15 +1196,15 @@ test "std_archive_try_apply_with_sources stages a verified copy before filtering
         let toolchain_dir = "$cache_root/toolchain"
         std.os.mkdir(cache_root, 0o700)?
         std.os.mkdir(toolchain_dir, 0o700)?
-        let saved_env = blood.drive.bp_save_env([
+        let saved_env = luce.drive.bp_save_env([
             "LUCE_VERIFY",
             "LUCE_QUERY_V2_COLD",
             "LUCE_CACHE_DIR",
         ])
-        defer { blood.drive.bp_restore_env(saved_env) }
-        blood.drive_core.host_setenv("LUCE_CACHE_DIR", cache_root)
-        blood.drive_core.host_setenv("LUCE_VERIFY", "")
-        blood.drive_core.host_setenv("LUCE_QUERY_V2_COLD", "")
+        defer { luce.drive.bp_restore_env(saved_env) }
+        luce.drive_core.host_setenv("LUCE_CACHE_DIR", cache_root)
+        luce.drive_core.host_setenv("LUCE_VERIFY", "")
+        luce.drive_core.host_setenv("LUCE_QUERY_V2_COLD", "")
         if std.os.target() is .Linux | .MacOs {
             assert emit_toolchain_cache_dir() == toolchain_dir
         }
@@ -1212,7 +1212,7 @@ test "std_archive_try_apply_with_sources stages a verified copy before filtering
         let em = sat_emitter(41u64, "")?
         let row_key = sat_row_key("stage")
         let cc = CcIdentity { version: "clang 19", target: target.clone(), flags: sat_base_flags() }
-        let spec = emit_backing_spec_for_std_archive(cc, blood.drive_core.EmitPurpose.Release, false)
+        let spec = emit_backing_spec_for_std_archive(cc, luce.drive_core.EmitPurpose.Release, false)
         let key = std_archive_key(row_key, em.clone(), spec.clone())
         let table = sat_empty_table(target, em.clone())
         let (n0, u0, r0) = sat_fn_unit("std.sa.stage0", 50u64, false)?
@@ -1223,7 +1223,7 @@ test "std_archive_try_apply_with_sources stages a verified copy before filtering
         let payload = std.bytes.of_str("!<arch>\nstaged-std-archive-verified-bytes\n")
         let h = std.hash.Blake3.new()
         h.update(payload.view_of())
-        let digest = blood.hash_from_bytes(h.finish())
+        let digest = luce.hash_from_bytes(h.finish())
         let aname = std_archive_file_name(digest)
         let index = StdArchiveIndex {
             format_version: 1u8,
@@ -1237,7 +1237,7 @@ test "std_archive_try_apply_with_sources stages a verified copy before filtering
             members: [StdArchiveMember { name: "fn_00.o", raw_syms: [r0], deps: [] }],
         }
         let sysroot = "$tmp/sysroot"
-        let row_hex = std.text.to_hex(blood_core.packed(row_key))
+        let row_hex = std.text.to_hex(luce_core.packed(row_key))
         let sa_root = "$sysroot/k2-std/$row_hex/$STD_ARCHIVE_SUBDIR"
         let entry_dir = std_archive_entry_dir(sa_root, target, key)
         emit_make_dir_all(entry_dir.clone())?
@@ -1246,9 +1246,9 @@ test "std_archive_try_apply_with_sources stages a verified copy before filtering
         sat_write_bytes("$entry_dir/$STD_ARCHIVE_INDEX_NAME", std_archive_encode_index(index).view_of())?
         let orig_bytes = sat_read_bytes(sys_arch.clone())?
 
-        let both_rows: Vec<(u8, Vec<(blood.query.CloseNode, DirectFnUnit)>)> = [(240u8, [(n0, u0.clone()), (n_user, u_user.clone())])]
+        let both_rows: Vec<(u8, Vec<(luce.query.CloseNode, DirectFnUnit)>)> = [(240u8, [(n0, u0.clone()), (n_user, u_user.clone())])]
 
-        let empty_sources = Map.new<blood.link.UnitId, compiler.UnitSource>()
+        let empty_sources = Map.new<luce.link.UnitId, compiler.UnitSource>()
 
         // Empty stage_dir is refused with plan untouched.
         let (p_no, i_no, _) = sat_make_plan_and_inp(target, cc, em.clone(), table.clone(), both_rows.clone())
@@ -1340,9 +1340,9 @@ test "std_archive_stage_verified_at caches aged read-only archives and validates
         if !(std.os.target() is .Linux | .MacOs) { return }
         let tmp = sat_temp_dir("sa-cache")?
         defer { std.os.remove_all(tmp) ?? () }
-        let saved_env = blood.drive.bp_save_env(["LUCE_VERIFY"])
-        defer { blood.drive.bp_restore_env(saved_env) }
-        blood.drive_core.host_setenv("LUCE_VERIFY", "")
+        let saved_env = luce.drive.bp_save_env(["LUCE_VERIFY"])
+        defer { luce.drive.bp_restore_env(saved_env) }
+        luce.drive_core.host_setenv("LUCE_VERIFY", "")
 
         let entry_dir = "$tmp/entry"
         emit_make_dir_all(entry_dir.clone())?
@@ -1382,7 +1382,7 @@ test "std_archive_stage_verified_at caches aged read-only archives and validates
         let payload = std.bytes.of_str("!<arch>\nstd-archive-cache-payload\n")
         let h = std.hash.Blake3.new()
         h.update(payload.view_of())
-        let digest = blood.hash_from_bytes(h.finish())
+        let digest = luce.hash_from_bytes(h.finish())
         let aname = std_archive_file_name(digest)
         let sys_arch = "$entry_dir/$aname"
         sat_write_bytes(sys_arch.clone(), payload.view_of())?
@@ -1465,11 +1465,11 @@ test "std_archive_stage_verified_at caches aged read-only archives and validates
 
         // Poisoned exact memo: every active LUCE_VERIFY mode refuses cache path; stage stream-copy rejects.
         for verify_mode in ["1", "full", "dirty"] {
-            blood.drive_core.host_setenv("LUCE_VERIFY", verify_mode)
+            luce.drive_core.host_setenv("LUCE_VERIFY", verify_mode)
             assert std_archive_stage_verified_at_in(key_fd, aname, digest, stage_reject, false, cache_dir, sat_aged_pair(gen, dst_gen)) is .None
             assert std.os.list_dir(stage_reject)?.len() == 0
         }
-        blood.drive_core.host_setenv("LUCE_VERIFY", "")
+        luce.drive_core.host_setenv("LUCE_VERIFY", "")
 
         // Group-writable (0664) and other-writable (0646) sources refuse cache path; stage stream-copy rejects.
         for bad_mode in [436u32, 422u32] {
@@ -1625,9 +1625,9 @@ test "std_archive_stage_verified_at caches aged 0644 source, falls back on 0664,
         if !(std.os.target() is .Linux | .MacOs) { return }
         let tmp = sat_temp_dir("sa-0644")?
         defer { std.os.remove_all(tmp) ?? () }
-        let saved_env = blood.drive.bp_save_env(["LUCE_VERIFY"])
-        defer { blood.drive.bp_restore_env(saved_env) }
-        blood.drive_core.host_setenv("LUCE_VERIFY", "")
+        let saved_env = luce.drive.bp_save_env(["LUCE_VERIFY"])
+        defer { luce.drive.bp_restore_env(saved_env) }
+        luce.drive_core.host_setenv("LUCE_VERIFY", "")
 
         let entry_dir = "$tmp/entry"
         let cache_dir = "$tmp/cache"
@@ -1651,7 +1651,7 @@ test "std_archive_stage_verified_at caches aged 0644 source, falls back on 0664,
         assert payload.len() == tampered.len()
         let h = std.hash.Blake3.new()
         h.update(payload.view_of())
-        let digest = blood.hash_from_bytes(h.finish())
+        let digest = luce.hash_from_bytes(h.finish())
         let aname = std_archive_file_name(digest)
         let sys_arch = "$entry_dir/$aname"
         sat_write_bytes(sys_arch, payload.view_of())?
@@ -1728,9 +1728,9 @@ test "std_archive_stage_verified_at handles unaged dst, memo backfill, and corru
     provide { std.sys.LuceOs } {
         let tmp = sat_temp_dir("sa-unaged")?
         defer { std.os.remove_all(tmp) ?? () }
-        let saved_env = blood.drive.bp_save_env(["LUCE_VERIFY"])
-        defer { blood.drive.bp_restore_env(saved_env) }
-        blood.drive_core.host_setenv("LUCE_VERIFY", "")
+        let saved_env = luce.drive.bp_save_env(["LUCE_VERIFY"])
+        defer { luce.drive.bp_restore_env(saved_env) }
+        luce.drive_core.host_setenv("LUCE_VERIFY", "")
 
         let entry_dir = "$tmp/entry"
         let stage_dir = "$tmp/stage"
@@ -1742,7 +1742,7 @@ test "std_archive_stage_verified_at handles unaged dst, memo backfill, and corru
         let payload = std.bytes.of_str("!<arch>\nstd-archive-unaged-payload\n")
         let hasher = std.hash.Blake3.new()
         hasher.update(payload.view_of())
-        let digest = blood.hash_from_bytes(hasher.finish())
+        let digest = luce.hash_from_bytes(hasher.finish())
         let archive_name = std_archive_file_name(digest)
         let source_path = "$entry_dir/$archive_name"
         sat_write_bytes(source_path, payload.view_of())?
@@ -1795,7 +1795,7 @@ test "std_archive_stage_verified_at handles unaged dst, memo backfill, and corru
         let memo_st = std.os.lstat(memo_path)?
         assert (std.sys.stat_mode(memo_st) & 0o7777) == 0o400
         assert std.sys.stat_nlink(memo_st) == 1
-        let saved_memo = blood.codec.unpack<StdArchiveCacheMemo>(sat_read_bytes(memo_path)?)?
+        let saved_memo = luce.codec.unpack<StdArchiveCacheMemo>(sat_read_bytes(memo_path)?)?
         assert saved_memo.src_gen == source_gen
         assert saved_memo.dst_gen == dst_gen
         assert saved_memo.content == digest
@@ -1833,7 +1833,7 @@ test "std_archive_stage_verified_at handles unaged dst, memo backfill, and corru
         dx_chmod_file(memo_path, 0o400)?
         let .Some(repaired_hit) = std_archive_stage_verified_at_in(key_fd, archive_name, digest, stage_dir, false, cache_dir, sat_aged_pair(source_gen, replaced_gen)) else { assert false; return }
         assert repaired_hit == cached_path
-        let repaired_memo = blood.codec.unpack<StdArchiveCacheMemo>(sat_read_bytes(memo_path)?)?
+        let repaired_memo = luce.codec.unpack<StdArchiveCacheMemo>(sat_read_bytes(memo_path)?)?
         assert repaired_memo.src_gen == source_gen
         assert repaired_memo.dst_gen == replaced_gen
         assert repaired_memo.content == digest
@@ -1845,9 +1845,9 @@ test "std_archive_stage_verified_at avoids eager cache creation and rejects bad 
     provide { std.sys.LuceOs } {
         let tmp = sat_temp_dir("sa-guard")?
         defer { std.os.remove_all(tmp) ?? () }
-        let saved_env = blood.drive.bp_save_env(["LUCE_VERIFY"])
-        defer { blood.drive.bp_restore_env(saved_env) }
-        blood.drive_core.host_setenv("LUCE_VERIFY", "")
+        let saved_env = luce.drive.bp_save_env(["LUCE_VERIFY"])
+        defer { luce.drive.bp_restore_env(saved_env) }
+        luce.drive_core.host_setenv("LUCE_VERIFY", "")
 
         let entry_dir = "$tmp/entry"
         let stage_dir = "$tmp/stage"
@@ -1864,7 +1864,7 @@ test "std_archive_stage_verified_at avoids eager cache creation and rejects bad 
         let tampered = std.bytes.of_str("!<arch>\nstd-archive-guard-tampered\n")
         let hasher = std.hash.Blake3.new()
         hasher.update(payload.view_of())
-        let digest = blood.hash_from_bytes(hasher.finish())
+        let digest = luce.hash_from_bytes(hasher.finish())
         let archive_name = std_archive_file_name(digest)
         let source_path = "$entry_dir/$archive_name"
         let key_fd = std.os.DirFd.open_dir_nofollow(entry_dir)?
@@ -1898,7 +1898,7 @@ test "std_archive_stage_verified_at avoids eager cache creation and rejects bad 
 
         // Warm unfrozen lookup still opens an existing std-archive leaf and serves hits under a
         // read-only 0500 cache_dir parent.
-        if blood.drive_core.host_geteuid() != 0 {
+        if luce.drive_core.host_geteuid() != 0 {
             dx_chmod_dir(cache_dir, 0o500)?
             defer { dx_chmod_dir(cache_dir, 0o700) ?? () }
             let .Some((opened_fd, _, _)) = std_archive_open_private_cache_dir(cache_dir, true) else { assert false; return }
@@ -1925,7 +1925,7 @@ test "std_archive_stage_verified_at avoids eager cache creation and rejects bad 
         sat_write_bytes(source_path, tampered.view_of())?
         dx_chmod_file(source_path, 0o444)?
         let tampered_gen = tool_generation(std.os.lstat(source_path)?)
-        let packed = blood.codec.pack(StdArchiveCacheMemo { src_gen: tampered_gen, dst_gen, content: digest })
+        let packed = luce.codec.pack(StdArchiveCacheMemo { src_gen: tampered_gen, dst_gen, content: digest })
         assert packed.len() > 1
         let truncated: Vec<u8> = Vec.with_capacity(packed.len() - 1)
         truncated.push_bytes(packed.view_of()[0..packed.len() - 1])
@@ -1968,11 +1968,11 @@ priv fn sat_bir_fn(
     }
 }
 
-priv fn sat_bir_unit(h: blood.Hash, f: compiler.BirFunction, types: Vec<compiler.BirTypeNode>, n_refs: u64) -> blood.Unit fails { std.Malformed } {
+priv fn sat_bir_unit(h: luce.Hash, f: compiler.BirFunction, types: Vec<compiler.BirTypeNode>, n_refs: u64) -> luce.Unit fails { std.Malformed } {
     let strings: Vec<str> = []
-    let body = blood.link.write_function(f, mut strings, compiler.WIRE_VERSION)?
-    let refs: Vec<blood.UnitRef> = [blood.UnitRef.Here for _i in 0..n_refs]
-    blood.Unit { hash: h, strings, types: types.clone(), refs, body, type_args: [] }
+    let body = luce.link.write_function(f, mut strings, compiler.WIRE_VERSION)?
+    let refs: Vec<luce.UnitRef> = [luce.UnitRef.Here for _i in 0..n_refs]
+    luce.Unit { hash: h, strings, types: types.clone(), refs, body, type_args: [] }
 }
 
 priv fn sat_sym_direct_unit(
@@ -1980,13 +1980,13 @@ priv fn sat_sym_direct_unit(
     seed: u64,
     f: compiler.BirFunction,
     types: Vec<compiler.BirTypeNode>,
-    refs: Vec<Option<blood.link.DefRef>>,
-) -> (blood.query.CloseNode, DirectFnUnit, str) fails { EmitFault, std.Malformed } {
+    refs: Vec<Option<luce.link.DefRef>>,
+) -> (luce.query.CloseNode, DirectFnUnit, str) fails { EmitFault, std.Malformed } {
     let sh = compiler.symbol_hash(compiler.public_symbol(name.clone()))
-    let uid = blood.link.unit_id_symbol(sh)
+    let uid = luce.link.unit_id_symbol(sh)
     let memo = sat_hash(seed)
     let unit = sat_bir_unit(memo, f, types, refs.len())?
-    let urefs: Vec<Option<blood.Hash>> = [if i == 0u64 { Option.Some(memo) } else { Option.None } for i in 0..refs.len()]
+    let urefs: Vec<Option<luce.Hash>> = [if i == 0u64 { Option.Some(memo) } else { Option.None } for i in 0..refs.len()]
     let fu = DirectFnUnit {
         fname: compiler.symbol_fn_file_name(sh),
         id: uid,
@@ -1998,22 +1998,22 @@ priv fn sat_sym_direct_unit(
         uses_arena_cone: true,
         uses_frame_cone: true,
     }
-    let raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(uid, Map.new<blood.link.UnitId, str>())?.fn_sym))
-    (blood.query.CloseNode.Inst { memo }, fu, raw)
+    let raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(uid, Map.new<luce.link.UnitId, str>())?.fn_sym))
+    (luce.query.CloseNode.Inst { memo }, fu, raw)
 }
 
-priv fn sat_node_entry(node: blood.query.CloseNode, id: blood.link.UnitId, bucket: u8, callees: Vec<blood.query.CalleeEdge>) -> blood.query.ClosedNodeEntry {
-    blood.query.ClosedNodeEntry {
+priv fn sat_node_entry(node: luce.query.CloseNode, id: luce.link.UnitId, bucket: u8, callees: Vec<luce.query.CalleeEdge>) -> luce.query.ClosedNodeEntry {
+    luce.query.ClosedNodeEntry {
         node,
-        summary: blood.query.UnitSummary {
+        summary: luce.query.UnitSummary {
             id, bucket, unit_digest: sat_hash(99u64), abi: Option.None, failure: Option.None,
-            flags: blood.query.UnitFlags { bits: 0u8 }, callees: callees.clone(), consts: [], layouts: [],
+            flags: luce.query.UnitFlags { bits: 0u8 }, callees: callees.clone(), consts: [], layouts: [],
         },
     }
 }
 
-priv fn sat_u64_abi(id: blood.link.UnitId) -> blood.link.CalleeAbi {
-    blood.link.CalleeAbi {
+priv fn sat_u64_abi(id: luce.link.UnitId) -> luce.link.CalleeAbi {
+    luce.link.CalleeAbi {
         id, params: [], return_type: 0u32, caller_site: false,
         types: [compiler.BirTypeNode.Scalar { scalar: compiler.BirScalar.U64 }], defs: [],
     }
@@ -2027,16 +2027,16 @@ priv fn sat_buf_types() -> Vec<compiler.BirTypeNode> {
     ]
 }
 
-priv fn sat_buf_abi_inout(id: blood.link.UnitId) -> blood.link.CalleeAbi {
-    blood.link.CalleeAbi {
+priv fn sat_buf_abi_inout(id: luce.link.UnitId) -> luce.link.CalleeAbi {
+    luce.link.CalleeAbi {
         id,
         params: [compiler.BirFnParam { ty: 1u32, convention: compiler.ParamConvention.Inout }],
         return_type: 2u32, caller_site: false, types: sat_buf_types(), defs: [],
     }
 }
 
-priv fn sat_buf_abi_unit(id: blood.link.UnitId) -> blood.link.CalleeAbi {
-    blood.link.CalleeAbi { id, params: [], return_type: 2u32, caller_site: false, types: sat_buf_types(), defs: [] }
+priv fn sat_buf_abi_unit(id: luce.link.UnitId) -> luce.link.CalleeAbi {
+    luce.link.CalleeAbi { id, params: [], return_type: 2u32, caller_site: false, types: sat_buf_types(), defs: [] }
 }
 
 priv fn sat_buf_mutator_fn(val: u64) -> compiler.BirFunction {
@@ -2051,12 +2051,12 @@ priv fn sat_buf_mutator_fn(val: u64) -> compiler.BirFunction {
     ], 2u32, false, false)
 }
 
-priv fn sat_mask_for(rows: Vec<(blood.link.UnitId, u64)>, id: blood.link.UnitId) -> u64 {
+priv fn sat_mask_for(rows: Vec<(luce.link.UnitId, u64)>, id: luce.link.UnitId) -> u64 {
     for (rid, m) in rows { if rid == id { return m } }
     0u64
 }
 
-priv fn sat_has_digest_name(rows: Vec<(str, blood.Hash)>, fname: str) -> bool {
+priv fn sat_has_digest_name(rows: Vec<(str, luce.Hash)>, fname: str) -> bool {
     for (nm, _) in rows { if nm == fname { return true } }
     false
 }
@@ -2087,14 +2087,14 @@ test "archived std leaves mirror as available_externally even when co-bucketed a
         }
         let em = sat_emitter(81u64, "")?
         let cc = CcIdentity { version: "clang 19", target: triple.clone(), flags: sat_base_flags() }
-        let spec = emit_backing_spec_for_std_archive(cc, blood.drive_core.EmitPurpose.Release, false)
+        let spec = emit_backing_spec_for_std_archive(cc, luce.drive_core.EmitPurpose.Release, false)
         let u64_ty: Vec<compiler.BirTypeNode> = [compiler.BirTypeNode.Scalar { scalar: compiler.BirScalar.U64 }]
 
-        let id_caller = blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("app.sa.caller")))
-        let id_outer = blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("std.sa.leaf_outer")))
-        let id_inner = blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("std.sa.leaf_inner")))
-        let id_big = blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("std.sa.big_ext")))
-        let id_hook = blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("app.sa.std_hook")))
+        let id_caller = luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("app.sa.caller")))
+        let id_outer = luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("std.sa.leaf_outer")))
+        let id_inner = luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("std.sa.leaf_inner")))
+        let id_big = luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("std.sa.big_ext")))
+        let id_hook = luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("app.sa.std_hook")))
 
         let f_hook = sat_bir_fn([], [], [0u32], 0u32, [
             compiler.BirOp.Const { dst: 0u32, value: compiler.BirLiteral.Scalar { scalar: compiler.BirScalar.U64, bits: 12u64 } },
@@ -2117,27 +2117,27 @@ test "archived std leaves mirror as available_externally even when co-bucketed a
         ], 0u32, false, false)
 
         let (n_caller, u_caller, r_caller) = sat_sym_direct_unit("app.sa.caller", 8101u64, f_caller, u64_ty.clone(), [
-            Option.Some(blood.link.DefRef.Unit { id: id_caller }),
-            Option.Some(blood.link.DefRef.Unit { id: id_outer }),
+            Option.Some(luce.link.DefRef.Unit { id: id_caller }),
+            Option.Some(luce.link.DefRef.Unit { id: id_outer }),
         ])?
         let (n_outer, u_outer, r_outer) = sat_sym_direct_unit("std.sa.leaf_outer", 8102u64, f_outer, u64_ty.clone(), [
-            Option.Some(blood.link.DefRef.Unit { id: id_outer }),
-            Option.Some(blood.link.DefRef.Unit { id: id_inner }),
+            Option.Some(luce.link.DefRef.Unit { id: id_outer }),
+            Option.Some(luce.link.DefRef.Unit { id: id_inner }),
         ])?
         let (n_inner, u_inner, r_inner) = sat_sym_direct_unit("std.sa.leaf_inner", 8103u64, f_inner, u64_ty.clone(), [
-            Option.Some(blood.link.DefRef.Unit { id: id_inner }),
-            Option.Some(blood.link.DefRef.Unit { id: id_big }),
+            Option.Some(luce.link.DefRef.Unit { id: id_inner }),
+            Option.Some(luce.link.DefRef.Unit { id: id_big }),
         ])?
         let (n_big, u_big, r_big) = sat_sym_direct_unit("std.sa.big_ext", 8104u64, f_big, u64_ty.clone(), [
-            Option.Some(blood.link.DefRef.Unit { id: id_big }),
-            Option.Some(blood.link.DefRef.Unit { id: id_hook }),
+            Option.Some(luce.link.DefRef.Unit { id: id_big }),
+            Option.Some(luce.link.DefRef.Unit { id: id_hook }),
         ])?
         let (n_hook, u_hook, r_hook) = sat_sym_direct_unit("app.sa.std_hook", 8105u64, f_hook, u64_ty, [
-            Option.Some(blood.link.DefRef.Unit { id: id_hook }),
+            Option.Some(luce.link.DefRef.Unit { id: id_hook }),
         ])?
 
-        let root_lin = blood.ingest.Lineage { hi: 81u64, lo: 1u64 }
-        let n_caller_root = blood.query.CloseNode.Member { def: root_lin }
+        let root_lin = luce.ingest.Lineage { hi: 81u64, lo: 1u64 }
+        let n_caller_root = luce.query.CloseNode.Member { def: root_lin }
 
         let base_tbl = sat_empty_table(triple, em.clone())
         let table = EmitFrozenTable {
@@ -2156,12 +2156,12 @@ test "archived std leaves mirror as available_externally even when co-bucketed a
             (240u8, [(n_caller, u_caller.clone()), (n_outer, u_outer.clone()), (n_hook, u_hook.clone())]),
             (241u8, [(n_inner, u_inner.clone()), (n_big, u_big.clone())]),
         ])
-        plan.roots = blood.query.RootSpec.Main { entry: root_lin }
+        plan.roots = luce.query.RootSpec.Main { entry: root_lin }
         plan.nodes = [
-            sat_node_entry(n_caller_root, id_caller, 240u8, [blood.query.CalleeEdge.Inst { req: blood.query.InstReq { memo: u_outer.content, template: blood.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } }]),
-            sat_node_entry(n_outer, id_outer, 240u8, [blood.query.CalleeEdge.Inst { req: blood.query.InstReq { memo: u_inner.content, template: blood.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } }]),
-            sat_node_entry(n_inner, id_inner, 241u8, [blood.query.CalleeEdge.Inst { req: blood.query.InstReq { memo: u_big.content, template: blood.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } }]),
-            sat_node_entry(n_big, id_big, 241u8, [blood.query.CalleeEdge.Inst { req: blood.query.InstReq { memo: u_hook.content, template: blood.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } }]),
+            sat_node_entry(n_caller_root, id_caller, 240u8, [luce.query.CalleeEdge.Inst { req: luce.query.InstReq { memo: u_outer.content, template: luce.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } }]),
+            sat_node_entry(n_outer, id_outer, 240u8, [luce.query.CalleeEdge.Inst { req: luce.query.InstReq { memo: u_inner.content, template: luce.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } }]),
+            sat_node_entry(n_inner, id_inner, 241u8, [luce.query.CalleeEdge.Inst { req: luce.query.InstReq { memo: u_big.content, template: luce.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } }]),
+            sat_node_entry(n_big, id_big, 241u8, [luce.query.CalleeEdge.Inst { req: luce.query.InstReq { memo: u_hook.content, template: luce.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } }]),
             sat_node_entry(n_hook, id_hook, 240u8, []),
         ]
 
@@ -2187,7 +2187,7 @@ test "archived std leaves mirror as available_externally even when co-bucketed a
             ],
         }
         let verified = VerifiedStdArchive { dir: "/virtual", archive_path: archive_path.clone(), index }
-        assert filter_std_archive_plan(mut plan, mut inp, verified, blood.drive_core.LinkKind.Executable, true, "", spec) == Option.Some(archive_path)
+        assert filter_std_archive_plan(mut plan, mut inp, verified, luce.drive_core.LinkKind.Executable, true, "", spec) == Option.Some(archive_path)
 
         // Archived units are excluded from `fn_units` and `plan.shards`, retained read-only sorted in `foreign_leaf_units`.
         assert !inp.fn_units.contains(n_outer) && !inp.fn_units.contains(n_inner) && !inp.fn_units.contains(n_big)
@@ -2198,8 +2198,8 @@ test "archived std leaves mirror as available_externally even when co-bucketed a
         assert inp.foreign_leaf_units.len() == 3u64
         assert inp.foreign_leaf_units[0].fname < inp.foreign_leaf_units[1].fname && inp.foreign_leaf_units[1].fname < inp.foreign_leaf_units[2].fname
 
-        let kept_keys_before: Vec<blood.query.CloseNode> = [k for k in inp.fn_units.keys_view()]
-        let kept_ids_before: Vec<blood.link.UnitId> = [u.id for u in inp.fn_units.values_view()]
+        let kept_keys_before: Vec<luce.query.CloseNode> = [k for k in inp.fn_units.keys_view()]
+        let kept_ids_before: Vec<luce.link.UnitId> = [u.id for u in inp.fn_units.values_view()]
         let foreign_names_before: Vec<str> = [u.fname.clone() for u in inp.foreign_leaf_units]
         let rlp = emit_direct_plan_release_leaves(plan, mut inp)?
         assert [k for k in inp.fn_units.keys_view()] == kept_keys_before
@@ -2241,7 +2241,7 @@ test "archived std leaves mirror as available_externally even when co-bucketed a
             inp.foreign_leaf_units[2].clone(),
         ]
         let mixed_names: Vec<str> = [u.fname.clone() for u in mixed_foreign]
-        let mixed_hashes: Vec<blood.Hash> = [u.unit.hash for u in mixed_foreign]
+        let mixed_hashes: Vec<luce.Hash> = [u.unit.hash for u in mixed_foreign]
         let inp_dup = DirectEmitInput { foreign_leaf_units: move mixed_foreign, ..inp.clone() }
         let rlp_dup = emit_direct_plan_release_leaves(plan, mut inp_dup)?
         assert emit_fold_release_fn_spec(sp_240, rlp_dup, ShardBucket.body(240u8)).spec_digest == s_with
@@ -2258,7 +2258,7 @@ test "archived std leaves mirror as available_externally even when co-bucketed a
 
         // Missing FnShard member still fails `BodyGap` even when matching `emit_foreign_slot_key(0)`
         // or a foreign unit's `content`, and restores both `fn_units` and `foreign_leaf_units`.
-        for missing_node in [emit_foreign_slot_key(0u64), blood.query.CloseNode.Inst { memo: u_outer.content }] {
+        for missing_node in [emit_foreign_slot_key(0u64), luce.query.CloseNode.Inst { memo: u_outer.content }] {
             let bad_members = sp_240.members.clone()
             bad_members.push(missing_node)
             let bad_shards: Vec<ShardSpec> = [
@@ -2297,8 +2297,8 @@ test "archived std leaves mirror as available_externally even when co-bucketed a
 
         if !host_supported { return }
         let Option.Some(cc_path) = sat_find_cc() else { return }
-        let arch_0 = emit_direct_run_bucket(ctx.clone(), DirectBucketJob { bucket: ShardBucket.body(0u8), spec_digest: blood.zero_hash(), units: [u_outer], leaf_units: [u_inner.clone()] })?
-        let arch_1 = emit_direct_run_bucket(ctx, DirectBucketJob { bucket: ShardBucket.body(1u8), spec_digest: blood.zero_hash(), units: [u_inner, u_big] })?
+        let arch_0 = emit_direct_run_bucket(ctx.clone(), DirectBucketJob { bucket: ShardBucket.body(0u8), spec_digest: luce.zero_hash(), units: [u_outer], leaf_units: [u_inner.clone()] })?
+        let arch_1 = emit_direct_run_bucket(ctx, DirectBucketJob { bucket: ShardBucket.body(1u8), spec_digest: luce.zero_hash(), units: [u_inner, u_big] })?
         let prepared = StdArchivePrepared {
             target_triple: triple.clone(),
             target,
@@ -2314,7 +2314,7 @@ test "archived std leaves mirror as available_externally even when co-bucketed a
         }
         let tmp = sat_temp_dir("sa-inline-link")?
         defer { std.os.remove_all(tmp) ?? () }
-        let built = build_prepared_std_archive_at(prepared, sat_row_key("inline-link"), "$tmp/arch", blood.drive_core.EmitPurpose.Release, blood.drive_core.OptLevel.O1, cc_path)?
+        let built = build_prepared_std_archive_at(prepared, sat_row_key("inline-link"), "$tmp/arch", luce.drive_core.EmitPurpose.Release, luce.drive_core.OptLevel.O1, cc_path)?
         let main_ir = "target triple = \"$triple\"\ndeclare hidden fastcc noundef i64 @${r_caller}()\ndefine i32 @main() {\nentry:\n  %v = call fastcc noundef i64 @${r_caller}()\n  %ok = icmp eq i64 %v, 42\n  %rc = select i1 %ok, i32 0, i32 1\n  ret i32 %rc\n}\n"
         let sh_ll = "$tmp/sh240.ll"
         let main_ll = "$tmp/main.ll"
@@ -2328,15 +2328,15 @@ test "archived std leaves mirror as available_externally even when co-bucketed a
             std.sys.arg(mut cmd, "-c"); std.sys.arg(mut cmd, "-O1"); std.sys.arg(mut cmd, "-Wno-override-module")
             std.sys.arg(mut cmd, src); std.sys.arg(mut cmd, "-o"); std.sys.arg(mut cmd, obj)
             let out = provide { std.sys.SystemProcess } { std.sys.Process.run_status(cmd)? }
-            assert blood.drive_core.exit_code(out.status) == 0u32
+            assert luce.drive_core.exit_code(out.status) == 0u32
         }
         let lcmd = std.sys.command(cc_path)
         std.sys.arg(mut lcmd, main_o); std.sys.arg(mut lcmd, sh_o); std.sys.arg(mut lcmd, built.archive_path)
         std.sys.arg(mut lcmd, "-o"); std.sys.arg(mut lcmd, bin.clone())
         let lout = provide { std.sys.SystemProcess } { std.sys.Process.run_status(lcmd)? }
-        assert blood.drive_core.exit_code(lout.status) == 0u32
+        assert luce.drive_core.exit_code(lout.status) == 0u32
         let rout = provide { std.sys.SystemProcess } { std.sys.Process.run_status(std.sys.command(bin))? }
-        assert blood.drive_core.exit_code(rout.status) == 0u32
+        assert luce.drive_core.exit_code(rout.status) == 0u32
     }
 }
 
@@ -2345,15 +2345,15 @@ test "archived std units preserve GlobalBufFacts clean masks, never seed never_s
         let triple = "x86_64-unknown-linux-gnu"
         let em = sat_emitter(82u64, "")?
         let cc = CcIdentity { version: "clang 19", target: triple.clone(), flags: sat_base_flags() }
-        let spec = emit_backing_spec_for_std_archive(cc, blood.drive_core.EmitPurpose.Release, false)
+        let spec = emit_backing_spec_for_std_archive(cc, luce.drive_core.EmitPurpose.Release, false)
         let bt = sat_buf_types()
 
-        let k_id = blood.link.unit_id_content(sat_hash(8200u64))
-        let id_root = blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("app.sa.buf_root")))
-        let id_clean = blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("std.sa.buf_clean")))
-        let id_sink = blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("app.sa.buf_sink")))
-        let id_scaller = blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("std.sa.buf_static_caller")))
-        let id_dsink = blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("app.sa.buf_dirty_sink")))
+        let k_id = luce.link.unit_id_content(sat_hash(8200u64))
+        let id_root = luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("app.sa.buf_root")))
+        let id_clean = luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("std.sa.buf_clean")))
+        let id_sink = luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("app.sa.buf_sink")))
+        let id_scaller = luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("std.sa.buf_static_caller")))
+        let id_dsink = luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("app.sa.buf_dirty_sink")))
 
         let p0 = compiler.BirPlace { root: 0u32, projections: [] }
         let loc_slot: Vec<compiler.BirSlot> = [compiler.BirSlot { id: 0u32, name: "b", ty: 1u32, kind: compiler.BirSlotKind.Local }]
@@ -2370,27 +2370,27 @@ test "archived std units preserve GlobalBufFacts clean masks, never seed never_s
         ], 1u32, false, false)
 
         let (n_root, u_root, _) = sat_sym_direct_unit("app.sa.buf_root", 8201u64, f_root, bt.clone(), [
-            Option.Some(blood.link.DefRef.Unit { id: id_root }),
-            Option.Some(blood.link.DefRef.Unit { id: id_clean }),
-            Option.Some(blood.link.DefRef.Unit { id: id_sink }),
+            Option.Some(luce.link.DefRef.Unit { id: id_root }),
+            Option.Some(luce.link.DefRef.Unit { id: id_clean }),
+            Option.Some(luce.link.DefRef.Unit { id: id_sink }),
         ])?
         let (n_clean, u_clean, r_clean) = sat_sym_direct_unit("std.sa.buf_clean", 8202u64, sat_buf_mutator_fn(7u64), bt.clone(), [
-            Option.Some(blood.link.DefRef.Unit { id: id_clean }),
+            Option.Some(luce.link.DefRef.Unit { id: id_clean }),
         ])?
         let (n_sink, u_sink, _) = sat_sym_direct_unit("app.sa.buf_sink", 8203u64, sat_buf_mutator_fn(9u64), bt.clone(), [
-            Option.Some(blood.link.DefRef.Unit { id: id_sink }),
+            Option.Some(luce.link.DefRef.Unit { id: id_sink }),
         ])?
         let (n_scaller, u_scaller, r_scaller) = sat_sym_direct_unit("std.sa.buf_static_caller", 8204u64, f_scaller, bt.clone(), [
-            Option.Some(blood.link.DefRef.Unit { id: id_scaller }),
-            Option.Some(blood.link.DefRef.Unit { id: id_dsink }),
-            Option.Some(blood.link.DefRef.Unit { id: k_id }),
+            Option.Some(luce.link.DefRef.Unit { id: id_scaller }),
+            Option.Some(luce.link.DefRef.Unit { id: id_dsink }),
+            Option.Some(luce.link.DefRef.Unit { id: k_id }),
         ])?
         let (n_dsink, u_dsink, _) = sat_sym_direct_unit("app.sa.buf_dirty_sink", 8205u64, sat_buf_mutator_fn(11u64), bt, [
-            Option.Some(blood.link.DefRef.Unit { id: id_dsink }),
+            Option.Some(luce.link.DefRef.Unit { id: id_dsink }),
         ])?
 
-        let root_lin = blood.ingest.Lineage { hi: 82u64, lo: 1u64 }
-        let n_root_node = blood.query.CloseNode.Member { def: root_lin }
+        let root_lin = luce.ingest.Lineage { hi: 82u64, lo: 1u64 }
+        let n_root_node = luce.query.CloseNode.Member { def: root_lin }
         let base_tbl = sat_empty_table(triple, em.clone())
         let table = EmitFrozenTable {
             callees: [
@@ -2409,16 +2409,16 @@ test "archived std units preserve GlobalBufFacts clean masks, never seed never_s
             (2u8, [(n_scaller, u_scaller.clone())]),
             (3u8, [(n_dsink, u_dsink.clone())]),
         ])
-        plan_pre.roots = blood.query.RootSpec.Main { entry: root_lin }
+        plan_pre.roots = luce.query.RootSpec.Main { entry: root_lin }
         plan_pre.nodes = [
             sat_node_entry(n_root_node, id_root, 0u8, [
-                blood.query.CalleeEdge.Inst { req: blood.query.InstReq { memo: u_clean.content, template: blood.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } },
-                blood.query.CalleeEdge.Inst { req: blood.query.InstReq { memo: u_sink.content, template: blood.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } },
+                luce.query.CalleeEdge.Inst { req: luce.query.InstReq { memo: u_clean.content, template: luce.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } },
+                luce.query.CalleeEdge.Inst { req: luce.query.InstReq { memo: u_sink.content, template: luce.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } },
             ]),
             sat_node_entry(n_clean, id_clean, 0u8, []),
             sat_node_entry(n_sink, id_sink, 1u8, []),
             sat_node_entry(n_scaller, id_scaller, 2u8, [
-                blood.query.CalleeEdge.Inst { req: blood.query.InstReq { memo: u_dsink.content, template: blood.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } },
+                luce.query.CalleeEdge.Inst { req: luce.query.InstReq { memo: u_dsink.content, template: luce.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } },
             ]),
             sat_node_entry(n_dsink, id_dsink, 3u8, []),
         ]
@@ -2449,7 +2449,7 @@ test "archived std units preserve GlobalBufFacts clean masks, never seed never_s
                 StdArchiveMember { name: "fn_01.o", raw_syms: [r_scaller], deps: [] },
             ],
         }
-        assert filter_std_archive_plan(mut plan, mut inp, VerifiedStdArchive { dir: "/virtual", archive_path: archive_path.clone(), index }, blood.drive_core.LinkKind.Executable, true, "", spec) == Option.Some(archive_path)
+        assert filter_std_archive_plan(mut plan, mut inp, VerifiedStdArchive { dir: "/virtual", archive_path: archive_path.clone(), index }, luce.drive_core.LinkKind.Executable, true, "", spec) == Option.Some(archive_path)
 
         // 1. Seed cache with empty foreign_leaf_units: `buf_clean` is missing, so `buf_sink` loses `never_static`.
         let inp_nf = DirectEmitInput { foreign_leaf_units: [], ..inp.clone() }
@@ -2459,8 +2459,8 @@ test "archived std units preserve GlobalBufFacts clean masks, never seed never_s
         assert (sat_mask_for(rlp_nf.buf_ns_by_bucket.lookup(ShardBucket.body(1u8)) ?? [], id_sink) & 1u64) == 0u64
 
         // 2. With foreign_leaf_units in the same `objs_dir`, cache misses cleanly and sees archived bodies.
-        let ck_keys: Vec<blood.query.CloseNode> = [k for k in inp.fn_units.keys_view()]
-        let ck_ids: Vec<blood.link.UnitId> = [u.id for u in inp.fn_units.values_view()]
+        let ck_keys: Vec<luce.query.CloseNode> = [k for k in inp.fn_units.keys_view()]
+        let ck_ids: Vec<luce.link.UnitId> = [u.id for u in inp.fn_units.values_view()]
         let ck_fnames: Vec<str> = [u.fname.clone() for u in inp.foreign_leaf_units]
         let rlp_f = emit_direct_plan_release_leaves_cached(plan, mut inp)?
         assert [k for k in inp.fn_units.keys_view()] == ck_keys
@@ -2533,52 +2533,52 @@ test "prepare_std_archive_ir mirrors cross-bucket leaves and pure consts, keeps 
         let u_local = sat_bir_unit(h_local, f_local, u64_ty, 1u64)?
         let u_leaf = sat_bir_unit(h_leaf, f_leaf, tup_ty, 2u64)?
 
-        let link_units: Vec<blood.link.LinkUnit> = [
-            blood.link.LinkUnit { id: h_caller, unit: u_caller, refs: [Option.Some(h_caller), Option.Some(h_leaf), Option.Some(h_local)] },
-            blood.link.LinkUnit { id: h_local, unit: u_local, refs: [Option.Some(h_local)] },
-            blood.link.LinkUnit { id: h_leaf, unit: u_leaf, refs: [Option.Some(h_leaf), Option.Some(h_const)] },
+        let link_units: Vec<luce.link.LinkUnit> = [
+            luce.link.LinkUnit { id: h_caller, unit: u_caller, refs: [Option.Some(h_caller), Option.Some(h_leaf), Option.Some(h_local)] },
+            luce.link.LinkUnit { id: h_local, unit: u_local, refs: [Option.Some(h_local)] },
+            luce.link.LinkUnit { id: h_leaf, unit: u_leaf, refs: [Option.Some(h_leaf), Option.Some(h_const)] },
         ]
-        let sig_u64 = sat_fn_sig_nullary(blood.TyNode.Int { signed: false, bits: 64u8 })
-        let sig_unit = sat_fn_sig_nullary(blood.TyNode.Unit)
-        let c_types = blood.Types { nodes: [
-            blood.TyNode.Int { signed: false, bits: 64u8 },
-            blood.TyNode.Tuple { items: [blood.Ordinal.of(0u64), blood.Ordinal.of(0u64)] },
+        let sig_u64 = sat_fn_sig_nullary(luce.TyNode.Int { signed: false, bits: 64u8 })
+        let sig_unit = sat_fn_sig_nullary(luce.TyNode.Unit)
+        let c_types = luce.Types { nodes: [
+            luce.TyNode.Int { signed: false, bits: 64u8 },
+            luce.TyNode.Tuple { items: [luce.Ordinal.of(0u64), luce.Ordinal.of(0u64)] },
         ] }
-        let c_node = blood.SigNode.Const { origin: blood.NominalOrigin { a: 83u64, b: 1u64 }, ty: blood.Ordinal.of(1u64) }
-        let sig_const = blood.Sig { hash: blood.check.sig_digest([], c_types, c_node, [], [], []), generics: [], types: c_types, node: c_node }
+        let c_node = luce.SigNode.Const { origin: luce.NominalOrigin { a: 83u64, b: 1u64 }, ty: luce.Ordinal.of(1u64) }
+        let sig_const = luce.Sig { hash: luce.check.sig_digest([], c_types, c_node, [], [], []), generics: [], types: c_types, node: c_node }
 
-        let lineages: Vec<blood.DefSubject> = [
-            blood.DefSubject.Instance { id: h_caller },
-            blood.DefSubject.Instance { id: h_local },
-            blood.DefSubject.Instance { id: h_leaf },
-            blood.DefSubject.Instance { id: h_const },
+        let lineages: Vec<luce.DefSubject> = [
+            luce.DefSubject.Instance { id: h_caller },
+            luce.DefSubject.Instance { id: h_local },
+            luce.DefSubject.Instance { id: h_leaf },
+            luce.DefSubject.Instance { id: h_const },
         ]
-        let defs: Vec<blood.Hash> = [h_caller, h_local, h_leaf, h_const]
-        let sigs_vec: Vec<blood.Sig> = [sig_u64.clone(), sig_u64.clone(), sig_u64, sig_const]
+        let defs: Vec<luce.Hash> = [h_caller, h_local, h_leaf, h_const]
+        let sigs_vec: Vec<luce.Sig> = [sig_u64.clone(), sig_u64.clone(), sig_u64, sig_const]
         let edges: Vec<Vec<Option<u32>>> = [[], [], [], []]
-        let syms = blood.query.PureSymbolTable.empty()
+        let syms = luce.query.PureSymbolTable.empty()
         for (hh, nm) in [(h_caller, caller_name.clone()), (h_local, local_name.clone()), (h_leaf, leaf_name.clone())] {
             syms.base.insert(hh, compiler.public_symbol(nm))
             syms.counts.insert(hh, 1u64)
         }
         for i: u64 in 0..63 {
             let hf = sat_hash(8400u64 + i)
-            link_units.push(blood.link.LinkUnit { id: hf, unit: blood.link.entry_test_unit(hf, false)?, refs: [Option.Some(hf)] })
-            lineages.push(blood.DefSubject.Instance { id: hf })
+            link_units.push(luce.link.LinkUnit { id: hf, unit: luce.link.entry_test_unit(hf, false)?, refs: [Option.Some(hf)] })
+            lineages.push(luce.DefSubject.Instance { id: hf })
             defs.push(hf)
             sigs_vec.push(sig_unit.clone())
             edges.push([])
             syms.base.insert(hf, compiler.public_symbol("std.sa.ia_filler_${i}"))
             syms.counts.insert(hf, 1u64)
         }
-        let baked_const = blood.Baked {
+        let baked_const = luce.Baked {
             def: h_const,
-            ty: blood.TyTree {
-                types: blood.Types { nodes: [
-                    blood.TyNode.Int { signed: false, bits: 64u8 },
-                    blood.TyNode.Tuple { items: [blood.Ordinal.of(0u64), blood.Ordinal.of(0u64)] },
+            ty: luce.TyTree {
+                types: luce.Types { nodes: [
+                    luce.TyNode.Int { signed: false, bits: 64u8 },
+                    luce.TyNode.Tuple { items: [luce.Ordinal.of(0u64), luce.Ordinal.of(0u64)] },
                 ] },
-                root: blood.Ordinal.of(1u64),
+                root: luce.Ordinal.of(1u64),
             },
             refs: [],
             nodes: [
@@ -2589,26 +2589,26 @@ test "prepare_std_archive_ir mirrors cross-bucket leaves and pure consts, keeps 
             root: 2u32,
             symbol: Option.Some(compiler.public_symbol("std.sa.IA_CONST")),
         }
-        let root_lin = blood.ingest.Lineage { hi: 83u64, lo: 1u64 }
-        let closed = blood.query.finish_closed_program(
+        let root_lin = luce.ingest.Lineage { hi: 83u64, lo: 1u64 }
+        let closed = luce.query.finish_closed_program(
             triple.clone(),
-            blood.query.CloseEntrySeed.Main { lineage: root_lin, hash: h_caller },
+            luce.query.CloseEntrySeed.Main { lineage: root_lin, hash: h_caller },
             move link_units,
-            blood.Sigs { lineages, slot: [], defs, sigs: sigs_vec, edges },
+            luce.Sigs { lineages, slot: [], defs, sigs: sigs_vec, edges },
             syms,
             [baked_const],
             [],
         )?
         // Populate `graph_nodes` covering all units so private-unit analysis runs and is stripped to `[]`.
-        let gnodes: Vec<blood.query.ClosedNodeEntry> = []
+        let gnodes: Vec<luce.query.ClosedNodeEntry> = []
         for fu in closed.units {
             if fu.content == h_caller {
-                gnodes.push(sat_node_entry(blood.query.CloseNode.Member { def: root_lin }, fu.id, 0u8, [
-                    blood.query.CalleeEdge.Inst { req: blood.query.InstReq { memo: h_leaf, template: blood.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } },
-                    blood.query.CalleeEdge.Inst { req: blood.query.InstReq { memo: h_local, template: blood.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } },
+                gnodes.push(sat_node_entry(luce.query.CloseNode.Member { def: root_lin }, fu.id, 0u8, [
+                    luce.query.CalleeEdge.Inst { req: luce.query.InstReq { memo: h_leaf, template: luce.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } },
+                    luce.query.CalleeEdge.Inst { req: luce.query.InstReq { memo: h_local, template: luce.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } },
                 ]))
             } else {
-                gnodes.push(sat_node_entry(blood.query.CloseNode.Inst { memo: fu.content }, fu.id, 0u8, []))
+                gnodes.push(sat_node_entry(luce.query.CloseNode.Inst { memo: fu.content }, fu.id, 0u8, []))
             }
         }
         closed.graph_nodes = gnodes
@@ -2626,9 +2626,9 @@ test "prepare_std_archive_ir mirrors cross-bucket leaves and pure consts, keeps 
             assert p1.modules[i].0 == p4.modules[i].0 && p1.modules[i].1.ir == p4.modules[i].1.ir
         }
 
-        let caller_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(caller_name))), labels)?.fn_sym))
-        let local_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(local_name))), labels)?.fn_sym))
-        let leaf_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(leaf_name))), labels)?.fn_sym))
+        let caller_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(caller_name))), labels)?.fn_sym))
+        let local_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(local_name))), labels)?.fn_sym))
+        let leaf_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(leaf_name))), labels)?.fn_sym))
         let Option.Some(m_caller) = sat_member_of(p1.units, caller_raw) else { assert false; return }
         let Option.Some(m_leaf) = sat_member_of(p1.units, leaf_raw) else { assert false; return }
         assert m_caller != m_leaf && p1.members[m_caller.to_u64()].deps.contains(m_leaf)
@@ -2647,7 +2647,7 @@ test "prepare_std_archive_ir mirrors cross-bucket leaves and pure consts, keeps 
         let Option.Some(cc_path) = sat_find_cc() else { return }
         let tmp = sat_temp_dir("sa-intra-link")?
         defer { std.os.remove_all(tmp) ?? () }
-        let built = build_prepared_std_archive_at(p1, sat_row_key("intra-link"), "$tmp/arch", blood.drive_core.EmitPurpose.Release, blood.drive_core.OptLevel.O1, cc_path)?
+        let built = build_prepared_std_archive_at(p1, sat_row_key("intra-link"), "$tmp/arch", luce.drive_core.EmitPurpose.Release, luce.drive_core.OptLevel.O1, cc_path)?
         let main_ir = "target triple = \"$triple\"\ndeclare hidden fastcc noundef i64 @${caller_raw}()\ndefine i32 @main() {\nentry:\n  %v = call fastcc noundef i64 @${caller_raw}()\n  %ok = icmp eq i64 %v, 42\n  %rc = select i1 %ok, i32 0, i32 1\n  ret i32 %rc\n}\n"
         let main_ll = "$tmp/main.ll"
         let main_o = "$tmp/main.o"
@@ -2656,43 +2656,43 @@ test "prepare_std_archive_ir mirrors cross-bucket leaves and pure consts, keeps 
         let ccmd = std.sys.command(cc_path)
         std.sys.arg(mut ccmd, "-c"); std.sys.arg(mut ccmd, "-O1"); std.sys.arg(mut ccmd, "-Wno-override-module")
         std.sys.arg(mut ccmd, main_ll); std.sys.arg(mut ccmd, "-o"); std.sys.arg(mut ccmd, main_o.clone())
-        assert blood.drive_core.exit_code((provide { std.sys.SystemProcess } { std.sys.Process.run_status(ccmd)? }).status) == 0u32
+        assert luce.drive_core.exit_code((provide { std.sys.SystemProcess } { std.sys.Process.run_status(ccmd)? }).status) == 0u32
         let lcmd = std.sys.command(cc_path)
         std.sys.arg(mut lcmd, main_o); std.sys.arg(mut lcmd, built.archive_path); std.sys.arg(mut lcmd, "-o"); std.sys.arg(mut lcmd, bin.clone())
-        assert blood.drive_core.exit_code((provide { std.sys.SystemProcess } { std.sys.Process.run_status(lcmd)? }).status) == 0u32
-        assert blood.drive_core.exit_code((provide { std.sys.SystemProcess } { std.sys.Process.run_status(std.sys.command(bin))? }).status) == 0u32
+        assert luce.drive_core.exit_code((provide { std.sys.SystemProcess } { std.sys.Process.run_status(lcmd)? }).status) == 0u32
+        assert luce.drive_core.exit_code((provide { std.sys.SystemProcess } { std.sys.Process.run_status(std.sys.command(bin))? }).status) == 0u32
     }
 }
 
 
-priv fn sat_fn_sig_inout_buf() -> blood.Sig {
-    let types = blood.Types { nodes: [
-        blood.TyNode.Int { signed: false, bits: 64u8 },
-        blood.TyNode.Buf { elem: blood.Ordinal.of(0u64) },
-        blood.TyNode.Unit,
+priv fn sat_fn_sig_inout_buf() -> luce.Sig {
+    let types = luce.Types { nodes: [
+        luce.TyNode.Int { signed: false, bits: 64u8 },
+        luce.TyNode.Buf { elem: luce.Ordinal.of(0u64) },
+        luce.TyNode.Unit,
     ] }
-    let node = blood.SigNode.Fn {
-        params: [blood.SigParam { binder: blood.Binder.Mut, ty: blood.Ordinal.of(1u64) }],
-        ret: blood.Ordinal.of(2u64), needs: [], fails: [],
+    let node = luce.SigNode.Fn {
+        params: [luce.SigParam { binder: luce.Binder.Mut, ty: luce.Ordinal.of(1u64) }],
+        ret: luce.Ordinal.of(2u64), needs: [], fails: [],
         has_requires: false, intrinsic: Option.None, inline: false, budget: Option.None, from: [],
     }
-    blood.Sig { hash: blood.check.sig_digest([], types, node, [], [], []), generics: [], types, node }
+    luce.Sig { hash: luce.check.sig_digest([], types, node, [], [], []), generics: [], types, node }
 }
 
-priv fn sat_fn_sig_u64_args(n: u64, ret_u64: bool) -> blood.Sig {
-    let types = blood.Types { nodes: [
-        blood.TyNode.Int { signed: false, bits: 64u8 },
-        blood.TyNode.Unit,
+priv fn sat_fn_sig_u64_args(n: u64, ret_u64: bool) -> luce.Sig {
+    let types = luce.Types { nodes: [
+        luce.TyNode.Int { signed: false, bits: 64u8 },
+        luce.TyNode.Unit,
     ] }
-    let params: Vec<blood.SigParam> = [blood.SigParam { binder: blood.Binder.View, ty: blood.Ordinal.of(0u64) } for _i in 0..n]
-    let node = blood.SigNode.Fn {
-        params, ret: blood.Ordinal.of(if ret_u64 { 0u64 } else { 1u64 }), needs: [], fails: [],
+    let params: Vec<luce.SigParam> = [luce.SigParam { binder: luce.Binder.View, ty: luce.Ordinal.of(0u64) } for _i in 0..n]
+    let node = luce.SigNode.Fn {
+        params, ret: luce.Ordinal.of(if ret_u64 { 0u64 } else { 1u64 }), needs: [], fails: [],
         has_requires: false, intrinsic: Option.None, inline: false, budget: Option.None, from: [],
     }
-    blood.Sig { hash: blood.check.sig_digest([], types, node, [], [], []), generics: [], types, node }
+    luce.Sig { hash: luce.check.sig_digest([], types, node, [], [], []), generics: [], types, node }
 }
 
-priv fn sat_rt_stub_unit(h: blood.Hash, n_args: u64, ret_u64: bool) -> blood.Unit fails { std.Malformed } {
+priv fn sat_rt_stub_unit(h: luce.Hash, n_args: u64, ret_u64: bool) -> luce.Unit fails { std.Malformed } {
     let types: Vec<compiler.BirTypeNode> = [compiler.BirTypeNode.Scalar { scalar: compiler.BirScalar.U64 }, compiler.BirTypeNode.Unit]
     let params: Vec<compiler.BirParam> = [compiler.BirParam { name: "a", slot: i.to_u32(), ty: 0u32, convention: compiler.ParamConvention.Read } for i in 0..n_args]
     let slots: Vec<compiler.BirSlot> = [compiler.BirSlot { id: i.to_u32(), name: "a", ty: 0u32, kind: compiler.BirSlotKind.ParamValue } for i in 0..n_args]
@@ -2761,29 +2761,29 @@ test "prepare_std_archive_ir propagates cross-bucket clean buffer facts without 
     let f_mut = sat_buf_mutator_fn(7u64)
     f_mut.cold = true
 
-    let link_units: Vec<blood.link.LinkUnit> = [
-        blood.link.LinkUnit { id: h_caller, unit: sat_bir_unit(h_caller, f_caller, bt.clone(), 2u64)?, refs: [Option.Some(h_caller), Option.Some(h_mut)] },
-        blood.link.LinkUnit { id: h_mut, unit: sat_bir_unit(h_mut, f_mut, bt, 1u64)?, refs: [Option.Some(h_mut)] },
-        blood.link.LinkUnit { id: h_freesz, unit: sat_rt_stub_unit(h_freesz, 3u64, false)?, refs: [Option.Some(h_freesz)] },
-        blood.link.LinkUnit { id: h_flush, unit: sat_rt_stub_unit(h_flush, 0u64, false)?, refs: [Option.Some(h_flush)] },
-        blood.link.LinkUnit { id: h_copyva, unit: sat_rt_stub_unit(h_copyva, 6u64, true)?, refs: [Option.Some(h_copyva)] },
+    let link_units: Vec<luce.link.LinkUnit> = [
+        luce.link.LinkUnit { id: h_caller, unit: sat_bir_unit(h_caller, f_caller, bt.clone(), 2u64)?, refs: [Option.Some(h_caller), Option.Some(h_mut)] },
+        luce.link.LinkUnit { id: h_mut, unit: sat_bir_unit(h_mut, f_mut, bt, 1u64)?, refs: [Option.Some(h_mut)] },
+        luce.link.LinkUnit { id: h_freesz, unit: sat_rt_stub_unit(h_freesz, 3u64, false)?, refs: [Option.Some(h_freesz)] },
+        luce.link.LinkUnit { id: h_flush, unit: sat_rt_stub_unit(h_flush, 0u64, false)?, refs: [Option.Some(h_flush)] },
+        luce.link.LinkUnit { id: h_copyva, unit: sat_rt_stub_unit(h_copyva, 6u64, true)?, refs: [Option.Some(h_copyva)] },
     ]
-    let sig_unit = sat_fn_sig_nullary(blood.TyNode.Unit)
-    let lineages: Vec<blood.DefSubject> = [
-        blood.DefSubject.Instance { id: h_caller },
-        blood.DefSubject.Instance { id: h_mut },
-        blood.DefSubject.Instance { id: h_freesz },
-        blood.DefSubject.Instance { id: h_flush },
-        blood.DefSubject.Instance { id: h_copyva },
+    let sig_unit = sat_fn_sig_nullary(luce.TyNode.Unit)
+    let lineages: Vec<luce.DefSubject> = [
+        luce.DefSubject.Instance { id: h_caller },
+        luce.DefSubject.Instance { id: h_mut },
+        luce.DefSubject.Instance { id: h_freesz },
+        luce.DefSubject.Instance { id: h_flush },
+        luce.DefSubject.Instance { id: h_copyva },
     ]
-    let defs: Vec<blood.Hash> = [h_caller, h_mut, h_freesz, h_flush, h_copyva]
-    let sigs_vec: Vec<blood.Sig> = [
+    let defs: Vec<luce.Hash> = [h_caller, h_mut, h_freesz, h_flush, h_copyva]
+    let sigs_vec: Vec<luce.Sig> = [
         sig_unit.clone(), sat_fn_sig_inout_buf(),
         sat_fn_sig_u64_args(3u64, false), sat_fn_sig_u64_args(0u64, false),
         sat_fn_sig_u64_args(6u64, true),
     ]
     let edges: Vec<Vec<Option<u32>>> = [[], [], [], [], []]
-    let syms = blood.query.PureSymbolTable.empty()
+    let syms = luce.query.PureSymbolTable.empty()
     for (hh, nm) in [
         (h_caller, caller_name.clone()), (h_mut, mut_name.clone()),
         (h_freesz, "std.rt.buf_free_sized"),
@@ -2794,44 +2794,44 @@ test "prepare_std_archive_ir propagates cross-bucket clean buffer facts without 
     }
     for i: u64 in 0..60 {
         let hf = sat_hash(8600u64 + i)
-        link_units.push(blood.link.LinkUnit { id: hf, unit: blood.link.entry_test_unit(hf, false)?, refs: [Option.Some(hf)] })
-        lineages.push(blood.DefSubject.Instance { id: hf })
+        link_units.push(luce.link.LinkUnit { id: hf, unit: luce.link.entry_test_unit(hf, false)?, refs: [Option.Some(hf)] })
+        lineages.push(luce.DefSubject.Instance { id: hf })
         defs.push(hf)
         sigs_vec.push(sig_unit.clone())
         edges.push([])
         syms.base.insert(hf, compiler.public_symbol("std.sa.iab_filler_${i}"))
         syms.counts.insert(hf, 1u64)
     }
-    let root_lin = blood.ingest.Lineage { hi: 85u64, lo: 1u64 }
-    let closed = blood.query.finish_closed_program(
+    let root_lin = luce.ingest.Lineage { hi: 85u64, lo: 1u64 }
+    let closed = luce.query.finish_closed_program(
         triple,
-        blood.query.CloseEntrySeed.Main { lineage: root_lin, hash: h_caller },
+        luce.query.CloseEntrySeed.Main { lineage: root_lin, hash: h_caller },
         move link_units,
-        blood.Sigs { lineages, slot: [], defs, sigs: sigs_vec, edges },
+        luce.Sigs { lineages, slot: [], defs, sigs: sigs_vec, edges },
         syms,
         [],
         [
-            blood.link.RtBinding { name: "std.rt.buf_free_sized", id: h_freesz },
-            blood.link.RtBinding { name: "std.rt.buf_flush", id: h_flush },
-            blood.link.RtBinding { name: "std.rt.buf_copy_val_aligned", id: h_copyva },
+            luce.link.RtBinding { name: "std.rt.buf_free_sized", id: h_freesz },
+            luce.link.RtBinding { name: "std.rt.buf_flush", id: h_flush },
+            luce.link.RtBinding { name: "std.rt.buf_copy_val_aligned", id: h_copyva },
         ],
     )?
-    let gnodes: Vec<blood.query.ClosedNodeEntry> = []
+    let gnodes: Vec<luce.query.ClosedNodeEntry> = []
     for fu in closed.units {
         if fu.content == h_caller {
-            gnodes.push(sat_node_entry(blood.query.CloseNode.Member { def: root_lin }, fu.id, 0u8, [
-                blood.query.CalleeEdge.Inst { req: blood.query.InstReq { memo: h_mut, template: blood.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } },
+            gnodes.push(sat_node_entry(luce.query.CloseNode.Member { def: root_lin }, fu.id, 0u8, [
+                luce.query.CalleeEdge.Inst { req: luce.query.InstReq { memo: h_mut, template: luce.ingest.Lineage { hi: 0u64, lo: 0u64 }, op: Option.None, args_pack: [] } },
             ]))
         } else {
-            gnodes.push(sat_node_entry(blood.query.CloseNode.Inst { memo: fu.content }, fu.id, 0u8, []))
+            gnodes.push(sat_node_entry(luce.query.CloseNode.Inst { memo: fu.content }, fu.id, 0u8, []))
         }
     }
     closed.graph_nodes = gnodes
     let labels = emit_program_label_map(closed)
     let prepared = prepare_std_archive_ir(move closed, .Release, cc, em, Map.new(), Map.new(), 2u64)?
 
-    let caller_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(caller_name))), labels)?.fn_sym))
-    let mut_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(mut_name))), labels)?.fn_sym))
+    let caller_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(caller_name))), labels)?.fn_sym))
+    let mut_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol(mut_name))), labels)?.fn_sym))
     let Option.Some(ir0) = sat_find_module_ir(prepared.modules, "fn_00.o") else { assert false; return }
     let Option.Some(ir1) = sat_find_module_ir(prepared.modules, "fn_01.o") else { assert false; return }
     let caller_body = sat_extract_fn_ir(ir0, caller_raw)
@@ -2848,7 +2848,7 @@ test "std_archive BFS handles diamonds, cycles, duplicate blocked seeds, and wor
     let target = "x86_64-unknown-linux-gnu"
     let em = sat_emitter(91u64, "")?
     let cc = CcIdentity { version: "clang 19", target: target.clone(), flags: sat_base_flags() }
-    let spec = emit_backing_spec_for_std_archive(cc, blood.drive_core.EmitPurpose.Release, false)
+    let spec = emit_backing_spec_for_std_archive(cc, luce.drive_core.EmitPurpose.Release, false)
     let table = sat_empty_table(target, em.clone())
 
     // Aux diamond + cycle: fn0 -> {g0, g1} -> c0 -> {g0, fn0, fn1}; fn1 -> c0; fn2 independent.
@@ -2910,7 +2910,7 @@ test "std_archive BFS handles diamonds, cycles, duplicate blocked seeds, and wor
     let (plan, inp, _) = sat_make_plan_and_inp(target, cc, em, table, [
         (0u8, [(n0, u0), (n1, u1), (n2, u2), (n3a, u3a), (n3b, u3b), (n4, u4)]),
     ])
-    assert filter_std_archive_plan(mut plan, mut inp, verified, blood.drive_core.LinkKind.Executable, true, "", spec) == Option.Some(archive_path)
+    assert filter_std_archive_plan(mut plan, mut inp, verified, luce.drive_core.LinkKind.Executable, true, "", spec) == Option.Some(archive_path)
     assert inp.fn_units.contains(n0) && inp.fn_units.contains(n1) && inp.fn_units.contains(n2)
     assert inp.fn_units.contains(n3a) && inp.fn_units.contains(n3b)
     assert !inp.fn_units.contains(n4)
@@ -2955,7 +2955,7 @@ test "build_prepared_std_archive_at rejects invalid index before writing index.p
     defer { std.os.remove_all(tmp) ?? () }
     let out_dir = "$tmp/out"
     let rejected = try {
-        let _ = build_prepared_std_archive_at(prepared, sat_row_key("bad-idx"), out_dir.clone(), blood.drive_core.EmitPurpose.Release, blood.drive_core.OptLevel.O1, cc_path)?
+        let _ = build_prepared_std_archive_at(prepared, sat_row_key("bad-idx"), out_dir.clone(), luce.drive_core.EmitPurpose.Release, luce.drive_core.OptLevel.O1, cc_path)?
         false
     } catch {
         EmitFault.BodyGap { item, .. } => item == "std-archive"
@@ -3062,7 +3062,7 @@ test "std_archive_scan_ir_defs skips multibyte UTF-8 straddling the define prefi
 }
 
 test "std_archive_swap_nominals round-trips stripped and labeled ShardDepIndex in place" {
-    let target = blood.drive_core.host_target_triple()
+    let target = luce.drive_core.host_target_triple()
     let lh = efc_test_layout(4u64)
     let unlabeled = efc_sample_table(target, false)?
     let want_stripped = emit_shard_dep_index_w(unlabeled, 1u64)
@@ -3150,8 +3150,8 @@ test "filter_std_archive_plan handles hash-word collisions, labels, content unit
 
         // A UnitId.Content unit still aborts filtering cleanly without mutating plan or fn_units.
         let c_memo = sat_hash(205u64)
-        let n_content = blood.query.CloseNode.Inst { memo: c_memo }
-        let u_content = DirectFnUnit { id: blood.link.unit_id_content(c_memo), content: c_memo, ..u_user.clone() }
+        let n_content = luce.query.CloseNode.Inst { memo: c_memo }
+        let u_content = DirectFnUnit { id: luce.link.unit_id_content(c_memo), content: c_memo, ..u_user.clone() }
         let (p_c, i_c, _) = sat_make_plan_and_inp(target, cc, em, table, [
             (10u8, [(n_std, u_std.clone()), (n_content, u_content)]),
         ])
@@ -3193,7 +3193,7 @@ priv fn sat_measure_plan_filter_allocs(n_user: u64) -> u64 needs { std.sys.LuceO
     let sh_std = compiler.SymbolHash { a: 0x5555, b: 1u64, c: 2u64, d: 3u64 }
     let (n_std, u_std) = sat_fn_unit_with_hash(sh_std, 1u64)
     let table = sat_empty_table(target, em)
-    let users: Vec<(blood.query.CloseNode, DirectFnUnit)> = Vec.with_capacity(n_user)
+    let users: Vec<(luce.query.CloseNode, DirectFnUnit)> = Vec.with_capacity(n_user)
     for i in 0..n_user {
         let sh = compiler.SymbolHash { a: 0x1000_0000 + i, b: i + 1, c: i + 2, d: i + 3 }
         let (nu, uu) = sat_fn_unit_with_hash(sh, 1000u64 + i)
@@ -3219,7 +3219,7 @@ priv fn sat_measure_plan_filter_allocs(n_user: u64) -> u64 needs { std.sys.LuceO
         members: [StdArchiveMember { name: "fn_00.o", raw_syms: [r_std], deps: [] }],
     }
     let .Some(arch_by_sym) = std_archive_take_sym_map(mut index.units, 1u64) else { assert false; return 0 }
-    let empty_sources = Map.new<blood.link.UnitId, compiler.UnitSource>()
+    let empty_sources = Map.new<luce.link.UnitId, compiler.UnitSource>()
     let before = std.perf.heap_allocs()
     let filtered = plan_std_archive_filter(plan, mut inp, index, arch_by_sym, .Executable, true, "", spec, empty_sources)
     let after = std.perf.heap_allocs()
@@ -3256,21 +3256,21 @@ test "prepare_std_archive_ir preserves elide_heap_deadline and matches clean non
 
         let u_budgeted = sat_bir_unit(h_budgeted, f_budgeted, u8_ty, 2u64)?
         let u_leaf = sat_bir_unit(h_leaf, f_leaf, u8_ty, 1u64)?
-        let link_units: Vec<blood.link.LinkUnit> = [
-            blood.link.LinkUnit { id: h_budgeted, unit: u_budgeted, refs: [.Some(h_budgeted), .Some(h_leaf)] },
-            blood.link.LinkUnit { id: h_leaf, unit: u_leaf, refs: [.Some(h_leaf)] },
+        let link_units: Vec<luce.link.LinkUnit> = [
+            luce.link.LinkUnit { id: h_budgeted, unit: u_budgeted, refs: [.Some(h_budgeted), .Some(h_leaf)] },
+            luce.link.LinkUnit { id: h_leaf, unit: u_leaf, refs: [.Some(h_leaf)] },
         ]
         let sig_u8 = sat_fn_sig_nullary(.Int { signed: false, bits: 8u8 })
-        let syms = blood.query.PureSymbolTable.empty()
+        let syms = luce.query.PureSymbolTable.empty()
         syms.base.insert(h_budgeted, compiler.public_symbol("std.sa.hb_budgeted"))
         syms.counts.insert(h_budgeted, 1u64)
         syms.base.insert(h_leaf, compiler.public_symbol("std.sa.hb_leaf"))
         syms.counts.insert(h_leaf, 1u64)
-        let closed = blood.query.finish_closed_program(
+        let closed = luce.query.finish_closed_program(
             target,
-            .Main { lineage: blood.ingest.Lineage { hi: 91u64, lo: 1u64 }, hash: h_budgeted },
+            .Main { lineage: luce.ingest.Lineage { hi: 91u64, lo: 1u64 }, hash: h_budgeted },
             move link_units,
-            blood.Sigs {
+            luce.Sigs {
                 lineages: [.Instance(h_budgeted), .Instance(h_leaf)],
                 slot: [],
                 defs: [h_budgeted, h_leaf],
@@ -3286,10 +3286,10 @@ test "prepare_std_archive_ir preserves elide_heap_deadline and matches clean non
         assert prepared.members.len() == 1u64
         assert prepared.units.len() == 2u64
 
-        let budgeted_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(blood.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("std.sa.hb_budgeted"))), labels)?.fn_sym))
+        let budgeted_raw = compiler.sym_ident(compiler.unit_sym_text(emit_unit_syms(luce.link.unit_id_symbol(compiler.symbol_hash(compiler.public_symbol("std.sa.hb_budgeted"))), labels)?.fn_sym))
         let .Some(ir0) = sat_find_module_ir(prepared.modules, "fn_00.o") else { assert false; return }
         let budgeted_ir = sat_extract_fn_ir(ir0, budgeted_raw)
-        assert budgeted_ir != "" && !budgeted_ir.contains("__blood_heap_deadline")
+        assert budgeted_ir != "" && !budgeted_ir.contains("__luce_heap_deadline")
 
         let digest = sat_hash(9104u64)
         let index = StdArchiveIndex {
@@ -3304,8 +3304,8 @@ test "prepare_std_archive_ir preserves elide_heap_deadline and matches clean non
             members: move prepared.members,
         }
         let (plan, inp, _, _) = emit_build_direct_input(closed.clone(), .Dev, "", cc, "", em, 1u64, .None)?
-        let node_budgeted = blood.query.CloseNode.Inst(h_budgeted)
-        let node_leaf = blood.query.CloseNode.Inst(h_leaf)
+        let node_budgeted = luce.query.CloseNode.Inst(h_budgeted)
+        let node_leaf = luce.query.CloseNode.Inst(h_leaf)
         {
             let .Some(fu_b) = inp.fn_units.get_view(node_budgeted) else { assert false; return }
             // unit_local_cones seeds uses_frame_cone whenever f.budget is Some; uses_arena_cone stays false.
@@ -3313,7 +3313,7 @@ test "prepare_std_archive_ir preserves elide_heap_deadline and matches clean non
         }
         let idx_clean = index.clone()
         let .Some(arch_clean) = std_archive_take_sym_map(mut idx_clean.units, idx_clean.members.len()) else { assert false; return }
-        let empty_sources = Map.new<blood.link.UnitId, compiler.UnitSource>()
+        let empty_sources = Map.new<luce.link.UnitId, compiler.UnitSource>()
         let .Some(filtered) = plan_std_archive_filter(plan, mut inp, idx_clean, arch_clean, .Executable, true, "", spec, empty_sources) else { assert false; return }
         assert filtered.skipped_nodes.len() == 2u64
         assert filtered.skipped_nodes.contains(node_budgeted)
@@ -3346,8 +3346,8 @@ test "prepare_std_archive_ir specializes Release exports and guards archive purp
         let em = sat_emitter(93u64, "")?
         let prog = uic_own_prog(target)?
         let labels = emit_program_label_map(prog)
-        let keep_id_opt: Option<blood.link.UnitId> = .None
-        let user_content_opt: Option<blood.Hash> = .None
+        let keep_id_opt: Option<luce.link.UnitId> = .None
+        let user_content_opt: Option<luce.Hash> = .None
         for fu in prog.units {
             if labels.get_view(fu.id) is .Some(lbl) {
                 if lbl.contains("osp.keep") { assert keep_id_opt is .None; keep_id_opt = .Some(fu.id) }
@@ -3356,16 +3356,16 @@ test "prepare_std_archive_ir specializes Release exports and guards archive purp
         }
         let .Some(keep_id) = keep_id_opt else { assert false; return }
         let .Some(user_content) = user_content_opt else { assert false; return }
-        let sources = Map.with_capacity<blood.link.UnitId, compiler.UnitSource>(1u64)
-        sources.insert(keep_id, compiler.UnitSource { file: "src/osp.blood", name: "osp.keep", line: 2u32 })
+        let sources = Map.with_capacity<luce.link.UnitId, compiler.UnitSource>(1u64)
+        sources.insert(keep_id, compiler.UnitSource { file: "src/osp.luce", name: "osp.keep", line: 2u32 })
 
         // osp.keep and osp.user are both listed as archive exports; empty entry roots still
         // specialize osp.keep and rewrite osp.user in Release.
         let arch_prog = prog.clone()
-        let exports: Vec<blood.query.ClosedTest> = Vec.with_capacity(arch_prog.units.len())
+        let exports: Vec<luce.query.ClosedTest> = Vec.with_capacity(arch_prog.units.len())
         for i in 0..arch_prog.units.len() {
-            exports.push(blood.query.ClosedTest {
-                lin: blood.ingest.Lineage { hi: 1u64, lo: i + 1u64 },
+            exports.push(luce.query.ClosedTest {
+                lin: luce.ingest.Lineage { hi: 1u64, lo: i + 1u64 },
                 name: "export_${i}",
                 run_id: sat_hash(9300u64 + i),
                 unit_id: arch_prog.units[i].id,
@@ -3398,7 +3398,7 @@ test "prepare_std_archive_ir specializes Release exports and guards archive purp
             let (_, test_opt_spec) = std_archive_resolve_cc(cc_path, target, .Test, .O0)?
             let built_test = build_prepared_std_archive_at(dev_prep, test_rk, guard_out, .Test, .O0, cc_path)?
             assert built_test.index.key == std_archive_key(test_rk, em, test_opt_spec)
-            assert built_test.index.row_key == test_rk && built_test.index.archive_digest != blood.zero_hash()
+            assert built_test.index.row_key == test_rk && built_test.index.archive_digest != luce.zero_hash()
         }
 
         let rel_digest = sat_hash(9311u64)
@@ -3460,8 +3460,8 @@ test "emit_build_fn_shards keeps move-twin source_base when base unit is target-
         let prog = uic_own_prog(target)?
         let orig_n = prog.units.len()
         let labels = emit_program_label_map(prog)
-        let keep_id_opt: Option<blood.link.UnitId> = .None
-        let keep_content_opt: Option<blood.Hash> = .None
+        let keep_id_opt: Option<luce.link.UnitId> = .None
+        let keep_content_opt: Option<luce.Hash> = .None
         for fu in prog.units {
             if labels.get_view(fu.id) is .Some(lbl) && lbl.contains("osp.keep") {
                 assert keep_id_opt is .None
@@ -3483,12 +3483,12 @@ test "emit_build_fn_shards keeps move-twin source_base when base unit is target-
         let .Some(twin_at) = twin_idx_opt else { assert false; return }
         let twin_content = prog.units[twin_at].content
 
-        let const_by_hash = Map.with_capacity<blood.Hash, blood.link.UnitId>(prog.consts.len())
+        let const_by_hash = Map.with_capacity<luce.Hash, luce.link.UnitId>(prog.consts.len())
         for c in prog.consts { const_by_hash.insert(c.baked.def, c.id) }
-        let cache = Map.new<blood.link.UnitId, ResolvedCallee>()
+        let cache = Map.new<luce.link.UnitId, ResolvedCallee>()
         let (flags, leaf_cands, rel_hints) = emit_scan_flags(prog, const_by_hash, true, mut cache)?
         emit_resolve_and_stamp_twin_fail_owners(prog, orig_n, const_by_hash, mut cache)?
-        let all_refs: Vec<Vec<Option<blood.link.DefRef>>> = Vec.with_capacity(prog.units.len())
+        let all_refs: Vec<Vec<Option<luce.link.DefRef>>> = Vec.with_capacity(prog.units.len())
         for cu in prog.units { all_refs.push(emit_unit_refs_with(cu.unit, prog, const_by_hash)) }
         assert !flags.target_dead_units.contains(keep_id)
 
@@ -3506,8 +3506,8 @@ test "emit_build_fn_shards keeps move-twin source_base when base unit is target-
 
         assert dead_inp.fn_units.get_view(.Inst(keep_content)) is .None
         assert live_inp.fn_units.get_view(.Inst(keep_content)) is .Some
-        let sources = Map.with_capacity<blood.link.UnitId, compiler.UnitSource>(1u64)
-        sources.insert(keep_id, compiler.UnitSource { file: "src/osp.blood", name: "osp.keep", line: 2u32 })
+        let sources = Map.with_capacity<luce.link.UnitId, compiler.UnitSource>(1u64)
+        sources.insert(keep_id, compiler.UnitSource { file: "src/osp.luce", name: "osp.keep", line: 2u32 })
         let dep_dead = emit_shard_dep_index_w(dead_inp.table, 1u64)
         let dep_live = emit_shard_dep_index_w(live_inp.table, 1u64)
         let nc_live = emit_refs_cache()
@@ -3520,7 +3520,7 @@ test "emit_build_fn_shards keeps move-twin source_base when base unit is target-
         let .Some(live_twin) = live_inp.fn_units.get_view(.Inst(twin_content)) else { assert false; return }
         assert dead_twin.source_base == .Some(keep_id)
         let dead_source_ok = match dead_twin.source {
-            .Some(src) => src.file == "src/osp.blood" && src.line == 2u32
+            .Some(src) => src.file == "src/osp.luce" && src.line == 2u32
             .None => false
         }
         assert dead_source_ok
@@ -3539,10 +3539,10 @@ test "prepare_std_archive_ir stamps fail_exit_owner for fallible signature-backe
         let rt_src = "namespace std.rt\npub fn buf_copy_val_aligned(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> (u64, u64, u64) { (a, c, b + d + e + f) }\npub fn buf_flush() {}\npub fn buf_free_sized(a: u64, b: u64) { let _ = a; let _ = b }\npub fn str_clone_val(a: u64, b: u64, c: u64) -> (u64, u64, u64) { (a, b, c) }\npub fn str_free_val(a: u64, b: u64) { let _ = a; let _ = b }\n"
         let text_src = "namespace std\npub fn std.text.len(s: str) -> u64 = @intrinsic(\"str_len\")\n"
         let src = "namespace osf\npub struct Boom { pub code: u64 }\npub fn keep(s: str, ok: bool) -> str fails { Boom } {\n    if !ok { fail Boom { code: 1u64 } }\n    s.clone()\n}\npub fn both(y: str, ok: bool) -> u64 fails { Boom } {\n    let a = keep(\"hi\".clone(), ok)?\n    let b = keep(y, ok)?\n    a.len() + b.len() + y.len()\n}\npub fn main() -> u8 {\n    let b: str = \"yo\".clone()\n    let n = try { both(b, true)? } catch { Boom { code } => code }\n    if n == 6 { 0u8 } else { 1u8 }\n}\n"
-        let (prog, _) = ed_k2_close_files([("std/rt.blood", rt_src), ("std/text.blood", text_src), ("src/osf.blood", src)], "osf.main", target)?
+        let (prog, _) = ed_k2_close_files([("std/rt.luce", rt_src), ("std/text.luce", text_src), ("src/osf.luce", src)], "osf.main", target)?
         let labels = emit_program_label_map(prog)
-        let keep_id_opt: Option<blood.link.UnitId> = .None
-        let keep_content_opt: Option<blood.Hash> = .None
+        let keep_id_opt: Option<luce.link.UnitId> = .None
+        let keep_content_opt: Option<luce.Hash> = .None
         for fu in prog.units {
             if labels.get_view(fu.id) is .Some(lbl) && lbl.contains("osf.keep") {
                 assert keep_id_opt is .None
@@ -3555,14 +3555,14 @@ test "prepare_std_archive_ir stamps fail_exit_owner for fallible signature-backe
         let .Symbol { sym: keep_sym } = keep_id else { assert false; return }
         assert emit_sig_row_for_unit(prog, keep_content) is .Some
 
-        let sources = Map.with_capacity<blood.link.UnitId, compiler.UnitSource>(1u64)
-        sources.insert(keep_id, compiler.UnitSource { file: "src/osf.blood", name: "osf.keep", line: 3u32 })
+        let sources = Map.with_capacity<luce.link.UnitId, compiler.UnitSource>(1u64)
+        sources.insert(keep_id, compiler.UnitSource { file: "src/osf.luce", name: "osf.keep", line: 3u32 })
 
         let arch_prog = prog.clone()
-        let exports: Vec<blood.query.ClosedTest> = Vec.with_capacity(arch_prog.units.len())
+        let exports: Vec<luce.query.ClosedTest> = Vec.with_capacity(arch_prog.units.len())
         for i in 0..arch_prog.units.len() {
-            exports.push(blood.query.ClosedTest {
-                lin: blood.ingest.Lineage { hi: 2u64, lo: i + 1u64 },
+            exports.push(luce.query.ClosedTest {
+                lin: luce.ingest.Lineage { hi: 2u64, lo: i + 1u64 },
                 name: "osf_export_${i}",
                 run_id: sat_hash(9400u64 + i),
                 unit_id: arch_prog.units[i].id,
@@ -3596,8 +3596,8 @@ test "prepare_std_archive_ir stamps fail_exit_owner for fallible signature-backe
         let orig_n = spec_prog.units.len()
         let (touched, _) = emit_specialize_owned_with_roots(mut spec_prog, [], [])
         assert touched.len() > 0u64 && spec_prog.units.len() > orig_n
-        let twin_id_opt: Option<blood.link.UnitId> = .None
-        let twin_content_opt: Option<blood.Hash> = .None
+        let twin_id_opt: Option<luce.link.UnitId> = .None
+        let twin_content_opt: Option<luce.Hash> = .None
         for i in orig_n..spec_prog.units.len() {
             if spec_prog.units[i].unit.symbol is .Some(.Private { file, name, inst: .None }) && file == "$$own" &&
                 emit_parse_own_base(name) is .Some(memo) && memo == keep_content {
@@ -3609,16 +3609,16 @@ test "prepare_std_archive_ir stamps fail_exit_owner for fallible signature-backe
         let .Some(twin_id) = twin_id_opt else { assert false; return }
         let .Some(twin_content) = twin_content_opt else { assert false; return }
 
-        let const_by_hash = Map.with_capacity<blood.Hash, blood.link.UnitId>(spec_prog.consts.len())
+        let const_by_hash = Map.with_capacity<luce.Hash, luce.link.UnitId>(spec_prog.consts.len())
         for c in spec_prog.consts { const_by_hash.insert(c.baked.def, c.id) }
-        let cache = Map.new<blood.link.UnitId, ResolvedCallee>()
+        let cache = Map.new<luce.link.UnitId, ResolvedCallee>()
         let (flags, leaf_cands, rel_hints) = emit_scan_flags(spec_prog, const_by_hash, true, mut cache)?
         assert !cache.contains(keep_id)
         emit_resolve_and_stamp_twin_fail_owners(spec_prog, orig_n, const_by_hash, mut cache)?
 
         let dead_flags = flags
         let _ = dead_flags.target_dead_units.insert(keep_id)
-        let all_refs: Vec<Vec<Option<blood.link.DefRef>>> = Vec.with_capacity(spec_prog.units.len())
+        let all_refs: Vec<Vec<Option<luce.link.DefRef>>> = Vec.with_capacity(spec_prog.units.len())
         for cu in spec_prog.units { all_refs.push(emit_unit_refs_with(cu.unit, spec_prog, const_by_hash)) }
         let (_, dead_inp, _, _) = emit_finish_direct_input(
             move spec_prog, const_by_hash, move all_refs, dead_flags, leaf_cands, rel_hints,

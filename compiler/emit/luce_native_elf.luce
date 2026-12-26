@@ -2,7 +2,7 @@
 /// Lowers one shard at a time via `compiler.lower_dev_x64` -> `compiler.elf64_object`
 /// and writes `.o` files directly to `inp.objs_dir`, freeing per-shard memory immediately
 /// so 62k+ unit self-hosting builds never OOM.
-namespace blood.emit;
+namespace luce.emit;
 
 priv fn luce_align_up_u64(v: u64, align: u64) -> u64 {
     let a = if align <= 1u64 { 1u64 } else { align }
@@ -16,24 +16,24 @@ priv fn luce_push_zeros(mut out: Vec<u8>, n: u64) {
 
 priv fn luce_rewrite_sym(raw: str) -> str {
     let s = match (try { Option.Some(raw.strip_prefix("C:")?) } catch { _ => Option<str>.None }) { Option.Some(rest) => rest, Option.None => raw.clone() }
-    if s == "blood_rt_run_job" { return "blood_dev_rt_run_job" }
-    if s == "__blood_rt_thread_init" { return "blood_dev_rt_thread_init" }
+    if s == "luce_rt_run_job" { return "luce_dev_rt_run_job" }
+    if s == "__luce_rt_thread_init" { return "luce_dev_rt_thread_init" }
     if raw.starts_with("C:") { return s }
-    if (try { Option.Some(raw.strip_prefix("__blood_trap_")?) } catch { _ => Option<str>.None }) is Option.Some(rest) { return "blood_dev_trap_${rest}" }
-    if raw == "__blood_blame" { return "blood_dev_blame" }
-    if raw == "__blood_rt_state_get" { return "blood_dev_rt_state_get" }
-    if raw == "__blood_rt_state_set" { return "blood_dev_rt_state_set" }
-    if raw == "__blood_rt_trap" { return "blood_dev_rt_trap" }
-    if raw == "__blood_cell_alloc" { return "blood_dev_cell_alloc" }
-    if raw == "__blood_cell_drop" { return "blood_dev_cell_drop" }
-    if raw == "__blood_cell_free" { return "blood_dev_cell_free" }
-    if raw == "blood_rt_run_job" { return "blood_dev_rt_run_job" }
-    if raw == "__blood_rt_thread_init" { return "blood_dev_rt_thread_init" }
+    if (try { Option.Some(raw.strip_prefix("__luce_trap_")?) } catch { _ => Option<str>.None }) is Option.Some(rest) { return "luce_dev_trap_${rest}" }
+    if raw == "__luce_blame" { return "luce_dev_blame" }
+    if raw == "__luce_rt_state_get" { return "luce_dev_rt_state_get" }
+    if raw == "__luce_rt_state_set" { return "luce_dev_rt_state_set" }
+    if raw == "__luce_rt_trap" { return "luce_dev_rt_trap" }
+    if raw == "__luce_cell_alloc" { return "luce_dev_cell_alloc" }
+    if raw == "__luce_cell_drop" { return "luce_dev_cell_drop" }
+    if raw == "__luce_cell_free" { return "luce_dev_cell_free" }
+    if raw == "luce_rt_run_job" { return "luce_dev_rt_run_job" }
+    if raw == "__luce_rt_thread_init" { return "luce_dev_rt_thread_init" }
     raw.clone()
 }
 
 /// Compute a 256-bit exact ICF digest for a pure-text `ObjImage` with no local symbols/relocs.
-priv fn luce_icf_body_hash(img: compiler.ObjImage) -> Option<blood.Hash> {
+priv fn luce_icf_body_hash(img: compiler.ObjImage) -> Option<luce.Hash> {
     if img.text.len() == 0u64 || img.rodata.len() > 0u64 { return Option.None }
     let has_text_def = false
     for s in img.symbols {
@@ -63,7 +63,7 @@ priv fn luce_icf_body_hash(img: compiler.ObjImage) -> Option<blood.Hash> {
         bind.Pack.pack(rsym.len, mut buf.items)
         for b in std.bytes.of_str(rsym) { buf.push(b) }
     }
-    Option.Some(blood.digest("luce.icf.body.v1", buf.view_of()))
+    Option.Some(luce.digest("luce.icf.body.v1", buf.view_of()))
 }
 
 /// Merge multiple per-function `ObjImage`s into one shard `ObjImage` (16-byte aligned `.text`,
@@ -77,8 +77,8 @@ priv fn luce_merge_obj_images(images: Vec<compiler.ObjImage>) -> compiler.ObjIma
     let symbols: Vec<compiler.ObjSymDef> = []
     let relocs: Vec<compiler.RelocSite> = []
     let defined = Set.new<str>()
-    let icf_seen = Map.new<blood.Hash, u64>()
-    let ro_seen = Map.new<blood.Hash, u64>()
+    let icf_seen = Map.new<luce.Hash, u64>()
+    let ro_seen = Map.new<luce.Hash, u64>()
 
     for img_idx in 0u64..images.len() {
         let img = images[img_idx]
@@ -124,7 +124,7 @@ priv fn luce_merge_obj_images(images: Vec<compiler.ObjImage>) -> compiler.ObjIma
                 if r.section is compiler.ObjSection.Rodata { has_ro_reloc = true; break }
             }
             if !has_ro_reloc {
-                let rhash = blood.digest("luce.rodata.v1", img.rodata.view_of())
+                let rhash = luce.digest("luce.rodata.v1", img.rodata.view_of())
                 if ro_seen.get_cloned(rhash) is Option.Some(existing_r) {
                     r_base = existing_r
                 } else {
@@ -225,7 +225,7 @@ priv fn luce_consts_obj_image(pending: PendingShards) -> compiler.ObjImage fails
                 }
                 for r in blob.relocs {
                     match r.target {
-                        blood.dev_x64.StandaloneConstTarget.Const(tname) => {
+                        luce.dev_x64.StandaloneConstTarget.Const(tname) => {
                             relocs.push(compiler.RelocSite {
                                 section: compiler.ObjSection.Rodata,
                                 at: base + r.at,
@@ -234,7 +234,7 @@ priv fn luce_consts_obj_image(pending: PendingShards) -> compiler.ObjImage fails
                                 addend: r.addend,
                             })
                         }
-                        blood.dev_x64.StandaloneConstTarget.Local(off) => {
+                        luce.dev_x64.StandaloneConstTarget.Local(off) => {
                             relocs.push(compiler.RelocSite {
                                 section: compiler.ObjSection.Rodata,
                                 at: base + r.at,
@@ -243,7 +243,7 @@ priv fn luce_consts_obj_image(pending: PendingShards) -> compiler.ObjImage fails
                                 addend: off.to_i64() + r.addend,
                             })
                         }
-                        blood.dev_x64.StandaloneConstTarget.Function(_) => ()
+                        luce.dev_x64.StandaloneConstTarget.Function(_) => ()
                     }
                 }
             }
@@ -268,12 +268,12 @@ priv fn luce_entry_obj_image(entry_sym: str, ret_u8: bool) -> compiler.ObjImage 
     for b in [0x89u8, 0xfbu8, 0x49u8, 0x89u8, 0xf4u8] { text.push(b) }
     // call luce_dev_argc_address; mov [rax], ebx
     text.push(0xe8u8)
-    relocs.push(compiler.RelocSite { section: compiler.ObjSection.Text, at: text.len(), symbol: "blood_dev_argc_address", kind: compiler.RelocKind.Plt32, addend: -4i64 })
+    relocs.push(compiler.RelocSite { section: compiler.ObjSection.Text, at: text.len(), symbol: "luce_dev_argc_address", kind: compiler.RelocKind.Plt32, addend: -4i64 })
     luce_push_zeros(mut text, 4u64)
     text.push(0x89u8); text.push(0x18u8)
     // call luce_dev_argv_address; mov [rax], r12
     text.push(0xe8u8)
-    relocs.push(compiler.RelocSite { section: compiler.ObjSection.Text, at: text.len(), symbol: "blood_dev_argv_address", kind: compiler.RelocKind.Plt32, addend: -4i64 })
+    relocs.push(compiler.RelocSite { section: compiler.ObjSection.Text, at: text.len(), symbol: "luce_dev_argv_address", kind: compiler.RelocKind.Plt32, addend: -4i64 })
     luce_push_zeros(mut text, 4u64)
     text.push(0x4cu8); text.push(0x89u8); text.push(0x20u8)
     // call entry_sym
@@ -289,7 +289,7 @@ priv fn luce_entry_obj_image(entry_sym: str, ret_u8: bool) -> compiler.ObjImage 
     }
     // call luce_dev_buf_flush
     text.push(0xe8u8)
-    relocs.push(compiler.RelocSite { section: compiler.ObjSection.Text, at: text.len(), symbol: "blood_dev_buf_flush", kind: compiler.RelocKind.Plt32, addend: -4i64 })
+    relocs.push(compiler.RelocSite { section: compiler.ObjSection.Text, at: text.len(), symbol: "luce_dev_buf_flush", kind: compiler.RelocKind.Plt32, addend: -4i64 })
     luce_push_zeros(mut text, 4u64)
     // mov eax, r13d; add rsp, 8; pop r13; pop r12; pop rbx; pop rbp; ret
     for b in [0x44u8, 0x89u8, 0xe8u8, 0x48u8, 0x83u8, 0xc4u8, 0x08u8, 0x41u8, 0x5du8, 0x41u8, 0x5cu8, 0x5bu8, 0x5du8, 0xc3u8] { text.push(b) }
@@ -299,7 +299,7 @@ priv fn luce_entry_obj_image(entry_sym: str, ret_u8: bool) -> compiler.ObjImage 
         rodata: [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8],
         symbols: [
             compiler.ObjSymDef { name: "main", kind: compiler.ObjSymKind.Global, section: compiler.ObjSection.Text, at: 0u64 },
-            compiler.ObjSymDef { name: "__blood_buf_empty", kind: compiler.ObjSymKind.Global, section: compiler.ObjSection.Rodata, at: 0u64 },
+            compiler.ObjSymDef { name: "__luce_buf_empty", kind: compiler.ObjSymKind.Global, section: compiler.ObjSection.Rodata, at: 0u64 },
         ],
         relocs,
     }
@@ -331,7 +331,7 @@ priv fn luce_scan_dir_for_rt_so(dir: str) -> Option<str> needs { std.sys.LuceOs 
         .Err(_) => return Option<str>.None
     }
     for e in entries {
-        if e.name.starts_with("libblood_rt_dev") && e.name.ends_with(".so") {
+        if e.name.starts_with("libluce_rt_dev") && e.name.ends_with(".so") {
             let full = "${dir}/${e.name}"
             if luce_path_exists_file(full) { return Option<str>.Some(full) }
         }
@@ -376,12 +376,12 @@ priv fn luce_scan_std_store_for_rt_so(store_root: str, target: str) -> Option<st
 priv fn luce_find_dev_runtime_so(target: str) -> str needs { std.sys.LuceOs } fails { EmitFault } {
     // 1. Explicit env overrides
     for env_name in ["LUCE_DEV_RUNTIME", "LUCE_DEV_RUNTIME"] {
-        let v = blood.drive_core.env_text(env_name).trim()
+        let v = luce.drive_core.env_text(env_name).trim()
         if v != "" && luce_path_exists_file(v) { return v }
     }
     // 2. Explicit std-store overrides
     for env_name in ["LUCE_STD_STORE", "LUCE_STD_STORE"] {
-        let v = blood.drive_core.env_text(env_name).trim()
+        let v = luce.drive_core.env_text(env_name).trim()
         if luce_scan_std_store_for_rt_so(v, target) is Option.Some(found) { return found }
     }
     // 3. Relative to the running compiler binary (/proc/self/exe on Linux)
@@ -400,13 +400,13 @@ priv fn luce_find_dev_runtime_so(target: str) -> str needs { std.sys.LuceOs } fa
     // 4. Installed toolchains under LUCE_HOME / LUCE_HOME / HOME
     let roots: Vec<str> = []
     for env_name in ["LUCE_HOME", "LUCE_HOME"] {
-        let v = blood.drive_core.env_text(env_name).trim()
+        let v = luce.drive_core.env_text(env_name).trim()
         if v != "" { roots.push(v) }
     }
-    let home = blood.drive_core.env_text("HOME").trim()
+    let home = luce.drive_core.env_text("HOME").trim()
     if home != "" {
         roots.push("${home}/.luce")
-        roots.push("${home}/.blood")
+        roots.push("${home}/.luce")
     }
     for root in roots {
         if luce_scan_dir_for_rt_so("${root}/lib") is Option.Some(found) { return found }
@@ -424,14 +424,14 @@ priv fn luce_find_dev_runtime_so(target: str) -> str needs { std.sys.LuceOs } fa
     }
     fail EmitFault.BodyGap {
         item: "dev-runtime",
-        reason: "could not locate libblood_rt_dev*.so for ${target} (set LUCE_DEV_RUNTIME or install toolchain std-store)",
+        reason: "could not locate libluce_rt_dev*.so for ${target} (set LUCE_DEV_RUNTIME or install toolchain std-store)",
     }
 }
 
 /// Resolve standalone static runtime archive (`libluce_rt.a`) from env override,
 /// running compiler directory, repo `bin/`, or `LUCE_HOME`/`HOME/.luce`.
 priv fn luce_find_static_runtime_a() -> Option<str> needs { std.sys.LuceOs } {
-    let env_a = blood.drive_core.env_text("LUCE_STATIC_RUNTIME").trim()
+    let env_a = luce.drive_core.env_text("LUCE_STATIC_RUNTIME").trim()
     if env_a != "" && luce_path_exists_file(env_a) { return Option<str>.Some(env_a) }
     if x64_readlink_target("/proc/self/exe") is Option.Some(exe_path) {
         let exe_dir = luce_path_parent(exe_path)
@@ -448,14 +448,14 @@ priv fn luce_find_static_runtime_a() -> Option<str> needs { std.sys.LuceOs } {
         }
     }
     if luce_path_exists_file("bin/libluce_rt.a") { return Option<str>.Some("bin/libluce_rt.a") }
-    let lhome = blood.drive_core.env_text("LUCE_HOME").trim()
+    let lhome = luce.drive_core.env_text("LUCE_HOME").trim()
     if lhome != "" {
         let hlib = "${lhome}/lib/libluce_rt.a"
         if luce_path_exists_file(hlib) { return Option<str>.Some(hlib) }
         let hbin = "${lhome}/bin/libluce_rt.a"
         if luce_path_exists_file(hbin) { return Option<str>.Some(hbin) }
     }
-    let home = blood.drive_core.env_text("HOME").trim()
+    let home = luce.drive_core.env_text("HOME").trim()
     if home != "" {
         let ulib = "${home}/.luce/lib/libluce_rt.a"
         if luce_path_exists_file(ulib) { return Option<str>.Some(ulib) }
@@ -470,9 +470,9 @@ priv const LUCE_NATIVE_X64_CACHE_VERSION: str = "luce.native.x64.shard.v19_opt"
 priv fn luce_native_shard_cache_key(
     target: str,
     emitter: compiler.UnitEmitterId,
-    spec_digest: blood.Hash,
+    spec_digest: luce.Hash,
     has_entry: bool,
-    pure_digest: blood.Hash,
+    pure_digest: luce.Hash,
 ) -> str {
     let raw: Vec<u8> = []
     for b in std.bytes.of_str(target) { raw.push(b) }
@@ -482,12 +482,12 @@ priv fn luce_native_shard_cache_key(
     bind.Pack.pack(spec_digest, mut raw.items)
     raw.push(if has_entry { 1u8 } else { 0u8 })
     bind.Pack.pack(pure_digest, mut raw.items)
-    blood.digest(LUCE_NATIVE_X64_CACHE_VERSION, raw.view_of()).hex()
+    luce.digest(LUCE_NATIVE_X64_CACHE_VERSION, raw.view_of()).hex()
 }
 
 priv fn luce_read_entry_meta(meta_path: str) -> Option<(str, bool)> needs { std.sys.LuceOs } {
-    let disk = blood.drive_core.system_disk()
-    let .Ok { bytes: raw } = (try { blood.drive_core.disk_read_bounded(mut disk, meta_path, 4096)? } catch { _ => return Option<(str, bool)>.None }) else { return Option<(str, bool)>.None }
+    let disk = luce.drive_core.system_disk()
+    let .Ok { bytes: raw } = (try { luce.drive_core.disk_read_bounded(mut disk, meta_path, 4096)? } catch { _ => return Option<(str, bool)>.None }) else { return Option<(str, bool)>.None }
     let text = std.bytes.to_str(raw.view_of()) ?? return Option<(str, bool)>.None
     let lines = text.split("\n")
     if lines.len() < 2u64 || lines[0u64] == "" { return Option<(str, bool)>.None }
@@ -502,8 +502,8 @@ priv fn luce_write_entry_meta(meta_path: str, entry_sym: str, entry_ret_u8: bool
 
 priv fn luce_try_publish_file(src_path: str, dst_path: str) needs { std.sys.LuceOs } {
     if luce_path_exists_file(dst_path) { return }
-    let disk = blood.drive_core.system_disk()
-    let .Ok { bytes: raw } = (try { blood.drive_core.disk_read_bounded(mut disk, src_path, 128u64 * 1024u64 * 1024u64)? } catch { _ => return }) else { return }
+    let disk = luce.drive_core.system_disk()
+    let .Ok { bytes: raw } = (try { luce.drive_core.disk_read_bounded(mut disk, src_path, 128u64 * 1024u64 * 1024u64)? } catch { _ => return }) else { return }
     let _ = try { std.os.replace_file(dst_path, raw.view_of(), .RenameOnly)? } catch { _ => () }
 }
 
@@ -543,7 +543,7 @@ priv fn luce_build_shard_leaf_pool(ctx: DirectWorkerCtx, units: Vec<(DirectFnUni
         let u = pair.0
         if u.unit.body.len() > DEV_LEAF_MAX_BODY_BYTES || !emit_direct_leaf_prefilter(u) { continue }
         if pool.by_id.contains(u.id) { continue }
-        let const_u8 = blood.link.rt_refs_const_u8_slices(u.refs.view_of(), ctx.env.const_by_id)
+        let const_u8 = luce.link.rt_refs_const_u8_slices(u.refs.view_of(), ctx.env.const_by_id)
         let .Some(dec) = (try emit_decode_fn_unit_consts(u.content, u.unit, u.unit_refs, move u.refs.clone(), ctx.rt_by_name, const_u8.view_of())).ok() else { continue }
         if dec.process is .Used { continue }
         let f = dec.function
@@ -564,10 +564,10 @@ priv fn luce_build_shard_leaf_pool(ctx: DirectWorkerCtx, units: Vec<(DirectFnUni
             total_i += blk.insts.len()
             if total_i > max_i { too_big = true; break }
         }
-        if too_big || !blood.link.direct_leaf_eligible(f, dec.types) || dev_route_gap(f) is .Some { continue }
-        let calls = blood.link.direct_fn_call_targets(f, dec.refs)
-        let cand = blood.link.DirectLeafCandidate { id: u.id, function: dec.function, refs: dec.refs, types: dec.types }
-        if !blood.link.direct_leaf_matches_env(cand, ctx.env) { continue }
+        if too_big || !luce.link.direct_leaf_eligible(f, dec.types) || dev_route_gap(f) is .Some { continue }
+        let calls = luce.link.direct_fn_call_targets(f, dec.refs)
+        let cand = luce.link.DirectLeafCandidate { id: u.id, function: dec.function, refs: dec.refs, types: dec.types }
+        if !luce.link.direct_leaf_matches_env(cand, ctx.env) { continue }
         let idx = pool.cands.len()
         pool.cands.push(move cand)
         pool.calls.push(move calls)
@@ -592,8 +592,8 @@ priv fn luce_place_has_deref(place: compiler.BirPlace) -> bool {
 priv fn luce_bir_fn_is_pure(
     f: compiler.BirFunction,
     types: Vec<compiler.BirTypeNode>,
-    refs: Vec<Option<blood.link.DefRef>>,
-    known_pure: Set<blood.link.UnitId>,
+    refs: Vec<Option<luce.link.DefRef>>,
+    known_pure: Set<luce.link.UnitId>,
 ) -> bool {
     if !(f.fails is .None) || f.wired.len() != 0u64 || f.needs.len() != 0u64
         || f.call_caps.len() != 0u64 || f.uses_arena || f.signal_safe
@@ -674,29 +674,29 @@ priv fn luce_bir_fn_maybe_pure_with_calls(
 /// Low-RAM: only keeps compact candidate functions (<= 8 KiB) with zero impure ops for pass 2.
 /// Returns `(pure_syms, pure_digest)` so shard cache keys stay 100% deterministic.
 priv struct LucePureCand {
-    priv id: blood.link.UnitId
+    priv id: luce.link.UnitId
     priv function: compiler.BirFunction
     priv types: Vec<compiler.BirTypeNode>
-    priv refs: Vec<Option<blood.link.DefRef>>
+    priv refs: Vec<Option<luce.link.DefRef>>
 }
 
 priv struct LucePureShardOut {
-    priv pure_ids: Vec<blood.link.UnitId> = []
+    priv pure_ids: Vec<luce.link.UnitId> = []
     priv cands: Vec<LucePureCand> = []
 }
 
 priv fn luce_scan_pure_shard(
     ctx: DirectWorkerCtx,
-    fn_units: Map<blood.query.CloseNode, DirectFnUnit>,
-    members: Vec<blood.query.CloseNode>,
+    fn_units: Map<luce.query.CloseNode, DirectFnUnit>,
+    members: Vec<luce.query.CloseNode>,
 ) -> LucePureShardOut {
     let out = LucePureShardOut {}
-    let empty_known = Set.new<blood.link.UnitId>()
-    let local_seen = Set.new<blood.link.UnitId>()
+    let empty_known = Set.new<luce.link.UnitId>()
+    let local_seen = Set.new<luce.link.UnitId>()
     for node in members {
         let .Some(u) = fn_units.lookup(node) else { continue }
         if u.counted || u.unit.body.len() > 65536u64 || !local_seen.insert(u.id) { continue }
-        let const_u8 = blood.link.rt_refs_const_u8_slices(u.refs.view_of(), ctx.env.const_by_id)
+        let const_u8 = luce.link.rt_refs_const_u8_slices(u.refs.view_of(), ctx.env.const_by_id)
         let .Some(dec) = (try emit_decode_fn_unit_consts(u.content, u.unit, u.unit_refs, move u.refs.clone(), ctx.rt_by_name, const_u8.view_of())).ok() else { continue }
         if dec.process is .Used { continue }
         if luce_bir_fn_is_pure(dec.function, dec.types, dec.refs, empty_known) {
@@ -711,14 +711,14 @@ priv fn luce_scan_pure_shard(
 priv fn luce_build_program_pure_syms(
     ctx: DirectWorkerCtx,
     plan: ShardPlan,
-    fn_units: Map<blood.query.CloseNode, DirectFnUnit>,
-) -> (Set<str>, blood.Hash) {
+    fn_units: Map<luce.query.CloseNode, DirectFnUnit>,
+) -> (Set<str>, luce.Hash) {
     let pure_syms = Set.new<str>()
-    let pure_ids = Set.new<blood.link.UnitId>()
-    let pure_id_list: Vec<blood.link.UnitId> = []
+    let pure_ids = Set.new<luce.link.UnitId>()
+    let pure_id_list: Vec<luce.link.UnitId> = []
     let cands: Vec<LucePureCand> = []
 
-    let shard_members: Vec<Vec<blood.query.CloseNode>> = []
+    let shard_members: Vec<Vec<luce.query.CloseNode>> = []
     for shard in plan.shards {
         if shard.kind is ShardKind.FnShard && shard.members.len() > 0u64 {
             shard_members.push(shard.members.clone())
@@ -726,7 +726,7 @@ priv fn luce_build_program_pure_syms(
     }
     let shard_outs: Vec<LucePureShardOut> = if shard_members.len() > 1u64 {
         provide { std.tasks.Tasks = std.tasks.PoolTasks } {
-            std.tasks.par_map(shard_members.view_of(), |members: Vec<blood.query.CloseNode>| -> LucePureShardOut {
+            std.tasks.par_map(shard_members.view_of(), |members: Vec<luce.query.CloseNode>| -> LucePureShardOut {
                 luce_scan_pure_shard(ctx, fn_units, members)
             })
         }
@@ -766,7 +766,7 @@ priv fn luce_build_program_pure_syms(
         bind.Pack.pack(s.len, mut raw.items)
         for b in std.bytes.of_str(s) { raw.push(b) }
     }
-    (pure_syms, blood.digest("luce.pure.syms.v1", raw.view_of()))
+    (pure_syms, luce.digest("luce.pure.syms.v1", raw.view_of()))
 }
 
 priv fn luce_lower_one_shard_job(ctx: DirectWorkerCtx, already_glue: Set<str>, pure_syms: Set<str>, job: LuceShardJob) -> LuceShardOut {
@@ -889,13 +889,13 @@ priv fn luce_lower_one_shard_job(ctx: DirectWorkerCtx, already_glue: Set<str>, p
 /// `ram_budget_mb`, dropping to 1 (strict serial streaming) at or above budget.
 priv fn luce_adaptive_batch_limit(max_workers: u64, ram_budget_mb: u64) -> u64 needs { std.sys.LuceOs } {
     if max_workers <= 1u64 { return 1u64 }
-    if blood.drive_core.host_available_ram_mb() is Option.Some(avail) && avail > 0u64 {
+    if luce.drive_core.host_available_ram_mb() is Option.Some(avail) && avail > 0u64 {
         if avail <= 2048u64 { return 1u64 }
         let by_avail = (avail - 2048u64) / 512u64
         let capped = if by_avail < 1u64 { 1u64 } else { by_avail }
         return if capped < max_workers { capped } else { max_workers }
     }
-    let rss = blood.drive_core.luce_process_rss_mb()
+    let rss = luce.drive_core.luce_process_rss_mb()
     if rss == 0u64 { return max_workers }
     if rss >= ram_budget_mb { return 1u64 }
     let headroom = ram_budget_mb - rss
@@ -990,7 +990,7 @@ priv fn luce_all_shards_glue_key(target: str, emitter: compiler.UnitEmitterId, p
             bind.Pack.pack(shard.spec_digest, mut raw.items)
         }
     }
-    blood.digest("luce.native.x64.glue.v2", raw.view_of()).hex()
+    luce.digest("luce.native.x64.glue.v2", raw.view_of()).hex()
 }
 
 /// Streaming native x86-64 shard emitter with disk-backed content-addressed `.o` caching,
@@ -1001,18 +1001,18 @@ priv fn luce_all_shards_glue_key(target: str, emitter: compiler.UnitEmitterId, p
 priv fn luce_emit_native_x64_shards(
     plan: ShardPlan,
     mut inp: DirectEmitInput,
-    sources: Map<blood.link.UnitId, compiler.UnitSource>,
+    sources: Map<luce.link.UnitId, compiler.UnitSource>,
 ) -> DirectEmitResult needs { std.sys.LuceOs } fails { EmitFault } {
     let t0 = std.rt.monotonic_ns()
     let cache_dir = "${inp.objs_dir}/luce-native-x64-cache"
     let cache_fd: std.os.DirFd = emit_ensure_real_dir(cache_dir)?
     defer std.os.DirFd.close_quiet(move cache_fd)
 
-    let ram_budget_mb = blood.drive_core.adaptive_ram_budget_mb()
-    let max_workers = blood.drive_core.adaptive_emit_jobs()
-    let trace_emit = blood.drive_core.env_text("LUCE_EMIT_TRACE").trim() == "1"
+    let ram_budget_mb = luce.drive_core.adaptive_ram_budget_mb()
+    let max_workers = luce.drive_core.adaptive_emit_jobs()
+    let trace_emit = luce.drive_core.env_text("LUCE_EMIT_TRACE").trim() == "1"
     if trace_emit {
-        let cur_rss = blood.drive_core.luce_process_rss_mb()
+        let cur_rss = luce.drive_core.luce_process_rss_mb()
         let cur_cpus = std.os.cpu_count()
         let init_batch = luce_adaptive_batch_limit(max_workers, ram_budget_mb)
         std.os.write_stderr("[luce-native] cpus=${cur_cpus} adaptive_jobs=${max_workers} ram_budget_mb=${ram_budget_mb} rss_mb=${cur_rss} batch_limit=${init_batch}\n")
@@ -1033,7 +1033,7 @@ priv fn luce_emit_native_x64_shards(
     }
     let host_writable = inp.host_cache_access is HostCacheAccess.ReadWrite
 
-    let entry_uid: Option<blood.link.UnitId> = Option.None
+    let entry_uid: Option<luce.link.UnitId> = Option.None
     for pair in inp.table.labels {
         if pair.1 == "main" || pair.1.ends_with(".main") {
             entry_uid = Option.Some(pair.0)
@@ -1041,8 +1041,8 @@ priv fn luce_emit_native_x64_shards(
     }
     inp.table.rt_mode = compiler.RtMode.Resident
     let ctx = emit_direct_worker_ctx_take(mut inp.table)?
-    let entry_node: Option<blood.query.CloseNode> = match plan.roots {
-        blood.query.RootSpec.Main { entry } => Option.Some(blood.query.CloseNode.Member { def: entry })
+    let entry_node: Option<luce.query.CloseNode> = match plan.roots {
+        luce.query.RootSpec.Main { entry } => Option.Some(luce.query.CloseNode.Member { def: entry })
         _ => Option.None
     }
     let entry_sym: str = ""
@@ -1215,7 +1215,7 @@ priv fn luce_emit_native_x64_shards(
     }
 
     if trace_emit {
-        let end_rss = blood.drive_core.luce_process_rss_mb()
+        let end_rss = luce.drive_core.luce_process_rss_mb()
         std.os.write_stderr("[luce-native] done hits=${hits} misses=${misses} unique_shared_glue=${unique_glue_count} end_rss_mb=${end_rss}\n")
     }
 
@@ -1225,7 +1225,7 @@ priv fn luce_emit_native_x64_shards(
         if c_img.rodata.len() > 0u64 || c_img.symbols.len() > 0u64 {
             let c_bytes: Vec<u8> = []
             bind.Pack.pack(c_img, mut c_bytes.items)
-            let c_hex = blood.digest("luce.native.x64.consts.v1", c_bytes.view_of()).hex()
+            let c_hex = luce.digest("luce.native.x64.consts.v1", c_bytes.view_of()).hex()
             let c_path = "${cache_dir}/consts_${c_hex}.o"
             if !luce_path_exists_file(c_path) {
                 luce_write_elf64_obj(c_path.clone(), c_img)?
@@ -1238,7 +1238,7 @@ priv fn luce_emit_native_x64_shards(
     if entry_sym != "" {
         let e_flag = if entry_ret_u8 { "1" } else { "0" }
         let e_key_str = "${entry_sym}:${e_flag}"
-        let e_hex = blood.digest("luce.native.x64.entry.v1", std.bytes.of_str(e_key_str)).hex()
+        let e_hex = luce.digest("luce.native.x64.entry.v1", std.bytes.of_str(e_key_str)).hex()
         let e_path = "${cache_dir}/entry_${e_hex}.o"
         if !luce_path_exists_file(e_path) {
             let e_img = luce_entry_obj_image(entry_sym, entry_ret_u8)

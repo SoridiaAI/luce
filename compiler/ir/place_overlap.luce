@@ -19,7 +19,7 @@
 /// `[Element, Field 1, Field 0]` / `[Element, Element, Field 1, Field 0]` and `[Deref, Field 0]` /
 /// `[Element, Field 1]` diverge at a step no row splits, so the trailing `Field 1` / `Field 0` pair
 /// says nothing about them.
-namespace blood.place;
+namespace luce.place;
 
 /// What two projection chains share. Only `DisjointField` lets a caller treat two places as
 /// separate storage; `Equal` is a separate *verdict* from `Prefix` for a caller that wants to name
@@ -32,16 +32,16 @@ pub enum Overlap { Equal, Prefix, DisjointField, MayAlias }
 /// never disjoint from a sibling one: an index is a runtime value, and a view reaches storage the
 /// chain does not name. Two `UnionField` steps are never disjoint either: every member of a
 /// `@repr(C, union)` sits at offset 0 and shares the same bytes.
-pub fn step_disjoint(a: blood.PathStep, b: blood.PathStep) -> bool {
+pub fn step_disjoint(a: luce.PathStep, b: luce.PathStep) -> bool {
     match (a, b) {
-        (blood.PathStep.Field { index: i }, blood.PathStep.Field { index: j }) => i != j
-        (blood.PathStep.VariantField { variant: v, index: i }, blood.PathStep.VariantField { variant: w, index: j }) => v != w || i != j
+        (luce.PathStep.Field { index: i }, luce.PathStep.Field { index: j }) => i != j
+        (luce.PathStep.VariantField { variant: v, index: i }, luce.PathStep.VariantField { variant: w, index: j }) => v != w || i != j
         _ => false
     }
 }
 
 /// The reference overlap of two projection chains: the first differing position decides.
-pub fn steps_overlap(a: [blood.PathStep], b: [blood.PathStep]) -> Overlap {
+pub fn steps_overlap(a: [luce.PathStep], b: [luce.PathStep]) -> Overlap {
     let n = if a.len < b.len { a.len } else { b.len }
     for k in 0..n {
         if a[k] == b[k] { continue }
@@ -53,23 +53,23 @@ pub fn steps_overlap(a: [blood.PathStep], b: [blood.PathStep]) -> Overlap {
 
 /// Whether two projection chains may share storage: everything but a proved disjointness.
 @inline
-pub fn steps_alias(a: [blood.PathStep], b: [blood.PathStep]) -> bool { !(steps_overlap(a, b) is Overlap.DisjointField) }
+pub fn steps_alias(a: [luce.PathStep], b: [luce.PathStep]) -> bool { !(steps_overlap(a, b) is Overlap.DisjointField) }
 
 /// A CFG projection step in the shared vocabulary. `Element` carries the index temp, which no
 /// consumer may read as a proof that two indexes differ, so it lands on plain `Element`.
-pub fn cfg_step(step: blood.cfg.Step) -> blood.PathStep {
+pub fn cfg_step(step: luce.cfg.Step) -> luce.PathStep {
     match step {
-        blood.cfg.Step.Field { index } => blood.PathStep.Field { index }
-        blood.cfg.Step.VariantField { variant, index } => blood.PathStep.VariantField { variant, index }
-        blood.cfg.Step.Element { .. } => blood.PathStep.Element
-        blood.cfg.Step.Deref => blood.PathStep.Deref
-        blood.cfg.Step.UnionField { index } => blood.PathStep.UnionField { index }
+        luce.cfg.Step.Field { index } => luce.PathStep.Field { index }
+        luce.cfg.Step.VariantField { variant, index } => luce.PathStep.VariantField { variant, index }
+        luce.cfg.Step.Element { .. } => luce.PathStep.Element
+        luce.cfg.Step.Deref => luce.PathStep.Deref
+        luce.cfg.Step.UnionField { index } => luce.PathStep.UnionField { index }
     }
 }
 
 /// Whether two CFG chains may share storage: the first position where their projected steps
 /// differ decides, and a later field pair never rescues an earlier divergence.
-pub fn cfg_steps_alias(a: [blood.cfg.Step], b: [blood.cfg.Step]) -> bool {
+pub fn cfg_steps_alias(a: [luce.cfg.Step], b: [luce.cfg.Step]) -> bool {
     let n = if a.len < b.len { a.len } else { b.len }
     for k in 0..n {
         let sa = cfg_step(a[k])
@@ -81,18 +81,18 @@ pub fn cfg_steps_alias(a: [blood.cfg.Step], b: [blood.cfg.Step]) -> bool {
 }
 
 /// Whether two CFG places name one storage, root included.
-pub fn cfg_places_alias(a: blood.cfg.Place, b: blood.cfg.Place) -> bool { a.root == b.root && cfg_steps_alias(a.steps.view_of(), b.steps.view_of()) }
+pub fn cfg_places_alias(a: luce.cfg.Place, b: luce.cfg.Place) -> bool { a.root == b.root && cfg_steps_alias(a.steps.view_of(), b.steps.view_of()) }
 
 /// A BIR projection in the shared vocabulary: `Index` covers an array or slice index and keeps no
 /// temp, for the same reason `cfg_step` keeps none, and a field index narrows to `PathStep`'s
 /// `u32` (a struct never has more fields than that).
-pub fn bir_step(proj: compiler.BirProj) -> blood.PathStep {
+pub fn bir_step(proj: compiler.BirProj) -> luce.PathStep {
     match proj {
-        compiler.BirProj.Field { field_idx, .. } => blood.PathStep.Field { index: field_idx.to_u32() }
-        compiler.BirProj.Variant { variant_idx, field_idx, .. } => blood.PathStep.VariantField { variant: variant_idx, index: field_idx.to_u32() }
-        compiler.BirProj.Index { .. } => blood.PathStep.Element
-        compiler.BirProj.Deref { .. } => blood.PathStep.Deref
-        compiler.BirProj.UnionField { field_idx, .. } => blood.PathStep.UnionField { index: field_idx.to_u32() }
+        compiler.BirProj.Field { field_idx, .. } => luce.PathStep.Field { index: field_idx.to_u32() }
+        compiler.BirProj.Variant { variant_idx, field_idx, .. } => luce.PathStep.VariantField { variant: variant_idx, index: field_idx.to_u32() }
+        compiler.BirProj.Index { .. } => luce.PathStep.Element
+        compiler.BirProj.Deref { .. } => luce.PathStep.Deref
+        compiler.BirProj.UnionField { field_idx, .. } => luce.PathStep.UnionField { index: field_idx.to_u32() }
     }
 }
 
@@ -102,7 +102,7 @@ pub fn bir_step(proj: compiler.BirProj) -> blood.PathStep {
 /// are different holes even when `r1` and `r2` meet at runtime, so a widened hole top can
 /// never merge two indexed elements. Field, variant and deref steps carry no register.
 @derive(Eq, Copy)
-pub struct HoleStep { step: blood.PathStep, index: Option<u32> = Option<u32>.None }
+pub struct HoleStep { step: luce.PathStep, index: Option<u32> = Option<u32>.None }
 
 /// Exact hole-step equality: two element steps of one chain match only when their index
 /// registers do too.
@@ -120,10 +120,10 @@ pub fn bir_hole_step(proj: compiler.BirProj) -> HoleStep {
 
 /// A CFG projection in the hole vocabulary: [[cfg_step]]'s alias step, keeping the index temp
 /// that alias identity erases.
-pub fn cfg_hole_step(step: blood.cfg.Step) -> HoleStep {
+pub fn cfg_hole_step(step: luce.cfg.Step) -> HoleStep {
     let index: Option<u32> = match step {
-        blood.cfg.Step.Element { at } => Option.Some(blood.Ordinal.index(at).to_u32())
-        blood.cfg.Step.Field { .. } | blood.cfg.Step.VariantField { .. } | blood.cfg.Step.Deref | blood.cfg.Step.UnionField { .. } => Option<u32>.None
+        luce.cfg.Step.Element { at } => Option.Some(luce.Ordinal.index(at).to_u32())
+        luce.cfg.Step.Field { .. } | luce.cfg.Step.VariantField { .. } | luce.cfg.Step.Deref | luce.cfg.Step.UnionField { .. } => Option<u32>.None
     }
     HoleStep { step: cfg_step(step), index }
 }

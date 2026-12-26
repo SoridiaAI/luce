@@ -1,4 +1,4 @@
-namespace blood.resolve;
+namespace luce.resolve;
 
 test "names sibling lookup bypasses only item identity" {
     let f = fixture("namespace t; fn f() { () }", ["t.f", "t.f.member", "std.Vec.new", "u.g"])?
@@ -13,14 +13,14 @@ test "names sibling lookup bypasses only item identity" {
     let absent = fixture("namespace t; fn f() { () }", [])?
     assert lookup(absent.c, Scope {}, ["f"], at)?.meaning is Meaning.SelfRef
     let missing = try { lookup_at(absent.c, Scope {}, ["f"], at, LookupSite.Sibling, LookupHint.Suggest)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.UnboundName
-        blood.Unsupported {} => false
+        luce.Rejected { diags } => diags[0].code is luce.Code.UnboundName
+        luce.Unsupported {} => false
     }
     assert missing
 }
 
 test "names keep a supplied private helper identity instead of inventing one" {
-    let f = fixture("namespace blood.demo; fn fork() { snap_publish() }", ["blood.demo.snap_publish"])?
+    let f = fixture("namespace luce.demo; fn fork() { snap_publish() }", ["luce.demo.snap_publish"])?
     let at = f.c.s.items[0].span
     let r = lookup(f.c, f.scope, ["snap_publish"], at)?
     assert r.meaning is Meaning.Def { target } && target.a == 1
@@ -31,9 +31,9 @@ test "names keep a supplied private helper identity instead of inventing one" {
 /// resolve bare names in a namespace invented between its own and the global binding.
 test "names: a dotted test name invents no lookup namespace" {
     let names = spec_names(["t.other.foo", "foo"])
-    let d: blood.Draft = spec_resolve("namespace t;\ntest \"other.case\" { foo() }\n", names)?
+    let d: luce.Draft = spec_resolve("namespace t;\ntest \"other.case\" { foo() }\n", names)?
     assert d.def.slots.len() == 1
-    assert spec_slot(d.def, 0, spec_hash(2), blood.SlotUse { iface: false, body: true, calls: true })
+    assert spec_slot(d.def, 0, spec_hash(2), luce.SlotUse { iface: false, body: true, calls: true })
 }
 
 test "names reject absent fails helpers without guessing a nearby binding" {
@@ -41,11 +41,11 @@ test "names reject absent fails helpers without guessing a nearby binding" {
     let at = f.c.s.items[0].span
     for name in ["fails_inputs", "fails_errors"] {
         let missing: str = try { lookup(f.c, f.scope, [name.clone()], at)?; "" } catch {
-            blood.Rejected { diags } => {
-                assert diags[0].code is blood.Code.UnboundName
-                match diags[0].args[0].clone() { blood.DiagArg.Word { text } => text, _ => "" }
+            luce.Rejected { diags } => {
+                assert diags[0].code is luce.Code.UnboundName
+                match diags[0].args[0].clone() { luce.DiagArg.Word { text } => text, _ => "" }
             }
-            blood.Unsupported { .. } => "<unsupported>"
+            luce.Unsupported { .. } => "<unsupported>"
         }
         assert missing == name
     }
@@ -81,7 +81,7 @@ test "resolve lookup gives binders priority, finds qualified names and preserves
     assert match lookup(f.c, f.scope, ["Option", "None"], at)?.meaning { Meaning.Member { owner, self_owner, name } => !self_owner && owner.a == 6 && name == "None", _ => false }
     let field = lookup(f.c, f.scope, ["COOL", "x"], at)?
     assert field.meaning is Meaning.Def && field.rest.len() == 1 && field.rest[0] == "x"
-    let missing: str = try { lookup(f.c, f.scope, ["no", "such"], at)?; "" } catch { blood.Rejected { diags } => match diags[0].args[0].clone() { blood.DiagArg.Word { text } => text, _ => "" }, blood.Unsupported {} => "<unsupported>" }
+    let missing: str = try { lookup(f.c, f.scope, ["no", "such"], at)?; "" } catch { luce.Rejected { diags } => match diags[0].args[0].clone() { luce.DiagArg.Word { text } => text, _ => "" }, luce.Unsupported {} => "<unsupported>" }
     assert missing == "no.such"
     f.c.names.prelude.insert("Seq", "std.Vec")
     assert lookup(f.c, f.scope, ["Seq", "new"], at)?.meaning is Meaning.Def { target } && target.a == 5
@@ -92,14 +92,14 @@ test "runtime bindings are hidden by complete segment and report the resolved sp
     let at = f.c.s.items[0].span
     for path in ["rt.Hidden", "std.rt.Hidden", "std.rt.Hidden.Case"] {
         let hidden = try { lookup_dotted_mut(mut f.c, path, at)?; false } catch {
-            blood.Rejected { diags } => diags[0].code is blood.Code.UnboundName &&
-                diags[0].args[0] is blood.DiagArg.Word { text } && text == "std.rt.Hidden"
-            blood.Unsupported { .. } => false
+            luce.Rejected { diags } => diags[0].code is luce.Code.UnboundName &&
+                diags[0].args[0] is luce.DiagArg.Word { text } && text == "std.rt.Hidden"
+            luce.Unsupported { .. } => false
         }
         assert hidden
     }
     assert lookup_dotted_mut(mut f.c, "rtx.Public", at)? is Meaning.Def
-    f.c.path = "std/test.blood"
+    f.c.path = "std/test.luce"
     assert lookup_dotted_mut(mut f.c, "rt.Hidden", at)? is Meaning.Def
 }
 
@@ -107,23 +107,23 @@ test "runtime lookups check the resolved prefix in short and scratch-buffer keys
     let f = fixture("namespace std; fn f() {}", ["std.rt.Hidden", "std.rt.LongRuntimeBinding", "std.rtx.Public"])?
     let at = f.c.s.items[0].span
     assert try { lookup_two_mut(mut f.c, "rt", "Hidden", at, .Suggest)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is .UnboundName &&
+        luce.Rejected { diags } => diags[0].code is .UnboundName &&
             diags[0].args[0] is .Word { text } && text == "std.rt.Hidden"
     }
     f.c.names.prelude.insert("Runtime", "std.rt")
     assert try { lookup_at_mut(mut f.c, Scope {}, ["Runtime", "LongRuntimeBinding"], at, .Item, .Suggest)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is .UnboundName &&
+        luce.Rejected { diags } => diags[0].code is .UnboundName &&
             diags[0].args[0] is .Word { text } && text == "std.rt.LongRuntimeBinding"
-        blood.Unsupported { .. } => false
+        luce.Unsupported { .. } => false
     }
     assert lookup_two_mut(mut f.c, "rtx", "Public", at, .Suggest)? is .Some
-    f.c.path = "std/test.blood"
+    f.c.path = "std/test.luce"
     assert lookup_at_mut(mut f.c, Scope {}, ["Runtime", "LongRuntimeBinding"], at, .Item, .Suggest)?.meaning is .Def { target, .. } && target.a == 2
 }
 
-priv fn nt_is_unbound(diags: Vec<blood.Diag>, want: str) -> bool {
-    diags.len() == 1 && diags[0].code is blood.Code.UnboundName &&
-        diags[0].args.len() == 1 && (diags[0].args[0] is blood.DiagArg.Word { text } && text == want)
+priv fn nt_is_unbound(diags: Vec<luce.Diag>, want: str) -> bool {
+    diags.len() == 1 && diags[0].code is luce.Code.UnboundName &&
+        diags[0].args.len() == 1 && (diags[0].args[0] is luce.DiagArg.Word { text } && text == want)
 }
 
 test "unqualified runtime bindings enforce the std realm across all five lookup paths" {
@@ -133,57 +133,57 @@ test "unqualified runtime bindings enforce the std realm across all five lookup 
         unqual_key("std.rt", "long_runtime_secret"),
     ])?
     let at = f.c.s.items[0].span
-    f.c.path = "app/main.blood"
+    f.c.path = "app/main.luce"
 
     for hint in [LookupHint.Suggest, LookupHint.Quiet] {
         assert try { lookup_one_mut(mut f.c, Scope {}, "secret", at, LookupSite.Item, hint)?; false } catch {
-            blood.Rejected { diags } => nt_is_unbound(diags, "std.rt.secret")
+            luce.Rejected { diags } => nt_is_unbound(diags, "std.rt.secret")
         }
     }
     assert try { lookup_one_mut(mut f.c, Scope {}, "long_runtime_secret", at, LookupSite.Item, LookupHint.Suggest)?; false } catch {
-        blood.Rejected { diags } => nt_is_unbound(diags, "std.rt.long_runtime_secret")
+        luce.Rejected { diags } => nt_is_unbound(diags, "std.rt.long_runtime_secret")
     }
     assert try { lookup_two_mut(mut f.c, "Secret", "Case", at, LookupHint.Suggest)?; false } catch {
-        blood.Rejected { diags } => nt_is_unbound(diags, "std.rt.Secret")
+        luce.Rejected { diags } => nt_is_unbound(diags, "std.rt.Secret")
     }
     assert try { lookup_two_mut(mut f.c, "secret", "field", at, LookupHint.Quiet)?; false } catch {
-        blood.Rejected { diags } => nt_is_unbound(diags, "std.rt.secret")
+        luce.Rejected { diags } => nt_is_unbound(diags, "std.rt.secret")
     }
     for pat_mode in [false, true] {
         assert try { lookup_dotted_mode(mut f.c, "Secret.Case", at, pat_mode)?; false } catch {
-            blood.Rejected { diags } => nt_is_unbound(diags, "std.rt.Secret")
-            blood.Unsupported { .. } => false
+            luce.Rejected { diags } => nt_is_unbound(diags, "std.rt.Secret")
+            luce.Unsupported { .. } => false
         }
     }
     assert try { lookup_at_mut(mut f.c, Scope {}, ["secret", "field"], at, LookupSite.Item, LookupHint.Suggest)?; false } catch {
-        blood.Rejected { diags } => nt_is_unbound(diags, "std.rt.secret")
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => nt_is_unbound(diags, "std.rt.secret")
+        luce.Unsupported { .. } => false
     }
     assert try { lookup_at(f.c, Scope {}, ["secret"], at, LookupSite.Item, LookupHint.Suggest)?; false } catch {
-        blood.Rejected { diags } => nt_is_unbound(diags, "std.rt.secret")
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => nt_is_unbound(diags, "std.rt.secret")
+        luce.Unsupported { .. } => false
     }
     assert try { lookup_at(f.c, Scope {}, ["Secret", "Case"], at, LookupSite.Item, LookupHint.Suggest)?; false } catch {
-        blood.Rejected { diags } => nt_is_unbound(diags, "std.rt.Secret")
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => nt_is_unbound(diags, "std.rt.Secret")
+        luce.Unsupported { .. } => false
     }
 
     // End-to-end resolution matches the dotted refusal and keeps `dbg` shadowed instead of desugaring.
     let src = "namespace std.rt; fn f() -> u64 { secret() }"
     for binding in [unqual_key("std.rt", "secret"), "std.rt.secret"] {
-        assert try { let _ = resolve_at(blood.parse(src)?, 0, spec_names([binding.clone()]), "app/main.blood")?; false } catch {
-            blood.Rejected { diags } => nt_is_unbound(diags, "std.rt.secret")
-            blood.Unsupported { .. } => false
+        assert try { let _ = resolve_at(luce.parse(src)?, 0, spec_names([binding.clone()]), "app/main.luce")?; false } catch {
+            luce.Rejected { diags } => nt_is_unbound(diags, "std.rt.secret")
+            luce.Unsupported { .. } => false
         }
     }
     let dbg_names = spec_names([unqual_key("std.rt", "dbg"), "std.dbg", "std.dbg_site"])
-    assert try { let _ = resolve_at(blood.parse("namespace std.rt; fn f() -> u64 { dbg(1u64) }")?, 0, dbg_names, "app/main.blood")?; false } catch {
-        blood.Rejected { diags } => nt_is_unbound(diags, "std.rt.dbg")
-        blood.Unsupported { .. } => false
+    assert try { let _ = resolve_at(luce.parse("namespace std.rt; fn f() -> u64 { dbg(1u64) }")?, 0, dbg_names, "app/main.luce")?; false } catch {
+        luce.Rejected { diags } => nt_is_unbound(diags, "std.rt.dbg")
+        luce.Unsupported { .. } => false
     }
 
     // Trusted std/ path still resolves unqualified `std.rt` bindings across all five paths.
-    f.c.path = "std/rt_foo.blood"
+    f.c.path = "std/rt_foo.luce"
     assert lookup_one_mut(mut f.c, Scope {}, "secret", at, LookupSite.Item, LookupHint.Suggest)? is Meaning.Def { target } && target.a == 1
     assert match lookup_two_mut(mut f.c, "Secret", "Case", at, LookupHint.Suggest)? {
         Option.Some(value) => match value {
@@ -196,12 +196,12 @@ test "unqualified runtime bindings enforce the std realm across all five lookup 
     assert lookup_at_mut(mut f.c, Scope {}, ["secret", "field"], at, LookupSite.Item, LookupHint.Suggest)?.meaning is Meaning.Def { target } && target.a == 1
     assert lookup_at(f.c, Scope {}, ["secret"], at, LookupSite.Item, LookupHint.Suggest)?.meaning is Meaning.Def { target } && target.a == 1
     assert lookup_at(f.c, Scope {}, ["Secret", "Case"], at, LookupSite.Item, LookupHint.Suggest)?.meaning is Meaning.Member { owner } && owner.a == 2
-    assert resolve_at(blood.parse(src)?, 0, spec_names([unqual_key("std.rt", "secret")]), "std/rt_foo.blood")?.def.slots.len() == 1
+    assert resolve_at(luce.parse(src)?, 0, spec_names([unqual_key("std.rt", "secret")]), "std/rt_foo.luce")?.def.slots.len() == 1
 
     // Non-`std.rt` namespaces still resolve unqualified bindings on an untrusted path.
     let app = fixture("namespace app; fn f() {}", [unqual_key("app", "helper"), unqual_key("app", "Helper")])?
     let aat = app.c.s.items[0].span
-    app.c.path = "app/main.blood"
+    app.c.path = "app/main.luce"
     assert lookup_one_mut(mut app.c, Scope {}, "helper", aat, LookupSite.Item, LookupHint.Suggest)? is Meaning.Def { target } && target.a == 1
     assert lookup_two_mut(mut app.c, "Helper", "Case", aat, LookupHint.Suggest)? is Option.Some
     assert lookup_dotted_mode(mut app.c, "Helper.Case", aat, false)? is Meaning.Member { owner } && owner.a == 2
@@ -216,14 +216,14 @@ test "ordinary paths resolve but dyn refuses every head, a bare trait with the t
     assert d.slots[0].target == spec_hash(1)
     assert names_test_input(d, 0) is .Named
     assert try { spec_resolve("namespace t; fn f(y: dyn lib.Shape) {}", names)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is .UnsupportedType
-            && diags[0].args.len() == 1 && (diags[0].args[0] is blood.DiagArg.Word { text } && text == "`dyn lib.Shape`: ${blood.TRAIT_OBJECT_FIX}")
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => diags[0].code is .UnsupportedType
+            && diags[0].args.len() == 1 && (diags[0].args[0] is luce.DiagArg.Word { text } && text == "`dyn lib.Shape`: ${luce.TRAIT_OBJECT_FIX}")
+        luce.Unsupported { .. } => false
     }
     for head in ["u64", "T", "lib.Shape.Case", "lib.Shape<Missing>"] {
         assert try { spec_resolve("namespace t; fn f<T>(x: dyn $head) {}", names)?; false } catch {
-            blood.Rejected { diags } => diags[0].code is .UnsupportedType
-            blood.Unsupported { .. } => false
+            luce.Rejected { diags } => diags[0].code is .UnsupportedType
+            luce.Unsupported { .. } => false
         }
     }
 }
@@ -231,19 +231,19 @@ test "ordinary paths resolve but dyn refuses every head, a bare trait with the t
 test "type paths reject the head before resolving invalid arguments" {
     let names = spec_names(["t.E"])
     assert try { spec_resolve("namespace t; fn f(x: u64<Missing>) {}", names)?; false } catch {
-        blood.Unsupported { feature, .. } => feature is blood.Feature.Construct { what: blood.Construct.TypeForm }
-        blood.Rejected { .. } => false
+        luce.Unsupported { feature, .. } => feature is luce.Feature.Construct { what: luce.Construct.TypeForm }
+        luce.Rejected { .. } => false
     }
     assert try { spec_resolve("namespace t; fn f(x: E.Case<Missing>) {}", names)?; false } catch {
-        blood.Unsupported { feature, .. } => feature is blood.Feature.Construct { what: blood.Construct.VariantType }
-        blood.Rejected { .. } => false
+        luce.Unsupported { feature, .. } => feature is luce.Feature.Construct { what: luce.Construct.VariantType }
+        luce.Rejected { .. } => false
     }
 }
 
 test "resolve written types include arguments arrays tuples and type parameters" {
     let f = fixture("namespace t; fn f<T>(v: Vec<u64>, a: [u8; 4], pair: (u64, str), x: T) { x }", ["std.Vec"])?
     f.c.generics = ["T"]
-    let params: Vec<blood.SurfaceParam> = match f.c.s.items[0].clone().kind { blood.SurfaceItemKind.Fn { params, .. } => params, _ => [] }
+    let params: Vec<luce.SurfaceParam> = match f.c.s.items[0].clone().kind { luce.SurfaceItemKind.Fn { params, .. } => params, _ => [] }
     let q = ty(mut f.c, params[0].ty)?
     assert match f.c.d.types[q.id] { std.meta.TyNode.Named { args, .. } => args.len() == 1 && f.c.d.types[args[0].id] is std.meta.TyNode.Scalar, _ => false }
     let a = ty(mut f.c, params[1].ty)?
@@ -254,25 +254,25 @@ test "resolve written types include arguments arrays tuples and type parameters"
     assert match f.c.d.types[p.id] { std.meta.TyNode.Param { index: 0 } => true, _ => false }
 }
 
-test "resolve the stored callback of blood.rewrite.walk node for node" {
+test "resolve the stored callback of luce.rewrite.walk node for node" {
     let want = item_stored_fixture(move "AAAAAAAAAAIAAAAABABQ6IfBD9nh1KkOOYAU1BQ9hiEIBCG+aGmCGkvccYI0igAAAAAADQIAAAAABABQ6IfBD9nh1KkOOYAU1BQ9hiEIBCG+aGmCGkvccYI0igAAAAAABAAcWp4KptvWoUIdu4ms9tKdQ9bROnj8YX0i+7nuRSyjQQAAAAAEAKb+4NsQzrhrgwnHtFA/mRlMjvzohus9EhEzpOYPeF+9AQAAAAQA1ncz5qA6BwDIEjEMcgb49WvM216MQNSTIDBwDmPv7q4AAAAAAAQApv7g2xDOuGuDCce0UD+ZGUyO/OiG6z0SETOk5g94X70BAAAABADWdzPmoDoHAMgSMQxyBvj1a8zbXoxA1JMgMHAOY+/urgAAAAAAAAAAAAAAAAAAAAAAAAAAAA4A0/s21NNF0qiuAULkg7omDnGH9oN7RpVbUwuDQtbyh2gAAAAAAAIAAAAAAQAAAAAAAQEAAAAA", 360)?
     let names = spec_names([])
-    let full: Vec<str> = ["blood.rewrite.Input", "blood.rewrite.Node", "std.Vec", "blood.rewrite.Edit", "blood.rewrite.walk_nodes"]
-    for k in 0..full.len() { blood.Names.bind(mut names, full[k], want.slots[k].target) }
-    let got = spec_resolve("namespace blood.rewrite; fn walk(input: Input, rule: fn(Input, Node) -> Vec<Edit>) -> Vec<Edit> { walk_nodes(input, rule) }", names)?.def
+    let full: Vec<str> = ["luce.rewrite.Input", "luce.rewrite.Node", "std.Vec", "luce.rewrite.Edit", "luce.rewrite.walk_nodes"]
+    for k in 0..full.len() { luce.Names.bind(mut names, full[k], want.slots[k].target) }
+    let got = spec_resolve("namespace luce.rewrite; fn walk(input: Input, rule: fn(Input, Node) -> Vec<Edit>) -> Vec<Edit> { walk_nodes(input, rule) }", names)?.def
     assert got.types.len() == want.types.len()
     for i in 0..want.types.len() {
         let a: Vec<u8> = []; let b: Vec<u8> = []
-        blood.codec.put_type(got, std.meta.Ty { id: i }, mut a)?
-        blood.codec.put_type(want, std.meta.Ty { id: i }, mut b)?
+        luce.codec.put_type(got, std.meta.Ty { id: i }, mut a)?
+        luce.codec.put_type(want, std.meta.Ty { id: i }, mut b)?
         assert a == b
     }
-    assert blood.codec.encode(got)? == blood.codec.encode(want)?
+    assert luce.codec.encode(got)? == luce.codec.encode(want)?
 }
 
-pub fn names_test_input(d: blood.Def, i: u64) -> std.meta.TyNode {
+pub fn names_test_input(d: luce.Def, i: u64) -> std.meta.TyNode {
     match d.kind {
-        blood.DefKind.Fn { func } => match func.params[i].binder {
+        luce.DefKind.Fn { func } => match func.params[i].binder {
             std.meta.Binder.View { ty } => d.types[ty.id].clone()
             _ => std.meta.TyNode.Unit
         }
@@ -311,15 +311,15 @@ test "resolve preserves callable input conventions, forwarded failures and impli
 }
 
 test "a parameter named twice in `from` is refused with what to write" {
-    let src = blood.parse("namespace t;\nfn f(s: u64) -> u64 from { s, s } { s }\n")?
-    let said = try { resolve_at(src, 0, spec_names([]), "std/spec.blood")?; "" } catch {
-        blood.Rejected { diags } => {
+    let src = luce.parse("namespace t;\nfn f(s: u64) -> u64 from { s, s } { s }\n")?
+    let said = try { resolve_at(src, 0, spec_names([]), "std/spec.luce")?; "" } catch {
+        luce.Rejected { diags } => {
             assert diags.len() == 1
             assert diags[0].code is .InvalidPlace
             assert diags[0].args.len() == 1
             match diags[0].args[0] { .Word { text } => text.clone(), _ => "" }
         }
-        blood.Unsupported => ""
+        luce.Unsupported => ""
     }
     assert said == "`from` names `s` more than once: name it once"
 }
@@ -328,49 +328,49 @@ test "a parameter named twice in `from` is refused with what to write" {
 /// (`luce.demo.Unsupported`) refused as `unbound_name` with byte offsets alone. The refusal now
 /// carries what the name most plausibly meant, and the correctly spelled path still resolves.
 test "a wrong fails path names the bound spelling that shares its leaf" {
-    let names = spec_names(["blood.Unsupported"])
-    assert nt_hint("namespace t;\nfn f() -> u64 fails { blood.demo.Unsupported } { 1 }\n", names) == "blood.demo.Unsupported is not bound; did you mean blood.Unsupported?"
-    let d: blood.Draft = spec_resolve("namespace t;\nfn f() -> u64 fails { blood.Unsupported } { 1 }\n", names)?
+    let names = spec_names(["luce.Unsupported"])
+    assert nt_hint("namespace t;\nfn f() -> u64 fails { luce.demo.Unsupported } { 1 }\n", names) == "luce.demo.Unsupported is not bound; did you mean luce.Unsupported?"
+    let d: luce.Draft = spec_resolve("namespace t;\nfn f() -> u64 fails { luce.Unsupported } { 1 }\n", names)?
     assert d.def.exprs.len() != 0
 }
 
 /// The same refusal when the written head is bound and only the leaf misses, as in the real
 /// tree where `luce.demo` exists: the leaf's bound spellings are named, at most three, sorted.
 test "a bound head with an unbound leaf names the leaf's bound spellings" {
-    let names = spec_names(["blood.demo", "blood.Unsupported", "t.other.Unsupported"])
-    assert nt_hint("namespace t;\nfn f() -> u64 fails { blood.demo.Unsupported } { 1 }\n", names) == "blood.demo.Unsupported is not bound; did you mean blood.Unsupported or t.other.Unsupported?"
+    let names = spec_names(["luce.demo", "luce.Unsupported", "t.other.Unsupported"])
+    assert nt_hint("namespace t;\nfn f() -> u64 fails { luce.demo.Unsupported } { 1 }\n", names) == "luce.demo.Unsupported is not bound; did you mean luce.Unsupported or t.other.Unsupported?"
 }
 
 /// A written type (a parameter) with a bound head and a missing leaf names the same spellings,
 /// an unbound expression name names a near bound leaf, and a misspelling with nothing near
 /// refuses with the name alone.
 test "an unbound type or expression name names only what is near" {
-    let names = spec_names(["blood.demo", "blood.Unsupported"])
-    assert nt_hint("namespace t;\nfn g(x: blood.demo.Unsupported) -> u64 { 1 }\n", names) == "blood.demo.Unsupported is not bound; did you mean blood.Unsupported?"
+    let names = spec_names(["luce.demo", "luce.Unsupported"])
+    assert nt_hint("namespace t;\nfn g(x: luce.demo.Unsupported) -> u64 { 1 }\n", names) == "luce.demo.Unsupported is not bound; did you mean luce.Unsupported?"
     assert nt_hint("namespace u;\nfn f() -> u64 { nope() }\n", spec_names(["t.nope"])) == "nope is not bound; did you mean t.nope?"
-    let plain: str = try { spec_resolve("namespace t;\nfn f() -> u64 fails { nope } { 1 }\n", spec_names(["blood.Unsupported"]))?; "" } catch {
-        blood.Rejected { diags } => if diags.len() == 1 && diags[0].code is blood.Code.UnboundName && diags[0].args.len() == 1 {
-            match diags[0].args[0].clone() { blood.DiagArg.Word { text } => text, _ => "" }
+    let plain: str = try { spec_resolve("namespace t;\nfn f() -> u64 fails { nope } { 1 }\n", spec_names(["luce.Unsupported"]))?; "" } catch {
+        luce.Rejected { diags } => if diags.len() == 1 && diags[0].code is luce.Code.UnboundName && diags[0].args.len() == 1 {
+            match diags[0].args[0].clone() { luce.DiagArg.Word { text } => text, _ => "" }
         } else { "" }
-        blood.Unsupported { .. } => "<unsupported>"
+        luce.Unsupported { .. } => "<unsupported>"
     }
     assert plain == "nope"
 }
 
 /// The hint a refused name carries (`""` when the refusal names only the name).
-priv fn nt_hint(src: str, names: blood.Names) -> str { nt_hint_at(src, names, "std/spec.blood") }
+priv fn nt_hint(src: str, names: luce.Names) -> str { nt_hint_at(src, names, "std/spec.luce") }
 
 /// `nt_hint` with the unit path that decides Law S3's realm check.
-priv fn nt_hint_at(src: str, names: blood.Names, path: str) -> str {
+priv fn nt_hint_at(src: str, names: luce.Names, path: str) -> str {
     try {
-        let s = blood.parse(src)?
+        let s = luce.parse(src)?
         resolve_at(s, 0, names, path)?
         "<ok>"
     } catch {
-        blood.Rejected { diags } => if diags.len() == 1 && diags[0].code is .UnboundName && diags[0].args.len() >= 2 {
-            match diags[0].args[1].clone() { blood.DiagArg.Word { text } => text, _ => "" }
+        luce.Rejected { diags } => if diags.len() == 1 && diags[0].code is .UnboundName && diags[0].args.len() >= 2 {
+            match diags[0].args[1].clone() { luce.DiagArg.Word { text } => text, _ => "" }
         } else { "" }
-        blood.Unsupported { .. } => "<unsupported>"
+        luce.Unsupported { .. } => "<unsupported>"
     }
 }
 
@@ -462,14 +462,14 @@ test "a suggestion keeps one copy of a display name two keys share" {
 
 test "a near binding in another file's private scope is never suggested" {
     let src = "namespace t;\nfn f() -> u64 { foo_baz() }\n"
-    assert nt_hint(src, spec_names([blood.ingest.vis_private_key("src/other.blood", "foo_bar")])) == ""
-    assert nt_hint(src, spec_names([blood.ingest.vis_private_key("std/spec.blood", "foo_bar")])).contains("foo_bar")
+    assert nt_hint(src, spec_names([luce.ingest.vis_private_key("src/other.luce", "foo_bar")])) == ""
+    assert nt_hint(src, spec_names([luce.ingest.vis_private_key("std/spec.luce", "foo_bar")])).contains("foo_bar")
 }
 
 /// A near same-file private binding is suggested by its display label, never the encoded key.
 test "a near private binding is suggested by its display name" {
     let src = "namespace t;\nfn f() -> u64 { foo_baz() }\n"
-    let hint = nt_hint(src, spec_names([blood.ingest.vis_private_key("std/spec.blood", "foo_bar")]))
+    let hint = nt_hint(src, spec_names([luce.ingest.vis_private_key("std/spec.luce", "foo_bar")]))
     assert hint == "foo_baz is not bound; did you mean foo_bar?"
     assert !hint.contains("~priv")
 }
@@ -482,37 +482,37 @@ test "a near runtime binding is suggested only inside the std realm" {
     assert nt_hint("namespace std;\nfn f() -> u64 { foo_baz() }\n", spec_names(["std.rt.foo_bar"])) == "foo_baz is not bound; did you mean std.rt.foo_bar?"
     // A namespace never lends std trust by itself: the untrusted file path keeps the hint out.
     let in_app = "namespace std;\nfn f() -> u64 { foo_baz() }\n"
-    assert nt_hint_at(in_app, spec_names(["std.rt.foo_bar"]), "app/main.blood") == ""
-    assert nt_hint_at(in_app, spec_names([unqual_key("std.rt", "foo_bar")]), "app/main.blood") == ""
+    assert nt_hint_at(in_app, spec_names(["std.rt.foo_bar"]), "app/main.luce") == ""
+    assert nt_hint_at(in_app, spec_names([unqual_key("std.rt", "foo_bar")]), "app/main.luce") == ""
 }
 
 test "path spine classifies the three roots: std/, compiler/ and everything else" {
-    assert is_std_path("std/rt_buf.blood") && is_std_path("std/bind/pack.blood") && is_std_path("std/ws/api.blood")
-    assert !is_std_path("std_extra/a.blood") && !is_std_path("compiler/std_tests/a.blood") && !is_std_path("seed/std/a.blood") && !is_std_path("")
-    assert is_compiler_path("compiler/bir/bir.blood") && is_compiler_path("compiler/resolve/names.blood")
-    assert !is_compiler_path("std/a.blood") && !is_compiler_path("pkg/ui/a.blood") && !is_compiler_path("src/a.blood") && !is_compiler_path("")
-    assert realm_file("std/a.blood") is Realm.Std && realm_file("std/bind/a.blood") is Realm.Std && realm_file("std/ws/api.blood") is Realm.Std
-    assert realm_file("compiler/llvm/a.blood") is Realm.Compiler && realm_file("compiler/a.blood") is Realm.Compiler
-    assert realm_file("pkg/grammar/a.blood") is Realm.User && realm_file("pkg/http/a.blood") is Realm.User && realm_file("src/a.blood") is Realm.User
-    assert realm_file("apps/a.blood") is Realm.User && realm_file("") is Realm.User
-    assert parse_for_path("std/a.blood", "fn f() { () }")?.ns == "std"
-    assert parse_for_path("compiler/a.blood", "fn f() { () }")?.ns == ""
-    assert parse_for_unit("std/a.blood", "edit", "fn f() { () }")?.ns == "std"
-    assert parse_for_unit("a.blood", "std", "fn f() { () }")?.ns == "std"
-    assert parse_for_unit("std/ws/api.blood", "ws", "namespace ws\nstruct Diagnostic {}")?.ns == "ws"
-    assert parse_for_unit("std/test.blood", "testing", "struct Helper {}")?.ns == "std"
+    assert is_std_path("std/rt_buf.luce") && is_std_path("std/bind/pack.luce") && is_std_path("std/ws/api.luce")
+    assert !is_std_path("std_extra/a.luce") && !is_std_path("compiler/std_tests/a.luce") && !is_std_path("seed/std/a.luce") && !is_std_path("")
+    assert is_compiler_path("compiler/bir/bir.luce") && is_compiler_path("compiler/resolve/names.luce")
+    assert !is_compiler_path("std/a.luce") && !is_compiler_path("pkg/ui/a.luce") && !is_compiler_path("src/a.luce") && !is_compiler_path("")
+    assert realm_file("std/a.luce") is Realm.Std && realm_file("std/bind/a.luce") is Realm.Std && realm_file("std/ws/api.luce") is Realm.Std
+    assert realm_file("compiler/llvm/a.luce") is Realm.Compiler && realm_file("compiler/a.luce") is Realm.Compiler
+    assert realm_file("pkg/grammar/a.luce") is Realm.User && realm_file("pkg/http/a.luce") is Realm.User && realm_file("src/a.luce") is Realm.User
+    assert realm_file("apps/a.luce") is Realm.User && realm_file("") is Realm.User
+    assert parse_for_path("std/a.luce", "fn f() { () }")?.ns == "std"
+    assert parse_for_path("compiler/a.luce", "fn f() { () }")?.ns == ""
+    assert parse_for_unit("std/a.luce", "edit", "fn f() { () }")?.ns == "std"
+    assert parse_for_unit("a.luce", "std", "fn f() { () }")?.ns == "std"
+    assert parse_for_unit("std/ws/api.luce", "ws", "namespace ws\nstruct Diagnostic {}")?.ns == "ws"
+    assert parse_for_unit("std/test.luce", "testing", "struct Helper {}")?.ns == "std"
 }
 
 test "a quiet miss names no near spelling, a suggesting miss does" {
     let f = fixture("namespace t; fn f() { () }", ["t.fog"])?
     let at = f.c.s.items[0].span
     let quiet = try { lookup_quiet(f.c, Scope {}, ["fig"], at)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.UnboundName && diags[0].args.len() == 1
-        blood.Unsupported {} => false
+        luce.Rejected { diags } => diags[0].code is luce.Code.UnboundName && diags[0].args.len() == 1
+        luce.Unsupported {} => false
     }
     let near = try { lookup(f.c, Scope {}, ["fig"], at)?; false } catch {
-        blood.Rejected { diags } => diags[0].args.len() == 2
-        blood.Unsupported {} => false
+        luce.Rejected { diags } => diags[0].args.len() == 2
+        luce.Unsupported {} => false
     }
     assert quiet && near
 }
@@ -524,14 +524,14 @@ test "P0-4: unbound_name blames missing member in existing namespace with exact 
         let _ = spec_resolve(src, names)?
         ("", "", "")
     } catch {
-        blood.Rejected { diags } => {
-            assert diags.len() == 1 && diags[0].code is blood.Code.UnboundName
-            let w0 = match diags[0].args[0].clone() { blood.DiagArg.Word { text } => text, _ => "" }
-            let w1 = if diags[0].args.len() >= 2 { match diags[0].args[1].clone() { blood.DiagArg.Word { text } => text, _ => "" } } else { "" }
-            let sl = match diags[0].site { blood.Site.Text { lo, hi } => src[lo.to_u64()..hi.to_u64()].clone(), _ => "" }
+        luce.Rejected { diags } => {
+            assert diags.len() == 1 && diags[0].code is luce.Code.UnboundName
+            let w0 = match diags[0].args[0].clone() { luce.DiagArg.Word { text } => text, _ => "" }
+            let w1 = if diags[0].args.len() >= 2 { match diags[0].args[1].clone() { luce.DiagArg.Word { text } => text, _ => "" } } else { "" }
+            let sl = match diags[0].site { luce.Site.Text { lo, hi } => src[lo.to_u64()..hi.to_u64()].clone(), _ => "" }
             (w0, w1, sl)
         }
-        blood.Unsupported { .. } => ("<unsupported>", "", "")
+        luce.Unsupported { .. } => ("<unsupported>", "", "")
     }
     assert word == "std.text.parse_u65"
     assert slice == "std.text.parse_u65"
@@ -543,13 +543,13 @@ test "P0-4: unbound_name blames missing member in existing namespace with exact 
         let _ = spec_resolve(src_chain, spec_names(["std.text.parse_u64"]))?
         ("", "")
     } catch {
-        blood.Rejected { diags } => {
-            assert diags[0].code is blood.Code.UnboundName
-            let w0 = match diags[0].args[0].clone() { blood.DiagArg.Word { text } => text, _ => "" }
-            let sl = match diags[0].site { blood.Site.Text { lo, hi } => src_chain[lo.to_u64()..hi.to_u64()].clone(), _ => "" }
+        luce.Rejected { diags } => {
+            assert diags[0].code is luce.Code.UnboundName
+            let w0 = match diags[0].args[0].clone() { luce.DiagArg.Word { text } => text, _ => "" }
+            let sl = match diags[0].site { luce.Site.Text { lo, hi } => src_chain[lo.to_u64()..hi.to_u64()].clone(), _ => "" }
             (w0, sl)
         }
-        blood.Unsupported { .. } => ("<unsupported>", "")
+        luce.Unsupported { .. } => ("<unsupported>", "")
     }
     assert cw == "std.text.MISSING_CONST" && cslice == "std.text.MISSING_CONST"
 
@@ -559,13 +559,13 @@ test "P0-4: unbound_name blames missing member in existing namespace with exact 
         let _ = spec_resolve(src_two, spec_names(["std.text.parse_u64"]))?
         ("", "")
     } catch {
-        blood.Rejected { diags } => {
-            assert diags[0].code is blood.Code.UnboundName
-            let w0 = match diags[0].args[0].clone() { blood.DiagArg.Word { text } => text, _ => "" }
-            let sl = match diags[0].site { blood.Site.Text { lo, hi } => src_two[lo.to_u64()..hi.to_u64()].clone(), _ => "" }
+        luce.Rejected { diags } => {
+            assert diags[0].code is luce.Code.UnboundName
+            let w0 = match diags[0].args[0].clone() { luce.DiagArg.Word { text } => text, _ => "" }
+            let sl = match diags[0].site { luce.Site.Text { lo, hi } => src_two[lo.to_u64()..hi.to_u64()].clone(), _ => "" }
             (w0, sl)
         }
-        blood.Unsupported { .. } => ("<unsupported>", "")
+        luce.Unsupported { .. } => ("<unsupported>", "")
     }
     assert tw == "std.nope" && tslice == "std.nope"
 
@@ -575,13 +575,13 @@ test "P0-4: unbound_name blames missing member in existing namespace with exact 
         let _ = spec_resolve(src_recv, spec_names(["std.text.parse_u64"]))?
         ("", "")
     } catch {
-        blood.Rejected { diags } => {
-            assert diags[0].code is blood.Code.UnboundName
-            let w0 = match diags[0].args[0].clone() { blood.DiagArg.Word { text } => text, _ => "" }
-            let sl = match diags[0].site { blood.Site.Text { lo, hi } => src_recv[lo.to_u64()..hi.to_u64()].clone(), _ => "" }
+        luce.Rejected { diags } => {
+            assert diags[0].code is luce.Code.UnboundName
+            let w0 = match diags[0].args[0].clone() { luce.DiagArg.Word { text } => text, _ => "" }
+            let sl = match diags[0].site { luce.Site.Text { lo, hi } => src_recv[lo.to_u64()..hi.to_u64()].clone(), _ => "" }
             (w0, sl)
         }
-        blood.Unsupported { .. } => ("<unsupported>", "")
+        luce.Unsupported { .. } => ("<unsupported>", "")
     }
     assert rw == "itms" && rslice == "itms"
 
@@ -591,19 +591,19 @@ test "P0-4: unbound_name blames missing member in existing namespace with exact 
     assert d_shadow.open.len() == 1
 }
 
-priv fn nt_miss(src: str, names: blood.Names) -> (str, str, str) {
+priv fn nt_miss(src: str, names: luce.Names) -> (str, str, str) {
     try {
         let _ = spec_resolve(src, names)?
         ("", "", "")
     } catch {
-        blood.Rejected { diags } => {
-            assert diags.len() >= 1 && diags[0].code is blood.Code.UnboundName
-            let w0 = match diags[0].args[0].clone() { blood.DiagArg.Word { text } => text, _ => "" }
-            let w1 = if diags[0].args.len() >= 2 { match diags[0].args[1].clone() { blood.DiagArg.Word { text } => text, _ => "" } } else { "" }
-            let sl = match diags[0].site { blood.Site.Text { lo, hi } => src[lo.to_u64()..hi.to_u64()].clone(), _ => "" }
+        luce.Rejected { diags } => {
+            assert diags.len() >= 1 && diags[0].code is luce.Code.UnboundName
+            let w0 = match diags[0].args[0].clone() { luce.DiagArg.Word { text } => text, _ => "" }
+            let w1 = if diags[0].args.len() >= 2 { match diags[0].args[1].clone() { luce.DiagArg.Word { text } => text, _ => "" } } else { "" }
+            let sl = match diags[0].site { luce.Site.Text { lo, hi } => src[lo.to_u64()..hi.to_u64()].clone(), _ => "" }
             (w0, w1, sl)
         }
-        blood.Unsupported { .. } => ("<unsupported>", "", "")
+        luce.Unsupported { .. } => ("<unsupported>", "", "")
     }
 }
 
@@ -655,7 +655,7 @@ test "unbound retired std.sys time services suggest std.sys.Clock ahead of near 
         assert w0 == pair.1 && w1 == "${pair.1} is not bound; did you mean std.sys.Clock?"
     }
     // Cold enrichment via `near_bound_*` also picks the retired replacement over edit-distance hits.
-    let acc = near_bound_new("std.sys.Time", "src/a.blood", "app", Option.Some(blood.PackageTrust.User), "")
+    let acc = near_bound_new("std.sys.Time", "src/a.luce", "app", Option.Some(luce.PackageTrust.User), "")
     near_bound_offer(mut acc, "std.time.Timer")
     assert near_bound_finish(acc) == "std.sys.Clock"
     // A partial binding map without `std.sys.Clock` still steers to `std.sys.Clock`.
@@ -672,7 +672,7 @@ test "unbound retired std.sys.SystemClock suggests std.sys.Clock.Live ahead of n
         let (w0, w1, _) = nt_miss(pair.0, names)
         assert w0 == pair.1 && w1 == "${pair.1} is not bound; did you mean std.sys.Clock.Live?"
     }
-    let acc = near_bound_new("std.sys.SystemClock", "src/a.blood", "app", Option.Some(blood.PackageTrust.User), "")
+    let acc = near_bound_new("std.sys.SystemClock", "src/a.luce", "app", Option.Some(luce.PackageTrust.User), "")
     near_bound_offer(mut acc, "std.sys.SystemFs")
     near_bound_offer(mut acc, "std.sys.Clock")
     near_bound_offer(mut acc, "std.sys.SystemClocks")
@@ -720,8 +720,8 @@ test "names bind an unqualified prelude type's companions under std" {
     assert lookup(f.c, f.scope, ["std", "u64", "MAX"], at)?.meaning is Meaning.Def { target } && target.a == 1
     let absent = fixture("namespace t; fn f() { () }", ["std.u32.MAX"])?
     let missing: bool = try { lookup(absent.c, absent.scope, ["u64", "MAX"], at)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.UnboundName
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => diags[0].code is luce.Code.UnboundName
+        luce.Unsupported { .. } => false
     }
     assert missing
 }
@@ -754,22 +754,22 @@ test "dotted lookups resolve 1-dot prelude type companions in type and pattern m
     assert lookup_dotted_mut(mut own.c, "u64.MAX", at)? is Meaning.Def { target } && target.a == 2
     let own_ns = fixture("namespace t; fn f() { () }", ["std.u64.MAX", "t.u64"])?
     assert try { lookup_dotted_mut(mut own_ns.c, "u64.MAX", at)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.UnboundName
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => diags[0].code is luce.Code.UnboundName
+        luce.Unsupported { .. } => false
     }
     let absent = fixture("namespace t; fn f() { () }", ["std.u32.MAX"])?
     assert try { lookup_dotted_mut(mut absent.c, "u64.MAX", at)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.UnboundName
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => diags[0].code is luce.Code.UnboundName
+        luce.Unsupported { .. } => false
     }
     let fld = fixture("namespace t; fn f() { () }", ["t.item"])?
     assert try { lookup_dotted_mode(mut fld.c, "item.field", at, true)?; false } catch {
-        blood.Rejected { .. } => false
-        blood.Unsupported { feature, .. } => feature is blood.Feature.Construct { what: blood.Construct.Malformed }
+        luce.Rejected { .. } => false
+        luce.Unsupported { feature, .. } => feature is luce.Feature.Construct { what: luce.Construct.Malformed }
     }
     assert try { lookup_dotted_mode(mut fld.c, "item.field", at, false)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.UnboundName
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => diags[0].code is luce.Code.UnboundName
+        luce.Unsupported { .. } => false
     }
 }
 
@@ -798,12 +798,12 @@ test "prelude companion lookup and shadowing agree across all multi-segment look
     let ai = lookup_at(shadowed.c, Scope {}, ["u64", "MAX"], at, LookupSite.Item, LookupHint.Suggest)?
     assert ai.meaning is Meaning.Def { target } && target.a == 2 && ai.rest.len() == 1 && ai.rest[0] == "MAX"
     assert try { lookup_dotted_mode(mut shadowed.c, "u64.MAX", at, false)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.UnboundName
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => diags[0].code is luce.Code.UnboundName
+        luce.Unsupported { .. } => false
     }
     assert try { lookup_dotted_mode(mut shadowed.c, "u64.MAX", at, true)?; false } catch {
-        blood.Rejected { .. } => false
-        blood.Unsupported { feature, .. } => feature is blood.Feature.Construct { what: blood.Construct.Malformed }
+        luce.Rejected { .. } => false
+        luce.Unsupported { feature, .. } => feature is luce.Feature.Construct { what: luce.Construct.Malformed }
     }
 }
 
@@ -840,13 +840,13 @@ test "prelude companion lookup respects raw root and bind_ns shadowing" {
 
 test "ty restores c.depth on failure and finish_resolved handles out-of-range end" {
     let f = fixture("namespace t; fn f(x: u64) -> u64 { x }", [])?
-    let oob: blood.SurfaceTyId = blood.Ordinal.of(f.c.s.types.len() + 3u64)
-    let bad: blood.SurfaceTyId = blood.Ordinal.of(f.c.s.types.len())
-    f.c.s.types.push(blood.SurfaceType { kind: blood.SurfaceTypeKind.Slice { elem: oob }, span: ZERO_SPAN })
+    let oob: luce.SurfaceTyId = luce.Ordinal.of(f.c.s.types.len() + 3u64)
+    let bad: luce.SurfaceTyId = luce.Ordinal.of(f.c.s.types.len())
+    f.c.s.types.push(luce.SurfaceType { kind: luce.SurfaceTypeKind.Slice { elem: oob }, span: ZERO_SPAN })
     f.c.depth = 7u64
     let ok = try { let _ = ty(mut f.c, bad)?; true } catch {
-        blood.Rejected { .. } => false
-        blood.Unsupported { .. } => false
+        luce.Rejected { .. } => false
+        luce.Unsupported { .. } => false
     }
     assert !ok && f.c.depth == 7u64
     let r_over = finish_resolved(HeadHit.SelfRef, ["a"], 5u64)
@@ -874,8 +874,8 @@ test "std-prefixed multi-segment lookups resolve absolutely over nested c.ns.std
         _ => false
     }
     let rejected = try { lookup_at(f.c, Scope {}, ["std", "only_nested", "x"], at, LookupSite.Item, LookupHint.Quiet)?; false } catch {
-        blood.Rejected { .. } => true
-        blood.Unsupported { .. } => false
+        luce.Rejected { .. } => true
+        luce.Unsupported { .. } => false
     }
     assert rejected
 }
@@ -886,16 +886,16 @@ test "std-prefixed multi-segment lookups skip relative self and bind_ns heads" {
     assert lookup_two_mut(mut f.c, "std", "missing", at, LookupHint.Quiet)? is Option.None
     assert lookup_two_mut(mut f.c, "std", "Missing", at, LookupHint.Quiet)? is Option.None
     assert try { lookup_at(f.c, Scope {}, ["std", "missing", "x"], at, LookupSite.Item, LookupHint.Quiet)?; false } catch {
-        blood.Rejected { .. } => true
-        blood.Unsupported { .. } => false
+        luce.Rejected { .. } => true
+        luce.Unsupported { .. } => false
     }
     assert try { lookup_dotted_mode(mut f.c, "std.missing", at, true)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.UnboundName
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => diags[0].code is luce.Code.UnboundName
+        luce.Unsupported { .. } => false
     }
     assert try { lookup_dotted_mode(mut f.c, "std.missing.x", at, true)?; false } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.UnboundName
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => diags[0].code is luce.Code.UnboundName
+        luce.Unsupported { .. } => false
     }
     assert lookup_at(f.c, Scope {}, ["std"], at, LookupSite.Item, LookupHint.Quiet)?.meaning is Meaning.Def { target } && target.a == 1
 
@@ -963,31 +963,31 @@ test "qualified item bare short name yields to enclosing namespace binding befor
     // Dotted `priv fn` paths resolved end-to-end so `priv_self` is computed from the surface item.
     let pm = spec_resolve("namespace r05;\npriv fn W.judge(w: u64) -> bool { judge(w, 1) }\n", spec_names(["r05.judge", "r05.W.judge"]))?
     assert pm.def.slots.len() == 1
-    assert spec_slot(pm.def, 0, spec_hash(1), blood.SlotUse { iface: false, body: true, calls: true })
+    assert spec_slot(pm.def, 0, spec_hash(1), luce.SlotUse { iface: false, body: true, calls: true })
     assert try {
         let _ = spec_resolve("namespace r05;\npriv fn W.judge(w: u64) -> bool { judge(w, 1) }\n", spec_names(["r05.W.judge"]))?
         false
     } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.UnboundName
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => diags[0].code is luce.Code.UnboundName
+        luce.Unsupported { .. } => false
     }
     assert try {
         let _ = spec_resolve("namespace r05;\npriv fn r05.f(x: u64) -> u64 { f(x) }\n", spec_names([]))?
         false
     } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.UnboundName
-        blood.Unsupported { .. } => false
+        luce.Rejected { diags } => diags[0].code is luce.Code.UnboundName
+        luce.Unsupported { .. } => false
     }
 
     // End-to-end `pub fn` resolution: free `r05.judge` wins slot 0; without a free `r05.same`, bare `same` stays `SelfRef`.
     let d = spec_resolve("namespace r05;\npub fn W.judge(w: u64) -> bool { judge(w, 1) }\n", spec_names(["r05.judge", "r05.W.judge"]))?
     assert d.def.slots.len() == 1
-    assert spec_slot(d.def, 0, spec_hash(1), blood.SlotUse { iface: false, body: true, calls: true })
+    assert spec_slot(d.def, 0, spec_hash(1), luce.SlotUse { iface: false, body: true, calls: true })
     let d_self = spec_resolve("namespace r05;\npub fn W.same(w: u64) -> u64 { same(w) }\n", spec_names(["r05.W.same"]))?
     assert d_self.def.slots.len() == 0
 
     // Same-file `resolve_items`: `W.same` binds to `r05.same` instead of recursing via `SelfRef`.
-    let sf = blood.parse("namespace r05;\nfn same(w: u64) -> u64 { 7 }\npub fn W.same(w: u64) -> u64 { same(w) }\n")?
+    let sf = luce.parse("namespace r05;\nfn same(w: u64) -> u64 { 7 }\npub fn W.same(w: u64) -> u64 { same(w) }\n")?
     let rows = resolve_items(sf, [0, 1], group_test_names([]))?
     assert rows.len() == 2 && rows[1].draft.def.slots.len() == 1
 }
@@ -1012,7 +1012,7 @@ priv fn near_oracle_filtered(
     name: str,
     path: str,
     ns: str,
-    trust: Option<blood.PackageTrust>,
+    trust: Option<luce.PackageTrust>,
     bind_ns: str,
     include: u64 -> bool,
 ) -> str {
@@ -1022,7 +1022,7 @@ priv fn near_oracle_filtered(
     let (written, leaf) = near_oracle_split(name)
     let parent = if written == "str" {
         "std.text"
-    } else if written == "bool" || blood.type_scalar(written) is .Some {
+    } else if written == "bool" || luce.type_scalar(written) is .Some {
         "std.$written"
     } else {
         written
@@ -1036,12 +1036,12 @@ priv fn near_oracle_filtered(
     for ki in 0..keys.len() {
         if !include(ki) { continue }
         let key = keys[ki]
-        let in_scope = match blood.ingest.vis_parts(key) {
+        let in_scope = match luce.ingest.vis_parts(key) {
             .Some((owner, _)) => owner == path
-            .None => !blood.ingest.vis_is_private(key)
+            .None => !luce.ingest.vis_is_private(key)
         }
         if !in_scope { continue }
-        let label = blood.ingest.vis_label(key)
+        let label = luce.ingest.vis_label(key)
         let display = match (try std.text.find(label, "\n")).ok() {
             .Some(nl) => {
                 let pfx = label[0..nl]
@@ -1054,7 +1054,7 @@ priv fn near_oracle_filtered(
             continue
         }
         let in_std = display == "std" || display.starts_with("std.")
-        if in_std && blood.foreign_name(name) != "" { continue }
+        if in_std && luce.foreign_name(name) != "" { continue }
         let (key_parent, key_leaf) = near_oracle_split(display)
         if key_leaf != leaf && !within_one_edit(key_leaf, leaf) { continue }
         let at_home = parent != "" && key_parent == parent
@@ -1114,7 +1114,7 @@ priv fn near_oracle(
     name: str,
     path: str,
     ns: str,
-    trust: Option<blood.PackageTrust>,
+    trust: Option<luce.PackageTrust>,
     bind_ns: str,
 ) -> str {
     near_oracle_filtered(keys, name, path, ns, trust, bind_ns, { _ => true })
@@ -1127,7 +1127,7 @@ priv fn near_cached(
     name: str,
     path: str,
     ns: str,
-    trust: Option<blood.PackageTrust>,
+    trust: Option<luce.PackageTrust>,
     bind_ns: str,
 ) -> str {
     let acc = near_bound_new(name, path, ns, trust, bind_ns)
@@ -1157,10 +1157,10 @@ test "near_bound: cache matches independent oracle across ties, UTF-8, realms, a
         "std.rt.swap", "std.rt.alpha", "std\nrt", "\nstd.rt.beta", "std.\nrt",
         "std.rt.a.rt_quad", "std.rt.b.rt_quad", "std.rt.c.rt_quad", "std.rt.d.rt_quad",
         "a.b\nfoo", "\ntop", "a.b\nfoo.bar", "a\nb\nc", "a\n\nb", "a.\nb", "\n", "a.", "b.", "c.", "d.",
-        blood.ingest.vis_private_key("src/a.blood", "priv_only"),
-        blood.ingest.vis_private_key("src/a.blood", "priv_second"),
-        blood.ingest.vis_private_key("src/b.blood", "priv_only"),
-        blood.ingest.vis_private_key("C:\\dir:1%2\\a.blood", "win_priv"),
+        luce.ingest.vis_private_key("src/a.luce", "priv_only"),
+        luce.ingest.vis_private_key("src/a.luce", "priv_second"),
+        luce.ingest.vis_private_key("src/b.luce", "priv_only"),
+        luce.ingest.vis_private_key("C:\\dir:1%2\\a.luce", "win_priv"),
         "~priv::empty_owner", "~priv:a%ZZb:bad_pct", "~priv:src%2Fa:enc_slash",
         "~priv:x:", "~priv:abc",
         "p.café", "p.cafè", "p.é", "p.è", "p.éa", "p.aé", "p.a_é_b", "p.a_è_b",
@@ -1197,16 +1197,16 @@ test "near_bound: cache matches independent oracle across ties, UTF-8, realms, a
         "cli.Arc", "bytes", "f64.bytes", "min", "std.u64.min", "std.Map.key", "key", "u64.sqrt", "sqrt",
         "std.round", "std.sound", "print", "std.print", "len", "List",
     ]
-    let sites: Vec<(str, str, Option<blood.PackageTrust>, str)> = [
-        ("src/a.blood", "app", .Some(.User), ""),
-        ("src/b.blood", "app", .Some(.User), ""),
-        ("C:\\dir:1%2\\a.blood", "app", .Some(.User), ""),
+    let sites: Vec<(str, str, Option<luce.PackageTrust>, str)> = [
+        ("src/a.luce", "app", .Some(.User), ""),
+        ("src/b.luce", "app", .Some(.User), ""),
+        ("C:\\dir:1%2\\a.luce", "app", .Some(.User), ""),
         ("x", "app", .Some(.User), ""),
         ("", "app", .Some(.User), ""),
         ("a%ZZb", "app", .Some(.User), ""),
-        ("std/core.blood", "std", .Some(.Std), ""),
-        ("compiler/x.blood", "syntax", .Some(.Compiler), "blood.x"),
-        ("compiler/x.blood", "syntax", .Some(.Compiler), ""),
+        ("std/core.luce", "std", .Some(.Std), ""),
+        ("compiler/x.luce", "syntax", .Some(.Compiler), "luce.x"),
+        ("compiler/x.luce", "syntax", .Some(.Compiler), ""),
     ]
 
     let per = NearBoundCache.new()
@@ -1216,13 +1216,13 @@ test "near_bound: cache matches independent oracle across ties, UTF-8, realms, a
     // Warm the index first so `x.swap`, `a.swap`, `x.swpa`, and `x.swp` probe `NearBoundIndex`
     // under `.Hide` rather than landing in the unindexed pre-threshold scan.
     for i in 0..5 {
-        let _ = near_cached(mut per, kv, "warm_miss_$i", "src/a.blood", "app", .Some(.User), "")
-        let _ = near_cached(mut per_rev, rv, "warm_miss_$i", "src/a.blood", "app", .Some(.User), "")
+        let _ = near_cached(mut per, kv, "warm_miss_$i", "src/a.luce", "app", .Some(.User), "")
+        let _ = near_cached(mut per_rev, rv, "warm_miss_$i", "src/a.luce", "app", .Some(.User), "")
     }
     assert per.index is .Some(_)
     assert per_rev.index is .Some(_)
     assert per.priv_scan is .Done
-    assert per.priv_by_path.get_view_str("src/a.blood") is .Some(a_privs) && a_privs.len() == 2
+    assert per.priv_by_path.get_view_str("src/a.luce") is .Some(a_privs) && a_privs.len() == 2
 
     for _pass in 0..2 {
         for s in sites {
@@ -1238,9 +1238,9 @@ test "near_bound: cache matches independent oracle across ties, UTF-8, realms, a
     let filt = NearBoundCache.new()
     for q in queries {
         let want = near_oracle_filtered(
-            kv, q, "src/a.blood", "app", .Some(.User), "", { ki => ki % 2 == 0 },
+            kv, q, "src/a.luce", "app", .Some(.User), "", { ki => ki % 2 == 0 },
         )
-        let acc = near_bound_new(q, "src/a.blood", "app", .Some(.User), "")
+        let acc = near_bound_new(q, "src/a.luce", "app", .Some(.User), "")
         filt.offer(kv, mut acc, { ki => ki % 2 == 0 })
         assert near_bound_finish(acc) == want
     }
@@ -1250,12 +1250,12 @@ test "near_bound: cache matches independent oracle across ties, UTF-8, realms, a
     // gives the same as one look at all of them.
     let rest = NearBoundCache.new()
     for q in queries {
-        let first = near_bound_new(q, "src/a.blood", "app", .Some(.User), "")
+        let first = near_bound_new(q, "src/a.luce", "app", .Some(.User), "")
         filt.offer(kv, mut first, { ki => ki % 2 == 0 })
-        let second = near_bound_new(q, "src/a.blood", "app", .Some(.User), "")
+        let second = near_bound_new(q, "src/a.luce", "app", .Some(.User), "")
         for w in near_shown(move first) { near_bound_offer_display(mut second, w) }
         rest.offer(kv, mut second, { ki => ki % 2 == 1 })
-        assert near_bound_finish(second) == near_oracle(kv, q, "src/a.blood", "app", .Some(.User), "")
+        assert near_bound_finish(second) == near_oracle(kv, q, "src/a.luce", "app", .Some(.User), "")
     }
 
     // What the first pass accepted stays, also when the second one doesn't know whose code it is.
@@ -1264,12 +1264,12 @@ test "near_bound: cache matches independent oracle across ties, UTF-8, realms, a
     per.offer(kv, mut kept, { _ => true })
     assert near_bound_finish(kept) == "std.rt.alpha"
 
-    let merged_exact = near_bound_new("swpa", "src/a.blood", "app", .Some(.User), "")
+    let merged_exact = near_bound_new("swpa", "src/a.luce", "app", .Some(.User), "")
     near_bound_offer_display(mut merged_exact, "local.swpa")
     per.offer(kv, mut merged_exact, { _ => true })
     assert near_bound_finish(merged_exact) == "local.swpa"
 
-    let merged_near = near_bound_new("swpa", "src/a.blood", "app", .Some(.User), "")
+    let merged_near = near_bound_new("swpa", "src/a.luce", "app", .Some(.User), "")
     near_bound_offer_display(mut merged_near, "0.swpx")
     per.offer(kv, mut merged_near, { _ => true })
     assert near_bound_finish(merged_near) == "0.swpx or a.swap or b.swap"
@@ -1277,11 +1277,11 @@ test "near_bound: cache matches independent oracle across ties, UTF-8, realms, a
     let fixed_a = near_bound_cache_fixed()
     let fixed_std = near_bound_cache_fixed()
     for q in queries {
-        let want_a = near_oracle(kv, q, "src/a.blood", "app", .Some(.User), "")
-        let got_a = near_cached(mut fixed_a, kv, q, "src/a.blood", "app", .Some(.User), "")
+        let want_a = near_oracle(kv, q, "src/a.luce", "app", .Some(.User), "")
+        let got_a = near_cached(mut fixed_a, kv, q, "src/a.luce", "app", .Some(.User), "")
         assert got_a == want_a
-        let want_s = near_oracle(kv, q, "std/core.blood", "std", .Some(.Std), "")
-        let got_s = near_cached(mut fixed_std, kv, q, "std/core.blood", "std", .Some(.Std), "")
+        let want_s = near_oracle(kv, q, "std/core.luce", "std", .Some(.Std), "")
+        let got_s = near_cached(mut fixed_std, kv, q, "std/core.luce", "std", .Some(.Std), "")
         assert got_s == want_s
     }
     assert fixed_a.index is .Some(_)
@@ -1303,8 +1303,8 @@ test "near_bound: oversized buckets split lazily, trim long runs, and respect sp
         "105x_shared_suffix", "106x_shared_suffix", "107x_shared_suffix",
     ]
     for q in warmup {
-        let want = near_oracle(kv, q, "src/a.blood", "app", .Some(.User), "")
-        assert near_cached(mut cache, kv, q, "src/a.blood", "app", .Some(.User), "") == want
+        let want = near_oracle(kv, q, "src/a.luce", "app", .Some(.User), "")
+        assert near_cached(mut cache, kv, q, "src/a.luce", "app", .Some(.User), "") == want
     }
     let .Some(ib) = cache.index else { fail NotFound {} }
     assert ib.view().subs.len() >= 2
@@ -1317,8 +1317,8 @@ test "near_bound: oversized buckets split lazily, trim long runs, and respect sp
         "xxxx_shared_suffix", "common_leaf", "common_lefa", "common_lea", "m0.common_leaf",
     ]
     for q in post {
-        let want = near_oracle(kv, q, "src/a.blood", "app", .Some(.User), "")
-        assert near_cached(mut cache, kv, q, "src/a.blood", "app", .Some(.User), "") == want
+        let want = near_oracle(kv, q, "src/a.luce", "app", .Some(.User), "")
+        assert near_cached(mut cache, kv, q, "src/a.luce", "app", .Some(.User), "") == want
     }
     let .Some(ib2) = cache.index else { fail NotFound {} }
     let budget = {
@@ -1339,7 +1339,7 @@ test "near_bound: oversized buckets split lazily, trim long runs, and respect sp
     let lkv = long_keys.view_of()
     let lcache = NearBoundCache.new()
     for i in 0..5 {
-        let _ = near_cached(mut lcache, lkv, "lw_$i", "src/a.blood", "app", .Some(.User), "")
+        let _ = near_cached(mut lcache, lkv, "lw_$i", "src/a.luce", "app", .Some(.User), "")
     }
     let pfx99 = repeat_str("a", 99)
     let sfx99 = repeat_str("z", 99)
@@ -1354,8 +1354,8 @@ test "near_bound: oversized buckets split lazily, trim long runs, and respect sp
         "1050${repeat_str("z", 99)}", "1050${repeat_str("z", 101)}",
     ]
     for q in long_queries {
-        let want = near_oracle(lkv, q, "src/a.blood", "app", .Some(.User), "")
-        assert near_cached(mut lcache, lkv, q, "src/a.blood", "app", .Some(.User), "") == want
+        let want = near_oracle(lkv, q, "src/a.luce", "app", .Some(.User), "")
+        assert near_cached(mut lcache, lkv, q, "src/a.luce", "app", .Some(.User), "") == want
     }
     let .Some(lib) = lcache.index else { fail NotFound {} }
     assert lib.view().subs.len() == 2
@@ -1372,13 +1372,13 @@ test "near_bound: oversized buckets split lazily, trim long runs, and respect sp
     let bkv = bkeys.view_of()
     let bcache = NearBoundCache.new()
     for i in 0..5 {
-        let _ = near_cached(mut bcache, bkv, "bw_$i", "src/a.blood", "app", .Some(.User), "")
+        let _ = near_cached(mut bcache, bkv, "bw_$i", "src/a.luce", "app", .Some(.User), "")
     }
     // Each probe allocates the next SplitNode level (~1004 + 1003 + 1002 + 1001 = 4010 of 4096).
     for d in 0..4 {
         let q = "${z60}00${d}x"
-        let want = near_oracle(bkv, q, "src/a.blood", "app", .Some(.User), "")
-        assert near_cached(mut bcache, bkv, q, "src/a.blood", "app", .Some(.User), "") == want
+        let want = near_oracle(bkv, q, "src/a.luce", "app", .Some(.User), "")
+        assert near_cached(mut bcache, bkv, q, "src/a.luce", "app", .Some(.User), "") == want
     }
     let .Some(bib) = bcache.index else { fail NotFound {} }
     let used_before = bib.view().sub_items_used
@@ -1387,8 +1387,8 @@ test "near_bound: oversized buckets split lazily, trim long runs, and respect sp
     assert !near_bound_index_can_alloc_split(bib.view(), 100)
     // Further probes targeting a 100-item unsplit child bucket stay exact without over-allocating.
     let q_after = "${z60}009x"
-    let want_after = near_oracle(bkv, q_after, "src/a.blood", "app", .Some(.User), "")
-    assert near_cached(mut bcache, bkv, q_after, "src/a.blood", "app", .Some(.User), "")
+    let want_after = near_oracle(bkv, q_after, "src/a.luce", "app", .Some(.User), "")
+    assert near_cached(mut bcache, bkv, q_after, "src/a.luce", "app", .Some(.User), "")
         == want_after
     let .Some(bib2) = bcache.index else { fail NotFound {} }
     assert bib2.view().subs.len() == subs_before
@@ -1406,24 +1406,24 @@ test "near_bound: alternating std.f32.round and std.f64.round matches uncached o
         let c_ba = NearBoundCache.new()
         if warm == 1 {
             for i in 0..5 {
-                let _ = near_cached(mut c_ab, kv, "w_$i", "src/a.blood", "app", .Some(.User), "")
-                let _ = near_cached(mut c_ba, kv, "w_$i", "src/a.blood", "app", .Some(.User), "")
+                let _ = near_cached(mut c_ab, kv, "w_$i", "src/a.luce", "app", .Some(.User), "")
+                let _ = near_cached(mut c_ba, kv, "w_$i", "src/a.luce", "app", .Some(.User), "")
             }
             assert c_ab.index is .Some(_)
             assert c_ba.index is .Some(_)
         }
-        let want_32 = near_oracle(kv, "std.f32.round", "src/a.blood", "app", .Some(.User), "")
-        let want_64 = near_oracle(kv, "std.f64.round", "src/a.blood", "app", .Some(.User), "")
+        let want_32 = near_oracle(kv, "std.f32.round", "src/a.luce", "app", .Some(.User), "")
+        let want_64 = near_oracle(kv, "std.f64.round", "src/a.luce", "app", .Some(.User), "")
         assert want_32 == "std.Dec.round or std.f64.round"
         assert want_64 == "std.Dec.round or std.f32.round"
         for _ in 0..3 {
-            assert near_cached(mut c_ab, kv, "std.f32.round", "src/a.blood", "app", .Some(.User), "")
+            assert near_cached(mut c_ab, kv, "std.f32.round", "src/a.luce", "app", .Some(.User), "")
                 == want_32
-            assert near_cached(mut c_ab, kv, "std.f64.round", "src/a.blood", "app", .Some(.User), "")
+            assert near_cached(mut c_ab, kv, "std.f64.round", "src/a.luce", "app", .Some(.User), "")
                 == want_64
-            assert near_cached(mut c_ba, kv, "std.f64.round", "src/a.blood", "app", .Some(.User), "")
+            assert near_cached(mut c_ba, kv, "std.f64.round", "src/a.luce", "app", .Some(.User), "")
                 == want_64
-            assert near_cached(mut c_ba, kv, "std.f32.round", "src/a.blood", "app", .Some(.User), "")
+            assert near_cached(mut c_ba, kv, "std.f32.round", "src/a.luce", "app", .Some(.User), "")
                 == want_32
         }
     }
@@ -1433,17 +1433,17 @@ test "near_bound: resolve session builds index, separates std.rt realm, and clea
     let list_a: Vec<str> = [
         "t.alpha",
         "std.rt.alpha",
-        blood.ingest.vis_private_key("std/a.blood", "own_helper"),
+        luce.ingest.vis_private_key("std/a.luce", "own_helper"),
     ]
     for i in 0..70 { list_a.push("pad.a_$i") }
     let src_a = "namespace std\nfn f0() -> u64 { alpha() }\nfn f1() -> u64 { alpha() }\n"
     src_a.push("fn app.f2() -> u64 { alpha() }\nfn f3() -> u64 { own_helpre() }\n")
     src_a.push("fn f4() -> u64 { extra_miss_0() }\nfn f5() -> u64 { extra_miss_1() }\n")
     src_a.push("fn f6() -> u64 { alpha() }\nfn app.f7() -> u64 { alpha() }\n")
-    let s_a = blood.parse(src_a)?
-    let snap_a = DotSnapshot { names: spec_names(list_a), path: "std/a.blood", trust: .Some(.Std) }
+    let s_a = luce.parse(src_a)?
+    let snap_a = DotSnapshot { names: spec_names(list_a), path: "std/a.luce", trust: .Some(.Std) }
     let sess = resolve_session_new(doc_index(s_a), move snap_a)
-    let slot: Vec<blood.Surface> = [s_a]
+    let slot: Vec<luce.Surface> = [s_a]
     assert item_out_message(resolve_session_item(mut sess, mut slot, 0))
         == "alpha is not bound; did you mean std.rt.alpha or t.alpha?"
     assert item_out_message(resolve_session_item(mut sess, mut slot, 1))
@@ -1466,15 +1466,15 @@ test "near_bound: resolve session builds index, separates std.rt realm, and clea
     assert list_a.len() == list_b.len()
     let src_b = "namespace t\nfn g0() -> u64 { alpha() }\n"
     src_b.push("fn g1() -> u64 { own_helpre() }\nfn g2() -> u64 { bet() }\n")
-    let s_b = blood.parse(src_b)?
+    let s_b = luce.parse(src_b)?
     let snap_b = DotSnapshot {
         names: spec_names(list_b),
-        path: "src/b.blood",
+        path: "src/b.luce",
         trust: .Some(.User),
     }
     resolve_session_reuse(mut sess, doc_index(s_b), move snap_b)
     assert sess.scratch.near_cache is .None
-    let slot_b: Vec<blood.Surface> = [s_b]
+    let slot_b: Vec<luce.Surface> = [s_b]
     assert item_out_message(resolve_session_item(mut sess, mut slot_b, 0)) == ""
     assert item_out_message(resolve_session_item(mut sess, mut slot_b, 1)) == ""
     let b2 = item_out_message(resolve_session_item(mut sess, mut slot_b, 2))
@@ -1489,7 +1489,7 @@ test "near_bound: many distinct and repeated unknown names build index once and 
     let cache = NearBoundCache.new()
     for i in 0..1000 {
         let q = "gone.Type$i"
-        let got = near_cached(mut cache, kv, q, "src/a.blood", "app", .Some(.User), "")
+        let got = near_cached(mut cache, kv, q, "src/a.luce", "app", .Some(.User), "")
         assert got == ""
     }
     assert cache.index is .Some(_)
@@ -1497,17 +1497,17 @@ test "near_bound: many distinct and repeated unknown names build index once and 
     assert cache.cache_hide.len() == 1000
     for i in 0..1000 {
         let q = "gone.Type$i"
-        let got = near_cached(mut cache, kv, q, "src/a.blood", "app", .Some(.User), "")
+        let got = near_cached(mut cache, kv, q, "src/a.luce", "app", .Some(.User), "")
         assert got == ""
     }
     assert cache.misses == 1000
     let hit = near_cached(
-        mut cache, kv, "shared_pfx_1050x", "src/a.blood", "app", .Some(.User), "",
+        mut cache, kv, "shared_pfx_1050x", "src/a.luce", "app", .Some(.User), "",
     )
     assert hit == "m.shared_pfx_10500 or m.shared_pfx_10501 or m.shared_pfx_10502"
     assert cache.misses == 1001
     let hit2 = near_cached(
-        mut cache, kv, "shared_pfx_1050x", "src/a.blood", "app", .Some(.User), "",
+        mut cache, kv, "shared_pfx_1050x", "src/a.luce", "app", .Some(.User), "",
     )
     assert hit2 == hit
     assert cache.misses == 1001
@@ -1547,7 +1547,7 @@ test "near_bound: the closest match wins, also from the index" {
     ]
     for i in 0..70 { keys.push("pad.Item${i}") }
     let kv = keys.view_of()
-    let user = Option<blood.PackageTrust>.Some(.User)
+    let user = Option<luce.PackageTrust>.Some(.User)
     let asks: Vec<(str, str)> = [
         // A typo of a member of the written type beats the same name anywhere else.
         ("std.Map.key", "std.Map.keys"),
@@ -1577,17 +1577,17 @@ test "near_bound: the closest match wins, also from the index" {
     let warm = NearBoundCache.new()
     // Past the lazy-index threshold (64 keys, 4 distinct misses).
     for i in 0..5 {
-        let _ = near_cached(mut warm, kv, "miss.Unrelated${i}", "lib/a.blood", "web", user, "")
+        let _ = near_cached(mut warm, kv, "miss.Unrelated${i}", "lib/a.luce", "web", user, "")
     }
     assert warm.index is .Some
     for _ in 0..2 {
         for (name, want) in asks {
-            assert near_cached(mut warm, kv, name, "lib/a.blood", "web", user, "") == want
+            assert near_cached(mut warm, kv, name, "lib/a.luce", "web", user, "") == want
         }
     }
     for (name, want) in asks {
         let cold = NearBoundCache.new()
-        assert near_cached(mut cold, kv, name, "lib/a.blood", "web", user, "") == want
+        assert near_cached(mut cold, kv, name, "lib/a.luce", "web", user, "") == want
         assert cold.index is .None
     }
 }
@@ -1600,7 +1600,7 @@ test "a word from another language names no `std` item, but still the program's 
         "std.sys.echo", "app.log.echo",
     ])
     for word in ["print", "std.print", "len", "map", "List", "puts"] {
-        assert blood.foreign_name(word) != ""
+        assert luce.foreign_name(word) != ""
         assert nt_hint("namespace t;\nfn f() -> u64 { let x = $word; 1 }\n", names) == ""
     }
     assert nt_hint("namespace t;\nfn f() -> u64 { let x = echo; 1 }\n", names) == near_bound_message("echo", "app.log.echo")

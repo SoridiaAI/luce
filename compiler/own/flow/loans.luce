@@ -1,24 +1,24 @@
 /// Loan minting, parent-edge closure (`flow_mint`..`flow_read_only_open`), loan seeding
 /// (`flow_seed_kind`..`flow_seed_closure_slots`), phase seeding
 /// (`flow_seed_entry_loans`..`flow_seed_frame_loans`), and `flow_loans` for `flow.luce`.
-namespace blood.own;
+namespace luce.own;
 
-priv fn flow_mint(mut table: LoanTable, holder: Option<blood.cfg.PlaceId>, lenders: Vec<OwnPathId>, kind: blood.LoanKind, site: blood.cfg.OpId, starts: blood.cfg.Point, move source: LoanSource, role: LoanRole) -> blood.cfg.LoanId {
-    let id: blood.cfg.LoanId = blood.Ordinal.of(table.metas.len())
+priv fn flow_mint(mut table: LoanTable, holder: Option<luce.cfg.PlaceId>, lenders: Vec<OwnPathId>, kind: luce.LoanKind, site: luce.cfg.OpId, starts: luce.cfg.Point, move source: LoanSource, role: LoanRole) -> luce.cfg.LoanId {
+    let id: luce.cfg.LoanId = luce.Ordinal.of(table.metas.len())
     let off = table.lender_pool.len().to_u32()
     for p in lenders { table.lender_pool.push(p) }
     table.metas.push(LoanMeta { role, holder, lender_off: off, lender_len: lenders.len().to_u16(), kind, site, starts, source, direct_parent: Option<u32>.None })
     id
 }
-priv fn flow_single(loan: blood.cfg.LoanId, w: u64) -> Vec<u64> {
+priv fn flow_single(loan: luce.cfg.LoanId, w: u64) -> Vec<u64> {
     let out = Vec.filled(w, 0u64)
-    own_set(mut out, 0, blood.Ordinal.index(loan))
+    own_set(mut out, 0, luce.Ordinal.index(loan))
     out
 }
-priv fn flow_parents(mut loans: LoanTable, loan: blood.cfg.LoanId, bits: Vec<u64>, boff: u64) -> bool {
+priv fn flow_parents(mut loans: LoanTable, loan: luce.cfg.LoanId, bits: Vec<u64>, boff: u64) -> bool {
     let n = loans.metas.len()
     let w = (n + 63) / 64
-    let li = blood.Ordinal.index(loan)
+    let li = luce.Ordinal.index(loan)
     let (li_w, li_mask, base) = (li / 64, ~(1u64 << (li % 64)), li * w)
     let changed = false
     let count: u32 = 0
@@ -34,7 +34,7 @@ priv fn flow_parents(mut loans: LoanTable, loan: blood.cfg.LoanId, bits: Vec<u64
             if p >= n { break }
             count = count + 1
             only = Option.Some(p.to_u32())
-            if !loans.metas[li].parents.contains(blood.Ordinal.of(p)) { loans.metas[li].parents.push(blood.Ordinal.of(p)); changed = true }
+            if !loans.metas[li].parents.contains(luce.Ordinal.of(p)) { loans.metas[li].parents.push(luce.Ordinal.of(p)); changed = true }
             let pbase = p * w
             for k in 0..w {
                 let po = loans.parent_words[base + k]
@@ -51,7 +51,7 @@ priv fn flow_parents(mut loans: LoanTable, loan: blood.cfg.LoanId, bits: Vec<u64
 /// Closes `loans.parent_words` over rows reachable from `seeds` (assuming rows outside `seeds`
 /// were already transitively closed, as after `flow_parents`), skipping untouched rows and zero
 /// words. Returns the rows that gained at least one bit, ascending.
-priv fn flow_close_parents_from(mut loans: LoanTable, seeds: Vec<blood.cfg.LoanId>) -> Vec<blood.cfg.LoanId> {
+priv fn flow_close_parents_from(mut loans: LoanTable, seeds: Vec<luce.cfg.LoanId>) -> Vec<luce.cfg.LoanId> {
     let n = loans.metas.len()
     let w = (n + 63) / 64
     if n <= 1 || w == 0 || seeds.len() == 0 { return [] }
@@ -60,7 +60,7 @@ priv fn flow_close_parents_from(mut loans: LoanTable, seeds: Vec<blood.cfg.LoanI
     if w == 1 {
         let dirty = 0u64
         for s in seeds {
-            let si = blood.Ordinal.index(s)
+            let si = luce.Ordinal.index(s)
             if si < n { dirty = dirty | (1u64 << si) }
         }
         while dirty != 0 {
@@ -91,7 +91,7 @@ priv fn flow_close_parents_from(mut loans: LoanTable, seeds: Vec<blood.cfg.LoanI
         let next_dirty = Vec.filled(w, 0u64)
         let has_dirty = false
         for s in seeds {
-            let si = blood.Ordinal.index(s)
+            let si = luce.Ordinal.index(s)
             if si < n {
                 own_set(mut dirty, 0, si)
                 has_dirty = true
@@ -131,22 +131,22 @@ priv fn flow_close_parents_from(mut loans: LoanTable, seeds: Vec<blood.cfg.LoanI
         }
     }
     if !any_changed { return [] }
-    [blood.Ordinal.of(l) for l in 0..n if row_changed[l]]
+    [luce.Ordinal.of(l) for l in 0..n if row_changed[l]]
 }
 @inline
-priv fn flow_has_summary(oracle: CalleeOracle, op: blood.cfg.OpId) -> bool {
-    oracle_sig_idx(oracle, blood.Ordinal.index(op)) != std.u32.MAX
+priv fn flow_has_summary(oracle: CalleeOracle, op: luce.cfg.OpId) -> bool {
+    oracle_sig_idx(oracle, luce.Ordinal.index(op)) != std.u32.MAX
 }
 /// Whether `meta` is a static view: memory no write may reach. A literal or `const`, what a
 /// read-only reference lends (`flow_lends_held`), or the copy bound a read parameter's by-value
 /// open position starts with (`flow_copy_bound`).
-priv fn flow_static_bound(meta: LoanMeta) -> bool { meta.kind == blood.LoanKind.View && meta.source is LoanSource.Static }
+priv fn flow_static_bound(meta: LoanMeta) -> bool { meta.kind == luce.LoanKind.View && meta.source is LoanSource.Static }
 /// The bound a copy of a read parameter's by-value open position carries (`flow_loans`).
 priv fn flow_copy_bound(meta: LoanMeta) -> bool { meta.role is LoanRole.Entry && flow_static_bound(meta) }
 /// The lenderless authority marker that a bulk copy or a callee summary can deposit.
-priv fn flow_copied_read_only(loans: LoanTable, id: blood.cfg.OpId) -> Option<blood.cfg.LoanId> {
-    for lid in loans.op_loans[blood.Ordinal.index(id)] {
-        let meta = loans.metas[blood.Ordinal.index(lid)]
+priv fn flow_copied_read_only(loans: LoanTable, id: luce.cfg.OpId) -> Option<luce.cfg.LoanId> {
+    for lid in loans.op_loans[luce.Ordinal.index(id)] {
+        let meta = loans.metas[luce.Ordinal.index(lid)]
         if meta.role is LoanRole.Copy && flow_static_bound(meta) { return .Some(lid) }
     }
     .None
@@ -160,54 +160,54 @@ priv fn flow_copied_read_only(loans: LoanTable, id: blood.cfg.OpId) -> Option<bl
 /// clones each header into the new buffer, still looking at what `vals`' headers look at. Only a
 /// `T: std.Storable` owns everything it reaches (`type_param_storable`), so its copy holds nothing.
 /// A slot is judged by every position folded onto it (`flow_folds_open`), not its literal type.
-priv fn flow_read_only_open(g: blood.cfg.Cfg, env: blood.Sigs, d: BodyDomains, path: OwnPathId, binder: blood.Binder) -> bool {
-    if binder != blood.Binder.View && !flow_behind_view(d, path) { return false }
+priv fn flow_read_only_open(g: luce.cfg.Cfg, env: luce.Sigs, d: BodyDomains, path: OwnPathId, binder: luce.Binder) -> bool {
+    if binder != luce.Binder.View && !flow_behind_view(d, path) { return false }
     flow_folds_open(g, env, d, path)
 }
 /// Clamps a merged `Mut` row's loan to `View` when `binder` is `Binder.View`, unless it is the
 /// root of a `mut` handle (or `SliceSub`, whose `cut_mut` already verified a mutable cut).
-priv fn flow_seed_kind(g: blood.cfg.Cfg, d: BodyDomains, op: blood.cfg.OpId, binder: blood.Binder, steps: Vec<blood.PathStep>, path: OwnPathId, kind: blood.LoanKind, is_slot: bool) -> blood.LoanKind {
-    if kind == blood.LoanKind.View || g.ops.rows[blood.Ordinal.index(op)] is blood.cfg.Op.Intrinsic { row: blood.intrinsics.IntrinsicId.SliceSub } { return kind }
-    if binder == blood.Binder.View && !(!is_slot && steps.len() == 0 && path_handle(d, path) == HandleKind.Mut) { return blood.LoanKind.View }
+priv fn flow_seed_kind(g: luce.cfg.Cfg, d: BodyDomains, op: luce.cfg.OpId, binder: luce.Binder, steps: Vec<luce.PathStep>, path: OwnPathId, kind: luce.LoanKind, is_slot: bool) -> luce.LoanKind {
+    if kind == luce.LoanKind.View || g.ops.rows[luce.Ordinal.index(op)] is luce.cfg.Op.Intrinsic { row: luce.intrinsics.IntrinsicId.SliceSub } { return kind }
+    if binder == luce.Binder.View && !(!is_slot && steps.len() == 0 && path_handle(d, path) == HandleKind.Mut) { return luce.LoanKind.View }
     kind
 }
 /// The loan a source may mint on its argument's place. The table is built before any state is
 /// known, so a `Held` source gets one too; `flow_sigma` leaves it unheld (and so never live)
 /// wherever the argument's own lenders can stand for the result.
 priv fn flow_seed_source(
-    ctx: FlowLoanCtx, mut loans: LoanTable, op: blood.cfg.OpId, args: [blood.cfg.Arg],
-    source: blood.OriginSource, kind: blood.LoanKind, targets: Vec<blood.TyId>,
-    target_steps: Vec<blood.PathStep>, transfer: blood.EscapeTransfer = .Borrow,
+    ctx: FlowLoanCtx, mut loans: LoanTable, op: luce.cfg.OpId, args: [luce.cfg.Arg],
+    source: luce.OriginSource, kind: luce.LoanKind, targets: Vec<luce.TyId>,
+    target_steps: Vec<luce.PathStep>, transfer: luce.EscapeTransfer = .Borrow,
 ) -> bool {
     if source is .Held && targets.len() > 0
         && targets.all({ t => flow_slice_elem_row_plain(ctx.d, ctx.g, t, target_steps) }) { return false }
-    if source.param() is Option.Some(blood.ParamPath { input, steps: formal }) && input.to_u64() < args.len() {
+    if source.param() is Option.Some(luce.ParamPath { input, steps: formal }) && input.to_u64() < args.len() {
         let binder = check_arg_binder(ctx.g, ctx.oracle, op, input.to_u64(), args.len())
-        if binder == blood.Binder.Move { return false }
+        if binder == luce.Binder.Move { return false }
         if source is .Held { .. } && (transfer is .CopyHeld
-            || ctx.g.ops.rows[blood.Ordinal.index(op)] is blood.cfg.Op.Intrinsic { row: blood.intrinsics.IntrinsicId.RtBindBorrow }) { return false }
+            || ctx.g.ops.rows[luce.Ordinal.index(op)] is luce.cfg.Op.Intrinsic { row: luce.intrinsics.IntrinsicId.RtBindBorrow }) { return false }
         // The root of a formal whose argument lends its slot is that slot's one loan (`flow_loans`).
         let lent = flow_slot_arg(loans, op, input.to_u64()) is Option.Some
         if lent && formal.len() == 0 { return false }
         let steps = flow_slot_steps(lent, formal)
         if flow_arg_path(ctx.g, ctx.d, args[input.to_u64()]) is .Some(base) {
             if flow_extend(ctx.d, base, steps) is .Some(path) {
-                let oi = blood.Ordinal.index(op)
+                let oi = luce.Ordinal.index(op)
                 let is_capture = oi < ctx.oracle.call_captures.len() && input.to_u64() < ctx.oracle.call_captures[oi].len()
                 let arg_ty = sg_arg_ty(ctx.g, args[input.to_u64()])
                 // When `!lent`, a root `view` parameter whose type materializes its own frame cell
                 // (`flow_param_frame_slot`, e.g. `view Bx` -> `%vcell_p`) cannot expose the caller's slot.
-                let callee_own_slot = !is_capture && binder == blood.Binder.View && formal.len() == 0
+                let callee_own_slot = !is_capture && binder == luce.Binder.View && formal.len() == 0
                     && flow_param_frame_slot(ctx.g, ctx.d, arg_ty, 0, .SlotAddress)
-                let is_slot = !(ctx.g.ops.rows[oi] is blood.cfg.Op.Intrinsic)
-                    && source is blood.OriginSource.Storage
+                let is_slot = !(ctx.g.ops.rows[oi] is luce.cfg.Op.Intrinsic)
+                    && source is luce.OriginSource.Storage
                     && handle_is_ref(path_handle(ctx.d, path))
                     && !callee_own_slot
                     && flow_targets_hold_ref_to(ctx.g, ctx.env, ctx.d, targets, target_steps, arg_ty, steps)
                 let src = if is_slot { flow_slot_source(ctx.g, ctx.d, ctx.m, path) } else { flow_source(ctx.g, ctx.d, ctx.m, path) }
                 let seed_kind = flow_seed_kind(ctx.g, ctx.d, op, binder, steps, path, kind, is_slot)
-                let lid = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [path], seed_kind, op, blood.cfg.Point.BeforeOp { op }, move src, LoanRole.Result)
-                if is_slot { loans.metas[blood.Ordinal.index(lid)].slot_addr = true }
+                let lid = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [path], seed_kind, op, luce.cfg.Point.BeforeOp { op }, move src, LoanRole.Result)
+                if is_slot { loans.metas[luce.Ordinal.index(lid)].slot_addr = true }
                 return is_slot
             }
         }
@@ -222,12 +222,12 @@ priv fn flow_closure_owns_or_param(own: TypeOwn) -> bool {
     (own.has_closure && own.kind is CopyKind.Owner) || own.owns_non_text || own.owns_str || own.has_param || own.linear
 }
 @inline
-priv fn flow_read_closure_own(d: BodyDomains, ty: blood.TyId, own: TypeOwn) -> bool {
+priv fn flow_read_closure_own(d: BodyDomains, ty: luce.TyId, own: TypeOwn) -> bool {
     (body_has_closure(d) && type_has_closure(d, ty) && flow_closure_owns_or_param(own)) || is_closure_own_root(own)
 }
 @inline
-priv fn flow_bind_closure_keep(d: BodyDomains, ty: blood.TyId, own: TypeOwn, how: blood.cfg.Use) -> bool {
-    (body_has_closure(d) && type_has_closure(d, ty) && (how == blood.cfg.Use.Mut || flow_closure_owns_or_param(own))) || is_closure_own_root(own)
+priv fn flow_bind_closure_keep(d: BodyDomains, ty: luce.TyId, own: TypeOwn, how: luce.cfg.Use) -> bool {
+    (body_has_closure(d) && type_has_closure(d, ty) && (how == luce.cfg.Use.Mut || flow_closure_owns_or_param(own))) || is_closure_own_root(own)
 }
 /// Projects a closure-own read/bind place loan onto each descendant `view_slot` reachable strictly
 /// through non-closure `HandleKind.Storage` paths (stopping at `View`/`Mut`/`Slice`/`Callable`/
@@ -235,54 +235,54 @@ priv fn flow_bind_closure_keep(d: BodyDomains, ty: blood.TyId, own: TypeOwn, how
 /// its relative suffix from `into` (or flagged `lender_truncated` when `d.tree` ends early on a cut
 /// prefix), so nested `is_closure_own_root` slots keep enclosing loans without shifting suffixes in
 /// `flow_store_backing`, `check_resolved_paths`, or `flow_note_write`.
-priv fn flow_seed_storage_tree_loans(g: blood.cfg.Cfg, d: BodyDomains, m: ModeResult, mut loans: LoanTable, id: blood.cfg.OpId) {
-    let oi = blood.Ordinal.index(id)
+priv fn flow_seed_storage_tree_loans(g: luce.cfg.Cfg, d: BodyDomains, m: ModeResult, mut loans: LoanTable, id: luce.cfg.OpId) {
+    let oi = luce.Ordinal.index(id)
     let (root, site) = match g.ops.rows[oi] {
-        blood.cfg.Op.Read { dst, site, .. } => {
-            let ui = blood.Ordinal.index(site)
-            if g.uses.rows[ui].how == blood.cfg.Use.Copy || m.releases[ui] != blood.Release.Read { return }
-            let ty = g.temps.rows[blood.Ordinal.index(dst)]
-            if !flow_read_closure_own(d, ty, d.type_own[blood.Ordinal.index(ty)]) { return }
-            (blood.cfg.Root.Temp { temp: dst }, site)
+        luce.cfg.Op.Read { dst, site, .. } => {
+            let ui = luce.Ordinal.index(site)
+            if g.uses.rows[ui].how == luce.cfg.Use.Copy || m.releases[ui] != luce.Release.Read { return }
+            let ty = g.temps.rows[luce.Ordinal.index(dst)]
+            if !flow_read_closure_own(d, ty, d.type_own[luce.Ordinal.index(ty)]) { return }
+            (luce.cfg.Root.Temp { temp: dst }, site)
         }
-        blood.cfg.Op.Bind { local, site, .. } => {
+        luce.cfg.Op.Bind { local, site, .. } => {
             if mode_bind_moves(g, m.temp_mode, site) { return }
-            let ty = g.locals.rows[blood.Ordinal.index(local)].ty
-            if !flow_bind_closure_keep(d, ty, d.type_own[blood.Ordinal.index(ty)], g.uses.rows[blood.Ordinal.index(site)].how) { return }
-            (blood.cfg.Root.Local { local }, site)
+            let ty = g.locals.rows[luce.Ordinal.index(local)].ty
+            if !flow_bind_closure_keep(d, ty, d.type_own[luce.Ordinal.index(ty)], g.uses.rows[luce.Ordinal.index(site)].how) { return }
+            (luce.cfg.Root.Local { local }, site)
         }
         _ => return
     }
     let into = flow_root(d, root) ?? return
     if path_handle(d, into) != HandleKind.Storage || path_is_closure(d, into) || path_is_scope_frame(d, into) { return }
-    let base = loans.use_loan[blood.Ordinal.index(site)] ?? return
-    let base_meta = loans.metas[blood.Ordinal.index(base)]
+    let base = loans.use_loan[luce.Ordinal.index(site)] ?? return
+    let base_meta = loans.metas[luce.Ordinal.index(base)]
     if base_meta.lender_len == 0 { return }
     let src = loans.lender_pool[base_meta.lender_off.to_u64()]
     let holder = base_meta.holder
     let kind = base_meta.kind
-    let prefix = d.tree.paths[blood.Ordinal.index(into)].steps.len()
+    let prefix = d.tree.paths[luce.Ordinal.index(into)].steps.len()
     let work: Vec<OwnPathId> = [into]
     while work.len() > 0 {
         let at = work.pop() ?? break
-        for child in d.tree.child_lists[blood.Ordinal.index(at)] {
+        for child in d.tree.child_lists[luce.Ordinal.index(at)] {
             if path_handle(d, child) != HandleKind.Storage || path_is_closure(d, child) || path_is_scope_frame(d, child) { continue }
-            let ci = blood.Ordinal.index(child)
+            let ci = luce.Ordinal.index(child)
             if d.path_view_slot[ci] is Option.Some(slot) {
                 let steps = d.tree.paths[ci].steps
                 let lender = src
                 let truncated = false
                 for i in prefix..steps.len() {
-                    if steps[i] is blood.PathStep.Element && d.tree.paths[blood.Ordinal.index(lender)].has_element { continue }
+                    if steps[i] is luce.PathStep.Element && d.tree.paths[luce.Ordinal.index(lender)].has_element { continue }
                     match d.tree.children.lookup(OwnStepKey { up: lender, step: steps[i] }) {
                         Option.Some(value) => { lender = value }
                         Option.None => { truncated = true; break }
                     }
                 }
-                let lid = flow_mint(mut loans, holder, [lender], kind, id, blood.cfg.Point.AfterOp { op: id }, flow_source(g, d, m, lender), LoanRole.Use)
-                if truncated { loans.metas[blood.Ordinal.index(lid)].lender_truncated = true }
+                let lid = flow_mint(mut loans, holder, [lender], kind, id, luce.cfg.Point.AfterOp { op: id }, flow_source(g, d, m, lender), LoanRole.Use)
+                if truncated { loans.metas[luce.Ordinal.index(lid)].lender_truncated = true }
                 if loans.storage_tree_loans.len() == 0 {
-                    loans.storage_tree_loans = Vec.filled(g.ops.rows.len(), Vec.new<(ViewSlotId, blood.cfg.LoanId)>())
+                    loans.storage_tree_loans = Vec.filled(g.ops.rows.len(), Vec.new<(ViewSlotId, luce.cfg.LoanId)>())
                 }
                 loans.storage_tree_loans[oi].push((slot, lid))
             }
@@ -295,26 +295,26 @@ priv fn flow_seed_storage_tree_loans(g: blood.cfg.Cfg, d: BodyDomains, m: ModeRe
 /// marker would alias distinct closures and lend unrelated fields alongside them.
 /// A call can return a fresh environment with no origin row: give each returned closure
 /// its own identity, independent of the captured loans the summary may also forward.
-priv fn flow_seed_closure_slots(g: blood.cfg.Cfg, d: BodyDomains, m: ModeResult, mut loans: LoanTable, id: blood.cfg.OpId) {
-    let (root, read) = match g.ops.rows[blood.Ordinal.index(id)] {
-        blood.cfg.Op.Call { dst } => (blood.cfg.Root.Temp { temp: dst }, Option<blood.cfg.UseId>.None)
-        blood.cfg.Op.Read { dst, site } => (blood.cfg.Root.Temp { temp: dst }, Option.Some(site))
-        blood.cfg.Op.Bind { local, site } if !mode_bind_moves(g, m.temp_mode, site) => (blood.cfg.Root.Local { local }, Option.Some(site))
+priv fn flow_seed_closure_slots(g: luce.cfg.Cfg, d: BodyDomains, m: ModeResult, mut loans: LoanTable, id: luce.cfg.OpId) {
+    let (root, read) = match g.ops.rows[luce.Ordinal.index(id)] {
+        luce.cfg.Op.Call { dst } => (luce.cfg.Root.Temp { temp: dst }, Option<luce.cfg.UseId>.None)
+        luce.cfg.Op.Read { dst, site } => (luce.cfg.Root.Temp { temp: dst }, Option.Some(site))
+        luce.cfg.Op.Bind { local, site } if !mode_bind_moves(g, m.temp_mode, site) => (luce.cfg.Root.Local { local }, Option.Some(site))
         _ => return
     }
     let into = flow_root(d, root) ?? return
     if !path_has_closure(d, into) { return }
-    let marker: Option<blood.cfg.LoanId> = if read is .Some(site) {
-        let ui = blood.Ordinal.index(site)
+    let marker: Option<luce.cfg.LoanId> = if read is .Some(site) {
+        let ui = luce.Ordinal.index(site)
         if m.rpo.use_consumer[ui] != id { return }
         let lid = loans.use_loan[ui] ?? return
-        if !check_place_marker(g, loans.metas[blood.Ordinal.index(lid)]) { return }
+        if !check_place_marker(g, loans.metas[luce.Ordinal.index(lid)]) { return }
         .Some(lid)
     } else { .None }
     let work: Vec<OwnPathId> = [into]
     while work.len() > 0 {
         let path = work.pop() ?? break
-        let pi = blood.Ordinal.index(path)
+        let pi = luce.Ordinal.index(path)
         for child in d.tree.child_lists[pi] { if path_has_closure(d, child) { work.push(child) } }
         if !path_is_closure(d, path) && !d.catch_all_roots.contains(path) { continue }
         let slot = d.path_view_slot[pi] ?? continue
@@ -322,46 +322,46 @@ priv fn flow_seed_closure_slots(g: blood.cfg.Cfg, d: BodyDomains, m: ModeResult,
             if path == into {
                 // A non-bits, owning, linear, or generic aggregate also lends its own storage at the root.
                 let ty = flow_root_ty(g, root) ?? continue
-                if flow_closure_owns_or_param(d.type_own[blood.Ordinal.index(ty)]) { continue }
+                if flow_closure_owns_or_param(d.type_own[luce.Ordinal.index(ty)]) { continue }
                 base
             } else {
-                let holder = loans.metas[blood.Ordinal.index(base)].holder
-                let src = loans.lender_pool[loans.metas[blood.Ordinal.index(base)].lender_off.to_u64()]
+                let holder = loans.metas[luce.Ordinal.index(base)].holder
+                let src = loans.lender_pool[loans.metas[luce.Ordinal.index(base)].lender_off.to_u64()]
                 let lender = flow_extend_catch(d, src, d.tree.paths[pi].steps, 0)
-                flow_mint(mut loans, holder, [lender], blood.LoanKind.View, id, blood.cfg.Point.AfterOp { op: id }, flow_source(g, d, m, lender), LoanRole.Use)
+                flow_mint(mut loans, holder, [lender], luce.LoanKind.View, id, luce.cfg.Point.AfterOp { op: id }, flow_source(g, d, m, lender), LoanRole.Use)
             }
         } else {
-            flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [], blood.LoanKind.Mut, id, blood.cfg.Point.AfterOp { op: id }, LoanSource.Static, LoanRole.Use)
+            flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [], luce.LoanKind.Mut, id, luce.cfg.Point.AfterOp { op: id }, LoanSource.Static, LoanRole.Use)
         }
-        loans.metas[blood.Ordinal.index(lid)].closure_slot = .Some(slot)
+        loans.metas[luce.Ordinal.index(lid)].closure_slot = .Some(slot)
     }
 }
 
 /// Read-only inputs shared across the loan-seeding helpers of `flow_loans`.
 @derive(Copy)
 priv struct FlowLoanCtx {
-    priv g: view blood.cfg.Cfg
-    priv env: view blood.Sigs
+    priv g: view luce.cfg.Cfg
+    priv env: view luce.Sigs
     priv d: view BodyDomains
     priv m: view ModeResult
     priv oracle: view CalleeOracle
 }
 
 /// Seeds entry-parameter loans (`LoanRole.Entry`) and read-only open-position static bounds.
-priv fn flow_seed_entry_loans(ctx: FlowLoanCtx, zero: blood.cfg.OpId, mut loans: LoanTable) {
+priv fn flow_seed_entry_loans(ctx: FlowLoanCtx, zero: luce.cfg.OpId, mut loans: LoanTable) {
     let param_count = ctx.g.header.param_count.to_u64()
     for path in ctx.d.view_slots {
-        let ix = blood.Ordinal.index(path)
-        let blood.cfg.Root.Local { local } = ctx.d.tree.paths[ix].root else { continue }
-        let i = blood.Ordinal.index(local)
+        let ix = luce.Ordinal.index(path)
+        let luce.cfg.Root.Local { local } = ctx.d.tree.paths[ix].root else { continue }
+        let i = luce.Ordinal.index(local)
         if i >= param_count { continue }
         let handle = path_handle(ctx.d, path)
         let binder = ctx.g.locals.rows[i].binder
         let has_steps = ctx.d.tree.paths[ix].steps.len() > 0
         // A moved value owns its storage and lends nothing, unless it may carry a borrow.
-        if binder == blood.Binder.Move && handle == HandleKind.Storage && !has_steps && !flow_may_borrow(ctx.d, ctx.g.locals.rows[i].ty) { continue }
+        if binder == luce.Binder.Move && handle == HandleKind.Storage && !has_steps && !flow_may_borrow(ctx.d, ctx.g.locals.rows[i].ty) { continue }
         // A `mut` handle reached through a viewed parameter or a `view` lends nothing writable.
-        let viewed = (binder == blood.Binder.View && has_steps) || flow_behind_view(ctx.d, path)
+        let viewed = (binder == luce.Binder.View && has_steps) || flow_behind_view(ctx.d, path)
         // Every writable non-`view`, non-callable handle path inside a `move` parameter (including
         // nested aggregate fields, paths behind handles, collapsed container slots, and cut
         // slots/roots) is the callee's to write: mint it `Mut` so `flow_opaque_loan` tracks
@@ -371,27 +371,27 @@ priv fn flow_seed_entry_loans(ctx: FlowLoanCtx, zero: blood.cfg.OpId, mut loans:
         // `flow_opaque_loan` keeps disjoint top-level fields of recursive structs independent.
         let moved_mut = binder == .Move && handle != .View && handle != .Callable
             && (flow_entry_opaque_path(ctx.d, path) || ctx.d.unslotted_cut_roots.contains(path))
-        let kind = if !viewed && (handle == .Mut || moved_mut || (handle != .View && binder == .Mut)) { blood.LoanKind.Mut } else { blood.LoanKind.View }
+        let kind = if !viewed && (handle == .Mut || moved_mut || (handle != .View && binder == .Mut)) { luce.LoanKind.Mut } else { luce.LoanKind.View }
         // An open position inside a `mut` parameter (`v.items[]` of a `mut v: Vec<V>`) lends
         // what it holds, as a read parameter's does (`own_entry_held`): a shared loan on no
         // place of this frame (`flow_held_entry_slot`). A clone of the element keeps the views
         // it held and nothing of `v`, which stays free to write (`v.push(v.items[0].clone())`);
         // a borrow of `v`'s storage is a use loan of its own.
-        if binder == blood.Binder.Mut && has_steps && handle == HandleKind.Storage && !flow_behind_handle(ctx.d, path) {
-            let held = LoanSource.External { origin: blood.OriginSource.Held { input: i.to_u32(), steps: ctx.d.tree.paths[ix].steps.clone() } }
-            let loan = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [], blood.LoanKind.View, zero, blood.cfg.Point.BlockEntry { block: ctx.g.entry }, move held, LoanRole.Entry)
+        if binder == luce.Binder.Mut && has_steps && handle == HandleKind.Storage && !flow_behind_handle(ctx.d, path) {
+            let held = LoanSource.External { origin: luce.OriginSource.Held { input: i.to_u32(), steps: ctx.d.tree.paths[ix].steps.clone() } }
+            let loan = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [], luce.LoanKind.View, zero, luce.cfg.Point.BlockEntry { block: ctx.g.entry }, move held, LoanRole.Entry)
             if loans.entry_param_loans[i] is Option.None { loans.entry_param_loans[i] = Option.Some { value: loan } }
             continue
         }
-        let source = LoanSource.External { origin: blood.OriginSource.Storage { input: i.to_u32(), steps: ctx.d.tree.paths[ix].steps.clone() } }
-        let loan = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [path], kind, zero, blood.cfg.Point.BlockEntry { block: ctx.g.entry }, move source, LoanRole.Entry)
+        let source = LoanSource.External { origin: luce.OriginSource.Storage { input: i.to_u32(), steps: ctx.d.tree.paths[ix].steps.clone() } }
+        let loan = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [path], kind, zero, luce.cfg.Point.BlockEntry { block: ctx.g.entry }, move source, LoanRole.Entry)
         if loans.entry_param_loans[i] is Option.None { loans.entry_param_loans[i] = Option.Some { value: loan } }
         // A read-only open position (`flow_read_only_open`: `x: T`, `b.v`, `a[0]` of `a: [T; 1]`,
         // `v.v` behind a `view`) is, on a `T = [u64]` instance, the caller's slice itself: a
         // copy or `.clone()` of it carries this read-only bound wherever it is copied out from,
         // so its elements stay unwritten (`check_generic_writable`).
         if flow_read_only_open(ctx.g, ctx.env, ctx.d, path, binder) {
-            let _ = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [path], blood.LoanKind.View, zero, blood.cfg.Point.BlockEntry { block: ctx.g.entry }, LoanSource.Static, LoanRole.Entry)
+            let _ = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [path], luce.LoanKind.View, zero, luce.cfg.Point.BlockEntry { block: ctx.g.entry }, LoanSource.Static, LoanRole.Entry)
         }
     }
 }
@@ -402,19 +402,19 @@ priv fn flow_seed_use_loans(ctx: FlowLoanCtx, holders: FlowHolders, mut loans: L
         let u = ctx.g.uses.rows[ui]
         let p = ctx.g.place_view(u.place)
         let rel = ctx.m.releases[ui]
-        if rel == blood.Release.Read || u.how == blood.cfg.Use.Mut || (rel == blood.Release.Take && p.indexes()) {
+        if rel == luce.Release.Read || u.how == luce.cfg.Use.Mut || (rel == luce.Release.Take && p.indexes()) {
             let path = flow_path(ctx.g, ctx.d, u.place)
-            let kind = if u.how == blood.cfg.Use.Mut || rel == blood.Release.Take { blood.LoanKind.Mut } else { blood.LoanKind.View }
-            let loan = flow_mint(mut loans, if rel == blood.Release.Take && p.indexes() { .Some(u.place) } else { holders.uses[ui] }, [path], kind, u.op, blood.cfg.Point.AfterOp { op: u.op }, flow_source(ctx.g, ctx.d, ctx.m, path), LoanRole.Use)
+            let kind = if u.how == luce.cfg.Use.Mut || rel == luce.Release.Take { luce.LoanKind.Mut } else { luce.LoanKind.View }
+            let loan = flow_mint(mut loans, if rel == luce.Release.Take && p.indexes() { .Some(u.place) } else { holders.uses[ui] }, [path], kind, u.op, luce.cfg.Point.AfterOp { op: u.op }, flow_source(ctx.g, ctx.d, ctx.m, path), LoanRole.Use)
             loans.use_loan[ui] = Option.Some(loan)
-            if rel == blood.Release.Read {
-                if ctx.g.ops.rows[blood.Ordinal.index(u.op)] is blood.cfg.Op.Read { dst } { loans.read_loan[blood.Ordinal.index(dst)] = Option.Some(loan) }
+            if rel == luce.Release.Read {
+                if ctx.g.ops.rows[luce.Ordinal.index(u.op)] is luce.cfg.Op.Read { dst } { loans.read_loan[luce.Ordinal.index(dst)] = Option.Some(loan) }
             }
-        } else if u.how == blood.cfg.Use.Move {
-            if ctx.g.ops.rows[blood.Ordinal.index(u.op)] is blood.cfg.Op.Closure {
+        } else if u.how == luce.cfg.Use.Move {
+            if ctx.g.ops.rows[luce.Ordinal.index(u.op)] is luce.cfg.Op.Closure {
                 // Preserve the closure temp's exclusive identity across `Op.Make`/`Op.Fill`/`Op.Read`
                 // without borrowing the moved-out variable's slot (`lender_len == 0`, `Static`).
-                let loan = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [], blood.LoanKind.Mut, u.op, blood.cfg.Point.AfterOp { op: u.op }, LoanSource.Static, LoanRole.Use)
+                let loan = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [], luce.LoanKind.Mut, u.op, luce.cfg.Point.AfterOp { op: u.op }, LoanSource.Static, LoanRole.Use)
                 loans.use_loan[ui] = Option.Some(loan)
             }
         }
@@ -423,9 +423,9 @@ priv fn flow_seed_use_loans(ctx: FlowLoanCtx, holders: FlowHolders, mut loans: L
 
 /// Seeds task-rewrap sources, direct intrinsic/static/scoped-cell result loans, and initial arena
 /// kinds for `op`. Returns whether `op` itself requires a reachable arena (`op_mints_arena`).
-priv fn flow_seed_op_direct_loans(ctx: FlowLoanCtx, defs: Vec<Option<blood.cfg.OpId>>, oi: u64, id: blood.cfg.OpId, op: blood.cfg.Op, mut loans: LoanTable, mut arena_kinds: Vec<blood.LoanKind>) -> bool {
-    if op is blood.cfg.Op.Make { dst, .. } {
-        if ctx.d.type_own[blood.Ordinal.index(ctx.g.temp_ty(dst))].is_task {
+priv fn flow_seed_op_direct_loans(ctx: FlowLoanCtx, defs: Vec<Option<luce.cfg.OpId>>, oi: u64, id: luce.cfg.OpId, op: luce.cfg.Op, mut loans: LoanTable, mut arena_kinds: Vec<luce.LoanKind>) -> bool {
+    if op is luce.cfg.Op.Make { dst, .. } {
+        if ctx.d.type_own[luce.Ordinal.index(ctx.g.temp_ty(dst))].is_task {
             if flow_task_rewrap_src(ctx.g, ctx.d, defs, oi) is Option.Some(src) {
                 if loans.task_rewrap_src.len() == 0 {
                     loans.task_rewrap_src = Vec.filled(ctx.g.ops.rows.len(), Option<OwnPathId>.None)
@@ -434,50 +434,50 @@ priv fn flow_seed_op_direct_loans(ctx: FlowLoanCtx, defs: Vec<Option<blood.cfg.O
             }
         }
     }
-    let arena_make = blood.cfg.op_mints_arena(ctx.g, op)
+    let arena_make = luce.cfg.op_mints_arena(ctx.g, op)
     // `rt_slice_mut_at`: the `[T]` a scope's owner stored behind a cell, lent `mut` to the worker
     // that reads it, non-escaping and mutually exclusive with other live scoped-cell mints.
-    if op is blood.cfg.Op.Intrinsic { row: blood.intrinsics.IntrinsicId.RtSliceMutAt, .. } {
-        let _ = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [], blood.LoanKind.Mut, id, blood.cfg.Point.AfterOp { op: id }, LoanSource.ScopedCell { op: id }, LoanRole.Result)
+    if op is luce.cfg.Op.Intrinsic { row: luce.intrinsics.IntrinsicId.RtSliceMutAt, .. } {
+        let _ = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [], luce.LoanKind.Mut, id, luce.cfg.Point.AfterOp { op: id }, LoanSource.ScopedCell { op: id }, LoanRole.Result)
     }
     let static_make = match op {
-        blood.cfg.Op.Pure { dst, scalar, .. } => (scalar is blood.cfg.Scalar.Const || scalar is blood.cfg.Scalar.Text) && ctx.d.type_own[blood.Ordinal.index(ctx.g.temp_ty(dst))].holds_ref
-        blood.cfg.Op.Make { dst, shape, parts, .. } => parts.len() == 0 && shape is blood.cfg.Shape.Array && ctx.g.types.nodes[blood.Ordinal.index(ctx.g.temp_ty(dst))] is blood.TyNode.Slice
+        luce.cfg.Op.Pure { dst, scalar, .. } => (scalar is luce.cfg.Scalar.Const || scalar is luce.cfg.Scalar.Text) && ctx.d.type_own[luce.Ordinal.index(ctx.g.temp_ty(dst))].holds_ref
+        luce.cfg.Op.Make { dst, shape, parts, .. } => parts.len() == 0 && shape is luce.cfg.Shape.Array && ctx.g.types.nodes[luce.Ordinal.index(ctx.g.temp_ty(dst))] is luce.TyNode.Slice
         _ => false
     }
     if static_make {
-        let _ = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [], blood.LoanKind.View, id, blood.cfg.Point.AfterOp { op: id }, LoanSource.Static, LoanRole.Result)
+        let _ = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [], luce.LoanKind.View, id, luce.cfg.Point.AfterOp { op: id }, LoanSource.Static, LoanRole.Result)
     }
-    if arena_make { arena_kinds.push(blood.LoanKind.Mut) }
-    if op is blood.cfg.Op.Call {
-        if flow_arena_call(ctx.g, ctx.env, ctx.d, op) { arena_kinds.push(blood.LoanKind.Mut) }
+    if arena_make { arena_kinds.push(luce.LoanKind.Mut) }
+    if op is luce.cfg.Op.Call {
+        if flow_arena_call(ctx.g, ctx.env, ctx.d, op) { arena_kinds.push(luce.LoanKind.Mut) }
     }
-    if op is blood.cfg.Op.Intrinsic { row, args } {
-        if row is blood.intrinsics.IntrinsicId.SliceSplitAtMut && args.len() > 0 {
+    if op is luce.cfg.Op.Intrinsic { row, args } {
+        if row is luce.intrinsics.IntrinsicId.SliceSplitAtMut && args.len() > 0 {
             if flow_arg_path(ctx.g, ctx.d, args[0]) is Option.Some(path) {
                 let source = match args[0] {
-                    blood.cfg.Arg.Temp { temp } => if ctx.m.temp_mode[blood.Ordinal.index(temp)] == ValMode.Static { LoanSource.Static } else { flow_source(ctx.g, ctx.d, ctx.m, path) }
-                    blood.cfg.Arg.Site => flow_source(ctx.g, ctx.d, ctx.m, path)
+                    luce.cfg.Arg.Temp { temp } => if ctx.m.temp_mode[luce.Ordinal.index(temp)] == ValMode.Static { LoanSource.Static } else { flow_source(ctx.g, ctx.d, ctx.m, path) }
+                    luce.cfg.Arg.Site => flow_source(ctx.g, ctx.d, ctx.m, path)
                 }
-                let _ = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [path], blood.LoanKind.Mut, id, blood.cfg.Point.AfterOp { op: id }, move source, LoanRole.Result)
-                let _ = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [], blood.LoanKind.Mut, id, blood.cfg.Point.AfterOp { op: id }, LoanSource.SplitHalf { op: id, side: 0u8 }, LoanRole.Result)
-                let _ = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [], blood.LoanKind.Mut, id, blood.cfg.Point.AfterOp { op: id }, LoanSource.SplitHalf { op: id, side: 1u8 }, LoanRole.Result)
+                let _ = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [path], luce.LoanKind.Mut, id, luce.cfg.Point.AfterOp { op: id }, move source, LoanRole.Result)
+                let _ = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [], luce.LoanKind.Mut, id, luce.cfg.Point.AfterOp { op: id }, LoanSource.SplitHalf { op: id, side: 0u8 }, LoanRole.Result)
+                let _ = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [], luce.LoanKind.Mut, id, luce.cfg.Point.AfterOp { op: id }, LoanSource.SplitHalf { op: id, side: 1u8 }, LoanRole.Result)
             }
         } else if args.len() > 0 && flow_borrowing_intrinsic(row) {
             if flow_arg_path(ctx.g, ctx.d, args[0]) is Option.Some(path) {
-                let kind = if row is blood.intrinsics.IntrinsicId.BufSliceMut || (row is blood.intrinsics.IntrinsicId.SliceSub && flow_cut_mut(ctx.g, loans, defs, args[0])) { blood.LoanKind.Mut } else { blood.LoanKind.View }
+                let kind = if row is luce.intrinsics.IntrinsicId.BufSliceMut || (row is luce.intrinsics.IntrinsicId.SliceSub && flow_cut_mut(ctx.g, loans, defs, args[0])) { luce.LoanKind.Mut } else { luce.LoanKind.View }
                 let source = match args[0] {
-                    blood.cfg.Arg.Temp { temp } => if ctx.m.temp_mode[blood.Ordinal.index(temp)] == ValMode.Static { LoanSource.Static } else { flow_source(ctx.g, ctx.d, ctx.m, path) }
-                    blood.cfg.Arg.Site => if row is blood.intrinsics.IntrinsicId.Lend { flow_slot_source(ctx.g, ctx.d, ctx.m, path) } else { flow_source(ctx.g, ctx.d, ctx.m, path) }
+                    luce.cfg.Arg.Temp { temp } => if ctx.m.temp_mode[luce.Ordinal.index(temp)] == ValMode.Static { LoanSource.Static } else { flow_source(ctx.g, ctx.d, ctx.m, path) }
+                    luce.cfg.Arg.Site => if row is luce.intrinsics.IntrinsicId.Lend { flow_slot_source(ctx.g, ctx.d, ctx.m, path) } else { flow_source(ctx.g, ctx.d, ctx.m, path) }
                 }
-                let _ = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [path], kind, id, blood.cfg.Point.AfterOp { op: id }, move source, LoanRole.Result)
+                let _ = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [path], kind, id, luce.cfg.Point.AfterOp { op: id }, move source, LoanRole.Result)
                 // A read-only reference bounds what is read through it (Law M1): the handles
                 // `path` holds are lent on behind it as they stand (`flow_lend_held`), a `mut`
                 // one too, so a lenderless static view is lent beside them over the whole result
                 // (`flow_step`'s op-minted loans). `let vh: view Holder = h; let s = vh.xs` then
                 // holds `h.xs`'s `mut` loan and this one, and `put(mut s[0..1])` is refused.
-                if kind == blood.LoanKind.View && flow_lends_held(ctx.d, path, row is blood.intrinsics.IntrinsicId.Lend) {
-                    let _ = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [], blood.LoanKind.View, id, blood.cfg.Point.AfterOp { op: id }, LoanSource.Static, LoanRole.Result)
+                if kind == luce.LoanKind.View && flow_lends_held(ctx.d, path, row is luce.intrinsics.IntrinsicId.Lend) {
+                    let _ = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [], luce.LoanKind.View, id, luce.cfg.Point.AfterOp { op: id }, LoanSource.Static, LoanRole.Result)
                 }
             }
         }
@@ -487,8 +487,8 @@ priv fn flow_seed_op_direct_loans(ctx: FlowLoanCtx, defs: Vec<Option<blood.cfg.O
 
 /// Seeds call `slot_args` loans and records borrow-free `mut` sink types for callable-formal
 /// calls. Returns whether `op` had at least one slot-lending argument.
-priv fn flow_seed_call_slot_args(ctx: FlowLoanCtx, oi: u64, id: blood.cfg.OpId, op: blood.cfg.Op, mut loans: LoanTable, mut type_borrow_checked: Vec<bool>) -> bool fails { blood.Unsupported } {
-    let blood.cfg.Op.Call { callee, args: raw, conventions, .. } = op else { return false }
+priv fn flow_seed_call_slot_args(ctx: FlowLoanCtx, oi: u64, id: luce.cfg.OpId, op: luce.cfg.Op, mut loans: LoanTable, mut type_borrow_checked: Vec<bool>) -> bool fails { luce.Unsupported } {
+    let luce.cfg.Op.Call { callee, args: raw, conventions, .. } = op else { return false }
     let args = oracle_call_args(ctx.oracle, oi, raw)
     let had_slot_arg = false
     for ai in 0..args.len() {
@@ -496,19 +496,19 @@ priv fn flow_seed_call_slot_args(ctx: FlowLoanCtx, oi: u64, id: blood.cfg.OpId, 
         if !lends { continue }
         let .Some(path) = flow_arg_path(ctx.g, ctx.d, args[ai]) else { continue }
         let source = match args[ai] {
-            blood.cfg.Arg.Site => flow_slot_source(ctx.g, ctx.d, ctx.m, path)
-            blood.cfg.Arg.Temp { temp } => LoanSource.FrameLocal { root: blood.cfg.Root.Temp { temp } }
+            luce.cfg.Arg.Site => flow_slot_source(ctx.g, ctx.d, ctx.m, path)
+            luce.cfg.Arg.Temp { temp } => LoanSource.FrameLocal { root: luce.cfg.Root.Temp { temp } }
         }
-        let loan = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [path], blood.LoanKind.View, id, blood.cfg.Point.BeforeOp { op: id }, move source, LoanRole.Result)
-        if loans.slot_args.len() == 0 { loans.slot_args = Vec.filled(ctx.g.ops.rows.len(), Vec.new<(u32, blood.cfg.LoanId)>()) }
+        let loan = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [path], luce.LoanKind.View, id, luce.cfg.Point.BeforeOp { op: id }, move source, LoanRole.Result)
+        if loans.slot_args.len() == 0 { loans.slot_args = Vec.filled(ctx.g.ops.rows.len(), Vec.new<(u32, luce.cfg.LoanId)>()) }
         loans.slot_args[oi].push((ai.to_u32(), loan))
         had_slot_arg = true
     }
     if ctx.g.evidence.len() == 0 { return had_slot_arg }
-    let blood.Callee.Local { local } = callee else { return had_slot_arg }
+    let luce.Callee.Local { local } = callee else { return had_slot_arg }
     if local >= ctx.g.header.param_count { return had_slot_arg }
     for ai in 0..args.len() {
-        if ai >= conventions.len() || conventions[ai] != blood.Binder.Mut { continue }
+        if ai >= conventions.len() || conventions[ai] != luce.Binder.Mut { continue }
         flow_note_borrow_free(ctx, sg_arg_ty(ctx.g, args[ai]), mut loans, mut type_borrow_checked)
     }
     had_slot_arg
@@ -518,11 +518,11 @@ priv fn flow_seed_call_slot_args(ctx: FlowLoanCtx, oi: u64, id: blood.cfg.OpId, 
 /// `ctx.g.evidence` may carry a body-own `std.Storable` bound.
 priv fn flow_note_borrow_free(
     ctx: FlowLoanCtx,
-    ty: blood.TyId,
+    ty: luce.TyId,
     mut loans: LoanTable,
     mut type_borrow_checked: Vec<bool>,
 ) {
-    let ti = blood.Ordinal.index(ty)
+    let ti = luce.Ordinal.index(ty)
     if ti >= ctx.d.type_own.len() { return }
     let own = ctx.d.type_own[ti]
     if own.holds_ref || own.kind_refused is .Some || !own.has_param { return }
@@ -543,17 +543,17 @@ priv fn flow_note_borrow_free(
 /// stripping entry storage loans on `std.Storable`-bounded generics while preserving open ones.
 priv fn flow_note_take_borrow_free(
     ctx: FlowLoanCtx,
-    dst: blood.cfg.TempId,
-    site: blood.cfg.UseId,
+    dst: luce.cfg.TempId,
+    site: luce.cfg.UseId,
     mut loans: LoanTable,
     mut type_borrow_checked: Vec<bool>,
 ) {
-    let ui = blood.Ordinal.index(site)
-    let dti = blood.Ordinal.index(dst)
+    let ui = luce.Ordinal.index(site)
+    let dti = luce.Ordinal.index(dst)
     if ui >= ctx.g.uses.rows.len() || ui >= ctx.m.releases.len() { return }
     if dti >= ctx.m.temp_mode.len() { return }
     if ctx.m.releases[ui] != .Take || ctx.m.temp_mode[dti] == .Lent { return }
-    let pi = blood.Ordinal.index(ctx.g.uses.rows[ui].place)
+    let pi = luce.Ordinal.index(ctx.g.uses.rows[ui].place)
     if pi < ctx.g.places.rows.len() {
         flow_note_borrow_free(ctx, ctx.g.places.rows[pi].ty, mut loans, mut type_borrow_checked)
     }
@@ -563,9 +563,9 @@ priv fn flow_note_take_borrow_free(
 }
 
 /// Whether `g.evidence` carries at least one body-own `std.Storable` parameter grant.
-priv fn flow_has_storable_grant(g: blood.cfg.Cfg, env: blood.Sigs) -> bool {
+priv fn flow_has_storable_grant(g: luce.cfg.Cfg, env: luce.Sigs) -> bool {
     for e in g.evidence {
-        if blood.storable_param_grant(g.types, env, e) is .Some { return true }
+        if luce.storable_param_grant(g.types, env, e) is .Some { return true }
     }
     false
 }
@@ -574,7 +574,7 @@ priv fn flow_has_storable_grant(g: blood.cfg.Cfg, env: blood.Sigs) -> bool {
 /// value, so a borrow-free target (`flow_ty_holds_none_held` or `flow_slice_elem_row_plain`) can
 /// drop it. Shared by `flow_note_summary_borrow_free` and `flow_call`.
 @inline
-priv fn flow_plain_drops_source(source: blood.OriginSource) -> bool {
+priv fn flow_plain_drops_source(source: luce.OriginSource) -> bool {
     source is .Held | .CopiedReadOnly
 }
 
@@ -584,9 +584,9 @@ priv fn flow_plain_drops_source(source: blood.OriginSource) -> bool {
 priv fn flow_note_summary_borrow_free(
     ctx: FlowLoanCtx,
     oi: u64,
-    dst: blood.cfg.TempId,
-    raw_args: Vec<blood.cfg.Arg>,
-    sig: blood.FactsSig,
+    dst: luce.cfg.TempId,
+    raw_args: Vec<luce.cfg.Arg>,
+    sig: luce.FactsSig,
     mut loans: LoanTable,
     mut type_borrow_checked: Vec<bool>,
 ) {
@@ -598,7 +598,7 @@ priv fn flow_note_summary_borrow_free(
             if hit { break true }
         } else { false }
         if filterable {
-            let dti = blood.Ordinal.index(dst)
+            let dti = luce.Ordinal.index(dst)
             if dti < ctx.g.temps.rows.len() {
                 flow_note_borrow_free(
                     ctx,
@@ -631,39 +631,39 @@ priv fn flow_note_summary_borrow_free(
 
 /// Seeds `result_origins` and `escapes` loans (plus `slot_row_exact`, `slot_sources`, and
 /// `esc_trunc_rows`) from `sig` for `op`. Returns whether any row names a `ScopedService` source.
-priv fn flow_seed_op_summary_loans(ctx: FlowLoanCtx, defs: Vec<Option<blood.cfg.OpId>>, oi: u64, id: blood.cfg.OpId, op: blood.cfg.Op, sig: blood.FactsSig, had_slot_arg: bool, mut loans: LoanTable, mut arena_kinds: Vec<blood.LoanKind>) -> bool {
-    if op is blood.cfg.Op.Intrinsic { row: blood.intrinsics.IntrinsicId.SliceSplitAtMut, .. } { return false }
+priv fn flow_seed_op_summary_loans(ctx: FlowLoanCtx, defs: Vec<Option<luce.cfg.OpId>>, oi: u64, id: luce.cfg.OpId, op: luce.cfg.Op, sig: luce.FactsSig, had_slot_arg: bool, mut loans: LoanTable, mut arena_kinds: Vec<luce.LoanKind>) -> bool {
+    if op is luce.cfg.Op.Intrinsic { row: luce.intrinsics.IntrinsicId.SliceSplitAtMut, .. } { return false }
     if sig.escapes.any({ r => r.transfer is .CopyHeld || r.sources.contains(.CopiedReadOnly) })
         || sig.result_origins.any({ rows => rows.any({ r => r.sources.contains(.CopiedReadOnly) }) }) {
-        let _ = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [], blood.LoanKind.View, id, blood.cfg.Point.AfterOp { op: id }, LoanSource.Static, LoanRole.Copy)
+        let _ = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [], luce.LoanKind.View, id, luce.cfg.Point.AfterOp { op: id }, LoanSource.Static, LoanRole.Copy)
     }
     if op is .Call { dst, callee: .Slot { .. }, .. } && ctx.g.type_node(ctx.g.temp_ty(dst)) is .Some(.Slice { .. })
         && flow_slice_elem_can_hold(ctx.d, ctx.g, ctx.g.temp_ty(dst))
-        && sg_direct_slice(sig) is .Some((_, ri, _)) && sig.result_origins[0][ri].kind is blood.LoanKind.View {
+        && sg_direct_slice(sig) is .Some((_, ri, _)) && sig.result_origins[0][ri].kind is luce.LoanKind.View {
         // Match BufSlice's read-only authority on the handles behind the returned slice.
-        let _ = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [], blood.LoanKind.View, id, blood.cfg.Point.AfterOp { op: id }, LoanSource.Static, LoanRole.Result)
+        let _ = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [], luce.LoanKind.View, id, luce.cfg.Point.AfterOp { op: id }, LoanSource.Static, LoanRole.Result)
     }
     if had_slot_arg && sig.result_origins.len() > 0 {
-        if op is blood.cfg.Op.Call { callee, .. } {
+        if op is luce.cfg.Op.Call { callee, .. } {
             if loans.slot_row_exact.len() == 0 { loans.slot_row_exact = Vec.filled(ctx.g.ops.rows.len(), Vec.new<bool>()) }
             loans.slot_row_exact[oi] = flow_slot_exact_rows(ctx.g, ctx.env, ctx.d, callee, sig.result_origins[0])
         }
     }
     let args = oracle_op_args(ctx.g, ctx.oracle, oi)
     let cut_mut = match op {
-        blood.cfg.Op.Intrinsic { row: blood.intrinsics.IntrinsicId.SliceSub, args: cut } => cut.len() > 0 && flow_cut_mut(ctx.g, loans, defs, cut[0])
+        luce.cfg.Op.Intrinsic { row: luce.intrinsics.IntrinsicId.SliceSub, args: cut } => cut.len() > 0 && flow_cut_mut(ctx.g, loans, defs, cut[0])
         _ => false
     }
-    let dst_targets: Vec<blood.TyId> = match op.defined_temp() { Option.Some(t) => [ctx.g.temp_ty(t)], Option.None => [] }
-    let err_targets: Vec<blood.TyId> = if sig.result_origins.len() > 1 { flow_call_error_tys(ctx.g, ctx.m, id) } else { [] }
+    let dst_targets: Vec<luce.TyId> = match op.defined_temp() { Option.Some(t) => [ctx.g.temp_ty(t)], Option.None => [] }
+    let err_targets: Vec<luce.TyId> = if sig.result_origins.len() > 1 { flow_call_error_tys(ctx.g, ctx.m, id) } else { [] }
     let arena_required = false
     for ei in 0..sig.result_origins.len() {
         for ri in 0..sig.result_origins[ei].len() {
             let row = sig.result_origins[ei][ri]
-            let kind = if cut_mut { blood.LoanKind.Mut } else { row.kind }
+            let kind = if cut_mut { luce.LoanKind.Mut } else { row.kind }
             for sri in 0..row.sources.len() {
                 let src = row.sources[sri]
-                if src is blood.OriginSource.ScopedService {
+                if src is luce.OriginSource.ScopedService {
                     arena_required = true; arena_kinds.push(kind)
                 } else {
                     let is_slot = if ei == 0 {
@@ -683,9 +683,9 @@ priv fn flow_seed_op_summary_loans(ctx: FlowLoanCtx, defs: Vec<Option<blood.cfg.
         let row = sig.escapes[ri]
         let mark = false
         if row.into_steps.len() > 0 {
-            if row.into_steps[row.into_steps.len() - 1] is blood.PathStep.Deref {
+            if row.into_steps[row.into_steps.len() - 1] is luce.PathStep.Deref {
                 let from_formal = match op {
-                    blood.cfg.Op.Call { callee, .. } => {
+                    luce.cfg.Op.Call { callee, .. } => {
                         let cap_len = if oi < ctx.oracle.call_captures.len() { ctx.oracle.call_captures[oi].len() } else { 0u64 }
                         if row.into_param.to_u64() >= cap_len {
                             sg_callee_steps_trunc_deref(ctx.g, ctx.env, callee, row.into_param.to_u64() - cap_len, row.into_steps, MAX_TYPE_DEPTH.to_u64())
@@ -712,10 +712,10 @@ priv fn flow_seed_op_summary_loans(ctx: FlowLoanCtx, defs: Vec<Option<blood.cfg.
             }
         }
         let seed_steps = if mark { [row.into_steps[k] for k in 0..(row.into_steps.len() - 1)] } else { row.into_steps.clone() }
-        let targets: Vec<blood.TyId> = if row.into_param.to_u64() < args.len() { [sg_arg_ty(ctx.g, args[row.into_param.to_u64()])] } else { [] }
+        let targets: Vec<luce.TyId> = if row.into_param.to_u64() < args.len() { [sg_arg_ty(ctx.g, args[row.into_param.to_u64()])] } else { [] }
         for sri in 0..row.sources.len() {
             let src = row.sources[sri]
-            if src is blood.OriginSource.ScopedService {
+            if src is luce.OriginSource.ScopedService {
                 arena_required = true; arena_kinds.push(row.kind)
             } else if flow_seed_source(ctx, mut loans, id, args, src, row.kind, targets, seed_steps, row.transfer) {
                 if loans.slot_sources.len() == 0 { loans.slot_sources = Vec.filled(ctx.g.ops.rows.len(), Vec.new<SlotSeedKey>()) }
@@ -728,35 +728,35 @@ priv fn flow_seed_op_summary_loans(ctx: FlowLoanCtx, defs: Vec<Option<blood.cfg.
 
 /// Seeds `frame_aliases` and `frame_call_loans` for bodies with scope-frame slots.
 priv fn flow_seed_frame_loans(ctx: FlowLoanCtx, mut loans: LoanTable) {
-    let frame_aliases = Vec.filled(ctx.g.ops.rows.len(), Vec.new<(ViewSlotId, blood.cfg.LoanId)>())
-    let frame_call_loans = Vec.filled(ctx.g.ops.rows.len(), Vec.new<(u32, blood.cfg.LoanId)>())
+    let frame_aliases = Vec.filled(ctx.g.ops.rows.len(), Vec.new<(ViewSlotId, luce.cfg.LoanId)>())
+    let frame_call_loans = Vec.filled(ctx.g.ops.rows.len(), Vec.new<(u32, luce.cfg.LoanId)>())
     for oi in 0..ctx.g.ops.rows.len() {
-        let id: blood.cfg.OpId = blood.Ordinal.of(oi)
+        let id: luce.cfg.OpId = luce.Ordinal.of(oi)
         match ctx.g.ops.rows[oi] {
-            blood.cfg.Op.Bind { local, site } => {
+            luce.cfg.Op.Bind { local, site } => {
                 if type_has_scope_frame(ctx.d, ctx.g.local_of(local).ty) && !mode_bind_moves(ctx.g, ctx.m.temp_mode, site) {
-                    if flow_root(ctx.d, blood.cfg.Root.Local { local }) is Option.Some(into) {
+                    if flow_root(ctx.d, luce.cfg.Root.Local { local }) is Option.Some(into) {
                         flow_seed_frame_aliases(ctx.g, ctx.d, ctx.m, mut loans, id, into, site, mut frame_aliases)
                     }
                 }
             }
-            blood.cfg.Op.Read { dst, site } => {
-                let ui = blood.Ordinal.index(site)
-                if type_has_scope_frame(ctx.d, ctx.g.temp_ty(dst)) && (ctx.m.releases[ui] != blood.Release.Take || ctx.g.place_view(ctx.g.use_site(site).place).indexes()) {
-                    if flow_root(ctx.d, blood.cfg.Root.Temp { temp: dst }) is Option.Some(into) {
+            luce.cfg.Op.Read { dst, site } => {
+                let ui = luce.Ordinal.index(site)
+                if type_has_scope_frame(ctx.d, ctx.g.temp_ty(dst)) && (ctx.m.releases[ui] != luce.Release.Take || ctx.g.place_view(ctx.g.use_site(site).place).indexes()) {
+                    if flow_root(ctx.d, luce.cfg.Root.Temp { temp: dst }) is Option.Some(into) {
                         flow_seed_frame_aliases(ctx.g, ctx.d, ctx.m, mut loans, id, into, site, mut frame_aliases)
                     }
                 }
             }
-            blood.cfg.Op.Call { dst, args } => {
-                let down = ctx.d.type_own[blood.Ordinal.index(ctx.g.temp_ty(dst))]
+            luce.cfg.Op.Call { dst, args } => {
+                let down = ctx.d.type_own[luce.Ordinal.index(ctx.g.temp_ty(dst))]
                 if down.is_cancel_token || down.is_task {
                     for ai in 0..args.len() {
-                        if args[ai] is blood.cfg.Arg.Temp { temp } {
-                            if loans.read_loan[blood.Ordinal.index(temp)] is Option.None {
+                        if args[ai] is luce.cfg.Arg.Temp { temp } {
+                            if loans.read_loan[luce.Ordinal.index(temp)] is Option.None {
                                 if flow_arg_is_scope_frame(ctx.g, ctx.d, args[ai]) {
-                                    if flow_root(ctx.d, blood.cfg.Root.Temp { temp }) is Option.Some(tpath) {
-                                        let lid = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [tpath], blood.LoanKind.View, id, blood.cfg.Point.AfterOp { op: id }, LoanSource.Reborrow { root: blood.cfg.Root.Temp { temp } }, LoanRole.Result)
+                                    if flow_root(ctx.d, luce.cfg.Root.Temp { temp }) is Option.Some(tpath) {
+                                        let lid = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [tpath], luce.LoanKind.View, id, luce.cfg.Point.AfterOp { op: id }, LoanSource.Reborrow { root: luce.cfg.Root.Temp { temp } }, LoanRole.Result)
                                         frame_call_loans[oi].push((ai.to_u32(), lid))
                                     }
                                 }
@@ -774,7 +774,7 @@ priv fn flow_seed_frame_loans(ctx: FlowLoanCtx, mut loans: LoanTable) {
 
 /// Whether a callee summary has no escape rows and no non-zero-exit (error) origin rows, so
 /// its `LoanRole.Result` loans can land only in exit 0's result `dst`.
-priv fn flow_sig_dst_only(sig: blood.FactsSig) -> bool {
+priv fn flow_sig_dst_only(sig: luce.FactsSig) -> bool {
     if sig.escapes.len() > 0 { return false }
     if sig.result_origins.len() <= 1 { return true }
     for e in 1..sig.result_origins.len() {
@@ -783,11 +783,11 @@ priv fn flow_sig_dst_only(sig: blood.FactsSig) -> bool {
     true
 }
 
-priv fn flow_loans(g: blood.cfg.Cfg, env: blood.Sigs, d: BodyDomains, m: ModeResult, oracle: CalleeOracle) -> LoanTable fails { blood.Unsupported } {
-    let loans = LoanTable { metas: [], lender_pool: [], parent_words: [], entry_param_loans: Vec.filled(g.header.param_count.to_u64(), Option<blood.cfg.LoanId>.None), use_loan: Vec.filled(g.uses.rows.len(), Option<blood.cfg.LoanId>.None), read_loan: Vec.filled(g.temps.rows.len(), Option<blood.cfg.LoanId>.None) }
+priv fn flow_loans(g: luce.cfg.Cfg, env: luce.Sigs, d: BodyDomains, m: ModeResult, oracle: CalleeOracle) -> LoanTable fails { luce.Unsupported } {
+    let loans = LoanTable { metas: [], lender_pool: [], parent_words: [], entry_param_loans: Vec.filled(g.header.param_count.to_u64(), Option<luce.cfg.LoanId>.None), use_loan: Vec.filled(g.uses.rows.len(), Option<luce.cfg.LoanId>.None), read_loan: Vec.filled(g.temps.rows.len(), Option<luce.cfg.LoanId>.None) }
     let ctx = FlowLoanCtx { g, env, d, m, oracle }
     let holders = flow_holders(g)
-    let zero: blood.cfg.OpId = blood.Ordinal.of(0)
+    let zero: luce.cfg.OpId = luce.Ordinal.of(0)
     let arena_slot = flow_arena_slot(env, g.header.needs)
     flow_seed_entry_loans(ctx, zero, mut loans)
     flow_seed_use_loans(ctx, holders, mut loans)
@@ -800,14 +800,14 @@ priv fn flow_loans(g: blood.cfg.Cfg, env: blood.Sigs, d: BodyDomains, m: ModeRes
     let has_storable = g.evidence.len() > 0 && flow_has_storable_grant(g, env)
     let type_borrow_checked: Vec<bool> = []
     for oi in 0..g.ops.rows.len() {
-        let id: blood.cfg.OpId = blood.Ordinal.of(oi)
+        let id: luce.cfg.OpId = luce.Ordinal.of(oi)
         let op = g.ops.rows[oi]
         if body_has_closure(d) { flow_seed_closure_slots(g, d, m, mut loans, id) }
         if has_cl_own { flow_seed_storage_tree_loans(g, d, m, mut loans, id) }
         // The loan kinds this op mints arena memory with, emptied into loans once the callee's
         // summary has been read below: an allocation is writable, and a `needs { Arena }` callee
         // says which of its results are (`ResultOrigin.kind`, Pain #146).
-        let arena_kinds: Vec<blood.LoanKind> = []
+        let arena_kinds: Vec<luce.LoanKind> = []
         // Whether the op certainly bumps the arena (`std.slice.new`, a slice literal, or a callee
         // whose summary names a `ScopedService` row): such an op must find an arena to bump, or
         // mint a loan no block of this frame owns. A call the oracle only *maybe* mints for
@@ -837,7 +837,7 @@ priv fn flow_loans(g: blood.cfg.Cfg, env: blood.Sigs, d: BodyDomains, m: ModeRes
                 arena_required = true
             }
             if op is .Call { dst, .. }
-                && g.types.nodes[blood.Ordinal.index(g.temp_ty(dst))] is .Str
+                && g.types.nodes[luce.Ordinal.index(g.temp_ty(dst))] is .Str
                 && flow_sig_dst_only(sig)
             {
                 if loans.call_str_dst_only.len() == 0 { loans.call_str_dst_only = Vec.filled(g.ops.rows.len(), false) }
@@ -851,33 +851,33 @@ priv fn flow_loans(g: blood.cfg.Cfg, env: blood.Sigs, d: BodyDomains, m: ModeRes
             let source: Option<LoanSource> = if m.op_arena_stack.len() > 0 && m.op_arena_stack[oi].len() > 0 {
                 let stack = m.op_arena_stack[oi]
                 Option.Some(LoanSource.Arena { block: stack[stack.len() - 1] })
-            } else if arena_slot is Option.Some(slot) { Option.Some(LoanSource.External { origin: blood.OriginSource.ScopedService { slot } }) }
+            } else if arena_slot is Option.Some(slot) { Option.Some(LoanSource.External { origin: luce.OriginSource.ScopedService { slot } }) }
             else { Option.None }
             if source is Option.Some(at) {
-                let seen: Vec<blood.LoanKind> = []
+                let seen: Vec<luce.LoanKind> = []
                 for kind in arena_kinds {
                     if seen.contains(kind) { continue }
                     seen.push(kind)
-                    let _ = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [], kind, id, blood.cfg.Point.AfterOp { op: id }, at.clone(), LoanRole.Result)
+                    let _ = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [], kind, id, luce.cfg.Point.AfterOp { op: id }, at.clone(), LoanRole.Result)
                 }
             } else if arena_required && loans.unscoped_arena is Option.None { loans.unscoped_arena = Option.Some { value: id } }
         }
     }
     for pi in 0..g.header.param_count.to_u64() {
-        if !d.type_own[blood.Ordinal.index(g.locals.rows[pi].ty)].has_str { continue }
-        let loan = flow_mint(mut loans, Option<blood.cfg.PlaceId>.None, [], blood.LoanKind.View, zero, blood.cfg.Point.BlockEntry { block: g.entry }, LoanSource.CopiedStrParam { param: pi.to_u32() }, LoanRole.Copy)
+        if !d.type_own[luce.Ordinal.index(g.locals.rows[pi].ty)].has_str { continue }
+        let loan = flow_mint(mut loans, Option<luce.cfg.PlaceId>.None, [], luce.LoanKind.View, zero, luce.cfg.Point.BlockEntry { block: g.entry }, LoanSource.CopiedStrParam { param: pi.to_u32() }, LoanRole.Copy)
         loans.copy_loans.push(loan)
     }
     if d.frame_slots.len() > 0 { flow_seed_frame_loans(ctx, mut loans) }
     for meta in mut loans.metas {
         if meta.role != LoanRole.Result { continue }
-        let dt = d.op_def_temp[blood.Ordinal.index(meta.site)]
+        let dt = d.op_def_temp[luce.Ordinal.index(meta.site)]
         if dt != std.u32.MAX { meta.holder = holders.temps[dt.to_u64()] }
     }
-    loans.op_loans = Vec.filled(g.ops.rows.len(), Vec.new<blood.cfg.LoanId>())
+    loans.op_loans = Vec.filled(g.ops.rows.len(), Vec.new<luce.cfg.LoanId>())
     for li in 0..loans.metas.len() {
         let meta = loans.metas[li]
-        if !(meta.starts is blood.cfg.Point.BlockEntry) { loans.op_loans[blood.Ordinal.index(meta.site)].push(blood.Ordinal.of(li)) }
+        if !(meta.starts is luce.cfg.Point.BlockEntry) { loans.op_loans[luce.Ordinal.index(meta.site)].push(luce.Ordinal.of(li)) }
     }
     loans.join_jobs = flow_join_jobs(g, d, m, oracle, loans)
     loans.parent_words = Vec.filled(loans.metas.len() * ((loans.metas.len() + 63) / 64), 0u64)

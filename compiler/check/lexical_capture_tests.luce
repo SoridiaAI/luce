@@ -2,7 +2,7 @@
 /// non-escaping `|T| -> R` closures (`BodyAmbient.Scoped`).
 /// Fixtures compile and run through the in-process K2 pipeline (`check_k2_link` / `check_k2_run`)
 /// so the newly built compiler is exercised even when this test file is compiled by the pinned seed.
-namespace blood.check;
+namespace luce.check;
 
 priv const LCT_STD_SYNC: str = """
 namespace std;
@@ -63,87 +63,87 @@ priv fn lct_test_tier_in(
     source: str,
     test_label: str,
     test_caps: u32,
-) -> blood.query.TestTier needs { std.sys.Fs, std.sys.Process } fails { blood.eval.Gap } {
-    let cuts = blood.store_v2.Cuts {}
+) -> luce.query.TestTier needs { std.sys.Fs, std.sys.Process } fails { luce.eval.Gap } {
+    let cuts = luce.store_v2.Cuts {}
     try {
         std.sys.Fs.make_dir_all("/cache")?
-        blood.store_v2.initialize("/store", blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH, mut cuts)?
+        luce.store_v2.initialize("/store", luce.query.IMAGE_WRITER, luce.query.IMAGE_BRANCH, mut cuts)?
     } catch {
-        _ => fail blood.eval.Gap { what: "lct store init" }
+        _ => fail luce.eval.Gap { what: "lct store init" }
     }
-    let owner = try { blood.store_v2.recover_tip("/store")? } catch {
-        _ => fail blood.eval.Gap { what: "lct store recover" }
+    let owner = try { luce.store_v2.recover_tip("/store")? } catch {
+        _ => fail luce.eval.Gap { what: "lct store recover" }
     }
-    let pkgs: Vec<blood.PkgMeta> = []
-    let names = Map.new<blood.PackageId, str>()
-    let ops: Vec<blood.ingest.DeltaOp> = []
+    let pkgs: Vec<luce.PkgMeta> = []
+    let names = Map.new<luce.PackageId, str>()
+    let ops: Vec<luce.ingest.DeltaOp> = []
     if std_files.len() != 0 {
-        let std_meta = blood.PkgMeta {
-            id: blood.PackageId.of_root("std"), trust: .Std, allow_ffi: false, is_root: true,
-            is_external: false, caps: blood.Cap.Unsafe.bit(), test_caps: blood.Cap.Unsafe.bit(),
+        let std_meta = luce.PkgMeta {
+            id: luce.PackageId.of_root("std"), trust: .Std, allow_ffi: false, is_root: true,
+            is_external: false, caps: luce.Cap.Unsafe.bit(), test_caps: luce.Cap.Unsafe.bit(),
             root: "std", entry: "",
         }
         names.insert(std_meta.id, "std")
         pkgs.push(std_meta)
         for (leaf, text) in std_files {
-            ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: "std/$leaf", batch: "std", text: text.clone() } })
+            ops.push(.Upsert { unit: luce.ingest.SourceUnit { path: "std/$leaf", batch: "std", text: text.clone() } })
         }
     }
-    let app_meta = blood.PkgMeta {
-        id: blood.PackageId.of_root("src"), trust: .User, allow_ffi: false, is_root: true,
+    let app_meta = luce.PkgMeta {
+        id: luce.PackageId.of_root("src"), trust: .User, allow_ffi: false, is_root: true,
         is_external: false, caps: test_caps, test_caps, root: "src", entry: "",
     }
     names.insert(app_meta.id, "app")
     pkgs.push(app_meta)
-    ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: "src/app.blood", batch: "app", text: source.clone() } })
-    let delta = blood.ingest.IngestDelta { pkgs: pkgs.clone(), ops }
-    let registry: Vec<blood.drive.V2Decl> = []
-    let sites = blood.drive.ImportSites {}
+    ops.push(.Upsert { unit: luce.ingest.SourceUnit { path: "src/app.luce", batch: "app", text: source.clone() } })
+    let delta = luce.ingest.IngestDelta { pkgs: pkgs.clone(), ops }
+    let registry: Vec<luce.drive.V2Decl> = []
+    let sites = luce.drive.ImportSites {}
     let edits = try {
-        blood.drive.import_query_edits(mut owner, blood.drive.QueryStd {}, delta, .WhenClean, [], 1, names.clone(), mut registry, mut sites)?
+        luce.drive.import_query_edits(mut owner, luce.drive.QueryStd {}, delta, .WhenClean, [], 1, names.clone(), mut registry, mut sites)?
     } catch {
-        _ => fail blood.eval.Gap { what: "lct import" }
+        _ => fail luce.eval.Gap { what: "lct import" }
     }
-    let _ = try { blood.query.ingest_k2(mut owner, move edits)? } catch {
-        _ => fail blood.eval.Gap { what: "lct ingest" }
+    let _ = try { luce.query.ingest_k2(mut owner, move edits)? } catch {
+        _ => fail luce.eval.Gap { what: "lct ingest" }
     }
     let catalog = try { owner.admit_catalog()? } catch {
-        _ => fail blood.eval.Gap { what: "lct catalog" }
+        _ => fail luce.eval.Gap { what: "lct catalog" }
     }
-    let found: Option<blood_core.DefId> = for entry in catalog {
+    let found: Option<luce_core.DefId> = for entry in catalog {
         if entry.name.label.contains(test_label) { break .Some(entry.id) }
     } else { .None }
-    let .Some(test_id) = found else { fail blood.eval.Gap { what: "lct missing test $test_label" } }
-    let prod = blood.query.member_product(test_id, .Test)
-    let target0 = blood.query.CloseTarget { triple: blood.drive_core.host_target_triple() }
-    let target = blood.drive.qv2_runtime(mut owner, registry, target0)
-    let req = blood.drive.evidence_request()
+    let .Some(test_id) = found else { fail luce.eval.Gap { what: "lct missing test $test_label" } }
+    let prod = luce.query.member_product(test_id, .Test)
+    let target0 = luce.query.CloseTarget { triple: luce.drive_core.host_target_triple() }
+    let target = luce.drive.qv2_runtime(mut owner, registry, target0)
+    let req = luce.drive.evidence_request()
     req.cache_dir = "/cache"
     req.scope = .Roots([prod])
     req.index = .Selection
     req.workers = 1
     req.mode = .Cold
     req.copy_answers = true
-    req.parameters.insert(blood.query.close_target_key(), blood_core.packed(target.clone()))
+    req.parameters.insert(luce.query.close_target_key(), luce_core.packed(target.clone()))
     for meta in pkgs {
         if names.get_cloned(meta.id) is .Some(pname) {
             if meta.trust is .Std && !req.durable.contains(pname) { req.durable.push(pname.clone()) }
-            req.parameters.insert(blood.query.pkg_meta_key(pname), blood_core.packed(meta))
+            req.parameters.insert(luce.query.pkg_meta_key(pname), luce_core.packed(meta))
         }
     }
-    let cs = try { blood.query.QuerySession.check(move owner, req)? } catch {
-        _ => fail blood.eval.Gap { what: "lct check" }
+    let cs = try { luce.query.QuerySession.check(move owner, req)? } catch {
+        _ => fail luce.eval.Gap { what: "lct check" }
     }
     defer cs.close()
-    if !cs.is_clean() { fail blood.eval.Gap { what: "lct not clean for $test_label" } }
+    if !cs.is_clean() { fail luce.eval.Gap { what: "lct not clean for $test_label" } }
     let link = try { cs.selected_link(prod)? } catch {
-        _ => fail blood.eval.Gap { what: "lct selected_link" }
+        _ => fail luce.eval.Gap { what: "lct selected_link" }
     }
-    if link.cones.len() == 0 { fail blood.eval.Gap { what: "lct no cones for $test_label" } }
+    if link.cones.len() == 0 { fail luce.eval.Gap { what: "lct no cones for $test_label" } }
     link.cones[0].tier
 }
 
-priv fn lct_test_tier(std_files: Vec<(str, str)>, source: str, test_label: str, test_caps: u32) -> blood.query.TestTier fails { blood.eval.Gap } {
+priv fn lct_test_tier(std_files: Vec<(str, str)>, source: str, test_label: str, test_caps: u32) -> luce.query.TestTier fails { luce.eval.Gap } {
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             lct_test_tier_in(std_files, source, test_label, test_caps)?
@@ -151,22 +151,22 @@ priv fn lct_test_tier(std_files: Vec<(str, str)>, source: str, test_label: str, 
     }
 }
 
-priv fn lct_check_item(src: str, target: u64) -> (blood.Draft, blood.Sig, blood.Checked, blood.Sigs) fails { blood.Rejected, blood.Unsupported } {
-    let tree = blood.parse(src)?
-    let names = blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: [] }
-    let env = blood.Sigs.empty()
+priv fn lct_check_item(src: str, target: u64) -> (luce.Draft, luce.Sig, luce.Checked, luce.Sigs) fails { luce.Rejected, luce.Unsupported } {
+    let tree = luce.parse(src)?
+    let names = luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: [] }
+    let env = luce.Sigs.empty()
     let ids: Vec<u32> = [i.to_u32() for i in 0..tree.items.len()]
-    let rows = blood.resolve.resolve_items_at(tree, ids, names, "src/app.blood")?
+    let rows = luce.resolve.resolve_items_at(tree, ids, names, "src/app.luce")?
     for i in 0..tree.items.len() {
         let d = rows[i].draft.def
         let slot: Vec<u32> = []
         let edges: Vec<Option<u32>> = []
         for sl in d.slots {
-            if sl.target == blood.zero_hash() {
+            if sl.target == luce.zero_hash() {
                 slot.push(std.u32.MAX)
                 edges.push(.None)
             } else {
-                let r = env.defs.index_of(sl.target) ?? fail missing(blood.Site.Whole, blood.Construct.Malformed)
+                let r = env.defs.index_of(sl.target) ?? fail missing(luce.Site.Whole, luce.Construct.Malformed)
                 slot.push(r.to_u32())
                 edges.push(.Some(r.to_u32()))
             }
@@ -178,11 +178,11 @@ priv fn lct_check_item(src: str, target: u64) -> (blood.Draft, blood.Sig, blood.
             let checked = check(rows[i].draft.clone(), full)?
             return (rows[i].draft.clone(), sig, checked, full)
         }
-        let h = blood.resolve.group_plain_hash(d, tree.items[i].span)?
-        let _ = blood.Sigs.push_instance(mut env, h, sig, edges)
+        let h = luce.resolve.group_plain_hash(d, tree.items[i].span)?
+        let _ = luce.Sigs.push_instance(mut env, h, sig, edges)
         env.names.push("app.${tree.items[i].name}")
     }
-    fail missing(blood.Site.Whole, blood.Construct.Malformed)
+    fail missing(luce.Site.Whole, luce.Construct.Malformed)
 }
 
 test "lexical capture: stateful layer with move param and Atomic field through non-inline HOF" {
@@ -208,7 +208,7 @@ pub fn entry() -> u64 {
     }
 }
 """
-    assert check_k2_run([("sync.blood", LCT_STD_SYNC)], src, "app.entry", 400000)? == 2532u64
+    assert check_k2_run([("sync.luce", LCT_STD_SYNC)], src, "app.entry", 400000)? == 2532u64
 }
 
 test "lexical capture: dual-callback sibling capture shares one stateful layer and preserves shadowing indices" {
@@ -247,7 +247,7 @@ pub fn entry() -> u64 {
 }
 """
     // first = 13, second = 17 + 17 = 34 -> pair = 1334; shadowed = 9 * 100 + 17 = 917; outer Tag = 1
-    assert check_k2_run([("sync.blood", LCT_STD_SYNC)], src, "app.entry", 400000)? == 113340917u64
+    assert check_k2_run([("sync.luce", LCT_STD_SYNC)], src, "app.entry", 400000)? == 113340917u64
 }
 
 test "lexical capture: bound needs forwarding instantiates cleanly across two layers" {
@@ -296,15 +296,15 @@ pub fn entry() -> u64 {
 
     // `unused_needs` must still flag `B` while keeping `A` clean.
     let (draft, sig, checked, env) = lct_check_item(src, 5u64)?
-    let subj = blood.lint.LintSubject {
+    let subj = luce.lint.LintSubject {
         def_name: "app.half",
         def: draft.def.clone(),
         sig: .Some(sig.clone()),
         checked: .Some(checked.clone()),
         env,
     }
-    let rep = blood.lint.LintReport.empty()
-    blood.lint.check_unused_needs(subj, sig, checked, mut rep)
+    let rep = luce.lint.LintReport.empty()
+    luce.lint.check_unused_needs(subj, sig, checked, mut rep)
     assert rep.findings.len() == 1
     assert rep.findings[0].message.contains("B") && !rep.findings[0].message.contains("A")
 
@@ -339,7 +339,7 @@ pub fn entry() -> u64 {
     provide { std.r#test.RecordAsserts } { check_cb(1u64) }
 }
 """
-    let m = check_k2_link([("asserts.blood", LCT_STD_ASSERTS)], src, "app.entry")?
+    let m = check_k2_link([("asserts.luce", LCT_STD_ASSERTS)], src, "app.entry")?
     let test_checks: u64 = 0u64
     let assert_traps: u64 = 0u64
     for fe in m.functions {
@@ -369,14 +369,14 @@ fn run_once(f: || -> u64) -> u64 { f() }
       let _ = provide { std.sys.Clock.Live } { run_once(|| -> u64 { std.sys.Clock.now() }) }
   }
 """
-    let std_files: Vec<(str, str)> = [("asserts.blood", LCT_STD_ASSERTS), ("clock.blood", LCT_STD_CLOCK)]
-    let caps = blood.Cap.Clock.bit()
+    let std_files: Vec<(str, str)> = [("asserts.luce", LCT_STD_ASSERTS), ("clock.luce", LCT_STD_CLOCK)]
+    let caps = luce.Cap.Clock.bit()
     let pure_tier = lct_test_tier(std_files, src, "pure_cb", caps)?
     let sandbox_tier = lct_test_tier(std_files, src, "sandboxed_cb", caps)?
     let host_tier = lct_test_tier(std_files, src, "host_cb", caps)?
-    assert pure_tier is blood.query.TestTier.Pure
-    assert sandbox_tier is blood.query.TestTier.Sandboxed
-    assert host_tier is blood.query.TestTier.HostEffectful
+    assert pure_tier is luce.query.TestTier.Pure
+    assert sandbox_tier is luce.query.TestTier.Sandboxed
+    assert host_tier is luce.query.TestTier.HostEffectful
 }
 
 test "lexical capture: 2-hop HOF forwarding carries stateful service capture" {
@@ -399,7 +399,7 @@ pub fn entry() -> u64 {
     }
 }
 """
-    assert check_k2_run([("sync.blood", LCT_STD_SYNC)], src, "app.entry", 400000)? == 12u64
+    assert check_k2_run([("sync.luce", LCT_STD_SYNC)], src, "app.entry", 400000)? == 12u64
 }
 
 test "lexical capture: reentrant layer op invoking a scoped closure" {
@@ -450,7 +450,7 @@ pub fn entry() -> u64 {
     provide { std.mem.Arena, LiveSvc } { helper() }
 }
 """
-    assert check_k2_run([("arena.blood", LCT_STD_ARENA), ("rt.blood", LCT_STD_STR_RT)], src, "app.entry", 400000)? == 42u64
+    assert check_k2_run([("arena.luce", LCT_STD_ARENA), ("rt.luce", LCT_STD_STR_RT)], src, "app.entry", 400000)? == 42u64
 }
 
 test "lexical capture: callee-side provide does not shadow caller's captured layer" {
@@ -510,7 +510,7 @@ pub fn entry() -> u64 {
     }
 }
 """
-    assert check_k2_run([("sync.blood", LCT_STD_SYNC)], src, "app.entry", 400000)? == 12103717u64
+    assert check_k2_run([("sync.luce", LCT_STD_SYNC)], src, "app.entry", 400000)? == 12103717u64
 }
 
 priv const LCT_STD_TASKS: str = """
@@ -538,19 +538,19 @@ pub fn par_run(f: || -> ()) needs { Tasks } {
 }
 """
 
-priv fn lct_k2_worker_rejected(std_files: Vec<(str, str)>, source: str, entry: str) -> bool fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap } {
+priv fn lct_k2_worker_rejected(std_files: Vec<(str, str)>, source: str, entry: str) -> bool fails { luce.drive.CloseFault, NotFound, luce.Unsupported, luce.Rejected, luce.eval.Gap } {
     try {
         let _ = check_k2_link(std_files, source, entry)?
         false
     } catch {
-        blood.drive.CloseFault.Check { fault } =>
-            fault.why is blood.drive.Why.Rejected { diags } && diags.len() != 0 && diags[0].code is blood.Code.WorkerViolation
+        luce.drive.CloseFault.Check { fault } =>
+            fault.why is luce.drive.Why.Rejected { diags } && diags.len() != 0 && diags[0].code is luce.Code.WorkerViolation
         _ => ?
     }
 }
 
 test "lexical capture: mixed-service layer cannot smuggle unmarked service through DeterministicTasks helper" {
-    let std_files: Vec<(str, str)> = [("tasks.blood", LCT_STD_TASKS)]
+    let std_files: Vec<(str, str)> = [("tasks.luce", LCT_STD_TASKS)]
     let hdr = """
 namespace app;
 service Unmarked { fn hit_a() -> u64; }
@@ -587,7 +587,7 @@ fn worker(f: || -> ()) {
 }
 
 test "lexical capture: open Tasks need rejects NestedTasks needing an unmarked service at instantiation" {
-    let std_files: Vec<(str, str)> = [("tasks.blood", LCT_STD_TASKS)]
+    let std_files: Vec<(str, str)> = [("tasks.luce", LCT_STD_TASKS)]
     let hdr = """
 namespace app;
 service Unmarked { fn hit_a() -> u64; }

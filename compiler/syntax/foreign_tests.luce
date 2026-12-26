@@ -1,4 +1,4 @@
-namespace blood;
+namespace luce;
 
 /// All refusals `src` is refused with (empty when it parses).
 priv fn ft_refusals(src: str) -> Vec<Diag> {
@@ -63,7 +63,7 @@ priv fn ft_result(ok: bool) -> Result<u64, ForeignTestBad> {
     if ok { .Ok(1) } else { .Err(.Other) }
 }
 
-test "foreign_syntax: rejects foreign spellings with Blood answers via parse" {
+test "foreign_syntax: rejects foreign spellings with Luce answers via parse" {
     for (src, needle) in [
         ("func f() {}", "`fn`"),
         ("import std.text", "full path"),
@@ -603,7 +603,7 @@ priv fn every_method_answer(mut s: str, mut b: std.bytes.Bytes, mut v: Vec<u8>, 
 }
 
 test "a method from another language names what to write instead" {
-    let names = blood.drive_core.slot_names_of(.None)
+    let names = luce.drive_core.slot_names_of(.None)
     let rows: Vec<(str, Vec<str>)> = [
         ("append extend", ["`v.push(x)` for one item", "`v.append_move(move other)`", "`v.append_copy(other)` when its items are `std.Copy`", "on `std.bytes.Bytes` or `Vec<u8>` `b.push_bytes(other)`", "on a `Set` `s.append(move other)`"]),
         ("to_string to_str", ["`\"$$x\"`", "`std.text.show(x)`", "`.clone()` on `str`", "`b.to_str()?` on `std.bytes.Bytes`, `Vec<u8>`, `[u8]`, `OsPath` and `CStr`", "`std.bytes.to_str(b)?` on `[u8; N]`"]),
@@ -620,12 +620,12 @@ test "a method from another language names what to write instead" {
     ]
     for (members, forms) in rows {
         for member in members.split(" ") {
-            let hint = blood.diag.diag_hint(blood.Diag { code: .DotCall, site: .Whole, args: [.Word { text: member.clone() }] }, names)
+            let hint = luce.diag.diag_hint(luce.Diag { code: .DotCall, site: .Whole, args: [.Word { text: member.clone() }] }, names)
             for form in forms { assert hint.contains(form) }
         }
     }
-    let unknown = blood.Diag { code: .DotCall, site: .Whole, args: [.Word { text: "frobnicate" }] }
-    assert blood.diag.diag_hint(unknown, names) == ""
+    let unknown = luce.Diag { code: .DotCall, site: .Whole, args: [.Word { text: "frobnicate" }] }
+    assert luce.diag.diag_hint(unknown, names) == ""
 }
 
 /// Makes each value the way `std_value_hint` says, so `luce check` refuses this file when one of
@@ -646,8 +646,8 @@ priv fn every_std_value(s: str) -> bool needs { std.sys.Clock } fails { std.Malf
         && addrs[0] == addrs[1] && date.year > 0 && spans[0] < spans[1] && times[0] < times[1]
 }
 
-priv fn hint_of(code: blood.Code, move args: Vec<blood.DiagArg>, names: blood.drive_core.SlotNames) -> str {
-    blood.diag.diag_hint(blood.Diag { code, site: .Whole, args }, names)
+priv fn hint_of(code: luce.Code, move args: Vec<luce.DiagArg>, names: luce.drive_core.SlotNames) -> str {
+    luce.diag.diag_hint(luce.Diag { code, site: .Whole, args }, names)
 }
 
 test "a missing member or a plain value says how to make the `std` value" {
@@ -663,19 +663,19 @@ test "a missing member or a plain value says how to make the `std` value" {
         ("std.time.Timestamp", "`std.sys.Clock.wall()` for the current time, or `std.time.parse_rfc3339(s)?`"),
         ("app.Point", ""),
     ]
-    let text: blood.DiagArg = .Ty(blood.TyTree { types: blood.Types { nodes: [.Str] }, root: blood.Ordinal.of(0) })
+    let text: luce.DiagArg = .Ty(luce.TyTree { types: luce.Types { nodes: [.Str] }, root: luce.Ordinal.of(0) })
     // A type that `names` doesn't have, so the message can't show it.
-    let unnamed: blood.DiagArg = .Ty(blood.TyTree {
-        types: blood.Types { nodes: [.Named { slot: blood.SlotPath { slots: [9] }, args: [] }] },
-        root: blood.Ordinal.of(0),
+    let unnamed: luce.DiagArg = .Ty(luce.TyTree {
+        types: luce.Types { nodes: [.Named { slot: luce.SlotPath { slots: [9] }, args: [] }] },
+        root: luce.Ordinal.of(0),
     })
     for (name, how) in cases {
-        let names = blood.drive_core.slot_names_of(.Some(blood.Presentation { name: "app.f", docs: "", locals: [], slots: [name.clone(), "std.Option"] }))
-        let wanted: blood.TyNode = .Named { slot: blood.SlotPath { slots: [0] }, args: [] }
-        let ty: blood.DiagArg = .Ty(blood.TyTree { types: blood.Types { nodes: [wanted.clone()] }, root: blood.Ordinal.of(0) })
-        let option: blood.DiagArg = .Ty(blood.TyTree {
-            types: blood.Types { nodes: [wanted, .Named { slot: blood.SlotPath { slots: [1] }, args: [blood.Ordinal.of(0)] }] },
-            root: blood.Ordinal.of(1),
+        let names = luce.drive_core.slot_names_of(.Some(luce.Presentation { name: "app.f", docs: "", locals: [], slots: [name.clone(), "std.Option"] }))
+        let wanted: luce.TyNode = .Named { slot: luce.SlotPath { slots: [0] }, args: [] }
+        let ty: luce.DiagArg = .Ty(luce.TyTree { types: luce.Types { nodes: [wanted.clone()] }, root: luce.Ordinal.of(0) })
+        let option: luce.DiagArg = .Ty(luce.TyTree {
+            types: luce.Types { nodes: [wanted, .Named { slot: luce.SlotPath { slots: [1] }, args: [luce.Ordinal.of(0)] }] },
+            root: luce.Ordinal.of(1),
         })
         let want = if how == "" { "" } else { "make a `$name` with $how" }
         assert hint_of(.TraitImpl, [.Word("new"), ty.clone()], names) == want
@@ -688,140 +688,140 @@ test "a missing member or a plain value says how to make the `std` value" {
 }
 
 test "foreign_hints: diag_hint covers UnboundName, LiteralOutOfRange, and map TraitImpl" {
-    let pres = blood.Presentation {
+    let pres = luce.Presentation {
         name: "demo.foreign",
         docs: "",
         locals: [],
         slots: ["std.Map", "std.Iter"],
         type_params: [],
     }
-    let names = blood.drive_core.slot_names_of(Option<blood.Presentation>.Some { value: pres })
-    let no_names = blood.drive_core.slot_names_of(Option<blood.Presentation>.None)
+    let names = luce.drive_core.slot_names_of(Option<luce.Presentation>.Some { value: pres })
+    let no_names = luce.drive_core.slot_names_of(Option<luce.Presentation>.None)
 
-    let none_hint = blood.diag.diag_hint(
-        blood.Diag { code: blood.Code.UnboundName, site: blood.Site.Whole, args: [blood.DiagArg.Word { text: "None" }] },
+    let none_hint = luce.diag.diag_hint(
+        luce.Diag { code: luce.Code.UnboundName, site: luce.Site.Whole, args: [luce.DiagArg.Word { text: "None" }] },
         names,
     )
     assert none_hint.contains(".None")
-    let len_hint = blood.diag.diag_hint(
-        blood.Diag { code: blood.Code.UnboundName, site: blood.Site.Whole, args: [blood.DiagArg.Word { text: "len" }, blood.DiagArg.Word { text: "len is not bound; did you mean t.len?" }] },
+    let len_hint = luce.diag.diag_hint(
+        luce.Diag { code: luce.Code.UnboundName, site: luce.Site.Whole, args: [luce.DiagArg.Word { text: "len" }, luce.DiagArg.Word { text: "len is not bound; did you mean t.len?" }] },
         names,
     )
     assert len_hint.contains("x.len()")
-    let local_hint = blood.diag.diag_hint(
-        blood.Diag { code: .UnboundName, site: .Whole, args: [.Word { text: "number" }, .Word { text: "number is not bound; did you mean numbers?" }, .Num { n: 0 }] },
+    let local_hint = luce.diag.diag_hint(
+        luce.Diag { code: .UnboundName, site: .Whole, args: [.Word { text: "number" }, .Word { text: "number is not bound; did you mean numbers?" }, .Num { n: 0 }] },
         names,
     )
     assert local_hint == ""
-    let nope_hint = blood.diag.diag_hint(
-        blood.Diag { code: blood.Code.UnboundName, site: blood.Site.Whole, args: [blood.DiagArg.Word { text: "nope" }] },
+    let nope_hint = luce.diag.diag_hint(
+        luce.Diag { code: luce.Code.UnboundName, site: luce.Site.Whole, args: [luce.DiagArg.Word { text: "nope" }] },
         names,
     )
     assert nope_hint == ""
-    let asserts_hint = blood.diag.diag_hint(
-        blood.Diag { code: blood.Code.UnboundName, site: blood.Site.Whole, args: [blood.DiagArg.Word { text: "std.test.Asserts" }] },
+    let asserts_hint = luce.diag.diag_hint(
+        luce.Diag { code: luce.Code.UnboundName, site: luce.Site.Whole, args: [luce.DiagArg.Word { text: "std.test.Asserts" }] },
         names,
     )
     assert asserts_hint.contains("needs { std.test.Asserts }")
 
-    assert blood.diag.diag_hint(blood.Diag { code: blood.Code.LiteralOutOfRange, site: blood.Site.Whole, args: [] }, names) == ""
-    let usize_neg = blood.diag.diag_hint(blood.Diag {
-        code: blood.Code.LiteralOutOfRange,
-        site: blood.Site.Whole,
+    assert luce.diag.diag_hint(luce.Diag { code: luce.Code.LiteralOutOfRange, site: luce.Site.Whole, args: [] }, names) == ""
+    let usize_neg = luce.diag.diag_hint(luce.Diag {
+        code: luce.Code.LiteralOutOfRange,
+        site: luce.Site.Whole,
         args: [
-            blood.DiagArg.Ty { ty: blood.TyTree { types: blood.Types { nodes: [blood.TyNode.Int { signed: false, bits: 64 }] }, root: blood.Ordinal.of(0) } },
-            blood.DiagArg.Num { n: 0xFFFF_FFFF_FFFF_FFFFu64 },
-            blood.DiagArg.Num { n: 0xFFFF_FFFF_FFFF_FFFFu64 },
+            luce.DiagArg.Ty { ty: luce.TyTree { types: luce.Types { nodes: [luce.TyNode.Int { signed: false, bits: 64 }] }, root: luce.Ordinal.of(0) } },
+            luce.DiagArg.Num { n: 0xFFFF_FFFF_FFFF_FFFFu64 },
+            luce.DiagArg.Num { n: 0xFFFF_FFFF_FFFF_FFFFu64 },
         ],
     }, names)
     assert usize_neg.contains("never negative")
-    let call_neg = blood.diag.diag_hint(blood.Diag {
-        code: blood.Code.LiteralOutOfRange,
-        site: blood.Site.Whole,
+    let call_neg = luce.diag.diag_hint(luce.Diag {
+        code: luce.Code.LiteralOutOfRange,
+        site: luce.Site.Whole,
         args: [
-            blood.DiagArg.Ty { ty: blood.TyTree { types: blood.Types { nodes: [blood.TyNode.Int { signed: false, bits: 64 }] }, root: blood.Ordinal.of(0) } },
-            blood.DiagArg.Num { n: 0xFFFF_FFFF_FFFF_FFFFu64 },
-            blood.DiagArg.Num { n: 0xFFFF_FFFF_FFFF_FFFFu64 },
-            blood.DiagArg.Num { n: 0u64 },
+            luce.DiagArg.Ty { ty: luce.TyTree { types: luce.Types { nodes: [luce.TyNode.Int { signed: false, bits: 64 }] }, root: luce.Ordinal.of(0) } },
+            luce.DiagArg.Num { n: 0xFFFF_FFFF_FFFF_FFFFu64 },
+            luce.DiagArg.Num { n: 0xFFFF_FFFF_FFFF_FFFFu64 },
+            luce.DiagArg.Num { n: 0u64 },
         ],
     }, names)
     assert call_neg.contains("never negative")
-    let signed_under = blood.diag.diag_hint(blood.Diag {
-        code: blood.Code.LiteralOutOfRange,
-        site: blood.Site.Whole,
+    let signed_under = luce.diag.diag_hint(luce.Diag {
+        code: luce.Code.LiteralOutOfRange,
+        site: luce.Site.Whole,
         args: [
-            blood.DiagArg.Ty { ty: blood.TyTree { types: blood.Types { nodes: [blood.TyNode.Int { signed: true, bits: 8 }] }, root: blood.Ordinal.of(0) } },
-            blood.DiagArg.Num { n: 0xFFFF_FFFF_FFFF_FFFFu64 },
-            blood.DiagArg.Num { n: 0xFFFF_FFFF_FFFF_FF7Fu64 },
+            luce.DiagArg.Ty { ty: luce.TyTree { types: luce.Types { nodes: [luce.TyNode.Int { signed: true, bits: 8 }] }, root: luce.Ordinal.of(0) } },
+            luce.DiagArg.Num { n: 0xFFFF_FFFF_FFFF_FFFFu64 },
+            luce.DiagArg.Num { n: 0xFFFF_FFFF_FFFF_FF7Fu64 },
         ],
     }, names)
     assert signed_under.contains("outside its type's range") && !signed_under.contains("never negative")
-    let u8_over = blood.diag.diag_hint(blood.Diag {
-        code: blood.Code.LiteralOutOfRange,
-        site: blood.Site.Whole,
+    let u8_over = luce.diag.diag_hint(luce.Diag {
+        code: luce.Code.LiteralOutOfRange,
+        site: luce.Site.Whole,
         args: [
-            blood.DiagArg.Ty { ty: blood.TyTree { types: blood.Types { nodes: [blood.TyNode.Int { signed: false, bits: 8 }] }, root: blood.Ordinal.of(0) } },
-            blood.DiagArg.Num { n: 0u64 },
-            blood.DiagArg.Num { n: 300u64 },
+            luce.DiagArg.Ty { ty: luce.TyTree { types: luce.Types { nodes: [luce.TyNode.Int { signed: false, bits: 8 }] }, root: luce.Ordinal.of(0) } },
+            luce.DiagArg.Num { n: 0u64 },
+            luce.DiagArg.Num { n: 300u64 },
         ],
     }, names)
     assert u8_over.contains("outside its type's range")
-    let high_word = blood.diag.diag_hint(blood.Diag {
-        code: blood.Code.LiteralOutOfRange,
-        site: blood.Site.Whole,
+    let high_word = luce.diag.diag_hint(luce.Diag {
+        code: luce.Code.LiteralOutOfRange,
+        site: luce.Site.Whole,
         args: [
-            blood.DiagArg.Ty { ty: blood.TyTree { types: blood.Types { nodes: [blood.TyNode.Int { signed: false, bits: 64 }] }, root: blood.Ordinal.of(0) } },
-            blood.DiagArg.Num { n: 1u64 },
-            blood.DiagArg.Num { n: 0u64 },
+            luce.DiagArg.Ty { ty: luce.TyTree { types: luce.Types { nodes: [luce.TyNode.Int { signed: false, bits: 64 }] }, root: luce.Ordinal.of(0) } },
+            luce.DiagArg.Num { n: 1u64 },
+            luce.DiagArg.Num { n: 0u64 },
         ],
     }, names)
     assert high_word.contains("outside its type's range") && !high_word.contains("never negative")
 
-    assert blood.diag.diag_hint(blood.Diag { code: blood.Code.TraitImpl, site: blood.Site.Whole, args: [] }, names) == ""
-    let no_pres_impl = blood.diag.diag_hint(blood.Diag {
-        code: blood.Code.TraitImpl,
-        site: blood.Site.Whole,
+    assert luce.diag.diag_hint(luce.Diag { code: luce.Code.TraitImpl, site: luce.Site.Whole, args: [] }, names) == ""
+    let no_pres_impl = luce.diag.diag_hint(luce.Diag {
+        code: luce.Code.TraitImpl,
+        site: luce.Site.Whole,
         args: [
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [0u16] } },
-            blood.DiagArg.Ty { ty: blood.TyTree { types: blood.Types { nodes: [blood.TyNode.Int { signed: false, bits: 64 }] }, root: blood.Ordinal.of(0) } },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [0u16] } },
+            luce.DiagArg.Ty { ty: luce.TyTree { types: luce.Types { nodes: [luce.TyNode.Int { signed: false, bits: 64 }] }, root: luce.Ordinal.of(0) } },
         ],
     }, no_names)
     assert no_pres_impl == ""
-    let iter_impl = blood.diag.diag_hint(blood.Diag {
-        code: blood.Code.TraitImpl,
-        site: blood.Site.Whole,
+    let iter_impl = luce.diag.diag_hint(luce.Diag {
+        code: luce.Code.TraitImpl,
+        site: luce.Site.Whole,
         args: [
-            .Def(blood.SlotPath { slots: [1] }),
-            blood.DiagArg.Ty { ty: blood.TyTree {
-                types: blood.Types { nodes: [
-                    blood.TyNode.Named { slot: blood.SlotPath { slots: [0u16] }, args: [blood.Ordinal.of(1), blood.Ordinal.of(2)] },
-                    blood.TyNode.Int { signed: false, bits: 64 },
-                    blood.TyNode.Int { signed: false, bits: 64 },
+            .Def(luce.SlotPath { slots: [1] }),
+            luce.DiagArg.Ty { ty: luce.TyTree {
+                types: luce.Types { nodes: [
+                    luce.TyNode.Named { slot: luce.SlotPath { slots: [0u16] }, args: [luce.Ordinal.of(1), luce.Ordinal.of(2)] },
+                    luce.TyNode.Int { signed: false, bits: 64 },
+                    luce.TyNode.Int { signed: false, bits: 64 },
                 ] },
-                root: blood.Ordinal.of(0),
+                root: luce.Ordinal.of(0),
             } },
         ],
     }, names)
     assert iter_impl.contains("keys_view()")
-    let unspelled_def_impl = blood.diag.diag_hint(blood.Diag {
-        code: blood.Code.TraitImpl,
-        site: blood.Site.Whole,
+    let unspelled_def_impl = luce.diag.diag_hint(luce.Diag {
+        code: luce.Code.TraitImpl,
+        site: luce.Site.Whole,
         args: [
-            blood.DiagArg.Def { slot: blood.SlotPath { slots: [99u16] } },
-            blood.DiagArg.Ty { ty: blood.TyTree {
-                types: blood.Types { nodes: [
-                    blood.TyNode.Named { slot: blood.SlotPath { slots: [0u16] }, args: [blood.Ordinal.of(1), blood.Ordinal.of(2)] },
-                    blood.TyNode.Int { signed: false, bits: 64 },
-                    blood.TyNode.Int { signed: false, bits: 64 },
+            luce.DiagArg.Def { slot: luce.SlotPath { slots: [99u16] } },
+            luce.DiagArg.Ty { ty: luce.TyTree {
+                types: luce.Types { nodes: [
+                    luce.TyNode.Named { slot: luce.SlotPath { slots: [0u16] }, args: [luce.Ordinal.of(1), luce.Ordinal.of(2)] },
+                    luce.TyNode.Int { signed: false, bits: 64 },
+                    luce.TyNode.Int { signed: false, bits: 64 },
                 ] },
-                root: blood.Ordinal.of(0),
+                root: luce.Ordinal.of(0),
             } },
         ],
     }, names)
     assert unspelled_def_impl == ""
 }
 
-test "foreign_answers: recommended Blood snippets compile and run" {
+test "foreign_answers: recommended Luce snippets compile and run" {
     let v: Vec<u64> = [1, 2, 3]
     ft_bump(mut v)
     assert v.len() == 4

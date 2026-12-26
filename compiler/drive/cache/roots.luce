@@ -52,7 +52,7 @@
 /// symlinks, and unknown siblings are skipped.
 /// Automatic pruning never touches arbitrary `LUCE_OBJ_CACHE` or `LUCE_PKG_CACHE` overrides,
 /// never runs when `LUCE_RT_NOCACHE=1`, and never runs on `--frozen` invocations.
-namespace blood.drive;
+namespace luce.drive;
 
 pub const HOST_CACHE_GIB: u64 = 1_073_741_824u64
 pub const HOST_CACHE_DEFAULT_MAX_GB: u64 = 10u64
@@ -264,7 +264,7 @@ pub fn host_cache_cap_from(raw: str) -> HostCacheCap {
     if trimmed == "" {
         return HostCacheCap.Bytes { limit: HOST_CACHE_DEFAULT_MAX_GB * HOST_CACHE_GIB }
     }
-    if blood.drive_core.env_value_disabled(trimmed) {
+    if luce.drive_core.env_value_disabled(trimmed) {
         return HostCacheCap.Disabled
     }
     match host_cache_parse_u64_strict(trimmed) {
@@ -309,8 +309,8 @@ pub fn host_cache_k2_std_entry_ok(name: str) -> bool {
     if !hc_is_lower_hex(name, 0u64, name.len()) { return false }
     try {
         let bytes = std.text.from_hex(name)?
-        let digest = blood_core.unpacked<blood_core.ContentDigest>(bytes.view_of())?
-        std.text.to_hex(blood_core.packed(digest)) == name
+        let digest = luce_core.unpacked<luce_core.ContentDigest>(bytes.view_of())?
+        std.text.to_hex(luce_core.packed(digest)) == name
     } catch {
         std.Malformed { .. } => false
     }
@@ -426,7 +426,7 @@ priv fn hc_has_nul(s: str) -> bool {
 /// Whether a single cache-root path segment is `.`, `..`, or `.luce` (sharing
 /// `cli_is_dot_luce_segment`, and rejecting dot/space-only Windows segments).
 priv fn hc_segment_forbidden(flavor: std.path.PathFlavor, seg: str) -> bool {
-    if cli_is_dot_blood_segment(flavor, seg) { return true }
+    if cli_is_dot_luce_segment(flavor, seg) { return true }
     if flavor is .Windows {
         return cli_win_strip_trailing_dots_spaces(seg) == ""
     }
@@ -507,7 +507,7 @@ priv fn hc_is_forbidden_root(flavor: std.path.PathFlavor, norm: str, env: HostCa
 /// `TMPDIR`, `TEMP`, `TMP`, `XDG_CACHE_HOME`, `LOCALAPPDATA`, `USERPROFILE`).
 pub fn host_cache_validate_root_for(raw: str, env: HostCacheEnv) -> Option<str> {
     let flavor = env.flavor
-    let .Some(trimmed) = blood.host.strip_cache_base(flavor, raw.trim()) else { return .None }
+    let .Some(trimmed) = luce.host.strip_cache_base(flavor, raw.trim()) else { return .None }
     if trimmed.len() == 0u64 || hc_has_nul(trimmed) { return Option<str>.None }
     if trimmed.starts_with("\\\\") || trimmed.starts_with("//") { return Option<str>.None }
     let seg_start: u64 = match flavor {
@@ -542,21 +542,21 @@ priv fn hc_current_env() -> HostCacheEnv needs { std.sys.LuceOs } {
     HostCacheEnv {
         flavor: std.path.host_flavor(),
         case_insensitive: std.os.macos() || std.os.windows(),
-        cache_dir: blood.drive_core.env_text("LUCE_CACHE_DIR"),
-        home: blood.drive_core.env_text("HOME"),
-        xdg_cache_home: blood.drive_core.env_text("XDG_CACHE_HOME"),
-        local_app_data: blood.drive_core.env_text("LOCALAPPDATA"),
-        user_profile: blood.drive_core.env_text("USERPROFILE"),
-        tmpdir: blood.drive_core.env_text("TMPDIR"),
-        temp: blood.drive_core.env_text("TEMP"),
-        tmp: blood.drive_core.env_text("TMP"),
-        obj_cache: blood.drive_core.env_text("LUCE_OBJ_CACHE"),
-        pkg_cache: blood.drive_core.env_text("LUCE_PKG_CACHE"),
+        cache_dir: luce.drive_core.env_text("LUCE_CACHE_DIR"),
+        home: luce.drive_core.env_text("HOME"),
+        xdg_cache_home: luce.drive_core.env_text("XDG_CACHE_HOME"),
+        local_app_data: luce.drive_core.env_text("LOCALAPPDATA"),
+        user_profile: luce.drive_core.env_text("USERPROFILE"),
+        tmpdir: luce.drive_core.env_text("TMPDIR"),
+        temp: luce.drive_core.env_text("TEMP"),
+        tmp: luce.drive_core.env_text("TMP"),
+        obj_cache: luce.drive_core.env_text("LUCE_OBJ_CACHE"),
+        pkg_cache: luce.drive_core.env_text("LUCE_PKG_CACHE"),
     }
 }
 
-priv fn HostCacheEnv.cache_env(env: HostCacheEnv) -> blood.host.CacheEnv {
-    blood.host.CacheEnv {
+priv fn HostCacheEnv.cache_env(env: HostCacheEnv) -> luce.host.CacheEnv {
+    luce.host.CacheEnv {
         flavor: env.flavor,
         cache_dir: env.cache_dir.clone(),
         xdg_cache_home: env.xdg_cache_home.clone(),
@@ -593,8 +593,8 @@ priv fn hc_path_eq_aliased(env: HostCacheEnv, a: str, b: str, aliases: HcSystemA
 priv fn hc_obj_host_cache_dir_for(env: HostCacheEnv) -> Option<str> {
     let trimmed = env.obj_cache.trim()
     if trimmed != "" {
-        if blood.drive_core.env_value_disabled(trimmed) { return .None }
-        blood.host.cache_override_dir(env.flavor, env.obj_cache)
+        if luce.drive_core.env_value_disabled(trimmed) { return .None }
+        luce.host.cache_override_dir(env.flavor, env.obj_cache)
     } else {
         hc_default_objs_dir_for(env)
     }
@@ -608,7 +608,7 @@ priv fn hc_k2_host_cache_dir_for(env: HostCacheEnv) -> Option<str> {
 }
 
 priv fn hc_default_pkgs_dir_for(env: HostCacheEnv) -> Option<str> {
-    env.cache_env().subdirs(blood.host.PACKAGE_CACHE_SUBDIRS)
+    env.cache_env().subdirs(luce.host.PACKAGE_CACHE_SUBDIRS)
 }
 
 /// Strips trailing path separators matching `flavor` (`/` only on POSIX; `/` or `\` on Windows),
@@ -616,14 +616,14 @@ priv fn hc_default_pkgs_dir_for(env: HostCacheEnv) -> Option<str> {
 /// Returns `None` when `raw` is empty or padded with whitespace before or after stripping so
 /// paths like `"/cache "` or `"/cache /"` cannot silently redirect to `"/cache"`.
 priv fn hc_strip_base_for(flavor: std.path.PathFlavor, raw: str) -> Option<str> {
-    blood.host.strip_cache_base(flavor, raw)
+    luce.host.strip_cache_base(flavor, raw)
 }
 
 /// Validates and normalizes an explicit `LUCE_PKG_CACHE` override without trimming whitespace
 /// either before or after flavor-aware trailing separator stripping, so paths like `"/cache /"`
 /// cannot silently redirect to `"/cache"` and `"/cache\\"` stays literal on POSIX.
 priv fn hc_normalize_pkg_override(raw: str, env: HostCacheEnv) -> Option<str> {
-    let .Some(stripped) = blood.host.strip_cache_base(env.flavor, raw) else { return .None }
+    let .Some(stripped) = luce.host.strip_cache_base(env.flavor, raw) else { return .None }
     host_cache_validate_root_for(stripped, env)
 }
 
@@ -696,7 +696,7 @@ priv fn hc_collect_roots(env: HostCacheEnv, obj_raw: Option<str>, k2_raw: Option
             // forbidden parent (such as `/` or `/tmp`) never yields a validated child root.
             if host_cache_validate_root_for(p, env) is .Some(pn) {
                 hc_add_root(mut out, pn, HostCacheEntryKind.Objs, env, aliases)
-                hc_add_root(mut out, std.path.join_in(env.flavor, pn, blood.emit.OBJ_RECEIPT_LEAF), HostCacheEntryKind.ObjReceipts, env, aliases)
+                hc_add_root(mut out, std.path.join_in(env.flavor, pn, luce.emit.OBJ_RECEIPT_LEAF), HostCacheEntryKind.ObjReceipts, env, aliases)
                 hc_add_root(mut out, std.path.join_in(env.flavor, pn, HC_OBJS_THINLTO_DIR), HostCacheEntryKind.ThinLto, env, aliases)
             }
         }
@@ -744,7 +744,7 @@ priv fn hc_excluded_thinlto_root(env: HostCacheEnv, include_overrides: bool, ali
     if include_overrides || ov == "" || hc_has_nul(env.obj_cache) {
         return Option<str>.None
     }
-    if blood.drive_core.env_value_disabled(ov) {
+    if luce.drive_core.env_value_disabled(ov) {
         return Option<str>.None
     }
     if hc_obj_host_cache_dir_for(env) is .Some(p) {

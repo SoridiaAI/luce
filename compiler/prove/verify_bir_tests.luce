@@ -1,5 +1,5 @@
 /// Unit tests for the unified proof kernel, `verify_proved_unit`, and `infer_bir` (`Mode.Infer`).
-namespace blood.prove;
+namespace luce.prove;
 
 priv fn build_bir_cfg_raw(f: compiler.BirFunction, check_defs: bool) -> BirCfg fails { BirFault } {
     let n = f.blocks.len(); let nr = f.reg_types.len(); let ns = f.slots.len(); let nu = n.to_u32()
@@ -63,12 +63,12 @@ pub fn compiler.place_ranges(m: compiler.BirModule, f: compiler.BirFunction, pla
 /// production emission uses `VerifiedUnit` (`verify_direct_unit`) and non-emitting callers use
 /// `VerifiedModule.check_unit` without packing or hashing `BirFunction`.
 @derive(Copy)
-pub struct VerifiedBir { priv body: blood.Hash }
+pub struct VerifiedBir { priv body: luce.Hash }
 
-priv fn verified_body_digest(f: compiler.BirFunction) -> blood.Hash {
+priv fn verified_body_digest(f: compiler.BirFunction) -> luce.Hash {
     let out: Vec<u8> = []
     bind.Pack.pack(f, mut out.items)
-    blood.digest("b2.prove.verified-bir.v8", out.view_of())
+    luce.digest("b2.prove.verified-bir.v8", out.view_of())
 }
 
 pub fn VerifiedBir.certifies(w: VerifiedBir, f: compiler.BirFunction) -> bool {
@@ -266,12 +266,12 @@ priv fn vt_fn(slots: Vec<compiler.BirSlot>, reg_types: Vec<u32>, blocks: Vec<com
     }
 }
 
-priv fn vt_unit_err(types: Vec<compiler.BirTypeNode>, f: compiler.BirFunction) -> Option<blood.prove.ProofInvalid> {
+priv fn vt_unit_err(types: Vec<compiler.BirTypeNode>, f: compiler.BirFunction) -> Option<luce.prove.ProofInvalid> {
     try {
-        blood.prove.verify_proved_unit(types, f)?
-        Option<blood.prove.ProofInvalid>.None
+        luce.prove.verify_proved_unit(types, f)?
+        Option<luce.prove.ProofInvalid>.None
     } catch {
-        blood.prove.ProofInvalid { block, inst, kind, origin } => Option<blood.prove.ProofInvalid>.Some { value: blood.prove.ProofInvalid { block, inst, kind, origin } }
+        luce.prove.ProofInvalid { block, inst, kind, origin } => Option<luce.prove.ProofInvalid>.Some { value: luce.prove.ProofInvalid { block, inst, kind, origin } }
     }
 }
 
@@ -657,8 +657,8 @@ test "ProofInvalid carries BirInst.origin through verify_proved_unit and origin_
             vt_inst(compiler.BirOp.Const { dst: 4, value: compiler.BirLiteral.Unit })
         ], compiler.BirTerminator.Return { value: 4, origin: Option.None })
     ])
-    assert vt_unit_err(types, f) is Option.Some { value: ProofInvalid { block: 0, inst: 1, kind: ProofSite.IndexBounds, origin } } && origin is Option.Some { value: 42u32 } && origin_site(origin) is blood.Site.Expr { id: 42u32 }
-    assert origin_site(Option<u32>.None) is blood.Site.Whole
+    assert vt_unit_err(types, f) is Option.Some { value: ProofInvalid { block: 0, inst: 1, kind: ProofSite.IndexBounds, origin } } && origin is Option.Some { value: 42u32 } && origin_site(origin) is luce.Site.Expr { id: 42u32 }
+    assert origin_site(Option<u32>.None) is luce.Site.Whole
 }
 
 /// Soundness: hof(|| { xs.truncate(0) }, { assert xs.len() == 3; 0 }); xs[2] must not prove xs[2].
@@ -1857,10 +1857,10 @@ priv fn vt_two_casts(guarded: bool) -> compiler.BirFunction {
 
 test "a zero-extended index keeps its source's facts across separate casts" {
     let types = vt_types()
-    let inf = blood.prove.infer_bir(types.clone(), vt_two_casts(true))
+    let inf = luce.prove.infer_bir(types.clone(), vt_two_casts(true))
     assert match inf.blocks[1].insts[1].op { compiler.BirOp.LoadPlace { place, .. } => place.projections[0] is compiler.BirProj.Index { bounds: compiler.Bounds.Proved }, _ => false }
     assert vt_unit_err(types.clone(), inf) is Option.None
-    let loose = blood.prove.infer_bir(types.clone(), vt_two_casts(false))
+    let loose = luce.prove.infer_bir(types.clone(), vt_two_casts(false))
     assert match loose.blocks[1].insts[1].op { compiler.BirOp.LoadPlace { place, .. } => place.projections[0] is compiler.BirProj.Index { bounds: compiler.Bounds.Checked }, _ => false }
 }
 
@@ -4886,7 +4886,7 @@ test "atomic cells, str destinations, buffer lengths and enum views refuse shape
     let tid_m = vt_operand_module()
     tid_m.structs = [
         compiler.BirStructDef { def: 40, fields: [compiler.BirField { name: "ns", ty: VT_I64 }], field_ranges: [Option.None] },
-        compiler.BirStructDef { def: 41, fields: [compiler.BirField { name: "blood_tls_tid", ty: VT_U64 }], field_ranges: [Option.None] },
+        compiler.BirStructDef { def: 41, fields: [compiler.BirField { name: "luce_tls_tid", ty: VT_U64 }], field_ranges: [Option.None] },
     ]
     let tid_cell = compiler.BirPlace { root: 1, projections: [] }
     let tid_load = compiler.BirOp.AtomicLoad { dst: 0, target: compiler.AtomTarget.Place { place: tid_cell.clone() }, width: compiler.AtomWidth.U64, order: 2 }
@@ -5799,7 +5799,7 @@ test "CCall ABI enforces R2 soundness invariants" {
     assert vt_ops_rule(m, [vt_slot(0, h_ty), vt_slot(1, opt_h_ty)], [VT_UNIT], [compiler.BirOp.CCall { dst: 0, errno: .None, sig: sup_null_cls, args: [compiler.BirCallArg.ByPlace { place: vt_place_of(0), convention: .Read }, compiler.BirCallArg.ByPlace { place: vt_place_of(1), convention: .Read }] }]) is .Some(.ParamType)
     let sup_null_recv = compiler.CSignature { symbol: "objc_super:ping", kind: .MsgSend, params: [.Handle(true), .Handle(false)], ret: .Void, errno: false, variadic_from: .None, callbacks: [] }
     assert vt_ops_rule(m, [vt_slot(0, opt_h_ty), vt_slot(1, h_ty)], [VT_UNIT], [compiler.BirOp.CCall { dst: 0, errno: .None, sig: sup_null_recv, args: [compiler.BirCallArg.ByPlace { place: vt_place_of(0), convention: .Read }, compiler.BirCallArg.ByPlace { place: vt_place_of(1), convention: .Read }] }]) is .None
-    let rt_ok = compiler.CSignature { symbol: "blood_arg", kind: .RuntimeArg, params: [.Int(.U64)], ret: .NullableCStr, errno: false, variadic_from: .None, callbacks: [] }
+    let rt_ok = compiler.CSignature { symbol: "luce_arg", kind: .RuntimeArg, params: [.Int(.U64)], ret: .NullableCStr, errno: false, variadic_from: .None, callbacks: [] }
     assert vt_ops_rule(m, [], [VT_U64, opt_str_ty], [vt_zero(0, .U64), compiler.BirOp.CCall { dst: 1, errno: .None, sig: rt_ok.clone(), args: [compiler.BirCallArg.ByValue { reg: 0, convention: .Read }] }]) is .None
     assert vt_ops_rule(m, [], [VT_U64, opt_str_ty], [vt_zero(0, .U64), compiler.BirOp.CCall { dst: 1, errno: .None, sig: compiler.CSignature { symbol: "other", ..rt_ok.clone() }, args: [compiler.BirCallArg.ByValue { reg: 0, convention: .Read }] }]) is .Some(.ParamType)
     assert vt_ops_rule(m, [], [VT_U64, VT_I32], [vt_zero(0, .U64), compiler.BirOp.CCall { dst: 1, errno: .None, sig: compiler.CSignature { ret: .Int(.I32), ..rt_ok }, args: [compiler.BirCallArg.ByValue { reg: 0, convention: .Read }] }]) is .Some(.ReturnType)
@@ -5853,17 +5853,17 @@ priv fn vt_ccall_var_place(m: compiler.BirModule, cp: compiler.CParam, slot_ty: 
     vt_ops_rule(m, [vt_slot(0, slot_ty)], [VT_I32, VT_UNIT], [vt_zero(0, .I32), compiler.BirOp.CCall { dst: 1, errno: .None, sig, args }])
 }
 
-priv fn vt_sig_origin(a: u64) -> blood.NominalOrigin { blood.NominalOrigin { a, b: 0x5641 } }
+priv fn vt_sig_origin(a: u64) -> luce.NominalOrigin { luce.NominalOrigin { a, b: 0x5641 } }
 
-priv fn vt_sig_named(slot: u16, move args: Vec<blood.TyId>) -> blood.TyNode { blood.TyNode.Named { slot: blood.SlotPath { slots: [slot] }, args } }
+priv fn vt_sig_named(slot: u16, move args: Vec<luce.TyId>) -> luce.TyNode { luce.TyNode.Named { slot: luce.SlotPath { slots: [slot] }, args } }
 
-priv fn vt_sig_ti(origin: blood.NominalOrigin) -> blood.Sig {
-    let word = blood.SigField { name: "bits", ty: blood.Ordinal.of(0), has_default: false, private: true }
-    blood.Sig {
-        hash: blood.Hash { a: 0, b: 0, c: 0, d: 0 },
+priv fn vt_sig_ti(origin: luce.NominalOrigin) -> luce.Sig {
+    let word = luce.SigField { name: "bits", ty: luce.Ordinal.of(0), has_default: false, private: true }
+    luce.Sig {
+        hash: luce.Hash { a: 0, b: 0, c: 0, d: 0 },
         generics: [],
-        types: blood.Types { nodes: [blood.TyNode.Int { signed: true, bits: 64 }] },
-        node: blood.SigNode.Struct { origin, fields: [word], ownership: blood.DeclOwnership.Copy, repr: blood.StructRepr.Transparent },
+        types: luce.Types { nodes: [luce.TyNode.Int { signed: true, bits: 64 }] },
+        node: luce.SigNode.Struct { origin, fields: [word], ownership: luce.DeclOwnership.Copy, repr: luce.StructRepr.Transparent },
     }
 }
 
@@ -6008,76 +6008,76 @@ test "CCall variadic tail admits HandlePtr, Argv, and TargetIntPtr and matches f
 
     // 5. End-to-end foreign_signature -> CSignature -> BIR verification parity (concrete and abstract).
 
-    let s_handle = blood.Sig {
-        hash: blood.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [],
-        types: blood.Types { nodes: [blood.TyNode.Int { signed: false, bits: 64 }] },
-        node: blood.SigNode.Enum { origin: vt_sig_origin(1), variants: [blood.SigVariant { name: "Raw", fields: [blood.SigField { name: "addr", ty: blood.Ordinal.of(0), has_default: false, private: true }], private: true }], ownership: blood.DeclOwnership.Affine },
+    let s_handle = luce.Sig {
+        hash: luce.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [],
+        types: luce.Types { nodes: [luce.TyNode.Int { signed: false, bits: 64 }] },
+        node: luce.SigNode.Enum { origin: vt_sig_origin(1), variants: [luce.SigVariant { name: "Raw", fields: [luce.SigField { name: "addr", ty: luce.Ordinal.of(0), has_default: false, private: true }], private: true }], ownership: luce.DeclOwnership.Affine },
     }
-    let s_opt = blood.Sig {
-        hash: blood.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [blood.SigGeneric { bounds: [] }],
-        types: blood.Types { nodes: [blood.TyNode.Param { index: 0 }] },
-        node: blood.SigNode.Enum { origin: blood.STD_OPTION_ORIGIN, variants: [blood.SigVariant { name: "None", fields: [] }, blood.SigVariant { name: "Some", fields: [blood.SigField { name: "value", ty: blood.Ordinal.of(0), has_default: false, private: false }] }], ownership: blood.DeclOwnership.Affine },
+    let s_opt = luce.Sig {
+        hash: luce.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [luce.SigGeneric { bounds: [] }],
+        types: luce.Types { nodes: [luce.TyNode.Param { index: 0 }] },
+        node: luce.SigNode.Enum { origin: luce.STD_OPTION_ORIGIN, variants: [luce.SigVariant { name: "None", fields: [] }, luce.SigVariant { name: "Some", fields: [luce.SigField { name: "value", ty: luce.Ordinal.of(0), has_default: false, private: false }] }], ownership: luce.DeclOwnership.Affine },
     }
-    let s_trans = blood.Sig {
-        hash: blood.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [],
-        types: blood.Types { nodes: [blood.TyNode.Int { signed: false, bits: 64 }] },
-        node: blood.SigNode.Struct { origin: vt_sig_origin(2), fields: [blood.SigField { name: "addr", ty: blood.Ordinal.of(0), has_default: false, private: true }], ownership: blood.DeclOwnership.Affine, repr: blood.StructRepr.Transparent },
+    let s_trans = luce.Sig {
+        hash: luce.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [],
+        types: luce.Types { nodes: [luce.TyNode.Int { signed: false, bits: 64 }] },
+        node: luce.SigNode.Struct { origin: vt_sig_origin(2), fields: [luce.SigField { name: "addr", ty: luce.Ordinal.of(0), has_default: false, private: true }], ownership: luce.DeclOwnership.Affine, repr: luce.StructRepr.Transparent },
     }
-    let s_vec = blood.Sig {
-        hash: blood.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [blood.SigGeneric { bounds: [] }],
-        types: blood.Types { nodes: [blood.TyNode.Param { index: 0 }, blood.TyNode.Buf { elem: blood.Ordinal.of(0) }] },
-        node: blood.SigNode.Struct { origin: blood.STD_VEC_ORIGIN, fields: [blood.SigField { name: "items", ty: blood.Ordinal.of(1), has_default: false, private: false }], ownership: blood.DeclOwnership.Affine },
+    let s_vec = luce.Sig {
+        hash: luce.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [luce.SigGeneric { bounds: [] }],
+        types: luce.Types { nodes: [luce.TyNode.Param { index: 0 }, luce.TyNode.Buf { elem: luce.Ordinal.of(0) }] },
+        node: luce.SigNode.Struct { origin: luce.STD_VEC_ORIGIN, fields: [luce.SigField { name: "items", ty: luce.Ordinal.of(1), has_default: false, private: false }], ownership: luce.DeclOwnership.Affine },
     }
-    let svc_tys: Vec<blood.TyNode> = [
-        blood.TyNode.Int { signed: true, bits: 32 },
-        blood.TyNode.Str,
+    let svc_tys: Vec<luce.TyNode> = [
+        luce.TyNode.Int { signed: true, bits: 32 },
+        luce.TyNode.Str,
         vt_sig_named(0, []),
-        vt_sig_named(1, [blood.Ordinal.of(2)]),
+        vt_sig_named(1, [luce.Ordinal.of(2)]),
         vt_sig_named(2, []),
-        blood.TyNode.Slice { elem: blood.Ordinal.of(1) },
-        vt_sig_named(3, [blood.Ordinal.of(1)]),
+        luce.TyNode.Slice { elem: luce.Ordinal.of(1) },
+        vt_sig_named(3, [luce.Ordinal.of(1)]),
         vt_sig_named(4, []),
         vt_sig_named(5, []),
         vt_sig_named(6, []),
         vt_sig_named(7, []),
     ]
-    let s_svc = blood.Sig {
-        hash: blood.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [],
-        types: blood.Types { nodes: svc_tys },
-        node: blood.SigNode.Service { origin: vt_sig_origin(0), ops: [], foreign: true },
+    let s_svc = luce.Sig {
+        hash: luce.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [],
+        types: luce.Types { nodes: svc_tys },
+        node: luce.SigNode.Service { origin: vt_sig_origin(0), ops: [], foreign: true },
     }
-    let env = blood.Sigs {
+    let env = luce.Sigs {
         slot: [0],
-        defs: [blood.Hash { a: 500 + i, b: 0, c: 0, d: 0 } for i in 0..9],
-        sigs: [s_svc, s_handle, s_opt, s_trans, s_vec, vt_sig_ti(blood.STD_FFI_CLONG_ORIGIN), vt_sig_ti(blood.STD_FFI_CSIZE_ORIGIN), vt_sig_ti(blood.STD_FFI_CNFDS_ORIGIN), vt_sig_ti(blood.STD_FFI_COFF_ORIGIN)],
+        defs: [luce.Hash { a: 500 + i, b: 0, c: 0, d: 0 } for i in 0..9],
+        sigs: [s_svc, s_handle, s_opt, s_trans, s_vec, vt_sig_ti(luce.STD_FFI_CLONG_ORIGIN), vt_sig_ti(luce.STD_FFI_CSIZE_ORIGIN), vt_sig_ti(luce.STD_FFI_CNFDS_ORIGIN), vt_sig_ti(luce.STD_FFI_COFF_ORIGIN)],
         edges: [[Option.Some(r) for r: u32 in 1..9], [], [], [], [], [], [], [], []],
     }
-    let op = blood.SigOp {
+    let op = luce.SigOp {
         name: "c_var_all",
         params: [
-            blood.SigParam { binder: .View, ty: blood.Ordinal.of(0) },
-            blood.SigParam { binder: .Mut, ty: blood.Ordinal.of(2) },
-            blood.SigParam { binder: .Mut, ty: blood.Ordinal.of(3) },
-            blood.SigParam { binder: .Mut, ty: blood.Ordinal.of(4) },
-            blood.SigParam { binder: .View, ty: blood.Ordinal.of(5) },
-            blood.SigParam { binder: .View, ty: blood.Ordinal.of(6) },
-            blood.SigParam { binder: .Mut, ty: blood.Ordinal.of(7) },
-            blood.SigParam { binder: .Mut, ty: blood.Ordinal.of(8) },
-            blood.SigParam { binder: .Mut, ty: blood.Ordinal.of(9) },
-            blood.SigParam { binder: .Mut, ty: blood.Ordinal.of(10) },
+            luce.SigParam { binder: .View, ty: luce.Ordinal.of(0) },
+            luce.SigParam { binder: .Mut, ty: luce.Ordinal.of(2) },
+            luce.SigParam { binder: .Mut, ty: luce.Ordinal.of(3) },
+            luce.SigParam { binder: .Mut, ty: luce.Ordinal.of(4) },
+            luce.SigParam { binder: .View, ty: luce.Ordinal.of(5) },
+            luce.SigParam { binder: .View, ty: luce.Ordinal.of(6) },
+            luce.SigParam { binder: .Mut, ty: luce.Ordinal.of(7) },
+            luce.SigParam { binder: .Mut, ty: luce.Ordinal.of(8) },
+            luce.SigParam { binder: .Mut, ty: luce.Ordinal.of(9) },
+            luce.SigParam { binder: .Mut, ty: luce.Ordinal.of(10) },
         ],
-        ret: blood.Ordinal.of(0),
+        ret: luce.Ordinal.of(0),
         fails: [],
         symbol: Option.Some("c_var_all"),
         variadic_from: Option.Some(1u8),
     }
-    let fsig = blood.check.foreign_signature(env, 0, op)?
+    let fsig = luce.check.foreign_signature(env, 0, op)?
     assert fsig.variadic_from == Option.Some(1u8)
     let cparams: Vec<compiler.CParam> = Vec.with_capacity(fsig.params.len())
     for fp in fsig.params {
         match fp {
-            blood.check.ForeignParam.C { param } => cparams.push(param)
-            blood.check.ForeignParam.Record => { assert false; return () }
+            luce.check.ForeignParam.C { param } => cparams.push(param)
+            luce.check.ForeignParam.Record => { assert false; return () }
         }
     }
     let csig = compiler.CSignature {
@@ -6921,34 +6921,34 @@ test "b915: writable slices admit public @repr(transparent) u64 wrappers and rej
     assert vt_ccall_ret(m, .Handle { nullable: false }, priv_ty) is .None
 
     // Parity with luce.check.foreign_signature on mut [PubId], mut [PrivHandle], and [PrivHandle].
-    let u64_nodes: Vec<blood.TyNode> = [blood.TyNode.Int { signed: false, bits: 64 }]
-    let s_pub = blood.Sig {
-        hash: blood.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [], types: blood.Types { nodes: u64_nodes.clone() },
-        node: blood.SigNode.Struct { origin: vt_sig_origin(9151), fields: [blood.SigField { name: "val", ty: blood.Ordinal.of(0), has_default: false, private: false }], ownership: blood.DeclOwnership.Copy, repr: blood.StructRepr.Transparent },
+    let u64_nodes: Vec<luce.TyNode> = [luce.TyNode.Int { signed: false, bits: 64 }]
+    let s_pub = luce.Sig {
+        hash: luce.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [], types: luce.Types { nodes: u64_nodes.clone() },
+        node: luce.SigNode.Struct { origin: vt_sig_origin(9151), fields: [luce.SigField { name: "val", ty: luce.Ordinal.of(0), has_default: false, private: false }], ownership: luce.DeclOwnership.Copy, repr: luce.StructRepr.Transparent },
     }
-    let s_priv = blood.Sig {
-        hash: blood.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [], types: blood.Types { nodes: u64_nodes },
-        node: blood.SigNode.Struct { origin: vt_sig_origin(9152), fields: [blood.SigField { name: "addr", ty: blood.Ordinal.of(0), has_default: false, private: true }], ownership: blood.DeclOwnership.Copy, repr: blood.StructRepr.Transparent },
+    let s_priv = luce.Sig {
+        hash: luce.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [], types: luce.Types { nodes: u64_nodes },
+        node: luce.SigNode.Struct { origin: vt_sig_origin(9152), fields: [luce.SigField { name: "addr", ty: luce.Ordinal.of(0), has_default: false, private: true }], ownership: luce.DeclOwnership.Copy, repr: luce.StructRepr.Transparent },
     }
-    let s_svc = blood.Sig {
-        hash: blood.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [],
-        types: blood.Types { nodes: [
-            blood.TyNode.Unit,
+    let s_svc = luce.Sig {
+        hash: luce.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [],
+        types: luce.Types { nodes: [
+            luce.TyNode.Unit,
             vt_sig_named(0, []),
             vt_sig_named(1, []),
-            blood.TyNode.Slice { elem: blood.Ordinal.of(1) },
-            blood.TyNode.Slice { elem: blood.Ordinal.of(2) },
+            luce.TyNode.Slice { elem: luce.Ordinal.of(1) },
+            luce.TyNode.Slice { elem: luce.Ordinal.of(2) },
         ] },
-        node: blood.SigNode.Service { origin: vt_sig_origin(9150), ops: [], foreign: true },
+        node: luce.SigNode.Service { origin: vt_sig_origin(9150), ops: [], foreign: true },
     }
-    let z = blood.Hash { a: 0, b: 0, c: 0, d: 0 }
-    let env = blood.Sigs { lineages: [], slot: [], defs: [z, z, z], sigs: [s_svc, s_pub, s_priv], edges: [[Option.Some(1u32), Option.Some(2u32)], [], []] }
-    let op_pub_w = blood.SigOp { name: "w_pub", params: [blood.SigParam { binder: .Mut, ty: blood.Ordinal.of(3) }], ret: blood.Ordinal.of(0), fails: [], symbol: Option.Some("w_pub") }
-    let op_priv_r = blood.SigOp { name: "r_priv", params: [blood.SigParam { binder: .View, ty: blood.Ordinal.of(4) }], ret: blood.Ordinal.of(0), fails: [], symbol: Option.Some("r_priv") }
-    let op_priv_w = blood.SigOp { name: "w_priv", params: [blood.SigParam { binder: .Mut, ty: blood.Ordinal.of(4) }], ret: blood.Ordinal.of(0), fails: [], symbol: Option.Some("w_priv") }
-    assert blood.check.foreign_signature(env, 0, op_pub_w)?.params[0] is blood.check.ForeignParam.C { param: compiler.CParam.Slice { writable: true } }
-    assert blood.check.foreign_signature(env, 0, op_priv_r)?.params[0] is blood.check.ForeignParam.C { param: compiler.CParam.Slice { writable: false } }
-    assert (try { let _ = blood.check.foreign_signature(env, 0, op_priv_w)?; false } catch { blood.check.ForeignRefused { .. } => true })
+    let z = luce.Hash { a: 0, b: 0, c: 0, d: 0 }
+    let env = luce.Sigs { lineages: [], slot: [], defs: [z, z, z], sigs: [s_svc, s_pub, s_priv], edges: [[Option.Some(1u32), Option.Some(2u32)], [], []] }
+    let op_pub_w = luce.SigOp { name: "w_pub", params: [luce.SigParam { binder: .Mut, ty: luce.Ordinal.of(3) }], ret: luce.Ordinal.of(0), fails: [], symbol: Option.Some("w_pub") }
+    let op_priv_r = luce.SigOp { name: "r_priv", params: [luce.SigParam { binder: .View, ty: luce.Ordinal.of(4) }], ret: luce.Ordinal.of(0), fails: [], symbol: Option.Some("r_priv") }
+    let op_priv_w = luce.SigOp { name: "w_priv", params: [luce.SigParam { binder: .Mut, ty: luce.Ordinal.of(4) }], ret: luce.Ordinal.of(0), fails: [], symbol: Option.Some("w_priv") }
+    assert luce.check.foreign_signature(env, 0, op_pub_w)?.params[0] is luce.check.ForeignParam.C { param: compiler.CParam.Slice { writable: true } }
+    assert luce.check.foreign_signature(env, 0, op_priv_r)?.params[0] is luce.check.ForeignParam.C { param: compiler.CParam.Slice { writable: false } }
+    assert (try { let _ = luce.check.foreign_signature(env, 0, op_priv_w)?; false } catch { luce.check.ForeignRefused { .. } => true })
 
     // Direct-unit verification (UnitInput) propagates UnitStructDef field privacy.
     let sym = try { compiler.symbol_fn_syms_labeled(compiler.symbol_hash(compiler.public_symbol("vt.b915.dir")), compiler.FnFallibility.Infallible, Option.None)? }
@@ -10148,7 +10148,7 @@ test "C25 local container element-span proves bounded reads and enforces allow-l
     f_guard.slots[0].guarded = true
     assert vb_compute_slot_elem_cand(m, f_guard, mut own_memo(m)).len() == 0u64
     let plain_sig = compiler.CSignature { symbol: "ext", kind: .Plain, params: [], ret: .Void, errno: false, variadic_from: .None, callbacks: [] }
-    let rt_sig = compiler.CSignature { symbol: "blood_arg", kind: .RuntimeArg, params: [.Int { scalar: compiler.BirScalar.U64 }], ret: .NullableCStr, errno: false, variadic_from: .None, callbacks: [] }
+    let rt_sig = compiler.CSignature { symbol: "luce_arg", kind: .RuntimeArg, params: [.Int { scalar: compiler.BirScalar.U64 }], ret: .NullableCStr, errno: false, variadic_from: .None, callbacks: [] }
     let f_rt_ok = vt_c25_arr_fn(2, 2, vt_inst(compiler.BirOp.CCall { dst: 3, errno: Option.None, sig: rt_sig, args: [compiler.BirCallArg.ByValue { reg: 0, convention: compiler.ParamConvention.Read }] }), compiler.BirBinOp.IntAddChecked)
     assert vb_compute_slot_elem_cand(m, f_rt_ok, mut own_memo(m)).len() == 2u64
     for bail_op in [
@@ -10463,7 +10463,7 @@ test "C25 rejects read-only slice, view, str-view, and Read-arg escapes (b1834)"
     let m25 = vt_c25_mod()
     let p25 = vt_place_of(0)
     let read25 = compiler.BirCallArg.ByPlace { place: p25.clone(), convention: compiler.ParamConvention.Read }
-    let rt_sig = compiler.CSignature { symbol: "blood_arg", kind: .RuntimeArg, params: [.Int { scalar: compiler.BirScalar.U64 }], ret: .NullableCStr, errno: false, variadic_from: .None, callbacks: [] }
+    let rt_sig = compiler.CSignature { symbol: "luce_arg", kind: .RuntimeArg, params: [.Int { scalar: compiler.BirScalar.U64 }], ret: .NullableCStr, errno: false, variadic_from: .None, callbacks: [] }
     for extra in [
         vt_inst(compiler.BirOp.Call { dst: 3, callee: 1, args: [read25.clone()] }),
         vt_inst(compiler.BirOp.CallFn { dst: 3, callee: 0, args: [read25.clone()] }),

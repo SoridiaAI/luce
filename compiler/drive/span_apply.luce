@@ -11,14 +11,14 @@
 /// ancestor/leaf `lstat` (`checkout_no_symlink_under`) plus full-path `k2_replace_regular_file`
 /// (`std.sys.Fs.write_os`), matching `dev`'s existing Windows write path without handle-relative
 /// confinement against concurrent junction/symlink swaps or `FileId` capture.
-namespace blood.drive
+namespace luce.drive
 
 /// Why a checkout-relative path is rejected before any filesystem access.
 @derive(Eq)
 priv enum EditPathError {
     UnsafePath { why: str }
     ForbiddenDir
-    NotBloodFile
+    NotLuceFile
     ManifestDenied
     DuplicatePath
 }
@@ -28,7 +28,7 @@ priv fn edit_path_error_text(reason: EditPathError) -> str {
     match reason {
         .UnsafePath { why } => why.clone()
         .ForbiddenDir => "is inside a hidden directory"
-        .NotBloodFile => "is not a .luce source file"
+        .NotLuceFile => "is not a .luce source file"
         .ManifestDenied => "is a package or workspace manifest"
         .DuplicatePath => "appears more than once in the edit batch"
     }
@@ -131,8 +131,8 @@ priv fn format_commit_abort(
 
 priv fn is_denied_manifest_text(rel: str, text: str) -> bool {
     let lower = std.text.lower(rel)
-    (lower == "workspace.blood" || lower.ends_with("/workspace.blood"))
-        && blood.is_workspace_manifest_text(text)
+    (lower == "workspace.luce" || lower.ends_with("/workspace.luce"))
+        && luce.is_workspace_manifest_text(text)
 }
 
 /// Whether a hooked replacement step continues normally or reports failure.
@@ -194,7 +194,7 @@ priv enum ReplaceStatus {
 
 /// Choose POSIX `DirFd`/`O_NOFOLLOW` replacement on system disks when supported.
 @inline
-priv fn edit_io_mode(disk: blood.drive_core.Disk) -> EditIoMode {
+priv fn edit_io_mode(disk: luce.drive_core.Disk) -> EditIoMode {
     if disk.is_system() && !(std.os.target() is .Windows | .Wasm) { .DirFd } else { .FsFallback }
 }
 
@@ -207,7 +207,7 @@ priv fn win_segment_fault(seg: str) -> Option<str> {
     if seg.contains(":") {
         return .Some("contains ':'")
     }
-    if blood.drive_core.win_reserved_device(seg) is .Some(_) {
+    if luce.drive_core.win_reserved_device(seg) is .Some(_) {
         return .Some("is a reserved Windows device name")
     }
     .None
@@ -228,15 +228,15 @@ priv fn check_edit_path(rel: str) -> Result<Vec<str>, EditPathError> {
     }
     let last = parts.len() - 1
     for i in 0..last {
-        if blood.drive_core.is_dot_segment(parts[i]) {
+        if luce.drive_core.is_dot_segment(parts[i]) {
             return .Err(.ForbiddenDir)
         }
     }
     let leaf = parts[last]
-    if (!leaf.ends_with(".luce") && !leaf.ends_with(".blood")) || blood.drive_core.is_dot_segment(leaf) {
-        return .Err(.NotBloodFile)
+    if (!leaf.ends_with(".luce")) || luce.drive_core.is_dot_segment(leaf) {
+        return .Err(.NotLuceFile)
     }
-    if blood.drive_core.manifest_data_file(std.text.lower(rel)) {
+    if luce.drive_core.manifest_data_file(std.text.lower(rel)) {
         return .Err(.ManifestDenied)
     }
     .Ok(parts)
@@ -244,7 +244,7 @@ priv fn check_edit_path(rel: str) -> Result<Vec<str>, EditPathError> {
 
 /// Read the UTF-8 text of `rel` under `root`, or `.None` when missing, refused, or non-UTF-8.
 priv fn read_checkout_text(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
     rel: str,
 ) -> Option<str> needs { std.sys.LuceOs } {
@@ -261,7 +261,7 @@ priv fn read_checkout_text(
 /// Bounded read for `.FsFallback` (`Mem` disks and non-POSIX hosts, where `checkout_read_under`'s
 /// POSIX `openat` path does not apply), preserving typed `SnapshotRead.TooBig`.
 priv fn read_checkout_text_bounded(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
     rel: str,
     cap: Option<u64>,
@@ -284,8 +284,8 @@ priv fn read_checkout_text_bounded(
             _ => return .Unreadable
         }
     } else {
-        let opt: Option<blood.drive_core.DiskReadBounded> =
-            try blood.drive_core.disk_read_bounded(mut disk, full, limit)
+        let opt: Option<luce.drive_core.DiskReadBounded> =
+            try luce.drive_core.disk_read_bounded(mut disk, full, limit)
         let .Some(read) = move opt else { return .Unreadable }
         match move read {
             .Ok { bytes } => move bytes
@@ -299,7 +299,7 @@ priv fn read_checkout_text_bounded(
 }
 
 priv fn read_snapshot_parts(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
     rel: str,
     parts: [str],
@@ -339,7 +339,7 @@ priv fn read_snapshot_parts(
 /// failures and capturing `std.sys.FileId` from the same `O_NOFOLLOW` descriptor on POSIX disks.
 /// Nested `workspace.luce` manifests are classified from snapshot bytes and rejected.
 priv fn read_checkout_snapshot(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
     rel: str,
     cap: Option<u64> = .None,
@@ -514,7 +514,7 @@ priv fn replace_one_posix(
 /// path plus ancestor/leaf `lstat` checks, and does not provide handle-relative confinement against
 /// concurrent junction/symlink swaps between `lstat` and `write_os` or capture `FileId`.
 priv fn replace_one_fallback(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
     plan: FileEditPlan,
 ) -> ReplaceStatus needs { std.sys.LuceOs, std.sys.Fs, FileReplaceHook } {
@@ -530,7 +530,7 @@ priv fn replace_one_fallback(
 }
 
 priv fn replace_one(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
     parts: [str],
     plan: FileEditPlan,
@@ -559,7 +559,7 @@ priv fn snapshot_matches(
 /// symlink or FIFO or no longer matches the expected bytes and identity. Returns the paths that
 /// could not be confirmed restored.
 priv fn rollback_files_hooked(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
     restore: [FileEditPlan],
     temp_prefix: str,
@@ -607,7 +607,7 @@ priv fn inverse_plan(entry: FileEditPlan, id: Option<std.sys.FileId>) -> FileEdi
 }
 
 priv fn abort_with_rollback(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
     undo: [FileEditPlan],
     temp_prefix: str,
@@ -620,7 +620,7 @@ priv fn abort_with_rollback(
 }
 
 priv fn commit_file_edits_staged(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
     changes: [FileEditPlan],
     temp_prefix: str,
@@ -750,7 +750,7 @@ priv fn commit_file_edits_staged(
 /// stale-byte and file-identity verification, per-file atomic replace, and best-effort rollback.
 /// No-op entries (`next == base`) are still validated but skipped without touching inode or mode.
 priv fn commit_file_edits_hooked(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
     changes: [FileEditPlan],
     temp_prefix: str,

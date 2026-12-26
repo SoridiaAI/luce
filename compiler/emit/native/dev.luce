@@ -1,7 +1,7 @@
 /// Eligibility and the function boundary shared with the optimizing provider.
 /// There is no mixed-object unit backend. Each accepted unit has exactly
 /// one checked BIR body and goes through the compiler's matching native lowerer.
-namespace blood.emit;
+namespace luce.emit;
 
 @derive(Eq, bind.Pack, Copy)
 pub enum DevBackend { Arm64, Llvm, X64 }
@@ -42,8 +42,8 @@ pub fn dev_test_direct_host_for(os: std.os.Os, is_aarch64: bool) -> Option<DevBa
 /// (`LUCE_TEST_VM=1`) and an explicit JIT-off choice (`LUCE_DEV_JIT=0`) all win; a typo
 /// is returned as `Invalid` and never becomes an implicit LLVM choice.
 pub fn dev_test_auto_backend() -> AutoDevBackend needs { std.sys.LuceOs } {
-    let raw = blood.drive_core.env_text("LUCE_DEV_BACKEND")
-    let jit_off = blood.drive_core.env_text("LUCE_DEV_JIT") == "0"
+    let raw = luce.drive_core.env_text("LUCE_DEV_BACKEND")
+    let jit_off = luce.drive_core.env_text("LUCE_DEV_JIT") == "0"
     let lane = provide { std.sys.SystemEnv } { std.sys.env_knob("TEST_VM") } ?? ""
     let host = provide { std.sys.SystemEnv } { std.os.host_arch() }
     let direct_host = dev_test_direct_host_for(std.os.target(), host == .Some(.Aarch64))
@@ -83,7 +83,7 @@ pub fn dev_backend_for(opts: ConductBuildOptions) -> DevBackend needs { std.sys.
 }
 
 pub fn dev_backend_from_env() -> DevBackend needs { std.sys.LuceOs } {
-    let raw = blood.drive_core.env_text("LUCE_DEV_BACKEND")
+    let raw = luce.drive_core.env_text("LUCE_DEV_BACKEND")
     if dev_backend_of(raw) is .Some(backend) { return backend }
     provide { std.sys.LuceOs } {
         std.os.eprint("luce: ${dev_unknown_backend_text(std.text.trim(raw))}; using llvm\n") ?? ()
@@ -91,7 +91,7 @@ pub fn dev_backend_from_env() -> DevBackend needs { std.sys.LuceOs } {
     .Llvm
 }
 
-pub fn dev_arm64_requested(purpose: blood.drive_core.EmitPurpose, target: str, remarks: bool, backend: DevBackend) -> bool {
+pub fn dev_arm64_requested(purpose: luce.drive_core.EmitPurpose, target: str, remarks: bool, backend: DevBackend) -> bool {
     if backend != .Arm64 || remarks || !(purpose is .Dev || purpose is .Test) { return false }
     compiler.target_from_triple(target) is .Some(.Aarch64MacOs)
 }
@@ -301,7 +301,7 @@ priv fn dev_lower_program_deps(mut uin: compiler.UnitInput, move sites: compiler
     let def = uin.function.def
     let m = compiler.unit_input_module(uin, uin.function)
     compiler.populate_unit_const_scalars(mut m, uin.consts)
-    if blood.link.call_abi_miss(m) is .Some(miss) {
+    if luce.link.call_abi_miss(m) is .Some(miss) {
         fail compiler.BodyGap { reason: "call ABI mismatch at block ${miss.block}, instruction ${miss.inst}" }
     }
     if dev_reached_gap(m, uin) is .Some(reason) { fail DevGap { reason } }

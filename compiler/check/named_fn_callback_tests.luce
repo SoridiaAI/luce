@@ -1,6 +1,6 @@
 /// Regression tests verifying that named-`fn` callback and stored-`fn` adapters enforce
 /// `call_materialize`'s type-argument and `std.sync.Atomic` element checks.
-namespace blood.check
+namespace luce.check
 
 // `std.Option` backs `once_try`'s forwarded-failure slots (`callback_option_slot`).
 // `try_unwrap_atomic` qualifies `std.Result<...>.Err` because `ct_check_program_at` keys
@@ -39,18 +39,18 @@ pub fn apply_cb(f: (() -> u64) -> ()) { f({ => 1 }) }
 
 priv fn named_fn_verdict(src: str, home: str) -> str {
     try {
-        let checked = ct_check_program_at("${NAMED_FN_CALLBACK_HEADER}${src}", home, "src/main.blood")?
+        let checked = ct_check_program_at("${NAMED_FN_CALLBACK_HEADER}${src}", home, "src/main.luce")?
         if checked.cfg.ops.rows.len() > 0 { "ok" } else { "empty" }
     } catch {
-        blood.Rejected { diags } => {
+        luce.Rejected { diags } => {
             if diags.len() == 0 { return "rejected_empty" }
-            let code = blood.code_name(diags[0].code)
+            let code = luce.code_name(diags[0].code)
             for arg in diags[0].args {
                 if arg is .Word(text) { return "$code:$text" }
             }
             code
         }
-        blood.Unsupported { feature, .. } => "unsupported:${feature.name()}"
+        luce.Unsupported { feature, .. } => "unsupported:${feature.name()}"
     }
 }
 
@@ -87,14 +87,14 @@ test "named fn callbacks and stored fn values enforce call_materialize type-argu
     // a named callback stay refused as unsupported (surface `struct` closure fields are refused).
     let closure_src = "pub fn bad() { apply_cb(drop_one<() -> u64>) }"
     let closure_got = named_fn_verdict(closure_src, "app.bad")
-    let want_closure = "unsupported:${blood.feature_name(.Closure)}"
+    let want_closure = "unsupported:${luce.feature_name(.Closure)}"
     if closure_got != want_closure { failures.push("$closure_got <- $closure_src") }
     let (hd, henv) = wf_source_closure_holder(
         "namespace app\npub struct Holder { pub c: fn() -> u64 }\npub fn drop_one<T>(x: T) { let _ = x }\npub fn apply_holder(f: Holder -> (), x: Holder) { f(x) }\npub fn bad(h: Holder) { apply_holder(drop_one<Holder>, h) }",
         [0, 1, 2, 3],
     )?
     let holder_got = wf_verdict(hd, henv, false)
-    if holder_got != "unsupported ${blood.feature_name(.Closure)}" { failures.push("$holder_got <- drop_one<Holder>") }
+    if holder_got != "unsupported ${luce.feature_name(.Closure)}" { failures.push("$holder_got <- drop_one<Holder>") }
 
     let ok_cases = [
         "pub fn ok() -> std.sync.Atomic<u64> { once(std.sync.Atomic.new<u64>, 7u64) }",

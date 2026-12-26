@@ -1,7 +1,7 @@
 /// Tests for `lock.luce`: a lock renders canonically and reads back unchanged, the
 /// minimum-version fold resolves a diamond, the tree digest is deterministic and exact, and a lock can
 /// narrow what `package.luce` granted but never widen it.
-namespace blood.drive_core;
+namespace luce.drive_core;
 
 pub const LOCK_H1: str = "blake3:7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069"
 pub const LOCK_H2: str = "blake3:af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
@@ -18,7 +18,7 @@ priv fn lt_refusal(pkg: PackageManifest, lock: PackageLock) -> str needs { std.t
 priv fn lt_bytes(text: str) -> Vec<u8> { [text.byte(i) for i in 0..text.len()] }
 
 /// Hash `entries` in ascending `rel_path` order through `PkgTreeHasher`.
-priv fn lt_tree_digest(entries: Vec<TreeEntry>) -> blood.Hash fails { ManifestError } {
+priv fn lt_tree_digest(entries: Vec<TreeEntry>) -> luce.Hash fails { ManifestError } {
     let h = PkgTreeHasher.new()
     for e in entries {
         h.begin_entry(e.rel_path, e.bytes.len())?
@@ -29,8 +29,8 @@ priv fn lt_tree_digest(entries: Vec<TreeEntry>) -> blood.Hash fails { ManifestEr
 
 test "a package lock renders canonically and reads back as itself" {
     let lock = PackageLock { deps: [
-        LockedDep { name: "http", url: "https://github.com/example-org/blood-http", version: "1.2.0", rev: "9629873", hash: LOCK_H2, path: "pkg/http", caps: [Cap.Net] },
-        LockedDep { name: "ui", url: "https://github.com/example-org/blood-ui", rev: "v0.4.0", hash: LOCK_H1, caps: [Cap.Clock, Cap.Stdio], allow_ffi: true },
+        LockedDep { name: "http", url: "https://github.com/example-org/luce-http", version: "1.2.0", rev: "9629873", hash: LOCK_H2, path: "pkg/http", caps: [Cap.Net] },
+        LockedDep { name: "ui", url: "https://github.com/example-org/luce-ui", rev: "v0.4.0", hash: LOCK_H1, caps: [Cap.Clock, Cap.Stdio], allow_ffi: true },
     ] }
     let text = render_package_lock(lock.clone())
     let back = parse_package_lock(text.clone())?
@@ -60,7 +60,7 @@ Lock { deps: [LockedDep { name: "http", rev: "v1", hash: "blake3:XYZ" }] }
 
 test "a dep names its rev and tree hash, and a hash that is not blake3 is refused" {
     let git_dep = """
-Package { name: "app", deps: [Dep { name: "http", source: .Git { url: "https://github.com/example-org/blood-http", rev: "v1.2.0", hash: "blake3:7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069" }, caps: [.Net] }] }
+Package { name: "app", deps: [Dep { name: "http", source: .Git { url: "https://github.com/example-org/luce-http", rev: "v1.2.0", hash: "blake3:7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069" }, caps: [.Net] }] }
 """
     let got = pkg_decode(git_dep)?
     assert got.deps[0].source is DepSource.Git { rev: "v1.2.0", hash, .. } && hash == LOCK_H1
@@ -130,16 +130,16 @@ Package { name: "app", deps: [
 }
 
 test "a package tree digest is deterministic, byte- and path-exact, and refuses traversal" {
-    let a = lt_tree_digest([TreeEntry { rel_path: "package.blood", bytes: [3u8] }, TreeEntry { rel_path: "src/a.blood", bytes: [1u8, 2u8] }])?
-    let b = lt_tree_digest([TreeEntry { rel_path: "package.blood", bytes: [3u8] }, TreeEntry { rel_path: "src/a.blood", bytes: [1u8, 2u8] }])?
+    let a = lt_tree_digest([TreeEntry { rel_path: "package.luce", bytes: [3u8] }, TreeEntry { rel_path: "src/a.luce", bytes: [1u8, 2u8] }])?
+    let b = lt_tree_digest([TreeEntry { rel_path: "package.luce", bytes: [3u8] }, TreeEntry { rel_path: "src/a.luce", bytes: [1u8, 2u8] }])?
     assert a == b
-    let moved = lt_tree_digest([TreeEntry { rel_path: "package.blood", bytes: [3u8] }, TreeEntry { rel_path: "src/b.blood", bytes: [1u8, 2u8] }])?
+    let moved = lt_tree_digest([TreeEntry { rel_path: "package.luce", bytes: [3u8] }, TreeEntry { rel_path: "src/b.luce", bytes: [1u8, 2u8] }])?
     assert moved != a
-    let split_boundary = lt_tree_digest([TreeEntry { rel_path: "package.blood", bytes: [3u8, 1u8] }, TreeEntry { rel_path: "src/a.blood", bytes: [2u8] }])?
+    let split_boundary = lt_tree_digest([TreeEntry { rel_path: "package.luce", bytes: [3u8, 1u8] }, TreeEntry { rel_path: "src/a.luce", bytes: [2u8] }])?
     assert split_boundary != a
-    let tampered = lt_tree_digest([TreeEntry { rel_path: "package.blood", bytes: [3u8] }, TreeEntry { rel_path: "src/a.blood", bytes: [1u8, 3u8] }])?
+    let tampered = lt_tree_digest([TreeEntry { rel_path: "package.luce", bytes: [3u8] }, TreeEntry { rel_path: "src/a.luce", bytes: [1u8, 3u8] }])?
     assert tampered != a
-    for bad in ["../escape", "/abs", "a/../../b", "a//b", "./a", "src\\a.blood"] {
+    for bad in ["../escape", "/abs", "a/../../b", "a//b", "./a", "src\\a.luce"] {
         let refused: bool = try { let h = PkgTreeHasher.new(); h.begin_entry(bad, 0)?; false } catch {
             ManifestError.UnsafeLink { field, .. } => field == "rel_path"
             _ => ?
@@ -148,7 +148,7 @@ test "a package tree digest is deterministic, byte- and path-exact, and refuses 
     }
 }
 
-test "a checkout package.lock is read and gated against its package.blood" {
+test "a checkout package.lock is read and gated against its package.luce" {
     provide { std.sys.LuceOs } {
         let root = std.os.temp_dir("/tmp", "b2-pkg-lock")?
         defer { let _ = try std.os.remove_all(root) }
@@ -157,16 +157,16 @@ test "a checkout package.lock is read and gated against its package.blood" {
         let ws = """
 Workspace { members: ["."] }
 """
-        disk_replace(mut d, "$root/workspace.blood", lt_bytes(ws))?
+        disk_replace(mut d, "$root/workspace.luce", lt_bytes(ws))?
         let pkg = """
 Package { name: "app", deps: [Dep { name: "http", source: .Git { url: "https://example.test/http", rev: "v1.2.0" }, caps: [.Net] }] }
 """
-        disk_replace(mut d, "$root/package.blood", lt_bytes(pkg))?
-        disk_replace(mut d, "$root/src/app.blood", [])?
+        disk_replace(mut d, "$root/package.luce", lt_bytes(pkg))?
+        disk_replace(mut d, "$root/src/app.luce", [])?
         let lock = "Lock { deps: [LockedDep { name: ${lock_quote("http")}, url: ${lock_quote("https://example.test/http")}, rev: ${lock_quote("v1.2.0")}, hash: ${lock_quote(LOCK_H1)}, caps: [.Net] }] }\n"
         disk_replace(mut d, "$root/package.lock", lt_bytes(lock))?
         let missing = try { let _ = pkg_discover(mut d, root.clone())?.files; false } catch {
-            WorkspaceFault.Malformed { at, .. } => at.contains("blood pkg fetch")
+            WorkspaceFault.Malformed { at, .. } => at.contains("luce pkg fetch")
             _ => ?
         }
         assert missing
@@ -222,7 +222,7 @@ test "lock hardening: overflow semver, duplicate lock deps and duplicate tree pa
         _ => ?
     }
     assert dl
-    let dt: bool = try { let _ = lt_tree_digest([TreeEntry { rel_path: "a.blood", bytes: [1u8] }, TreeEntry { rel_path: "a.blood", bytes: [2u8] }])?; false } catch {
+    let dt: bool = try { let _ = lt_tree_digest([TreeEntry { rel_path: "a.luce", bytes: [1u8] }, TreeEntry { rel_path: "a.luce", bytes: [2u8] }])?; false } catch {
         ManifestError.UnsafeLink { field, .. } => field == "rel_path"
         _ => ?
     }
@@ -258,7 +258,7 @@ test "a package tree digest refuses Windows drive-prefixed paths" {
     }
     let payload: Vec<u8> = [1u8]
     let lib = PkgTreeHasher.new()
-    lib.begin_entry("src/lib.blood", 1)?
+    lib.begin_entry("src/lib.luce", 1)?
     lib.write(payload.view_of())
     let lib_hash = lib.finish()
     for good in ["a", "1:2", "foo:bar"] {
@@ -311,26 +311,26 @@ test "mvs folds compatible semver floors and refuses incompatible lines" {
 }
 
 test "validate_locked_deps rejects a locked version on an incompatible semver line" {
-    let v1 = pkg_decode("Package { name: \"app\", deps: [Dep { name: \"http\", source: .Git { url: \"https://github.com/example-org/blood-http\", version: \"1.0.0\" } }] }\n")?
-    assert lt_refusal(v1, PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/blood-http", version: "1.5.0", rev: "v1", hash: LOCK_H1 }] }) == "none"
-    assert lt_refusal(v1, PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/blood-http", version: "2.0.0", rev: "v2", hash: LOCK_H1 }] }) == "incompatible version 2.0.0 for 1.0.0"
-    let v01 = pkg_decode("Package { name: \"app\", deps: [Dep { name: \"http\", source: .Git { url: \"https://github.com/example-org/blood-http\", version: \"0.1.0\" } }] }\n")?
-    assert lt_refusal(v01, PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/blood-http", version: "0.1.4", rev: "v0", hash: LOCK_H1 }] }) == "none"
-    assert lt_refusal(v01, PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/blood-http", version: "0.2.0", rev: "v0", hash: LOCK_H1 }] }) == "incompatible version 0.2.0 for 0.1.0"
-    let v001 = pkg_decode("Package { name: \"app\", deps: [Dep { name: \"http\", source: .Git { url: \"https://github.com/example-org/blood-http\", version: \"0.0.1\" } }] }\n")?
-    assert lt_refusal(v001, PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/blood-http", version: "0.0.1", rev: "v0", hash: LOCK_H1 }] }) == "none"
-    assert lt_refusal(v001, PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/blood-http", version: "0.0.2", rev: "v0", hash: LOCK_H1 }] }) == "incompatible version 0.0.2 for 0.0.1"
+    let v1 = pkg_decode("Package { name: \"app\", deps: [Dep { name: \"http\", source: .Git { url: \"https://github.com/example-org/luce-http\", version: \"1.0.0\" } }] }\n")?
+    assert lt_refusal(v1, PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/luce-http", version: "1.5.0", rev: "v1", hash: LOCK_H1 }] }) == "none"
+    assert lt_refusal(v1, PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/luce-http", version: "2.0.0", rev: "v2", hash: LOCK_H1 }] }) == "incompatible version 2.0.0 for 1.0.0"
+    let v01 = pkg_decode("Package { name: \"app\", deps: [Dep { name: \"http\", source: .Git { url: \"https://github.com/example-org/luce-http\", version: \"0.1.0\" } }] }\n")?
+    assert lt_refusal(v01, PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/luce-http", version: "0.1.4", rev: "v0", hash: LOCK_H1 }] }) == "none"
+    assert lt_refusal(v01, PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/luce-http", version: "0.2.0", rev: "v0", hash: LOCK_H1 }] }) == "incompatible version 0.2.0 for 0.1.0"
+    let v001 = pkg_decode("Package { name: \"app\", deps: [Dep { name: \"http\", source: .Git { url: \"https://github.com/example-org/luce-http\", version: \"0.0.1\" } }] }\n")?
+    assert lt_refusal(v001, PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/luce-http", version: "0.0.1", rev: "v0", hash: LOCK_H1 }] }) == "none"
+    assert lt_refusal(v001, PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/luce-http", version: "0.0.2", rev: "v0", hash: LOCK_H1 }] }) == "incompatible version 0.0.2 for 0.0.1"
 }
 
 test "a lock keeps the edge it was granted, its source and its version floor, and needs every declared dep" {
-    let pkg = pkg_decode("Package { name: \"app\", deps: [Dep { name: \"http\", source: .Git { url: \"https://github.com/example-org/blood-http\", version: \"1.2.0\" } }] }\n")?
-    let ok = PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/blood-http", version: "1.2.0", rev: "v1", hash: LOCK_H1 }] }
+    let pkg = pkg_decode("Package { name: \"app\", deps: [Dep { name: \"http\", source: .Git { url: \"https://github.com/example-org/luce-http\", version: \"1.2.0\" } }] }\n")?
+    let ok = PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/luce-http", version: "1.2.0", rev: "v1", hash: LOCK_H1 }] }
     assert lt_refusal(pkg.clone(), ok) == "none"
     let moved = PackageLock { deps: [LockedDep { name: "http", url: "https://evil.example/x", version: "1.2.0", rev: "v1", hash: LOCK_H1 }] }
     assert lt_refusal(pkg.clone(), moved) == "the url"
-    let low = PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/blood-http", version: "1.1.0", rev: "v1", hash: LOCK_H1 }] }
+    let low = PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/luce-http", version: "1.1.0", rev: "v1", hash: LOCK_H1 }] }
     assert lt_refusal(pkg.clone(), low) == "the version floor"
-    let floorless = PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/blood-http", rev: "v1", hash: LOCK_H1 }] }
+    let floorless = PackageLock { deps: [LockedDep { name: "http", url: "https://github.com/example-org/luce-http", rev: "v1", hash: LOCK_H1 }] }
     assert lt_refusal(pkg.clone(), floorless) == "the version floor"
     let empty = PackageLock { deps: [] }
     assert lt_refusal(pkg.clone(), empty) == "the dep has no locked entry"
@@ -368,7 +368,7 @@ test "validate_locked_deps rejects cross-variant source contamination across Git
     assert LockedDep { name: "a", url: "https://example.com/a", rev: "v1", hash: LOCK_H1 }.source() == LockedSource.Git { url: "https://example.com/a" }
 
     // Git dep rejects a url-less pin.
-    let git_pkg = pkg_decode("Package { name: \"app\", deps: [Dep { name: \"http\", source: .Git { url: \"https://github.com/example-org/blood-http\", rev: \"v1\" } }] }\n")?
+    let git_pkg = pkg_decode("Package { name: \"app\", deps: [Dep { name: \"http\", source: .Git { url: \"https://github.com/example-org/luce-http\", rev: \"v1\" } }] }\n")?
     let git_pinned_only = PackageLock { deps: [LockedDep { name: "http", rev: "v1", hash: LOCK_H1 }] }
     assert lt_refusal(git_pkg, git_pinned_only) == "the url"
 
@@ -393,13 +393,13 @@ test "validate_locked_deps rejects cross-variant source contamination across Git
 }
 
 /// The `app → http → tls` shape: the root imports `http` alone, and `grant` is its `grants` list.
-priv fn lt_grant_root(grant: str) -> PackageManifest fails { blood.Rejected, ManifestError } {
-    pkg_decode("Package { name: \"app\", deps: [Dep { name: \"http\", source: .Git { url: \"https://example.test/blood\", rev: \"v1\", path: \"pkg/http\" } }], grants: [$grant] }")?
+priv fn lt_grant_root(grant: str) -> PackageManifest fails { luce.Rejected, ManifestError } {
+    pkg_decode("Package { name: \"app\", deps: [Dep { name: \"http\", source: .Git { url: \"https://example.test/luce\", rev: \"v1\", path: \"pkg/http\" } }], grants: [$grant] }")?
 }
 
 test "a transitive allow_ffi holds only under a root Grant without a hash pin, and the lock renders multi-line" {
-    let http = LockedDep { name: "http", url: "https://example.test/blood", rev: "v1", hash: LOCK_H1, path: "pkg/http" }
-    let tls = LockedDep { name: "tls", url: "https://example.test/blood", rev: "v1", hash: LOCK_H2, path: "pkg/tls", allow_ffi: true }
+    let http = LockedDep { name: "http", url: "https://example.test/luce", rev: "v1", hash: LOCK_H1, path: "pkg/http" }
+    let tls = LockedDep { name: "tls", url: "https://example.test/luce", rev: "v1", hash: LOCK_H2, path: "pkg/tls", allow_ffi: true }
     let lock = PackageLock { deps: [http.clone(), tls.clone()] }
     // Refused by default: a parent requesting FFI for its child is not the root approving it.
     let bare = lt_grant_root("")?
@@ -423,8 +423,8 @@ test "a transitive allow_ffi holds only under a root Grant without a hash pin, a
     assert lt_refusal(caps_only, PackageLock { deps: [http.clone(), LockedDep { hash: LOCK_H1, ..tls.clone() }] }) == "allow_ffi beyond its root Grant"
     let stray = lt_grant_root("Grant { via: [\"ui\", \"tls\"], allow_ffi: true }")?
     assert lt_refusal(stray, lock.clone()).contains("must start at a root Dep")
-    let direct = pkg_decode("Package { name: \"app\", deps: [Dep { name: \"http\", source: .Git { url: \"https://example.test/blood\", rev: \"v1\" } }, Dep { name: \"tls\", source: .Git { url: \"https://example.test/blood\", rev: \"v1\" } }], grants: [Grant { via: [\"http\", \"tls\"], allow_ffi: true }] }")?
-    assert lt_refusal(direct, PackageLock { deps: [LockedDep { name: "http", url: "https://example.test/blood", rev: "v1", hash: LOCK_H1 }, LockedDep { name: "tls", url: "https://example.test/blood", rev: "v1", hash: LOCK_H2 }] }).contains("stays on its Dep edge")
+    let direct = pkg_decode("Package { name: \"app\", deps: [Dep { name: \"http\", source: .Git { url: \"https://example.test/luce\", rev: \"v1\" } }, Dep { name: \"tls\", source: .Git { url: \"https://example.test/luce\", rev: \"v1\" } }], grants: [Grant { via: [\"http\", \"tls\"], allow_ffi: true }] }")?
+    assert lt_refusal(direct, PackageLock { deps: [LockedDep { name: "http", url: "https://example.test/luce", rev: "v1", hash: LOCK_H1 }, LockedDep { name: "tls", url: "https://example.test/luce", rev: "v1", hash: LOCK_H2 }] }).contains("stays on its Dep edge")
     // Callbacks on a granted package ride the same grant, and a grant without them approves none.
     let cb = lt_grant_root("Grant { via: [\"http\", \"tls\"], allow_ffi: true, allow_callbacks: [\"tls_cb\"] }")?
     assert root_callbacks(cb, tls.clone()).len() == 1 && root_callbacks(ok, tls.clone()).len() == 0
@@ -433,13 +433,13 @@ test "a transitive allow_ffi holds only under a root Grant without a hash pin, a
     assert (try { validate_locked_callbacks(ok, with_cb)?; false } catch { ManifestError.LockRefused { what, .. } => what == "callback tls_cb beyond its root Grant", _ => ? })
     // The lock records no grant and renders multi-line entries without empty placeholder fields.
     let text = render_package_lock(lock.clone())
-    assert text == "Lock {\n  deps: [\n    LockedDep {\n      name: \"http\"\n      url: \"https://example.test/blood\"\n      rev: \"v1\"\n      hash: \"${LOCK_H1}\"\n      path: \"pkg/http\"\n    }\n    LockedDep {\n      name: \"tls\"\n      url: \"https://example.test/blood\"\n      rev: \"v1\"\n      hash: \"${LOCK_H2}\"\n      path: \"pkg/tls\"\n      allow_ffi: true\n    }\n  ]\n}\n"
+    assert text == "Lock {\n  deps: [\n    LockedDep {\n      name: \"http\"\n      url: \"https://example.test/luce\"\n      rev: \"v1\"\n      hash: \"${LOCK_H1}\"\n      path: \"pkg/http\"\n    }\n    LockedDep {\n      name: \"tls\"\n      url: \"https://example.test/luce\"\n      rev: \"v1\"\n      hash: \"${LOCK_H2}\"\n      path: \"pkg/tls\"\n      allow_ffi: true\n    }\n  ]\n}\n"
     assert parse_package_lock(text)? == lock
 }
 
 test "root_callbacks stamps a Grant's callbacks only on a matching entry holding allow_ffi" {
-    let http = LockedDep { name: "http", url: "https://example.test/blood", rev: "v1", hash: LOCK_H1, path: "pkg/http" }
-    let tls = LockedDep { name: "tls", url: "https://example.test/blood", rev: "v1", hash: LOCK_H2, path: "pkg/tls", allow_ffi: true }
+    let http = LockedDep { name: "http", url: "https://example.test/luce", rev: "v1", hash: LOCK_H1, path: "pkg/http" }
+    let tls = LockedDep { name: "tls", url: "https://example.test/luce", rev: "v1", hash: LOCK_H2, path: "pkg/tls", allow_ffi: true }
     let cb = lt_grant_root("Grant { via: [\"http\", \"tls\"], allow_ffi: true, allow_callbacks: [\"tls_cb\"] }")?
     // Per case: original tree with FFI, upgraded tree with FFI, upgraded tree without FFI, and
     // original tree without FFI. The first two take the callback; each stamped lock passes both gates.
@@ -480,31 +480,31 @@ test "pkg_symbols_gate keeps vouched=true for a root workspace member matching i
     provide { std.sys.LuceOs } {
         let d = mem_files()
         let root = "/tmp/myrepo"
-        disk_replace(mut d, "$root/workspace.blood", lt_bytes("Workspace { members: [\".\"] }\n"))?
-        disk_replace(mut d, "$root/package.blood", lt_bytes("Package {\n  name: \"app\"\n  entry: \"app.main\"\n  ffi: .Some { value: Ffi { symbols: [] } }\n  unloaded: [\"myrepo/*\"]\n  batches: [Batch { name: \"app\", include: [\"main.blood\"] }]\n}\n"))?
-        disk_replace(mut d, "$root/myrepo/dummy.blood", lt_bytes("namespace app;\nfn dummy() -> u64 { 0 }\n"))?
-        disk_replace(mut d, "$root/main.blood", lt_bytes("namespace app;\nextern service Bad { fn system() -> i32 = \"system\"; }\nfn main() -> u64 { 0 }\n"))?
-        let refused: bool = try { let _ = pkg_native_link(mut d, root.clone(), "main.blood", "linux-x64")?; false } catch {
-            WorkspaceFault.Malformed { path, at } => path == "package.blood" && at.contains("main.blood") && at.contains("system")
+        disk_replace(mut d, "$root/workspace.luce", lt_bytes("Workspace { members: [\".\"] }\n"))?
+        disk_replace(mut d, "$root/package.luce", lt_bytes("Package {\n  name: \"app\"\n  entry: \"app.main\"\n  ffi: .Some { value: Ffi { symbols: [] } }\n  unloaded: [\"myrepo/*\"]\n  batches: [Batch { name: \"app\", include: [\"main.luce\"] }]\n}\n"))?
+        disk_replace(mut d, "$root/myrepo/dummy.luce", lt_bytes("namespace app;\nfn dummy() -> u64 { 0 }\n"))?
+        disk_replace(mut d, "$root/main.luce", lt_bytes("namespace app;\nextern service Bad { fn system() -> i32 = \"system\"; }\nfn main() -> u64 { 0 }\n"))?
+        let refused: bool = try { let _ = pkg_native_link(mut d, root.clone(), "main.luce", "linux-x64")?; false } catch {
+            WorkspaceFault.Malformed { path, at } => path == "package.luce" && at.contains("main.luce") && at.contains("system")
             _ => ?
         }
         assert refused
-        disk_replace(mut d, "$root/main.blood", lt_bytes("namespace app;\nfn main() -> u64 { 0 }\n"))?
-        let _ = pkg_native_link(mut d, root.clone(), "main.blood", "linux-x64")?
+        disk_replace(mut d, "$root/main.luce", lt_bytes("namespace app;\nfn main() -> u64 { 0 }\n"))?
+        let _ = pkg_native_link(mut d, root.clone(), "main.luce", "linux-x64")?
 
         // `include: ["myrepo/evil.luce", ...]` must scan `myrepo/evil.luce`, not a root decoy `evil.luce`,
         // and must not fail with `NamesNothing` when the decoy is absent.
-        disk_replace(mut d, "$root/package.blood", lt_bytes("Package {\n  name: \"app\"\n  entry: \"app.main\"\n  ffi: .Some { value: Ffi { symbols: [] } }\n  batches: [Batch { name: \"app\", include: [\"myrepo/evil.blood\", \"main.blood\"] }]\n}\n"))?
-        disk_replace(mut d, "$root/evil.blood", lt_bytes("namespace app;\nfn decoy() -> u64 { 0 }\n"))?
-        disk_replace(mut d, "$root/myrepo/evil.blood", lt_bytes("namespace app;\nextern service Bad { fn system() -> i32 = \"system\"; }\n"))?
-        let decoy_refused: bool = try { let _ = pkg_native_link(mut d, root.clone(), "main.blood", "linux-x64")?; false } catch {
-            WorkspaceFault.Malformed { path, at } => path == "package.blood" && at.contains("myrepo/evil.blood") && at.contains("system")
+        disk_replace(mut d, "$root/package.luce", lt_bytes("Package {\n  name: \"app\"\n  entry: \"app.main\"\n  ffi: .Some { value: Ffi { symbols: [] } }\n  batches: [Batch { name: \"app\", include: [\"myrepo/evil.luce\", \"main.luce\"] }]\n}\n"))?
+        disk_replace(mut d, "$root/evil.luce", lt_bytes("namespace app;\nfn decoy() -> u64 { 0 }\n"))?
+        disk_replace(mut d, "$root/myrepo/evil.luce", lt_bytes("namespace app;\nextern service Bad { fn system() -> i32 = \"system\"; }\n"))?
+        let decoy_refused: bool = try { let _ = pkg_native_link(mut d, root.clone(), "main.luce", "linux-x64")?; false } catch {
+            WorkspaceFault.Malformed { path, at } => path == "package.luce" && at.contains("myrepo/evil.luce") && at.contains("system")
             _ => ?
         }
         assert decoy_refused
-        disk_remove(mut d, "$root/evil.blood")
-        disk_replace(mut d, "$root/myrepo/evil.blood", lt_bytes("namespace app;\nfn ok() -> u64 { 0 }\n"))?
-        let _ = pkg_native_link(mut d, root, "main.blood", "linux-x64")?
+        disk_remove(mut d, "$root/evil.luce")
+        disk_replace(mut d, "$root/myrepo/evil.luce", lt_bytes("namespace app;\nfn ok() -> u64 { 0 }\n"))?
+        let _ = pkg_native_link(mut d, root, "main.luce", "linux-x64")?
     }
 }
 
@@ -514,25 +514,25 @@ priv fn lt_make_bytes(n: u64, seed: u8) -> Vec<u8> {
     out
 }
 
-test "PkgTreeHasher matches one-shot framed blood.pkg.tree.v1 digest across split writes and rejects bad order" {
+test "PkgTreeHasher matches one-shot framed luce.pkg.tree.v1 digest across split writes and rejects bad order" {
     let b0 = lt_make_bytes(0, 1u8)
     let b1 = lt_make_bytes(65535, 3u8)
     let b2 = lt_make_bytes(65536, 7u8)
     let b3 = lt_make_bytes(131073, 11u8)
     // Reference one-shot digest using the sorted concatenation format (0u8 regular-file tag).
     let raw = std.bytes.Bytes.new()
-    for (p, bs) in [("a.blood", b0.view_of()), ("src/a.blood", b1.view_of()), ("src/b.blood", b2.view_of()), ("src/z.blood", b3.view_of())] {
+    for (p, bs) in [("a.luce", b0.view_of()), ("src/a.luce", b1.view_of()), ("src/b.luce", b2.view_of()), ("src/z.luce", b3.view_of())] {
         raw.push_u64_le(p.len())
         raw.push_str(p)
         raw.push_byte(0u8)
         raw.push_u64_le(bs.len())
         raw.push_bytes(bs)
     }
-    let want = blood.digest("blood.pkg.tree.v1", raw.view_of())
+    let want = luce.digest("luce.pkg.tree.v1", raw.view_of())
 
     // Stream with uneven chunk sizes across chunk boundaries.
     let h = PkgTreeHasher.new()
-    for (p, bs) in [("a.blood", b0.view_of()), ("src/a.blood", b1.view_of()), ("src/b.blood", b2.view_of()), ("src/z.blood", b3.view_of())] {
+    for (p, bs) in [("a.luce", b0.view_of()), ("src/a.luce", b1.view_of()), ("src/b.luce", b2.view_of()), ("src/z.luce", b3.view_of())] {
         h.begin_entry(p, bs.len())?
         let off: u64 = 0
         while off < bs.len() {
@@ -546,11 +546,11 @@ test "PkgTreeHasher matches one-shot framed blood.pkg.tree.v1 digest across spli
 
     // Unsorted and duplicate paths are refused.
     let bad_ord = PkgTreeHasher.new()
-    bad_ord.begin_entry("b.blood", 0)?
-    assert (try { bad_ord.begin_entry("a.blood", 0)?; false } catch { ManifestError.UnsafeLink { .. } => true, _ => ? })
+    bad_ord.begin_entry("b.luce", 0)?
+    assert (try { bad_ord.begin_entry("a.luce", 0)?; false } catch { ManifestError.UnsafeLink { .. } => true, _ => ? })
     let bad_dup = PkgTreeHasher.new()
-    bad_dup.begin_entry("a.blood", 0)?
-    assert (try { bad_dup.begin_entry("a.blood", 0)?; false } catch { ManifestError.UnsafeLink { .. } => true, _ => ? })
+    bad_dup.begin_entry("a.luce", 0)?
+    assert (try { bad_dup.begin_entry("a.luce", 0)?; false } catch { ManifestError.UnsafeLink { .. } => true, _ => ? })
 }
 const LOCK_COMMIT: str = "0123456789abcdef0123456789abcdef01234567"
 
@@ -631,7 +631,7 @@ test "parse_package_lock refuses invalid schema_version, root_digest, commit, an
         assert refused
     }
     let overflow_ver: bool = try { let _ = parse_package_lock("Lock { schema_version: 99999999999999999999999, deps: [] }\n")?; false } catch {
-        blood.Rejected { .. } => true
+        luce.Rejected { .. } => true
         _ => ?
     }
     assert overflow_ver
@@ -1090,13 +1090,13 @@ test "locked package names reject uppercase, non-ASCII, reserved roots, and cros
     for name in ["User", "Role", "Vec", "Option", "shapes.Level", "_x", "9lives", "a..b", "a-b", ".a", "a.", "", "ѕtd"] {
         assert lt_names_refused([(name.clone(), LT_OURS)])?
     }
-    for name in ["std", "std.crypto", "core", "blood", "compiler", "cli", "bind", "ws", "str", "u64", "f16", "bool", "buf", "buf.item", "simd", "dyn", "self", "str.extra"] {
+    for name in ["std", "std.crypto", "core", "luce", "compiler", "cli", "bind", "ws", "str", "u64", "f16", "bool", "buf", "buf.item", "simd", "dyn", "self", "str.extra"] {
         assert lt_names_refused([(name.clone(), LT_OURS)])?
     }
     assert lt_names_refused([("http", LT_OURS), ("http.url", LT_THEIRS)])?
     assert lt_names_refused([("http", ""), ("http.url", "")])?
     assert !lt_names_refused([("ui", LT_OURS), ("ui.app", LT_OURS), ("tls", LT_OURS), ("tls.io", LT_OURS)])?
-    assert !lt_names_refused([("url", LT_OURS), ("blood_core", LT_THEIRS), ("strings", LT_THEIRS), ("h3", LT_THEIRS)])?
+    assert !lt_names_refused([("url", LT_OURS), ("luce_core", LT_THEIRS), ("strings", LT_THEIRS), ("h3", LT_THEIRS)])?
 }
 
 priv fn lt_gate_refused(local_members: Vec<PkgFound>, external: Vec<PkgFound>) -> bool fails { WorkspaceFault } {
@@ -1107,9 +1107,9 @@ priv fn lt_gate_refused(local_members: Vec<PkgFound>, external: Vec<PkgFound>) -
 }
 
 test "manifest_check_caps_gate allows unlisted root matching a member name and rejects external overlap" {
-    let ext = ".blood/pkgs/0000000000000000000000000000000000000000000000000000000000000001"
-    let listed = PkgFound { dir: "compiler", manifest: PackageManifest { name: "blood" } }
-    let unlisted_root = PkgFound { dir: ".", manifest: PackageManifest { name: "blood" } }
+    let ext = ".luce/pkgs/0000000000000000000000000000000000000000000000000000000000000001"
+    let listed = PkgFound { dir: "compiler", manifest: PackageManifest { name: "luce" } }
+    let unlisted_root = PkgFound { dir: ".", manifest: PackageManifest { name: "luce" } }
     let app = PkgFound { dir: "app", manifest: PackageManifest { name: "app" } }
     let app_sub = PkgFound { dir: "sub", manifest: PackageManifest { name: "app.sub" } }
     assert !lt_gate_refused([listed.clone(), unlisted_root.clone()], [])?
@@ -1118,18 +1118,18 @@ test "manifest_check_caps_gate allows unlisted root matching a member name and r
     assert lt_gate_refused([app.clone()], [PkgFound { dir: ext.clone(), manifest: PackageManifest { name: "app.std" } }])?
     assert lt_gate_refused([app_sub], [PkgFound { dir: ext.clone(), manifest: PackageManifest { name: "app" } }])?
     assert lt_gate_refused([app.clone()], [PkgFound { dir: ext.clone(), manifest: PackageManifest { name: "buf" } }])?
-    assert lt_gate_refused([app.clone()], [PkgFound { dir: ext.clone(), manifest: PackageManifest { name: "url", unloaded: ["../escape.blood"] } }])?
-    assert lt_gate_refused([app.clone()], [PkgFound { dir: ext.clone(), manifest: PackageManifest { name: "url", unloaded: ["app/lib.blood"] } }])?
-    assert lt_gate_refused([app.clone()], [PkgFound { dir: ext.clone(), manifest: PackageManifest { name: "url", batches: [Batch { name: "b", include: ["../escape.blood"] }] } }])?
-    assert lt_gate_refused([app.clone()], [PkgFound { dir: ext.clone(), manifest: PackageManifest { name: "url", batches: [Batch { name: "b", exclude: ["app/lib.blood"] }] } }])?
-    assert !lt_gate_refused([app], [PkgFound { dir: ext.clone(), manifest: PackageManifest { name: "url", unloaded: ["$ext/extra.blood"], batches: [Batch { name: "b", include: ["$ext/a.blood"], exclude: ["$ext/b.blood"] }] } }])?
+    assert lt_gate_refused([app.clone()], [PkgFound { dir: ext.clone(), manifest: PackageManifest { name: "url", unloaded: ["../escape.luce"] } }])?
+    assert lt_gate_refused([app.clone()], [PkgFound { dir: ext.clone(), manifest: PackageManifest { name: "url", unloaded: ["app/lib.luce"] } }])?
+    assert lt_gate_refused([app.clone()], [PkgFound { dir: ext.clone(), manifest: PackageManifest { name: "url", batches: [Batch { name: "b", include: ["../escape.luce"] }] } }])?
+    assert lt_gate_refused([app.clone()], [PkgFound { dir: ext.clone(), manifest: PackageManifest { name: "url", batches: [Batch { name: "b", exclude: ["app/lib.luce"] }] } }])?
+    assert !lt_gate_refused([app], [PkgFound { dir: ext.clone(), manifest: PackageManifest { name: "url", unloaded: ["$ext/extra.luce"], batches: [Batch { name: "b", include: ["$ext/a.luce"], exclude: ["$ext/b.luce"] }] } }])?
 }
 
 test "parse_package_lock accepts CRLF line endings and render_package_lock emits canonical LF and POSIX paths (#633)" {
     let lock = PackageLock { deps: [
         LockedDep {
             name: "http",
-            url: "https://github.com/example-org/blood.git",
+            url: "https://github.com/example-org/luce.git",
             version: "0.1.0",
             rev: LOCK_COMMIT,
             commit: LOCK_COMMIT,
@@ -1140,7 +1140,7 @@ test "parse_package_lock accepts CRLF line endings and render_package_lock emits
         },
         LockedDep {
             name: "tls.io",
-            url: "https://github.com/example-org/blood.git",
+            url: "https://github.com/example-org/luce.git",
             version: "0.1.0",
             rev: LOCK_COMMIT,
             commit: LOCK_COMMIT,
@@ -1175,8 +1175,8 @@ test "lock_grant_hint and validate_locked_deps report missing capabilities sorte
     )
     assert hint == "Grant { via: [\"mid\", \"leaf\"], caps: [.Clock, .Fs, .Stdio], allow_ffi: true, allow_callbacks: [\"cb_a\", \"cb_b\"] }"
 
-    let http = LockedDep { name: "http", url: "https://example.test/blood", rev: "v1", hash: LOCK_H1, path: "pkg/http" }
-    let tls = LockedDep { name: "tls", url: "https://example.test/blood", rev: "v1", hash: LOCK_H2, path: "pkg/tls", caps: [Cap.Net, Cap.Clock, Cap.Fs, Cap.Clock] }
+    let http = LockedDep { name: "http", url: "https://example.test/luce", rev: "v1", hash: LOCK_H1, path: "pkg/http" }
+    let tls = LockedDep { name: "tls", url: "https://example.test/luce", rev: "v1", hash: LOCK_H2, path: "pkg/tls", caps: [Cap.Net, Cap.Clock, Cap.Fs, Cap.Clock] }
     let partial_grant = lt_grant_root("Grant { via: [\"http\", \"tls\"], caps: [.Fs] }")?
     assert lt_refusal(partial_grant, PackageLock { deps: [http, tls] }) == "capabilities Clock, Net beyond its root Grant"
 

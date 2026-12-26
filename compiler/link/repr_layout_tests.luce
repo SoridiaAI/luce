@@ -1,21 +1,21 @@
 /// `@repr` and `@align` from a checked signature into the seed's layout tables.
-namespace blood.link;
+namespace luce.link;
 
-priv fn rl_sig(repr: blood.StructRepr, align: u32, field_align: u32) -> blood.Sigs {
-    let h = blood.Hash { a: 901, b: 0, c: 0, d: 0 }
-    let sig = blood.Sig {
+priv fn rl_sig(repr: luce.StructRepr, align: u32, field_align: u32) -> luce.Sigs {
+    let h = luce.Hash { a: 901, b: 0, c: 0, d: 0 }
+    let sig = luce.Sig {
         hash: h, generics: [],
-        types: blood.Types { nodes: [blood.TyNode.Int { signed: false, bits: 32 }, blood.TyNode.Int { signed: false, bits: 64 }] },
-        node: blood.SigNode.Struct { origin: blood.NominalOrigin { a: 41, b: 0 }, ownership: blood.DeclOwnership.Affine, repr, align, fields: [
-            blood.SigField { name: "a", ty: blood.Ordinal.of(0), has_default: false, private: false },
-            blood.SigField { name: "b", ty: blood.Ordinal.of(1), has_default: false, private: false, align: field_align },
+        types: luce.Types { nodes: [luce.TyNode.Int { signed: false, bits: 32 }, luce.TyNode.Int { signed: false, bits: 64 }] },
+        node: luce.SigNode.Struct { origin: luce.NominalOrigin { a: 41, b: 0 }, ownership: luce.DeclOwnership.Affine, repr, align, fields: [
+            luce.SigField { name: "a", ty: luce.Ordinal.of(0), has_default: false, private: false },
+            luce.SigField { name: "b", ty: luce.Ordinal.of(1), has_default: false, private: false, align: field_align },
         ] },
     }
-    blood.Sigs { lineages: [blood.DefSubject.Instance { id: h } for h in [h]], slot: [], defs: [h], sigs: [sig], edges: [[]] }
+    luce.Sigs { lineages: [luce.DefSubject.Instance { id: h } for h in [h]], slot: [], defs: [h], sigs: [sig], edges: [[]] }
 }
 
 /// The layout hash a unit names the struct by, through the same tables the direct build uses.
-fn rl_layout_hash(repr: blood.StructRepr, align: u32, field_align: u32) -> compiler.LayoutHash fails { blood.Unsupported, compiler.BodyGap } {
+fn rl_layout_hash(repr: luce.StructRepr, align: u32, field_align: u32) -> compiler.LayoutHash fails { luce.Unsupported, compiler.BodyGap } {
     let sigs = rl_sig(repr, align, field_align)
     let rows = hash_rows(sigs.defs)
     let key = layout_id_content(sigs.defs[0])
@@ -29,34 +29,34 @@ fn rl_layout_hash(repr: blood.StructRepr, align: u32, field_align: u32) -> compi
 }
 
 test "repr and align reach the seed's layout tables from a signature, and each moves the layout hash" {
-    let NominalLayout.Struct { fields, repr, align, .. } = nominal_layout_from_sig(0, rl_sig(blood.StructRepr.C { nopad: true }, 16, 8), LinearPolicy.Reject)? else { fail link_stop(.BadNominal) }
+    let NominalLayout.Struct { fields, repr, align, .. } = nominal_layout_from_sig(0, rl_sig(luce.StructRepr.C { nopad: true }, 16, 8), LinearPolicy.Reject)? else { fail link_stop(.BadNominal) }
     assert repr == compiler.BirRepr.C { nopad: true } && align == 16 && fields[0].align == 0 && fields[1].align == 8
-    let plain = rl_layout_hash(blood.StructRepr.Default, 0, 0)?
-    assert plain == rl_layout_hash(blood.StructRepr.Default, 0, 0)?
-    assert !(plain == rl_layout_hash(blood.StructRepr.Default, 16, 0)?) && !(plain == rl_layout_hash(blood.StructRepr.Default, 0, 16)?) && !(plain == rl_layout_hash(blood.StructRepr.C { nopad: false }, 0, 0)?)
+    let plain = rl_layout_hash(luce.StructRepr.Default, 0, 0)?
+    assert plain == rl_layout_hash(luce.StructRepr.Default, 0, 0)?
+    assert !(plain == rl_layout_hash(luce.StructRepr.Default, 16, 0)?) && !(plain == rl_layout_hash(luce.StructRepr.Default, 0, 16)?) && !(plain == rl_layout_hash(luce.StructRepr.C { nopad: false }, 0, 0)?)
 }
 
 test "generic nominal specialization preserves struct and enum layout attributes" {
     let base = pair_sig()
-    base.generics = [blood.SigGeneric { bounds: [] }]
-    base.types = blood.Types { nodes: [blood.TyNode.Param { index: 0 }] }
-    let field = blood.SigField { align: 8, ..nominal_field("value") }
-    let origin = blood.NominalOrigin { a: 99, b: 0 }
+    base.generics = [luce.SigGeneric { bounds: [] }]
+    base.types = luce.Types { nodes: [luce.TyNode.Param { index: 0 }] }
+    let field = luce.SigField { align: 8, ..nominal_field("value") }
+    let origin = luce.NominalOrigin { a: 99, b: 0 }
     let nodes = [
-        blood.SigNode.Struct { origin, ownership: blood.DeclOwnership.Affine, fields: [field.clone()], repr: blood.StructRepr.C { nopad: false }, align: 16 },
-        blood.SigNode.Enum { origin, ownership: blood.DeclOwnership.Affine, variants: [blood.SigVariant { name: "Value", fields: [field.clone()] }], repr: blood.EnumRepr.C { int: blood.IntRepr.U8 }, align: 16 },
+        luce.SigNode.Struct { origin, ownership: luce.DeclOwnership.Affine, fields: [field.clone()], repr: luce.StructRepr.C { nopad: false }, align: 16 },
+        luce.SigNode.Enum { origin, ownership: luce.DeclOwnership.Affine, variants: [luce.SigVariant { name: "Value", fields: [field.clone()] }], repr: luce.EnumRepr.C { int: luce.IntRepr.U8 }, align: 16 },
     ]
     for node in nodes {
         base.node = node.clone()
         let env = nominal_env(base)
-        let arg = blood.TyTree { types: blood.Types { nodes: [blood.TyNode.Int { signed: false, bits: 32 }] }, root: blood.Ordinal.of(0) }
+        let arg = luce.TyTree { types: luce.Types { nodes: [luce.TyNode.Int { signed: false, bits: 32 }] }, root: luce.Ordinal.of(0) }
         let key = nominal_closed_key(1, [arg], env.slot, env)?
         let rows = hash_rows(env.defs)
         let expanded = nominal_expand(env, mut rows, [key])?
         let sig = expanded.sigs[expanded.sigs.len() - 1]
         match sig.node {
-            blood.SigNode.Struct { fields, repr, align } => { assert repr is blood.StructRepr.C { nopad: false }; assert align == 16; assert fields[0].align == 8 }
-            blood.SigNode.Enum { variants, repr, align } => { assert repr is blood.EnumRepr.C { int: blood.IntRepr.U8 }; assert align == 16; assert variants[0].fields[0].align == 8 }
+            luce.SigNode.Struct { fields, repr, align } => { assert repr is luce.StructRepr.C { nopad: false }; assert align == 16; assert fields[0].align == 8 }
+            luce.SigNode.Enum { variants, repr, align } => { assert repr is luce.EnumRepr.C { int: luce.IntRepr.U8 }; assert align == 16; assert variants[0].fields[0].align == 8 }
             _ => assert false
         }
     }
@@ -120,37 +120,37 @@ test "relocating an inline result enum preserves its layout metadata" {
     assert got.variants[0].fields[0].align == 16
 }
 test "b915: field private flag flows through nominal layout, plan_lay_fields, direct finish, remap, and wire" {
-    let h_pub = blood.Hash { a: 9151, b: 0, c: 0, d: 0 }
-    let h_priv = blood.Hash { a: 9152, b: 0, c: 0, d: 0 }
-    let h_enum = blood.Hash { a: 9153, b: 0, c: 0, d: 0 }
-    let u64_t = blood.Types { nodes: [blood.TyNode.Int { signed: false, bits: 64 }] }
-    let s_pub = blood.Sig {
+    let h_pub = luce.Hash { a: 9151, b: 0, c: 0, d: 0 }
+    let h_priv = luce.Hash { a: 9152, b: 0, c: 0, d: 0 }
+    let h_enum = luce.Hash { a: 9153, b: 0, c: 0, d: 0 }
+    let u64_t = luce.Types { nodes: [luce.TyNode.Int { signed: false, bits: 64 }] }
+    let s_pub = luce.Sig {
         hash: h_pub, generics: [], types: u64_t.clone(),
-        node: blood.SigNode.Struct {
-            origin: blood.NominalOrigin { a: 9151, b: 1 }, ownership: blood.DeclOwnership.Copy,
-            repr: blood.StructRepr.Transparent, align: 0,
-            fields: [blood.SigField { name: "val", ty: blood.Ordinal.of(0), has_default: false, private: false }],
+        node: luce.SigNode.Struct {
+            origin: luce.NominalOrigin { a: 9151, b: 1 }, ownership: luce.DeclOwnership.Copy,
+            repr: luce.StructRepr.Transparent, align: 0,
+            fields: [luce.SigField { name: "val", ty: luce.Ordinal.of(0), has_default: false, private: false }],
         },
     }
-    let s_priv = blood.Sig {
+    let s_priv = luce.Sig {
         hash: h_priv, generics: [], types: u64_t.clone(),
-        node: blood.SigNode.Struct {
-            origin: blood.NominalOrigin { a: 9152, b: 1 }, ownership: blood.DeclOwnership.Copy,
-            repr: blood.StructRepr.Transparent, align: 0,
-            fields: [blood.SigField { name: "addr", ty: blood.Ordinal.of(0), has_default: false, private: true }],
+        node: luce.SigNode.Struct {
+            origin: luce.NominalOrigin { a: 9152, b: 1 }, ownership: luce.DeclOwnership.Copy,
+            repr: luce.StructRepr.Transparent, align: 0,
+            fields: [luce.SigField { name: "addr", ty: luce.Ordinal.of(0), has_default: false, private: true }],
         },
     }
-    let s_enum = blood.Sig {
+    let s_enum = luce.Sig {
         hash: h_enum, generics: [], types: u64_t,
-        node: blood.SigNode.Enum {
-            origin: blood.NominalOrigin { a: 9153, b: 1 }, ownership: blood.DeclOwnership.Affine,
-            repr: blood.EnumRepr.Default, align: 0,
-            variants: [blood.SigVariant { name: "Raw", fields: [blood.SigField { name: "addr", ty: blood.Ordinal.of(0), has_default: false, private: true }], private: true }],
+        node: luce.SigNode.Enum {
+            origin: luce.NominalOrigin { a: 9153, b: 1 }, ownership: luce.DeclOwnership.Affine,
+            repr: luce.EnumRepr.Default, align: 0,
+            variants: [luce.SigVariant { name: "Raw", fields: [luce.SigField { name: "addr", ty: luce.Ordinal.of(0), has_default: false, private: true }], private: true }],
         },
     }
-    let defs: Vec<blood.Hash> = [h_pub, h_priv, h_enum]
-    let sigs = blood.Sigs {
-        lineages: [blood.DefSubject.Instance { id: h } for h in defs],
+    let defs: Vec<luce.Hash> = [h_pub, h_priv, h_enum]
+    let sigs = luce.Sigs {
+        lineages: [luce.DefSubject.Instance { id: h } for h in defs],
         slot: [], defs, sigs: [s_pub, s_priv, s_enum], edges: [[], [], []],
     }
 
@@ -164,7 +164,7 @@ test "b915: field private flag flows through nominal layout, plan_lay_fields, di
 
     // plan_lay_fields preserves private for Infer-mode verification.
     let cx = cx_layouts()
-    let laid = plan_lay_fields(mut cx, sigs, sigs.sigs[1].types, [blood.SigField { name: "addr", ty: blood.Ordinal.of(0), has_default: false, private: true }], TypeSubst {})?
+    let laid = plan_lay_fields(mut cx, sigs, sigs.sigs[1].types, [luce.SigField { name: "addr", ty: luce.Ordinal.of(0), has_default: false, private: true }], TypeSubst {})?
     assert match laid { LayFields.Complete { fields } => fields.len() == 1 && fields[0].private, _ => false }
 
     // Direct finish + nominal_unit_module keep private distinct while sharing structural LayoutHash.

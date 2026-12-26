@@ -10,7 +10,7 @@
 /// All items stay `priv` inside `namespace luce.drive` (visible to `daemon/server.luce`,
 /// `daemon/client.luce`, `daemon/daemon_tests.luce`, and PR-2b's CLI wiring) with zero
 /// cross-package exports.
-namespace blood.drive;
+namespace luce.drive;
 
 /// Current RPC schema version carried on every `DaemonRequest`.
 priv const DAEMON_SCHEMA_VERSION: u32 = 3
@@ -51,7 +51,7 @@ priv const DAEMON_REPLY_SEND_MS: i32 = 5_000i32
 priv const DAEMON_REPLY_TIMEOUT_MS: i32 = 1_800_000i32
 
 /// Default query-cache byte cap before RSS pressure halving (reuses `luce.query`).
-priv const DAEMON_DEFAULT_CACHE_CAP_BYTES: u64 = blood.query.DEFAULT_QUERY_CACHE_BYTES
+priv const DAEMON_DEFAULT_CACHE_CAP_BYTES: u64 = luce.query.DEFAULT_QUERY_CACHE_BYTES
 
 /// Floor for RSS-pressure cache-cap halving (16 MiB).
 priv const DAEMON_MIN_CACHE_CAP_BYTES: u64 = 16u64 * 1024u64 * 1024u64
@@ -88,7 +88,7 @@ priv const DAEMON_MODE_0700: u16 = 0x01c0u16
 /// `LUCE_DEV_BACKEND` value that `luce.emit.dev_backend_of` rejects causes
 /// `daemon_env_digest` to return `.Err` with a typed `DaemonEnvReject` reason so the caller
 /// runs in-process and reports why.
-priv const DAEMON_ALLOWED_BLOOD_ENV: [str; 21] = [
+priv const DAEMON_ALLOWED_LUCE_ENV: [str; 21] = [
     "LUCE_AR",
     "LUCE_BACKTRACE",
     "LUCE_CACHE_DIR",
@@ -223,7 +223,7 @@ priv enum DaemonReply {
         text: str
         to_stdout: bool
         warnings: Vec<str>
-        doc: Option<blood.diag.HumanDoc> = .None
+        doc: Option<luce.diag.HumanDoc> = .None
         compact_text: Option<str> = .None
     }
     Status {
@@ -243,7 +243,7 @@ priv enum DaemonFrame {
     Failed { reason: str }
 }
 
-priv fn daemon_format_to_u8(fmt: blood.diag.RenderFormat) -> u8 {
+priv fn daemon_format_to_u8(fmt: luce.diag.RenderFormat) -> u8 {
     match fmt {
         .Tty => 0u8
         .Compact => 1u8
@@ -251,7 +251,7 @@ priv fn daemon_format_to_u8(fmt: blood.diag.RenderFormat) -> u8 {
     }
 }
 
-priv fn daemon_format_from_u8(raw: u8) -> Option<blood.diag.RenderFormat> {
+priv fn daemon_format_from_u8(raw: u8) -> Option<luce.diag.RenderFormat> {
     if raw == 0u8 { .Some(.Tty) }
     else if raw == 1u8 { .Some(.Compact) }
     else if raw == 2u8 { .Some(.Json) }
@@ -314,7 +314,7 @@ priv fn daemon_filter_child_env(move entries: Vec<str>) -> Vec<str> {
 @derive(Eq, std.Show)
 priv enum DaemonEnvReject {
     DisallowedLoader(str)
-    UnknownBloodVar(str)
+    UnknownLuceVar(str)
     RelativePath { name: str }
     InvalidCachePath { name: str }
     InvalidDevBackend
@@ -324,9 +324,9 @@ priv enum DaemonEnvReject {
 priv fn daemon_env_reject_reason(reason: DaemonEnvReject) -> str {
     match reason {
         .DisallowedLoader(name) => "disallowed loader variable ${name}"
-        .UnknownBloodVar(name) => "unknown BLOOD_* variable ${name}"
+        .UnknownLuceVar(name) => "unknown LUCE_* variable ${name}"
         .RelativePath { name } => "relative ${name} path"
-        .InvalidCachePath { name } => "invalid ${name} path (${blood.host.INVALID_CACHE_PATH_REASON})"
+        .InvalidCachePath { name } => "invalid ${name} path (${luce.host.INVALID_CACHE_PATH_REASON})"
         .InvalidDevBackend => "invalid LUCE_DEV_BACKEND value"
     }
 }
@@ -359,13 +359,13 @@ priv fn daemon_env_digest(entries: [str]) -> Result<str, DaemonEnvReject> {
         if k.starts_with("DYLD_") || daemon_in_slice(DAEMON_DENIED_LOADER_ENV, k) {
             return .Err(.DisallowedLoader(k))
         }
-        if k.starts_with("BLOOD_") {
-            if !daemon_in_slice(DAEMON_ALLOWED_BLOOD_ENV, k) {
-                return .Err(.UnknownBloodVar(k))
+        if k.starts_with("LUCE_") {
+            if !daemon_in_slice(DAEMON_ALLOWED_LUCE_ENV, k) {
+                return .Err(.UnknownLuceVar(k))
             }
             if daemon_is_control_env(k) { continue }
             if !kept.contains(k) {
-                if k == "LUCE_CACHE_DIR" && v != "" && blood.host.cache_override_dir(.Posix, v) is .None {
+                if k == "LUCE_CACHE_DIR" && v != "" && luce.host.cache_override_dir(.Posix, v) is .None {
                     return .Err(.InvalidCachePath { name: k })
                 }
                 if k == "LUCE_STD_STORE" {
@@ -376,7 +376,7 @@ priv fn daemon_env_digest(entries: [str]) -> Result<str, DaemonEnvReject> {
                 }
                 if k == "LUCE_OBJ_CACHE" {
                     let t = std.text.trim(v)
-                    if t != "" && !blood.drive_core.env_value_disabled(t) && !t.starts_with("/") {
+                    if t != "" && !luce.drive_core.env_value_disabled(t) && !t.starts_with("/") {
                         return .Err(.RelativePath { name: k })
                     }
                 }
@@ -385,7 +385,7 @@ priv fn daemon_env_digest(entries: [str]) -> Result<str, DaemonEnvReject> {
                         return .Err(.RelativePath { name: k })
                     }
                 }
-                if k == "LUCE_DEV_BACKEND" && blood.emit.dev_backend_of(v) is .None {
+                if k == "LUCE_DEV_BACKEND" && luce.emit.dev_backend_of(v) is .None {
                     return .Err(.InvalidDevBackend)
                 }
                 kept.insert(k, v)
@@ -398,7 +398,7 @@ priv fn daemon_env_digest(entries: [str]) -> Result<str, DaemonEnvReject> {
     }
     let names: Vec<str> = [k.clone() for k in kept.keys_view()]
     names.sort()
-    let hasher = std.hash.Blake3.derive_key("blood.daemon.env.v1")
+    let hasher = std.hash.Blake3.derive_key("luce.daemon.env.v1")
     let buf: Vec<u8> = []
     bind.Pack.pack(names.len(), mut buf.items)
     for i in 0u64..names.len() {
@@ -437,7 +437,7 @@ priv fn daemon_parse_idle_ms(raw: str) -> i32 {
     let parsed: Option<u64> = try std.text.parse_u64(t)
     match parsed {
         .Some(0u64) => 0i32
-        .Some(ms) => blood.dev.parse_worker_idle_ms("$ms")
+        .Some(ms) => luce.dev.parse_worker_idle_ms("$ms")
         .None => DAEMON_DEFAULT_IDLE_MS
     }
 }
@@ -462,7 +462,7 @@ priv fn daemon_parse_max_rss_bytes(raw: str) -> u64 {
 /// Initial query-cache byte cap for RSS-pressure halving, seeded from `LUCE_QUERY_CACHE_MB`
 /// (falling back to `DAEMON_DEFAULT_CACHE_CAP_BYTES` when unset or `0`/eviction-disabled).
 priv fn daemon_initial_cache_cap_bytes(raw: str) -> u64 {
-    let parsed = blood.query.parse_query_cache_cap_mb(raw)
+    let parsed = luce.query.parse_query_cache_cap_mb(raw)
     if parsed == 0u64 { DAEMON_DEFAULT_CACHE_CAP_BYTES } else { parsed }
 }
 
@@ -472,16 +472,16 @@ priv fn daemon_endpoint_stem(
     db: str,
     branch: str,
     exe_key: str,
-    vintage: blood.Hash,
+    vintage: luce.Hash,
     env_digest: str,
 ) -> str {
-    let hasher = std.hash.Blake3.derive_key("blood.daemon.v1")
+    let hasher = std.hash.Blake3.derive_key("luce.daemon.v1")
     let buf: Vec<u8> = []
     bind.Pack.pack(uid, mut buf.items)
     bind.Pack.pack(db, mut buf.items)
     bind.Pack.pack(branch, mut buf.items)
     bind.Pack.pack(exe_key, mut buf.items)
-    bind.Pack.pack(blood.Hash.hex(vintage), mut buf.items)
+    bind.Pack.pack(luce.Hash.hex(vintage), mut buf.items)
     bind.Pack.pack(env_digest, mut buf.items)
     hasher.update(buf.view_of())
     let hex = std.enc.hex_32(hasher.finish())
@@ -508,7 +508,7 @@ priv fn daemon_endpoint_in(
     db: str,
     branch: str,
     exe_key: str,
-    vintage: blood.Hash,
+    vintage: luce.Hash,
     env_digest: str,
 ) -> Option<str> {
     if dir.len() == 0u64 || max_len == 0u64 { return .None }
@@ -547,7 +547,7 @@ priv fn daemon_exe_key(exe: str) -> Option<str> needs { std.sys.Fs } {
     let st = std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(exe)) ?? return .None
     if !(st.kind is .File) { return .None }
     let fid = st.file_id() ?? return .None
-    let key = std.hash.Blake3.derive_key("blood.daemon.exe.v1")
+    let key = std.hash.Blake3.derive_key("luce.daemon.exe.v1")
     let meta: Vec<u8> = []
     bind.Pack.pack(exe, mut meta.items)
     bind.Pack.pack(fid.dev, mut meta.items)
@@ -581,20 +581,20 @@ priv fn daemon_endpoint_resolve(
     let .Some(exe_key) = daemon_exe_key(exe) else {
         return .Err("cannot compute daemon executable key")
     }
-    let uid = blood.dev.worker_uid()
-    let vintage = blood.drive_core.store_vintage()
+    let uid = luce.dev.worker_uid()
+    let vintage = luce.drive_core.store_vintage()
     let xdg = std.text.trim(provide { std.sys.Env.Snapshot } { std.sys.Env.var("XDG_RUNTIME_DIR") } ?? "")
     if daemon_is_private_dir_owned(xdg, uid) {
-        let cand_dir = "$xdg/bloodd"
+        let cand_dir = "$xdg/luced"
         if daemon_endpoint_in(cand_dir, std.os.UNIX_PATH_MAX, uid, abs_db, branch, exe_key, vintage, env_digest) is .Some(ep) {
-            if (try blood.dev.ensure_private_dir(cand_dir)).is_ok() {
+            if (try luce.dev.ensure_private_dir(cand_dir)).is_ok() {
                 return .Ok(ep)
             }
         }
     }
-    let fallback_dir = match (try blood.dev.private_worker_dir("bloodd")) {
+    let fallback_dir = match (try luce.dev.private_worker_dir("luced")) {
         .Ok(d) => d
-        .Err(blood.dev.Fallback { reason }) => return .Err(reason)
+        .Err(luce.dev.Fallback { reason }) => return .Err(reason)
     }
     match daemon_endpoint_in(fallback_dir, std.os.UNIX_PATH_MAX, uid, abs_db, branch, exe_key, vintage, env_digest) {
         .Some(ep) => .Ok(ep)
@@ -664,9 +664,9 @@ priv fn daemon_unlink_and_close_locked(endpoint: str, own_ino: u64, listener_fd:
     if std.os.target_os() > 1u8 { return false }
     let lock = std.sys.Fs.open(daemon_spawn_lock_path(endpoint), .ReadWriteCreateNoFollow) ?? return false
     let closed = false
-    let dl = blood.dev.deadline_after_ms(DAEMON_RETIRE_LOCK_MS)
+    let dl = luce.dev.deadline_after_ms(DAEMON_RETIRE_LOCK_MS)
     if daemon_lock_exclusive_until(lock.borrow().raw_fd(), dl) {
-        let _ = blood.dev.unlink_if_inode(endpoint, own_ino)
+        let _ = luce.dev.unlink_if_inode(endpoint, own_ino)
         if listener_fd >= 0i32 { std.sys.close_raw(listener_fd) }
         if alive_fd >= 0i32 { std.sys.close_raw(alive_fd) }
         closed = true
@@ -724,7 +724,7 @@ priv fn daemon_poll_readable(fd: i32, timeout_ms: i32) -> bool needs { std.sys.L
             }
         }
     }
-    daemon_poll_events_until(fd, std.os.POLLIN, blood.dev.deadline_after_ms(timeout_ms.to_u64()))
+    daemon_poll_events_until(fd, std.os.POLLIN, luce.dev.deadline_after_ms(timeout_ms.to_u64()))
 }
 
 priv fn daemon_write_loop(fd: i32, is_socket: bool, raw: [u8], deadline_ns: Option<u64>) -> Result<(), str> needs { std.sys.LuceOs } {
@@ -814,7 +814,7 @@ priv fn daemon_read_exact_until(fd: i32, n: u64, first_timeout_ms: i32, rest_tim
     let pos: u64 = 0u64
     let first_deadline: Option<u64> = match hard_deadline_ns {
         .Some(hdl) => .Some(hdl)
-        .None => if first_timeout_ms > 0i32 { .Some(blood.dev.deadline_after_ms(first_timeout_ms.to_u64())) } else { .None }
+        .None => if first_timeout_ms > 0i32 { .Some(luce.dev.deadline_after_ms(first_timeout_ms.to_u64())) } else { .None }
     }
     let rest_deadline: Option<u64> = hard_deadline_ns
     let zero_polled = false
@@ -839,7 +839,7 @@ priv fn daemon_read_exact_until(fd: i32, n: u64, first_timeout_ms: i32, rest_tim
                 } else if rest_timeout_ms == 0i32 {
                     daemon_poll_now(fd, std.os.POLLIN)
                 } else {
-                    let dl = blood.dev.deadline_after_ms(rest_timeout_ms.to_u64())
+                    let dl = luce.dev.deadline_after_ms(rest_timeout_ms.to_u64())
                     rest_deadline = .Some(dl)
                     daemon_poll_events_until(fd, std.os.POLLIN, dl)
                 }
@@ -901,15 +901,15 @@ priv fn daemon_recv_frame(fd: i32, head_timeout_ms: i32, body_timeout_ms: i32, m
 
 priv fn daemon_send_request_until(fd: i32, is_socket: bool, req: DaemonRequest, deadline_ns: Option<u64>) -> Result<(), str> needs { std.sys.LuceOs } {
     if std.os.target_os() > 1u8 { return .Err("daemon framing requires POSIX") }
-    let bytes = blood.dev.encode(req)
+    let bytes = luce.dev.encode(req)
     daemon_send_frame_until(fd, is_socket, bytes.view_of(), deadline_ns)
 }
 
 priv fn daemon_encode_reply_bounded(reply: DaemonReply, max_bytes: u64) -> Vec<u8> {
-    let bytes = blood.dev.encode(reply)
+    let bytes = luce.dev.encode(reply)
     if bytes.len() <= max_bytes { return bytes }
     if reply is .Ran { code, text, to_stdout, warnings, doc, compact_text } && (doc is .Some || compact_text is .Some) {
-        return blood.dev.encode(DaemonReply.Ran {
+        return luce.dev.encode(DaemonReply.Ran {
             code,
             text: text.clone(),
             to_stdout,

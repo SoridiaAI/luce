@@ -1,6 +1,6 @@
 /// Unit tests for `compiler/ingest/name_key.luce`: the private-key text form and its byte reader,
 /// `VisScope`'s pinned pack tags, and the order-free lineage rule.
-namespace blood.ingest;
+namespace luce.ingest;
 
 test "vis: a public key parses to Public under its own label and closes unchanged" {
     let v = vis_parse("app.helper")
@@ -12,36 +12,36 @@ test "vis: a public key parses to Public under its own label and closes unchange
 }
 
 test "vis: a private key carries its unit path and label, and closes back to the same key" {
-    let v = vis_parse("~priv:src/a.blood:r.Pub.note")
+    let v = vis_parse("~priv:src/a.luce:r.Pub.note")
     assert v.label == "r.Pub.note"
     match v.scope {
-        VisScope.Private { unit_path } => assert unit_path == "src/a.blood"
+        VisScope.Private { unit_path } => assert unit_path == "src/a.luce"
         VisScope.Public => assert false
     }
-    let key = vis_key(VisScope.Private { unit_path: "src/a.blood" }, "r.Pub.note")
-    assert key == "~priv:src/a.blood:r.Pub.note" && key == vis_private_key("src/a.blood", "r.Pub.note")
+    let key = vis_key(VisScope.Private { unit_path: "src/a.luce" }, "r.Pub.note")
+    assert key == "~priv:src/a.luce:r.Pub.note" && key == vis_private_key("src/a.luce", "r.Pub.note")
     assert vis_is_private(key) && vis_label(key) == "r.Pub.note"
     match vis_parts(key) {
-        Option.Some((unit_path, label)) => assert unit_path == "src/a.blood" && label == "r.Pub.note"
+        Option.Some((unit_path, label)) => assert unit_path == "src/a.luce" && label == "r.Pub.note"
         Option.None => assert false
     }
 }
 
 test "vis: the file and literal test title keep their own colons" {
-    let file = "C:/src/a%3A:b.blood"
+    let file = "C:/src/a%3A:b.luce"
     let title = "p.case: v1.0:"
     let key = vis_private_key(file, title)
     assert vis_parts(key) == .Some((file.clone(), title.clone()))
     assert vis_label(key) == title
-    assert vis_private_key("src/a.blood", "p.case: one") != vis_private_key("src/a.blood:p.case", " one")
+    assert vis_private_key("src/a.luce", "p.case: one") != vis_private_key("src/a.luce:p.case", " one")
     assert vis_private_key("a%3Ab", title) != vis_private_key("a:b", title)
 }
 
 test "vis: a unit path holding a colon survives the split whole" {
-    let key = vis_key(VisScope.Private { unit_path: "C:/src/a.blood" }, "r.helper")
-    assert key == "~priv:C%3A/src/a.blood:r.helper"
+    let key = vis_key(VisScope.Private { unit_path: "C:/src/a.luce" }, "r.helper")
+    assert key == "~priv:C%3A/src/a.luce:r.helper"
     match vis_parse(key).scope {
-        VisScope.Private { unit_path } => assert unit_path == "C:/src/a.blood"
+        VisScope.Private { unit_path } => assert unit_path == "C:/src/a.luce"
         VisScope.Public => assert false
     }
     assert vis_label(key) == "r.helper"
@@ -60,7 +60,7 @@ test "vis: a snippet's private key (empty unit path) parses as private and round
 /// F-07: a key carrying the private prefix but no `<path>:<label>` shape stays private to the
 /// parser (never public), owns no unit and no label, and still displays its tail.
 test "vis: a malformed private key never parses as public" {
-    for key in ["~priv:", "~priv:oops", "~priv:src/a.blood:"] {
+    for key in ["~priv:", "~priv:oops", "~priv:src/a.luce:"] {
         let v = vis_parse(key)
         match v.scope {
             VisScope.Private { unit_path } => assert unit_path == ""
@@ -72,7 +72,7 @@ test "vis: a malformed private key never parses as public" {
     }
     assert vis_label("~priv:") == ""
     assert vis_label("~priv:oops") == "oops"
-    assert vis_label("~priv:src/a.blood:") == "src/a.blood:"
+    assert vis_label("~priv:src/a.luce:") == "src/a.luce:"
 }
 
 /// `pack(VisScope)` is a term of `b2.store.lineage.v2`, so its bytes are a wire fact: `Public` is
@@ -94,10 +94,10 @@ test "vis: VisScope packs to the fixed tags the lineage domain hashes" {
 /// the byte reader answers the same scope, unit path and label.
 test "vis: the byte reader splits every key exactly as vis_parse does" {
     let keys: Vec<str> = [
-        "app.helper", vis_key(VisScope.Private { unit_path: "src/a.blood" }, "r.Pub.note"),
-        vis_key(VisScope.Private { unit_path: "C:/src/a.blood" }, "r.helper"), vis_private_key("", "m.f"),
-        vis_private_key("C:/src/a%3A:b.blood", "r.test: x:"), vis_private_key("α:β", ":"),
-        PRIV_BINDING_PREFIX, "${PRIV_BINDING_PREFIX}oops", "${PRIV_BINDING_PREFIX}src/a.blood:", "~pri",
+        "app.helper", vis_key(VisScope.Private { unit_path: "src/a.luce" }, "r.Pub.note"),
+        vis_key(VisScope.Private { unit_path: "C:/src/a.luce" }, "r.helper"), vis_private_key("", "m.f"),
+        vis_private_key("C:/src/a%3A:b.luce", "r.test: x:"), vis_private_key("α:β", ":"),
+        PRIV_BINDING_PREFIX, "${PRIV_BINDING_PREFIX}oops", "${PRIV_BINDING_PREFIX}src/a.luce:", "~pri",
     ]
     for key in keys {
         let ab: Vec<u8> = [120u8, 121u8]

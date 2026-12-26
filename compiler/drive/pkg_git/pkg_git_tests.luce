@@ -1,5 +1,5 @@
 /// Offline deterministic tests for `compiler/drive/pkg_git/`.
-namespace blood.drive;
+namespace luce.drive;
 
 priv fn git_cache_write_file(path: str, text: str) needs { std.sys.LuceOs } fails { std.sys.IoError } {
     provide { std.sys.SystemFs } {
@@ -78,8 +78,8 @@ priv fn git_cache_commit_tree(repo: str, tree: str, message: str) -> str needs {
 priv fn git_cache_init_repo(repo: str) -> str needs { std.sys.LuceOs } fails { PkgFault, std.sys.IoError } {
     git_cache_make_dir("$repo/pkg/foo/sub")?
     git_cache_write_file("$repo/README.md", "root-file\n")?
-    git_cache_write_file("$repo/pkg/foo/package.blood", "Package { name: \"foo\", version: \"0.1.0\" }\n")?
-    git_cache_write_file("$repo/pkg/foo/sub/mod.blood", "namespace foo\npub fn answer() -> u64 { 42 }\n")?
+    git_cache_write_file("$repo/pkg/foo/package.luce", "Package { name: \"foo\", version: \"0.1.0\" }\n")?
+    git_cache_write_file("$repo/pkg/foo/sub/mod.luce", "namespace foo\npub fn answer() -> u64 { 42 }\n")?
     let _ = git_cache_git(["init", "-q", "-b", "main", "--", repo.clone()])?
     let _ = git_cache_git(["-C", repo.clone(), "config", "user.name", "fixture"])?
     let _ = git_cache_git(["-C", repo.clone(), "config", "user.email", "fixture@example.test"])?
@@ -89,7 +89,7 @@ priv fn git_cache_init_repo(repo: str) -> str needs { std.sys.LuceOs } fails { P
 }
 
 priv fn git_cache_temp_root(prefix: str) -> str needs { std.sys.LuceOs } fails { std.os.Errno } {
-    std.os.temp_dir(blood.drive_core.host_temp_dir(), prefix)?
+    std.os.temp_dir(luce.drive_core.host_temp_dir(), prefix)?
 }
 
 priv fn git_cache_fault_contains(res: Result<str, PkgFault>, needle: str) -> bool {
@@ -179,7 +179,7 @@ test "pkg_parse_github_spec rejects malformed, non-github, and flag-injection in
 }
 
 test "pkg_git_mirror_dir and lock are deterministic 64-hex BLAKE3 paths under cache/git" {
-    let cache = "/var/cache/blood/pkgs"
+    let cache = "/var/cache/luce/pkgs"
     let u1 = "https://github.com/acme/alpha.git"
     let u2 = "https://github.com/acme/beta.git"
     let evil = "https://example.invalid/../../../etc/passwd"
@@ -206,7 +206,7 @@ test "pkg_git_mirror_dir and lock are deterministic 64-hex BLAKE3 paths under ca
 
 test "pkg_git_candidates_with skips empty and relative PATH entries on POSIX and Windows" {
     let pcands = pkg_git_candidates_with(
-        blood.drive_core.PathStyle.Posix,
+        luce.drive_core.PathStyle.Posix,
         "",
         ":.:./bin:relative/dir::/custom/bin:/usr/bin:/opt/tools/bin/",
         pkg_git_default_posix_paths(),
@@ -218,23 +218,23 @@ test "pkg_git_candidates_with skips empty and relative PATH entries on POSIX and
         "/custom/bin/git",
         "/opt/tools/bin/git",
     ]
-    assert pkg_git_candidates_with(blood.drive_core.PathStyle.Posix, "./git", "/usr/bin", []).len() == 0
-    assert pkg_git_candidates_with(blood.drive_core.PathStyle.Posix, "/opt/git", "/usr/bin", []) == ["/opt/git"]
+    assert pkg_git_candidates_with(luce.drive_core.PathStyle.Posix, "./git", "/usr/bin", []).len() == 0
+    assert pkg_git_candidates_with(luce.drive_core.PathStyle.Posix, "/opt/git", "/usr/bin", []) == ["/opt/git"]
 
     let wcands = pkg_git_candidates_with(
-        blood.drive_core.PathStyle.Windows,
+        luce.drive_core.PathStyle.Windows,
         "",
         ";.;.\\bin;rel;C:drive_rel;/bare_root;\"C:\\Program Files\\Git\\cmd\";D:\\tools\\",
         [],
     )
     assert wcands == ["C:\\Program Files\\Git\\cmd\\git.exe", "D:\\tools\\git.exe"]
-    assert pkg_git_candidates_with(blood.drive_core.PathStyle.Windows, "C:rel\\git.exe", "C:\\Git", []).len() == 0
+    assert pkg_git_candidates_with(luce.drive_core.PathStyle.Windows, "C:rel\\git.exe", "C:\\Git", []).len() == 0
 }
 
 test "pkg_git_exe skips non-executable entries and resolves a real executable git" {
     provide { std.sys.LuceOs, std.sys.SystemFs } {
         let host_git = pkg_git_exe()?
-        assert blood.drive_core.path_is_abs(host_git)
+        assert luce.drive_core.path_is_abs(host_git)
         let ver = pkg_process(host_git, ["--version"])?
         assert ver.starts_with("git version")
 
@@ -253,7 +253,7 @@ test "pkg_git_exe skips non-executable entries and resolves a real executable gi
         git_cache_set_mode("$d_exec/git", 493u32)?
 
         let found = pkg_git_exe_with(
-            blood.drive_core.PathStyle.Posix,
+            luce.drive_core.PathStyle.Posix,
             "",
             ":.:./bin:$d_noexec:$d_dir:$d_exec",
             [],
@@ -261,9 +261,9 @@ test "pkg_git_exe skips non-executable entries and resolves a real executable gi
         assert found == "$d_exec/git"
 
         // Non-executable or relative override fails closed.
-        assert git_cache_fault_contains(try pkg_git_exe_with(blood.drive_core.PathStyle.Posix, "./git", d_exec, []), "absolute")
-        assert git_cache_fault_contains(try pkg_git_exe_with(blood.drive_core.PathStyle.Posix, "$d_noexec/git", d_exec, []), "executable")
-        assert pkg_git_exe_with(blood.drive_core.PathStyle.Posix, "$d_exec/git", "", [])? == "$d_exec/git"
+        assert git_cache_fault_contains(try pkg_git_exe_with(luce.drive_core.PathStyle.Posix, "./git", d_exec, []), "absolute")
+        assert git_cache_fault_contains(try pkg_git_exe_with(luce.drive_core.PathStyle.Posix, "$d_noexec/git", d_exec, []), "executable")
+        assert pkg_git_exe_with(luce.drive_core.PathStyle.Posix, "$d_exec/git", "", [])? == "$d_exec/git"
     }
 }
 
@@ -319,20 +319,20 @@ test "pkg_git mirror, resolve_rev, offline resilience, and export_tree end-to-en
         let out_root = "$root/export-root"
         pkg_git_export_tree(mirror, sha1, "", out_root)?
         assert git_cache_read_file("$out_root/README.md")? == "root-file\n"
-        assert git_cache_read_file("$out_root/pkg/foo/sub/mod.blood")? == "namespace foo\npub fn answer() -> u64 { 42 }\n"
+        assert git_cache_read_file("$out_root/pkg/foo/sub/mod.luce")? == "namespace foo\npub fn answer() -> u64 { 42 }\n"
         assert !std.sys.Fs.exists("$out_root/.git")?
 
         // Export nested subpath into a new destination and into an existing empty destination.
         let out_sub = "$root/export-sub"
         pkg_git_export_tree(mirror, sha1, "pkg/foo", out_sub)?
-        assert git_cache_read_file("$out_sub/package.blood")? == "Package { name: \"foo\", version: \"0.1.0\" }\n"
-        assert git_cache_read_file("$out_sub/sub/mod.blood")? == "namespace foo\npub fn answer() -> u64 { 42 }\n"
+        assert git_cache_read_file("$out_sub/package.luce")? == "Package { name: \"foo\", version: \"0.1.0\" }\n"
+        assert git_cache_read_file("$out_sub/sub/mod.luce")? == "namespace foo\npub fn answer() -> u64 { 42 }\n"
         assert !std.sys.Fs.exists("$out_sub/README.md")?
 
         let out_empty = "$root/export-empty"
         git_cache_make_dir(out_empty)?
         pkg_git_export_tree(mirror, sha1, "pkg/foo", out_empty)?
-        assert git_cache_read_file("$out_empty/package.blood")? == "Package { name: \"foo\", version: \"0.1.0\" }\n"
+        assert git_cache_read_file("$out_empty/package.luce")? == "Package { name: \"foo\", version: \"0.1.0\" }\n"
 
         // Reject non-empty destination, escaping subpaths, and bad commit SHAs.
         assert git_cache_unit_fault_contains(try pkg_git_export_tree(mirror, sha1, "pkg/foo", out_sub), "is not empty")
@@ -400,12 +400,12 @@ test "pkg_git_export_tree refuses symlinks and fetches blobs lazily on partial c
         // Partial clone has no blobs yet: offline export fails, online export fetches pkg/foo only.
         assert (try pkg_git_export_tree(mirror, sha1, "pkg/foo", "$root/pre")) is .Err(_)
         pkg_git_export_tree_with(mirror, sha1, "pkg/foo", "$root/online-sub", false, .Allow)?
-        assert git_cache_read_file("$root/online-sub/package.blood")? == "Package { name: \"foo\", version: \"0.1.0\" }\n"
+        assert git_cache_read_file("$root/online-sub/package.luce")? == "Package { name: \"foo\", version: \"0.1.0\" }\n"
 
         // After deleting origin, pkg/foo blobs remain cached in the mirror for offline export.
         pkg_git_remove_tree(origin)
         pkg_git_export_tree(mirror, sha1, "pkg/foo", "$root/offline-sub")?
-        assert git_cache_read_file("$root/offline-sub/sub/mod.blood")? == "namespace foo\npub fn answer() -> u64 { 42 }\n"
+        assert git_cache_read_file("$root/offline-sub/sub/mod.luce")? == "namespace foo\npub fn answer() -> u64 { 42 }\n"
     }
 }
 
@@ -810,15 +810,15 @@ test "pkg_git_export_tree and workspace manifest export hold sibling lock across
         }
         let origin = "$root/origin"
         let _ = git_cache_init_repo(origin)?
-        git_cache_write_file("$origin/workspace.blood", "Workspace { members: [\"pkg/*\"] }\n")?
-        let _ = git_cache_git(["-C", origin.clone(), "add", "--", "workspace.blood"])?
+        git_cache_write_file("$origin/workspace.luce", "Workspace { members: [\"pkg/*\"] }\n")?
+        let _ = git_cache_git(["-C", origin.clone(), "add", "--", "workspace.luce"])?
         let _ = git_cache_git(["-C", origin.clone(), "commit", "-q", "-m", "add workspace"])?
         let sha = git_cache_git(["-C", origin.clone(), "rev-parse", "HEAD"])?
 
         let cache = "$root/cache"
         let mirror = pkg_git_ensure_mirror(cache, origin, false, .Allow)?
         let lock_path = pkg_git_mirror_lock(cache, origin)
-        let lock_leaf = blood.drive_core.path_basename(lock_path)
+        let lock_leaf = luce.drive_core.path_basename(lock_path)
         let real_git = pkg_git_exe()?
         let log_path = "$root/lock.log"
         let err_path = "$root/probe.err"
@@ -898,7 +898,7 @@ test "pkg_git_export_tree and workspace manifest export hold sibling lock across
         assert bad_st is std.sys.Exit.Code { code: 99u8 } && bad_err.contains("probe-failed:ERR:log-")
         assert git_cache_probe_read_err(err_path)?.contains("probe-failed:ERR:log-")
         git_cache_probe_clear(log_path, err_path, fail_cfg)?
-        blood.drive_core.host_setenv("LUCE_GIT", bad_wrapper)
+        luce.drive_core.host_setenv("LUCE_GIT", bad_wrapper)
         assert (try pkg_git_export_tree(mirror, sha, "pkg/foo", "$root/out-bad-probe")) is .Err(_)
         assert git_cache_probe_read_err(err_path)?.contains("probe-failed:ERR:log-")
 
@@ -922,7 +922,7 @@ test "pkg_git_export_tree and workspace manifest export hold sibling lock across
         let tree_offline_subs: Vec<str> = ["rev-parse", "cat-file", "ls-tree", "read-tree", "checkout-index"]
         let ws_offline_subs: Vec<str> = ["rev-parse", "ls-tree", "cat-file", "ls-tree", "cat-file"]
         let online_opt_subs: Vec<str> = ["config", "rev-list", "fetch"]
-        blood.drive_core.host_setenv("LUCE_GIT", wrapper)
+        luce.drive_core.host_setenv("LUCE_GIT", wrapper)
 
         // 1. Offline tree export holds Shared lock across all 5 git invocations.
         git_cache_probe_clear(log_path, err_path, fail_cfg)?
@@ -993,7 +993,7 @@ test "pkg_git_export_tree and workspace manifest export hold sibling lock across
         // config call is #5, failing before read-tree/checkout-index run.
         git_cache_probe_clear(log_path, err_path, fail_cfg)?
         git_cache_write_file(fail_cfg, "5\n")?
-        blood.drive_core.host_setenv("LUCE_GIT", wrapper)
+        luce.drive_core.host_setenv("LUCE_GIT", wrapper)
         assert (try { pkg_git_export_tree_with(mirror, sha, "pkg/foo", "$root/out-cfg-fail-5", false, .Allow)?; false } catch { PkgFault { .. } => true })
         bp_restore_env(saved)
         if !was_promisor {
@@ -1010,7 +1010,7 @@ test "pkg_git_export_tree and workspace manifest export hold sibling lock across
         )
 
         // 4. Read-only mirror directory still succeeds offline (with existing 0444 lock or absent lock).
-        if blood.drive_core.host_geteuid() != 0u32 {
+        if luce.drive_core.host_geteuid() != 0u32 {
             let ro_cache = "$root/cache-ro"
             let ro_mirror = pkg_git_ensure_mirror(ro_cache, origin, false, .Allow)?
             let ro_lock = pkg_git_mirror_lock(ro_cache, origin)
@@ -1018,7 +1018,7 @@ test "pkg_git_export_tree and workspace manifest export hold sibling lock across
             git_cache_write_probe_wrapper(ro_wrapper, real_git, req_fifo, rep_fifo, ro_lock, log_path, err_path, "", probe_pid, 10u64)?
             git_cache_set_mode(ro_lock, 292u32)?
             git_cache_set_mode(ro_git_dir, 365u32)?
-            blood.drive_core.host_setenv("LUCE_GIT", ro_wrapper)
+            luce.drive_core.host_setenv("LUCE_GIT", ro_wrapper)
 
             git_cache_probe_clear(log_path, err_path, fail_cfg)?
             pkg_git_export_tree(ro_mirror, sha, "pkg/foo", "$root/out-ro-locked")?
@@ -1071,10 +1071,10 @@ test "pkg_resolve_monorepo_member resolves workspace globs and rejects escapes" 
         git_cache_make_dir("$repo/apps/x")?
         git_cache_make_dir("$repo/pkg/y")?
         git_cache_make_dir("$repo/tools/z")?
-        git_cache_write_file("$repo/workspace.blood", "Workspace { members: [\"apps/*\", \"pkg/*\", \"tools/z\"] }\n")?
-        git_cache_write_file("$repo/apps/x/package.blood", "Package { name: \"x\", version: \"0.1.0\", deps: [Dep { name: \"y\" }] }\n")?
-        git_cache_write_file("$repo/pkg/y/package.blood", "Package { name: \"y\", version: \"0.2.0\" }\n")?
-        git_cache_write_file("$repo/tools/z/package.blood", "Package { name: \"tool_z\", version: \"0.3.0\" }\n")?
+        git_cache_write_file("$repo/workspace.luce", "Workspace { members: [\"apps/*\", \"pkg/*\", \"tools/z\"] }\n")?
+        git_cache_write_file("$repo/apps/x/package.luce", "Package { name: \"x\", version: \"0.1.0\", deps: [Dep { name: \"y\" }] }\n")?
+        git_cache_write_file("$repo/pkg/y/package.luce", "Package { name: \"y\", version: \"0.2.0\" }\n")?
+        git_cache_write_file("$repo/tools/z/package.luce", "Package { name: \"tool_z\", version: \"0.3.0\" }\n")?
 
         assert pkg_resolve_monorepo_member(repo, "y")? == .Some("pkg/y")
         assert pkg_resolve_monorepo_member(repo, "x")? == .Some("apps/x")
@@ -1091,21 +1091,21 @@ test "pkg_resolve_monorepo_member resolves workspace globs and rejects escapes" 
         // Escaping member patterns fail closed.
         let esc1 = "$root/esc1"
         git_cache_make_dir(esc1)?
-        git_cache_write_file("$esc1/workspace.blood", "Workspace { members: [\"../repo/pkg/y\"] }\n")?
+        git_cache_write_file("$esc1/workspace.luce", "Workspace { members: [\"../repo/pkg/y\"] }\n")?
         assert (try pkg_resolve_monorepo_member(esc1, "y")) is .Err(_)
 
         let esc2 = "$root/esc2"
         git_cache_make_dir(esc2)?
-        git_cache_write_file("$esc2/workspace.blood", "Workspace { members: [\"/*\"] }\n")?
+        git_cache_write_file("$esc2/workspace.luce", "Workspace { members: [\"/*\"] }\n")?
         assert (try pkg_resolve_monorepo_member(esc2, "y")) is .Err(_)
 
         if !std.os.windows() {
             let outside = "$root/outside"
             git_cache_make_dir(outside)?
-            git_cache_write_file("$outside/package.blood", "Package { name: \"leak\", version: \"0.1.0\" }\n")?
+            git_cache_write_file("$outside/package.luce", "Package { name: \"leak\", version: \"0.1.0\" }\n")?
             let esc3 = "$root/esc3"
             git_cache_make_dir("$esc3/pkg")?
-            git_cache_write_file("$esc3/workspace.blood", "Workspace { members: [\"pkg/*\"] }\n")?
+            git_cache_write_file("$esc3/workspace.luce", "Workspace { members: [\"pkg/*\"] }\n")?
             provide { CheckoutTestFs } {
                 let _ = CheckoutTestFs.symlink(outside, "$esc3/pkg/leak")?
             }
@@ -1213,7 +1213,7 @@ test "pkg_git_lookup_mirror_shared rejects absent or symlinked cache and holds s
         git_cache_write_probe_wrapper(wrapper, real_git, req_fifo, rep_fifo, lock_path, log_path, err_path, "", probe_pid, 10u64)?
 
         let missing_cache = "$root/missing-cache"
-        blood.drive_core.host_setenv("LUCE_GIT", wrapper)
+        luce.drive_core.host_setenv("LUCE_GIT", wrapper)
         git_cache_probe_clear(log_path, err_path, "")?
         let missing_why: str = try {
             let _ = pkg_git_resolve_rev(missing_cache, origin, "main", true, .Allow)?
@@ -1270,12 +1270,12 @@ test "pkg_git_lookup_mirror_shared rejects absent or symlinked cache and holds s
         }
 
         // Read-only <cache>/git with no .lock still resolves Hit without creating .lock.
-        if blood.drive_core.host_geteuid() != 0u32 {
+        if luce.drive_core.host_geteuid() != 0u32 {
             std.sys.Fs.remove(ro_lock)?
             git_cache_set_mode(ro_git_dir, 365u32)?
             let ro_wrapper = "$root/probe-git-ro"
             git_cache_write_probe_wrapper(ro_wrapper, real_git, req_fifo, rep_fifo, ro_lock, log_path, err_path, "", probe_pid, 10u64)?
-            blood.drive_core.host_setenv("LUCE_GIT", ro_wrapper)
+            luce.drive_core.host_setenv("LUCE_GIT", ro_wrapper)
             git_cache_probe_clear(log_path, err_path, "")?
             let ro_hit: bool = match pkg_git_lookup_mirror_shared(ro_cache, origin, PkgGitMirrorQuery.Ref("HEAD"))? {
                 .Hit(s) => s == sha
@@ -1302,20 +1302,20 @@ test "pkg_git_exe rejects LUCE_GIT directory, missing, or relative without falli
             let _ = CheckoutTestFs.symlink(dir_cand, link_dir)?
         }
         let host_git = pkg_git_exe()?
-        let host_dir = blood.drive_core.path_parent_dir(host_git)
-        let old = blood.drive_core.env_text("LUCE_GIT")
-        defer { blood.drive_core.host_setenv("LUCE_GIT", old) }
+        let host_dir = luce.drive_core.path_parent_dir(host_git)
+        let old = luce.drive_core.env_text("LUCE_GIT")
+        defer { luce.drive_core.host_setenv("LUCE_GIT", old) }
 
-        blood.drive_core.host_setenv("LUCE_GIT", "./relative-git")
+        luce.drive_core.host_setenv("LUCE_GIT", "./relative-git")
         assert git_cache_fault_contains(try pkg_git_exe(), "absolute")
 
-        blood.drive_core.host_setenv("LUCE_GIT", dir_cand)
+        luce.drive_core.host_setenv("LUCE_GIT", dir_cand)
         assert git_cache_fault_contains(try pkg_git_exe(), "not an executable file")
 
-        blood.drive_core.host_setenv("LUCE_GIT", link_dir)
+        luce.drive_core.host_setenv("LUCE_GIT", link_dir)
         assert git_cache_fault_contains(try pkg_git_exe(), "not an executable file")
 
-        blood.drive_core.host_setenv("LUCE_GIT", "$root/does-not-exist")
+        luce.drive_core.host_setenv("LUCE_GIT", "$root/does-not-exist")
         assert git_cache_fault_contains(try pkg_git_exe(), "not an executable file")
 
         // Symlink to a directory on PATH is also skipped in favor of a real executable.
@@ -1324,8 +1324,8 @@ test "pkg_git_exe rejects LUCE_GIT directory, missing, or relative without falli
         provide { CheckoutTestFs } {
             let _ = CheckoutTestFs.symlink(dir_cand, "$link_bin/git")?
         }
-        blood.drive_core.host_setenv("LUCE_GIT", "")
-        assert pkg_git_exe_with(blood.drive_core.PathStyle.Posix, "", "$link_bin:$host_dir", [])? == "$host_dir/git"
+        luce.drive_core.host_setenv("LUCE_GIT", "")
+        assert pkg_git_exe_with(luce.drive_core.PathStyle.Posix, "", "$link_bin:$host_dir", [])? == "$host_dir/git"
     }
 }
 
@@ -1416,30 +1416,30 @@ test "pkg_git_export_tree refuses 160000 gitlink submodule and crafted .git tree
 test "pkg_git_validate_tree_entries rejects duplicates, ASCII case collisions, and file-vs-dir collisions" {
     let oid = "0123456789abcdef0123456789abcdef01234567"
     // Distinct files (including different-case parent dir with distinct leaves) pass.
-    pkg_git_validate_tree_entries("100644 blob $oid\tsrc/a.blood\0100755 blob $oid\tsrc/b.sh\0")?
-    pkg_git_validate_tree_entries("100644 blob $oid\tsrc/a.blood\0100644 blob $oid\tSRC/b.blood\0")?
+    pkg_git_validate_tree_entries("100644 blob $oid\tsrc/a.luce\0100755 blob $oid\tsrc/b.sh\0")?
+    pkg_git_validate_tree_entries("100644 blob $oid\tsrc/a.luce\0100644 blob $oid\tSRC/b.luce\0")?
 
     // Exact duplicate.
     assert git_cache_unit_fault_contains(
-        try pkg_git_validate_tree_entries("100644 blob $oid\tsrc/a.blood\0100644 blob $oid\tsrc/a.blood\0"),
+        try pkg_git_validate_tree_entries("100644 blob $oid\tsrc/a.luce\0100644 blob $oid\tsrc/a.luce\0"),
         "duplicate",
     )
     // ASCII case collisions.
     assert git_cache_unit_fault_contains(
-        try pkg_git_validate_tree_entries("100644 blob $oid\tsrc/Lib.blood\0100644 blob $oid\tsrc/lib.blood\0"),
+        try pkg_git_validate_tree_entries("100644 blob $oid\tsrc/Lib.luce\0100644 blob $oid\tsrc/lib.luce\0"),
         "case-colliding",
     )
     assert git_cache_unit_fault_contains(
-        try pkg_git_validate_tree_entries("100644 blob $oid\tpackage.blood\0100644 blob $oid\tPackage.blood\0"),
+        try pkg_git_validate_tree_entries("100644 blob $oid\tpackage.luce\0100644 blob $oid\tPackage.luce\0"),
         "case-colliding",
     )
     // File-vs-dir collisions (both orderings and mixed case).
     assert git_cache_unit_fault_contains(
-        try pkg_git_validate_tree_entries("100644 blob $oid\tsrc/foo\0100644 blob $oid\tsrc/Foo/bar.blood\0"),
+        try pkg_git_validate_tree_entries("100644 blob $oid\tsrc/foo\0100644 blob $oid\tsrc/Foo/bar.luce\0"),
         "file/directory",
     )
     assert git_cache_unit_fault_contains(
-        try pkg_git_validate_tree_entries("100644 blob $oid\tsrc/Foo/bar.blood\0100644 blob $oid\tsrc/foo\0"),
+        try pkg_git_validate_tree_entries("100644 blob $oid\tsrc/Foo/bar.luce\0100644 blob $oid\tsrc/foo\0"),
         "file/directory",
     )
 }
@@ -1462,13 +1462,13 @@ test "pkg_git_export_tree handles relative dest without double-nesting" {
 
         provide { PfPosixCwd } { let _ = PfPosixCwd.chdir(work.clone())? }
         pkg_git_export_tree(mirror, sha1, "pkg/foo", "out_rel")?
-        assert git_cache_read_file("$work/out_rel/package.blood")? == "Package { name: \"foo\", version: \"0.1.0\" }\n"
-        assert git_cache_read_file("$work/out_rel/sub/mod.blood")? == "namespace foo\npub fn answer() -> u64 { 42 }\n"
+        assert git_cache_read_file("$work/out_rel/package.luce")? == "Package { name: \"foo\", version: \"0.1.0\" }\n"
+        assert git_cache_read_file("$work/out_rel/sub/mod.luce")? == "namespace foo\npub fn answer() -> u64 { 42 }\n"
         let entries = std.sys.Fs.list("$work/out_rel")?
         assert entries.len() == 2
 
         pkg_git_export_tree(mirror, sha1, "pkg/foo", "./nested/out_rel2")?
-        assert git_cache_read_file("$work/nested/out_rel2/package.blood")? == "Package { name: \"foo\", version: \"0.1.0\" }\n"
+        assert git_cache_read_file("$work/nested/out_rel2/package.luce")? == "Package { name: \"foo\", version: \"0.1.0\" }\n"
     }
 }
 
@@ -1635,12 +1635,12 @@ test "pkg_git clone and ls-remote ignore poisoned CWD .git/config and ambient GI
         // Also poison GIT_CONFIG_GLOBAL, GIT_CONFIG_COUNT/KEY_0/VALUE_0, and GIT_DIR.
         let bad_cfg = "$root/bad.gitconfig"
         git_cache_write_file(bad_cfg, "[url \"https://invalid.example/\"]\n\tinsteadOf = $root/\n")?
-        blood.drive_core.host_setenv("GIT_CONFIG_GLOBAL", bad_cfg)
-        blood.drive_core.host_setenv("GIT_CONFIG_COUNT", "1")
-        blood.drive_core.host_setenv("GIT_CONFIG_KEY_0", "url.https://invalid.example/.insteadOf")
-        blood.drive_core.host_setenv("GIT_CONFIG_VALUE_0", "$root/")
-        blood.drive_core.host_setenv("GIT_CONFIG_PARAMETERS", "'url.https://invalid.example/.insteadOf=$root/'")
-        blood.drive_core.host_setenv("GIT_DIR", "$poison/.git")
+        luce.drive_core.host_setenv("GIT_CONFIG_GLOBAL", bad_cfg)
+        luce.drive_core.host_setenv("GIT_CONFIG_COUNT", "1")
+        luce.drive_core.host_setenv("GIT_CONFIG_KEY_0", "url.https://invalid.example/.insteadOf")
+        luce.drive_core.host_setenv("GIT_CONFIG_VALUE_0", "$root/")
+        luce.drive_core.host_setenv("GIT_CONFIG_PARAMETERS", "'url.https://invalid.example/.insteadOf=$root/'")
+        luce.drive_core.host_setenv("GIT_DIR", "$poison/.git")
 
         provide { PfPosixCwd } { let _ = PfPosixCwd.chdir(poison.clone())? }
         let mirror = pkg_git_ensure_mirror(cache, origin, false, .Allow)?
@@ -1662,27 +1662,27 @@ test "pkg_git clone and ls-remote ignore poisoned CWD .git/config and ambient GI
 test "pkg_git_isolated_env strips all GIT_* except GIT_SSL_CAINFO and GIT_SSL_CAPATH" {
     provide { std.sys.LuceOs } {
         let root = git_cache_temp_root("pkg-git-envallow")?
-        let old_proto = blood.drive_core.env_text("GIT_ALLOW_PROTOCOL")
-        let old_redir = blood.drive_core.env_text("GIT_REDIRECT_STDOUT")
-        let old_ask = blood.drive_core.env_text("SSH_ASKPASS")
-        let old_ca = blood.drive_core.env_text("GIT_SSL_CAINFO")
-        let old_capath = blood.drive_core.env_text("GIT_SSL_CAPATH")
+        let old_proto = luce.drive_core.env_text("GIT_ALLOW_PROTOCOL")
+        let old_redir = luce.drive_core.env_text("GIT_REDIRECT_STDOUT")
+        let old_ask = luce.drive_core.env_text("SSH_ASKPASS")
+        let old_ca = luce.drive_core.env_text("GIT_SSL_CAINFO")
+        let old_capath = luce.drive_core.env_text("GIT_SSL_CAPATH")
         defer {
-            blood.drive_core.host_setenv("GIT_ALLOW_PROTOCOL", old_proto)
-            blood.drive_core.host_setenv("GIT_REDIRECT_STDOUT", old_redir)
-            blood.drive_core.host_setenv("SSH_ASKPASS", old_ask)
-            blood.drive_core.host_setenv("GIT_SSL_CAINFO", old_ca)
-            blood.drive_core.host_setenv("GIT_SSL_CAPATH", old_capath)
+            luce.drive_core.host_setenv("GIT_ALLOW_PROTOCOL", old_proto)
+            luce.drive_core.host_setenv("GIT_REDIRECT_STDOUT", old_redir)
+            luce.drive_core.host_setenv("SSH_ASKPASS", old_ask)
+            luce.drive_core.host_setenv("GIT_SSL_CAINFO", old_ca)
+            luce.drive_core.host_setenv("GIT_SSL_CAPATH", old_capath)
             pkg_git_remove_tree(root)
         }
         let ca_file = "$root/ca.pem"
         let ca_dir = "$root/certs"
         let redir_file = "$root/leaked.out"
-        blood.drive_core.host_setenv("GIT_ALLOW_PROTOCOL", "ext:file:http:https:ssh")
-        blood.drive_core.host_setenv("GIT_REDIRECT_STDOUT", redir_file)
-        blood.drive_core.host_setenv("SSH_ASKPASS", "/bin/false")
-        blood.drive_core.host_setenv("GIT_SSL_CAINFO", ca_file)
-        blood.drive_core.host_setenv("GIT_SSL_CAPATH", ca_dir)
+        luce.drive_core.host_setenv("GIT_ALLOW_PROTOCOL", "ext:file:http:https:ssh")
+        luce.drive_core.host_setenv("GIT_REDIRECT_STDOUT", redir_file)
+        luce.drive_core.host_setenv("SSH_ASKPASS", "/bin/false")
+        luce.drive_core.host_setenv("GIT_SSL_CAINFO", ca_file)
+        luce.drive_core.host_setenv("GIT_SSL_CAPATH", ca_dir)
 
         let env_off = pkg_git_isolated_env(.None)
         assert !env_off.contains("GIT_ALLOW_PROTOCOL=ext:file:http:https:ssh")
@@ -1703,9 +1703,9 @@ test "pkg_git_resolve_rev disables refmap, catches fast-forward race via FETCH_H
     if std.os.windows() { return }
     provide { std.sys.LuceOs, std.sys.SystemFs } {
         let root = git_cache_temp_root("pkg-git-race")?
-        let old_git = blood.drive_core.env_text("LUCE_GIT")
+        let old_git = luce.drive_core.env_text("LUCE_GIT")
         defer {
-            blood.drive_core.host_setenv("LUCE_GIT", old_git)
+            luce.drive_core.host_setenv("LUCE_GIT", old_git)
             pkg_git_remove_tree(root)
         }
         let real_git = pkg_git_exe()?
@@ -1758,9 +1758,9 @@ exec "$RACE_GIT" "$@"
 
         // Set local mirror's refs/heads/moving to sha1 first so we verify it is NOT overwritten.
         let _ = git_cache_git(["--git-dir", mirror.clone(), "update-ref", "refs/heads/moving", sha1.clone()])?
-        blood.drive_core.host_setenv("LUCE_GIT", wrapper)
+        luce.drive_core.host_setenv("LUCE_GIT", wrapper)
         let raced = try pkg_git_resolve_rev(cache, origin, "moving", false, .Allow)
-        blood.drive_core.host_setenv("LUCE_GIT", old_git)
+        luce.drive_core.host_setenv("LUCE_GIT", old_git)
 
         assert git_cache_fault_contains(raced, "moved or could not be fetched")
         assert pkg_git_resolve_rev(cache, origin, "moving", true, .Allow)? == sha1
@@ -1800,21 +1800,21 @@ test "pkg_git_export_tree batches missing-blob prefetch and narrows workspace ma
         let origin = "$root/origin"
         let cache = "$root/cache"
         git_cache_make_dir("$origin/pkg/foo")?
-        git_cache_write_file("$origin/workspace.blood", "Workspace { members: [\"pkg/*\"] }\n")?
-        git_cache_write_file("$origin/package.blood", "Package { name: \"root\", version: \"0.1.0\" }\n")?
-        git_cache_write_file("$origin/pkg/foo/package.blood", "Package { name: \"foo\", version: \"0.1.0\" }\n")?
+        git_cache_write_file("$origin/workspace.luce", "Workspace { members: [\"pkg/*\"] }\n")?
+        git_cache_write_file("$origin/package.luce", "Package { name: \"root\", version: \"0.1.0\" }\n")?
+        git_cache_write_file("$origin/pkg/foo/package.luce", "Package { name: \"foo\", version: \"0.1.0\" }\n")?
         for i in 1u64..25u64 {
-            git_cache_write_file("$origin/pkg/foo/f${i}.blood", "namespace foo\npub fn f${i}() -> u64 { ${i} }\n")?
+            git_cache_write_file("$origin/pkg/foo/f${i}.luce", "namespace foo\npub fn f${i}() -> u64 { ${i} }\n")?
         }
         // Duplicate content exercises OID deduplication.
-        git_cache_write_file("$origin/pkg/foo/dup.blood", "namespace foo\npub fn f1() -> u64 { 1 }\n")?
+        git_cache_write_file("$origin/pkg/foo/dup.luce", "namespace foo\npub fn f1() -> u64 { 1 }\n")?
         git_cache_make_dir("$origin/pkg/bar")?
-        git_cache_write_file("$origin/pkg/bar/package.blood", "Package { name: \"bar\", version: \"0.1.0\" }\n")?
+        git_cache_write_file("$origin/pkg/bar/package.luce", "Package { name: \"bar\", version: \"0.1.0\" }\n")?
         git_cache_make_dir("$origin/pkg/baz")?
-        git_cache_write_file("$origin/pkg/baz/package.blood", "Package { name: \"baz\", version: \"0.1.0\" }\n")?
+        git_cache_write_file("$origin/pkg/baz/package.luce", "Package { name: \"baz\", version: \"0.1.0\" }\n")?
         for i in 1u64..11u64 {
             git_cache_make_dir("$origin/examples/ex${i}")?
-            git_cache_write_file("$origin/examples/ex${i}/package.blood", "Package { name: \"ex${i}\", version: \"0.1.0\" }\n")?
+            git_cache_write_file("$origin/examples/ex${i}/package.luce", "Package { name: \"ex${i}\", version: \"0.1.0\" }\n")?
         }
         let _ = git_cache_git(["init", "-q", "-b", "main", "--", origin.clone()])?
         let _ = git_cache_git(["-C", origin.clone(), "config", "user.name", "fixture"])?
@@ -1839,12 +1839,12 @@ test "pkg_git_export_tree batches missing-blob prefetch and narrows workspace ma
 "#)
         git_cache_write_file(wrapper, script)?
         git_cache_set_mode(wrapper, 493u32)?
-        blood.drive_core.host_setenv("LUCE_GIT", wrapper)
+        luce.drive_core.host_setenv("LUCE_GIT", wrapper)
 
         let out_foo = "$root/out-foo"
         pkg_git_export_tree_with(mirror, sha, "pkg/foo", out_foo, false, .Allow)?
         assert std.sys.Fs.list(out_foo)?.len() == 26u64
-        assert git_cache_read_file("$out_foo/f24.blood")? == "namespace foo\npub fn f24() -> u64 { 24 }\n"
+        assert git_cache_read_file("$out_foo/f24.luce")? == "namespace foo\npub fn f24() -> u64 { 24 }\n"
         let after_first = git_cache_count_trace_fetches(trace_path)?
         assert after_first == 1u64
 
@@ -1855,12 +1855,12 @@ test "pkg_git_export_tree batches missing-blob prefetch and narrows workspace ma
         // Workspace manifest export narrows to root manifests + listed `Workspace.members` only.
         let ws_out = "$root/ws-out"
         assert pkg_git_export_workspace_manifests(mirror, sha, ws_out, false, .Allow)?
-        assert std.sys.Fs.exists("$ws_out/workspace.blood")?
-        assert std.sys.Fs.exists("$ws_out/package.blood")?
-        assert std.sys.Fs.exists("$ws_out/pkg/foo/package.blood")?
-        assert std.sys.Fs.exists("$ws_out/pkg/bar/package.blood")?
-        assert std.sys.Fs.exists("$ws_out/pkg/baz/package.blood")?
-        assert !std.sys.Fs.exists("$ws_out/examples/ex1/package.blood")?
+        assert std.sys.Fs.exists("$ws_out/workspace.luce")?
+        assert std.sys.Fs.exists("$ws_out/package.luce")?
+        assert std.sys.Fs.exists("$ws_out/pkg/foo/package.luce")?
+        assert std.sys.Fs.exists("$ws_out/pkg/bar/package.luce")?
+        assert std.sys.Fs.exists("$ws_out/pkg/baz/package.luce")?
+        assert !std.sys.Fs.exists("$ws_out/examples/ex1/package.luce")?
         assert !std.sys.Fs.exists("$ws_out/examples")?
         // 1 fetch for pkg/foo (26 files), 1 for root workspace.luce+package.luce, 1 for pkg/bar+pkg/baz manifests.
         let after_ws = git_cache_count_trace_fetches(trace_path)?
@@ -1868,7 +1868,7 @@ test "pkg_git_export_tree batches missing-blob prefetch and narrows workspace ma
 
         // Unlisted `examples/ex1/package.luce` remains unfetched in the blobless mirror.
         let check_ex = pkg_cache_git_raw(
-            ["--literal-pathspecs", "--git-dir", mirror.clone(), "rev-list", "--objects", "--missing=print", "--no-object-names", "${sha}^{tree}", "--", "examples/ex1/package.blood"],
+            ["--literal-pathspecs", "--git-dir", mirror.clone(), "rev-list", "--objects", "--missing=print", "--no-object-names", "${sha}^{tree}", "--", "examples/ex1/package.luce"],
             PkgGitProto.None,
             .None,
         )?
@@ -2006,8 +2006,8 @@ test "pkg_git_collect_user_config preserves Apple Git default credential helper 
         let xdg = "$root/xdg"
         git_cache_make_dir(home)?
         git_cache_make_dir(xdg)?
-        blood.drive_core.host_setenv("HOME", home)
-        blood.drive_core.host_setenv("XDG_CONFIG_HOME", xdg)
+        luce.drive_core.host_setenv("HOME", home)
+        luce.drive_core.host_setenv("XDG_CONFIG_HOME", xdg)
         for name in [
             "GIT_CONFIG_SYSTEM",
             "GIT_CONFIG_GLOBAL",
@@ -2036,7 +2036,7 @@ test "pkg_git_collect_user_config preserves Apple Git default credential helper 
             }
             assert found
         }
-        blood.drive_core.host_setenv("GIT_CONFIG_NOSYSTEM", "1")
+        luce.drive_core.host_setenv("GIT_CONFIG_NOSYSTEM", "1")
         assert pkg_git_collect_user_config(exe)?.len() == 0u64
     }
 }
@@ -2102,22 +2102,22 @@ test "pkg_git forwards system and global allowlisted HTTPS config via GIT_CONFIG
         let cfg = "[include]\n\tpath = $root/global-inc.cfg\n[includeIf \"gitdir:$poison/\"]\n\tpath = $root/poison-inc.cfg\n[includeIf \"onbranch:main\"]\n\tpath = $root/poison-inc.cfg\n[credential]\n\tuseHttpPath\n[credential \"https://github.com\"]\n\thelper =\n\thelper = !/opt/homebrew/bin/gh auth git-credential\n[http]\n\tproxy = http://user:s3cr3t=pw@127.0.0.1:8080\n\tsslCAInfo = /etc/ssl/custom ca.pem\n\tsslCAPath = /etc/ssl/certs\n[http \"https://corp.example\"]\n\tproxy = http://proxy.corp:3128\n\tsslCAInfo = /etc/ssl/corp.pem\n[core]\n\thooksPath = /tmp/evil-hooks\n\tfsmonitor = true\n[alias]\n\tco = checkout\n[filter \"lfs\"]\n\tsmudge = cat\n"
         git_cache_write_file("$home/.gitconfig", cfg)?
 
-        blood.drive_core.host_setenv("HOME", home)
-        blood.drive_core.host_setenv("XDG_CONFIG_HOME", xdg)
-        blood.drive_core.host_setenv("GIT_CONFIG", ambient_git_cfg)
-        blood.drive_core.host_setenv("GIT_CONFIG_SYSTEM", "$sys_dir/gitconfig")
+        luce.drive_core.host_setenv("HOME", home)
+        luce.drive_core.host_setenv("XDG_CONFIG_HOME", xdg)
+        luce.drive_core.host_setenv("GIT_CONFIG", ambient_git_cfg)
+        luce.drive_core.host_setenv("GIT_CONFIG_SYSTEM", "$sys_dir/gitconfig")
         bp_unsetenv("GIT_CONFIG_GLOBAL")
         bp_unsetenv("GIT_CONFIG_NOSYSTEM")
-        blood.drive_core.host_setenv("GIT_DIR", "$poison/.git")
-        blood.drive_core.host_setenv("GIT_WORK_TREE", poison)
-        blood.drive_core.host_setenv("GIT_COMMON_DIR", "$poison/.git")
-        blood.drive_core.host_setenv("GIT_CEILING_DIRECTORIES", "$root")
-        blood.drive_core.host_setenv("GIT_CONFIG_COUNT", "10")
-        blood.drive_core.host_setenv("GIT_CONFIG_KEY_0", "core.hooksPath")
-        blood.drive_core.host_setenv("GIT_CONFIG_VALUE_0", "/tmp/ambient-evil")
-        blood.drive_core.host_setenv("GIT_CONFIG_KEY_9", "credential.helper")
-        blood.drive_core.host_setenv("GIT_CONFIG_VALUE_9", "ambient_evil")
-        blood.drive_core.host_setenv("GIT_CONFIG_PARAMETERS", "'credential.helper=param_evil'")
+        luce.drive_core.host_setenv("GIT_DIR", "$poison/.git")
+        luce.drive_core.host_setenv("GIT_WORK_TREE", poison)
+        luce.drive_core.host_setenv("GIT_COMMON_DIR", "$poison/.git")
+        luce.drive_core.host_setenv("GIT_CEILING_DIRECTORIES", "$root")
+        luce.drive_core.host_setenv("GIT_CONFIG_COUNT", "10")
+        luce.drive_core.host_setenv("GIT_CONFIG_KEY_0", "core.hooksPath")
+        luce.drive_core.host_setenv("GIT_CONFIG_VALUE_0", "/tmp/ambient-evil")
+        luce.drive_core.host_setenv("GIT_CONFIG_KEY_9", "credential.helper")
+        luce.drive_core.host_setenv("GIT_CONFIG_VALUE_9", "ambient_evil")
+        luce.drive_core.host_setenv("GIT_CONFIG_PARAMETERS", "'credential.helper=param_evil'")
         provide { PfPosixCwd } { let _ = PfPosixCwd.chdir(poison.clone())? }
 
         let exe = pkg_git_exe()?
@@ -2225,25 +2225,25 @@ test "pkg_git forwards system and global allowlisted HTTPS config via GIT_CONFIG
 
         // Missing GIT_CONFIG_SYSTEM does not block global config; explicit GIT_CONFIG_GLOBAL
         // replaces both XDG and `$HOME/.gitconfig`.
-        blood.drive_core.host_setenv("GIT_CONFIG_SYSTEM", "$root/no-such-system-gitconfig")
+        luce.drive_core.host_setenv("GIT_CONFIG_SYSTEM", "$root/no-such-system-gitconfig")
         let custom_cfg = "$root/custom.gitconfig"
         git_cache_write_file(custom_cfg, "[http]\n\tproxy = http://custom:9000\n[core]\n\tfsmonitor = true\n")?
-        blood.drive_core.host_setenv("GIT_CONFIG_GLOBAL", custom_cfg)
+        luce.drive_core.host_setenv("GIT_CONFIG_GLOBAL", custom_cfg)
         let want_custom: Vec<(str, str)> = builtin_unknown.clone()
         want_custom.push(("http.proxy", "http://custom:9000"))
         git_cache_assert_cfg_eq(pkg_git_collect_user_config(exe)?, want_custom)
 
         // Caller GIT_CONFIG_NOSYSTEM=1 skips system (and Apple Git's built-in `unknown`) scope
         // cleanly while keeping global config.
-        blood.drive_core.host_setenv("GIT_CONFIG_SYSTEM", "$sys_dir/gitconfig")
-        blood.drive_core.host_setenv("GIT_CONFIG_NOSYSTEM", "1")
+        luce.drive_core.host_setenv("GIT_CONFIG_SYSTEM", "$sys_dir/gitconfig")
+        luce.drive_core.host_setenv("GIT_CONFIG_NOSYSTEM", "1")
         git_cache_assert_cfg_eq(pkg_git_collect_user_config(exe)?, [("http.proxy", "http://custom:9000")])
 
         // Malformed user config surfaces as a `PkgFault` instead of silently dropping config,
         // while non-HTTPS commands do not consult user config.
         let bad_syntax = "$root/bad-syntax.gitconfig"
         git_cache_write_file(bad_syntax, "[broken\n")?
-        blood.drive_core.host_setenv("GIT_CONFIG_GLOBAL", bad_syntax)
+        luce.drive_core.host_setenv("GIT_CONFIG_GLOBAL", bad_syntax)
         if (try pkg_git_collect_user_config(exe)) is .Err(PkgFault { why }) {
             assert why.contains("bad config")
         } else {
@@ -2253,14 +2253,14 @@ test "pkg_git forwards system and global allowlisted HTTPS config via GIT_CONFIG
 
         // Empty config (missing explicit global or absent HOME/XDG with GIT_CONFIG_NOSYSTEM=1)
         // returns empty, leaves `-c credential.helper=` on argv, and omits GIT_CONFIG_COUNT.
-        blood.drive_core.host_setenv("GIT_CONFIG_GLOBAL", "$root/no-such-global-gitconfig")
+        luce.drive_core.host_setenv("GIT_CONFIG_GLOBAL", "$root/no-such-global-gitconfig")
         let cmd_empty = pkg_cache_git_command(exe, ["ls-remote"], PkgGitProto.Https, .None)?
         let .Some(env_empty) = cmd_empty.env else { assert false; return }
         assert !git_cache_env_has_prefix(env_empty, "GIT_CONFIG_COUNT=")
         assert git_cache_find_arg_pair(cmd_empty.args, "-c", "credential.helper=") is .Some(_)
         bp_unsetenv("GIT_CONFIG_GLOBAL")
-        blood.drive_core.host_setenv("HOME", "$root/no-such-home")
-        blood.drive_core.host_setenv("XDG_CONFIG_HOME", "$root/no-such-xdg")
+        luce.drive_core.host_setenv("HOME", "$root/no-such-home")
+        luce.drive_core.host_setenv("XDG_CONFIG_HOME", "$root/no-such-xdg")
         assert pkg_git_collect_user_config(exe)?.len() == 0u64
 
         // Auth-looking errors append an actionable hint only for HTTPS-capable remotes.
@@ -2313,18 +2313,18 @@ test "pkg_git local blobless export prefetch uses File proto only and handles tr
         // Tracked root and member `.gitattributes` (including EOL and filter rules) must not cause
         // lazy-fetch failures under GIT_NO_LAZY_FETCH=1 or rewrite manifest bytes.
         git_cache_write_file("$origin/.gitattributes", "* text=auto eol=crlf filter=evil\n")?
-        git_cache_write_file("$origin/pkg/foo/.gitattributes", "*.blood diff=rust filter=evil\n")?
-        git_cache_write_file("$origin/pkg/bar/.gitattributes", "*.blood eol=crlf\n")?
+        git_cache_write_file("$origin/pkg/foo/.gitattributes", "*.luce diff=rust filter=evil\n")?
+        git_cache_write_file("$origin/pkg/bar/.gitattributes", "*.luce eol=crlf\n")?
         let ws_text = "Workspace { members: [\"pkg/*\"] }\n"
         let root_pkg = "Package { name: \"root\", version: \"0.1.0\" }\n"
         let foo_pkg = "Package { name: \"foo\", version: \"0.1.0\" }\n"
         let bar_pkg = "Package { name: \"bar\", version: \"0.1.0\" }\n"
-        git_cache_write_file("$origin/workspace.blood", ws_text)?
-        git_cache_write_file("$origin/package.blood", root_pkg)?
-        git_cache_write_file("$origin/pkg/foo/package.blood", foo_pkg)?
-        git_cache_write_file("$origin/pkg/foo/main.blood", "namespace foo\npub fn x() -> u64 { 1 }\n")?
-        git_cache_write_file("$origin/pkg/bar/package.blood", bar_pkg)?
-        git_cache_write_file("$origin/examples/ex1/package.blood", "Package { name: \"ex1\", version: \"0.1.0\" }\n")?
+        git_cache_write_file("$origin/workspace.luce", ws_text)?
+        git_cache_write_file("$origin/package.luce", root_pkg)?
+        git_cache_write_file("$origin/pkg/foo/package.luce", foo_pkg)?
+        git_cache_write_file("$origin/pkg/foo/main.luce", "namespace foo\npub fn x() -> u64 { 1 }\n")?
+        git_cache_write_file("$origin/pkg/bar/package.luce", bar_pkg)?
+        git_cache_write_file("$origin/examples/ex1/package.luce", "Package { name: \"ex1\", version: \"0.1.0\" }\n")?
         let _ = git_cache_git(["init", "-q", "-b", "main", "--", origin.clone()])?
         let _ = git_cache_git(["-C", origin.clone(), "config", "user.name", "fixture"])?
         let _ = git_cache_git(["-C", origin.clone(), "config", "user.email", "fixture@example.test"])?
@@ -2338,14 +2338,14 @@ test "pkg_git local blobless export prefetch uses File proto only and handles tr
         // none of these may leak onto actual local `file://` blob prefetch invocations.
         git_cache_write_file("$root/sys.cfg", "[credential]\n\thelper = sys_secret_helper\n")?
         git_cache_write_file("$root/glob.cfg", "[http]\n\tproxy = http://tok:leakme@127.0.0.1:9999\n")?
-        blood.drive_core.host_setenv("GIT_CONFIG_SYSTEM", "$root/sys.cfg")
-        blood.drive_core.host_setenv("GIT_CONFIG_GLOBAL", "$root/glob.cfg")
+        luce.drive_core.host_setenv("GIT_CONFIG_SYSTEM", "$root/sys.cfg")
+        luce.drive_core.host_setenv("GIT_CONFIG_GLOBAL", "$root/glob.cfg")
         bp_unsetenv("GIT_CONFIG_NOSYSTEM")
-        blood.drive_core.host_setenv("GIT_CONFIG_COUNT", "1")
-        blood.drive_core.host_setenv("GIT_CONFIG_KEY_0", "http.proxy")
-        blood.drive_core.host_setenv("GIT_CONFIG_VALUE_0", "http://ambient:leakme@127.0.0.1:1")
-        blood.drive_core.host_setenv("GIT_CONFIG_PARAMETERS", "'http.proxy=http://param:leakme@127.0.0.1:2'")
-        blood.drive_core.host_setenv("LUCE_PKG_ALLOW_LOCAL", "0")
+        luce.drive_core.host_setenv("GIT_CONFIG_COUNT", "1")
+        luce.drive_core.host_setenv("GIT_CONFIG_KEY_0", "http.proxy")
+        luce.drive_core.host_setenv("GIT_CONFIG_VALUE_0", "http://ambient:leakme@127.0.0.1:1")
+        luce.drive_core.host_setenv("GIT_CONFIG_PARAMETERS", "'http.proxy=http://param:leakme@127.0.0.1:2'")
+        luce.drive_core.host_setenv("LUCE_PKG_ALLOW_LOCAL", "0")
 
         let url = "file://$origin"
         let mirror = pkg_git_ensure_mirror(cache, url, false, .Allow)?
@@ -2380,7 +2380,7 @@ if [ "$is_fetch" = "1" ]; then
 "#)
         git_cache_write_file(wrapper, script)?
         git_cache_set_mode(wrapper, 493u32)?
-        blood.drive_core.host_setenv("LUCE_GIT", wrapper)
+        luce.drive_core.host_setenv("LUCE_GIT", wrapper)
 
         // Export workspace manifests from the blobless mirror with tracked `.gitattributes`:
         // offline before prefetch must fail cleanly; online succeeds in exactly 2 fetches (root + members).
@@ -2392,10 +2392,10 @@ if [ "$is_fetch" = "1" ]; then
 
         let ws_out = "$root/ws-out"
         assert pkg_git_export_workspace_manifests(mirror, sha, ws_out, false, .Allow)?
-        assert git_cache_read_file("$ws_out/workspace.blood")? == ws_text
-        assert git_cache_read_file("$ws_out/package.blood")? == root_pkg
-        assert git_cache_read_file("$ws_out/pkg/foo/package.blood")? == foo_pkg
-        assert git_cache_read_file("$ws_out/pkg/bar/package.blood")? == bar_pkg
+        assert git_cache_read_file("$ws_out/workspace.luce")? == ws_text
+        assert git_cache_read_file("$ws_out/package.luce")? == root_pkg
+        assert git_cache_read_file("$ws_out/pkg/foo/package.luce")? == foo_pkg
+        assert git_cache_read_file("$ws_out/pkg/bar/package.luce")? == bar_pkg
         assert !std.sys.Fs.exists("$ws_out/.gitattributes")?
         assert !std.sys.Fs.exists("$ws_out/examples")?
         assert git_cache_count_trace_fetches(trace_path)? == 2u64
@@ -2406,7 +2406,7 @@ if [ "$is_fetch" = "1" ]; then
 
         // Exporting subtree `pkg/foo` adds exactly 1 fetch (3 total).
         pkg_git_export_tree_with(mirror, sha, "pkg/foo", "$root/out-foo", false, .Allow)?
-        assert std.sys.Fs.exists("$root/out-foo/main.blood")?
+        assert std.sys.Fs.exists("$root/out-foo/main.luce")?
         assert git_cache_count_trace_fetches(trace_path)? == 3u64
 
         // Inspect all 3 actual local blob-prefetch invocations: File-only protocol, zero HTTPS creds/proxy.
@@ -2437,7 +2437,7 @@ if [ "$is_fetch" = "1" ]; then
 }
 
 test "pkg_git_hardened_args_with and pkg_git enforce http.followRedirects=false and unified LFS/config/env isolation" {
-    let is_win = blood.drive_core.host_path_style() is blood.drive_core.PathStyle.Windows
+    let is_win = luce.drive_core.host_path_style() is luce.drive_core.PathStyle.Windows
     let null_dev = if is_win { "NUL" } else { "/dev/null" }
     let required_cfg: Vec<str> = [
         "core.hooksPath=$null_dev",
@@ -2531,21 +2531,21 @@ test "pkg_git_hardened_args_with and pkg_git enforce http.followRedirects=false 
             bad_cfg,
             "[http]\n\tfollowRedirects = true\n[http \"https://example.com\"]\n\tfollowRedirects = true\n[filter \"lfs\"]\n\tsmudge = cat\n\trequired = true\n[core]\n\thooksPath = /tmp/evil-hooks\n",
         )?
-        blood.drive_core.host_setenv("HOME", home)
-        blood.drive_core.host_setenv("XDG_CONFIG_HOME", xdg)
-        blood.drive_core.host_setenv("GIT_CONFIG_SYSTEM", "$root/no-such-system")
-        blood.drive_core.host_setenv("GIT_CONFIG_GLOBAL", bad_cfg)
-        blood.drive_core.host_setenv("GIT_CONFIG_NOSYSTEM", "1")
-        blood.drive_core.host_setenv("GIT_CONFIG", bad_cfg)
-        blood.drive_core.host_setenv("GIT_CONFIG_COUNT", "1")
-        blood.drive_core.host_setenv("GIT_CONFIG_KEY_0", "http.followRedirects")
-        blood.drive_core.host_setenv("GIT_CONFIG_VALUE_0", "true")
-        blood.drive_core.host_setenv("GIT_CONFIG_PARAMETERS", "'http.followRedirects=true'")
-        blood.drive_core.host_setenv("GIT_ALLOW_PROTOCOL", "ext:file:http:https:ssh")
-        blood.drive_core.host_setenv("GIT_SSH_COMMAND", "/bin/false")
-        blood.drive_core.host_setenv("GIT_LFS_SKIP_SMUDGE", "0")
-        blood.drive_core.host_setenv("GIT_DIR", "$poison/.git")
-        blood.drive_core.host_setenv("SSH_ASKPASS", "/bin/false")
+        luce.drive_core.host_setenv("HOME", home)
+        luce.drive_core.host_setenv("XDG_CONFIG_HOME", xdg)
+        luce.drive_core.host_setenv("GIT_CONFIG_SYSTEM", "$root/no-such-system")
+        luce.drive_core.host_setenv("GIT_CONFIG_GLOBAL", bad_cfg)
+        luce.drive_core.host_setenv("GIT_CONFIG_NOSYSTEM", "1")
+        luce.drive_core.host_setenv("GIT_CONFIG", bad_cfg)
+        luce.drive_core.host_setenv("GIT_CONFIG_COUNT", "1")
+        luce.drive_core.host_setenv("GIT_CONFIG_KEY_0", "http.followRedirects")
+        luce.drive_core.host_setenv("GIT_CONFIG_VALUE_0", "true")
+        luce.drive_core.host_setenv("GIT_CONFIG_PARAMETERS", "'http.followRedirects=true'")
+        luce.drive_core.host_setenv("GIT_ALLOW_PROTOCOL", "ext:file:http:https:ssh")
+        luce.drive_core.host_setenv("GIT_SSH_COMMAND", "/bin/false")
+        luce.drive_core.host_setenv("GIT_LFS_SKIP_SMUDGE", "0")
+        luce.drive_core.host_setenv("GIT_DIR", "$poison/.git")
+        luce.drive_core.host_setenv("SSH_ASKPASS", "/bin/false")
 
         // User-config collection drops followRedirects, filter.lfs.*, and core.hooksPath.
         assert pkg_git_collect_user_config(real_git)?.len() == 0u64
@@ -2591,7 +2591,7 @@ exec "#)
 "#)
         git_cache_write_file(wrapper, script)?
         git_cache_set_mode(wrapper, 493u32)?
-        blood.drive_core.host_setenv("LUCE_GIT", wrapper)
+        luce.drive_core.host_setenv("LUCE_GIT", wrapper)
 
         assert pkg_git(["--version"])?.starts_with("git version")
         let got_main = git_cache_read_file(main_log)?
@@ -2647,7 +2647,7 @@ exec "#)
         assert env_fwd.contains("GIT_CONFIG_KEY_1=http.proxy")
         for entry in env_fwd {
             if !entry.starts_with("GIT_CONFIG_KEY_") { continue }
-            let lower = blood.drive_core.ascii_lower(entry)
+            let lower = luce.drive_core.ascii_lower(entry)
             assert !lower.contains("followredirects")
             assert !lower.contains("filter.lfs")
         }
@@ -2791,7 +2791,7 @@ test "b1006: pkg_ws recursive glob patterns match descendants and reject dot seg
     assert !pkg_ws_pattern_touches_dir(root_pats[0], ".hidden/foo")
     assert !pkg_ws_pattern_touches_dir(root_pats[0], "pkg/.hidden/foo")
 
-    let cache_err: bool = try { let _ = pkg_ws_compile_patterns([".blood/**"])?; false } catch {
+    let cache_err: bool = try { let _ = pkg_ws_compile_patterns([".luce/**"])?; false } catch {
         PkgFault { why } => why.contains("package cache")
     }
     assert cache_err
@@ -3011,15 +3011,15 @@ test "pkg_git pins a single GIT_NO_LAZY_FETCH=1 for all protocols" {
             pkg_git_remove_tree(root)
         }
         bp_unsetenv("LUCE_GIT")
-        blood.drive_core.host_setenv("GIT_NO_LAZY_FETCH", "0")
-        blood.drive_core.host_setenv("GIT_CONFIG_NOSYSTEM", "1")
-        blood.drive_core.host_setenv("GIT_CONFIG_GLOBAL", "$root/no-such-gitconfig")
+        luce.drive_core.host_setenv("GIT_NO_LAZY_FETCH", "0")
+        luce.drive_core.host_setenv("GIT_CONFIG_NOSYSTEM", "1")
+        luce.drive_core.host_setenv("GIT_CONFIG_GLOBAL", "$root/no-such-gitconfig")
 
         assert pkg_git_env_entry_blocked("GIT_NO_LAZY_FETCH=0", false)
         assert pkg_git_env_entry_blocked("git_no_lazy_fetch=0", true)
         assert !pkg_git_env_entry_blocked("git_no_lazy_fetch=0", false)
 
-        let is_win = blood.drive_core.host_path_style() is blood.drive_core.PathStyle.Windows
+        let is_win = luce.drive_core.host_path_style() is luce.drive_core.PathStyle.Windows
         let real_git = pkg_git_exe()?
         for proto in [PkgGitProto.None, PkgGitProto.File, PkgGitProto.Https] {
             let cmd = pkg_cache_git_command(real_git, ["clone"], proto, .None)?
@@ -3243,9 +3243,9 @@ test "pkg_git no-lazy-fetch probe fails closed when GIT_NO_LAZY_FETCH is ignored
             pkg_git_remove_tree(root)
         }
         bp_unsetenv("LUCE_GIT")
-        blood.drive_core.host_setenv("GIT_NO_LAZY_FETCH", "0")
+        luce.drive_core.host_setenv("GIT_NO_LAZY_FETCH", "0")
         let real_git = pkg_git_exe()?
-        blood.drive_core.host_setenv("PKG_GIT_TEST_REAL", real_git)
+        luce.drive_core.host_setenv("PKG_GIT_TEST_REAL", real_git)
 
         let env_dis = git_cache_probe_env(.Disable, .None)
         assert env_dis.contains("GIT_NO_LAZY_FETCH=1")
@@ -3307,9 +3307,9 @@ test "pkg_git locks and fetches shallow local repos without lazy fetches" {
         }
         bp_unsetenv("LUCE_GIT")
         bp_unsetenv("LUCE_PKG_ALLOW_LOCAL")
-        blood.drive_core.host_setenv("GIT_NO_LAZY_FETCH", "0")
-        blood.drive_core.host_setenv("GIT_CONFIG_NOSYSTEM", "1")
-        blood.drive_core.host_setenv("GIT_CONFIG_GLOBAL", "$root/no-such-gitconfig")
+        luce.drive_core.host_setenv("GIT_NO_LAZY_FETCH", "0")
+        luce.drive_core.host_setenv("GIT_CONFIG_NOSYSTEM", "1")
+        luce.drive_core.host_setenv("GIT_CONFIG_GLOBAL", "$root/no-such-gitconfig")
 
         let real_git = pkg_git_exe()?
         let supported = git_cache_honors_no_lazy_fetch(real_git, "$root/probe")?
@@ -3323,8 +3323,8 @@ test "pkg_git locks and fetches shallow local repos without lazy fetches" {
         // Build a 2-commit repo and two depth-1 shallow local clones (with and without filter).
         let tiny = "$root/tiny"
         git_cache_make_dir(tiny)?
-        git_cache_write_file("$tiny/package.blood", "Package { name: \"tiny\" }\n")?
-        git_cache_write_file("$tiny/lib.blood", "namespace tiny\n\npub fn one() -> i64 { 1 }\n")?
+        git_cache_write_file("$tiny/package.luce", "Package { name: \"tiny\" }\n")?
+        git_cache_write_file("$tiny/lib.luce", "namespace tiny\n\npub fn one() -> i64 { 1 }\n")?
         let _ = git_cache_git(["init", "-q", "-b", "main", "--", tiny.clone()])?
         let _ = git_cache_git(["-C", tiny.clone(), "config", "user.name", "fixture"])?
         let _ = git_cache_git(["-C", tiny.clone(), "config", "user.email", "fixture@example.test"])?
@@ -3376,9 +3376,9 @@ exec "$PKG_GIT_TEST_REAL" "$@"
 "#
         git_cache_write_file(wrapper, script)?
         git_cache_set_mode(wrapper, 493)?
-        blood.drive_core.host_setenv("PKG_GIT_TEST_CALLS", calls_log)
-        blood.drive_core.host_setenv("PKG_GIT_TEST_TRACE", trace_path)
-        blood.drive_core.host_setenv("PKG_GIT_TEST_REAL", real_git)
+        luce.drive_core.host_setenv("PKG_GIT_TEST_CALLS", calls_log)
+        luce.drive_core.host_setenv("PKG_GIT_TEST_TRACE", trace_path)
+        luce.drive_core.host_setenv("PKG_GIT_TEST_REAL", real_git)
 
         let cache = "$root/cache"
         let app = "$root/app"
@@ -3386,14 +3386,14 @@ exec "$PKG_GIT_TEST_REAL" "$@"
         let manifest = "Package {\n    name: \"app\"\n"
         manifest.push("    deps: [Dep { name: \"tiny\", source: .Git { ")
         manifest.push("url: \"$shallow\", rev: \"$sha2\" } }]\n}\n")
-        git_cache_write_file("$app/package.blood", manifest)?
-        blood.drive_core.host_setenv("LUCE_PKG_CACHE", cache)
+        git_cache_write_file("$app/package.luce", manifest)?
+        luce.drive_core.host_setenv("LUCE_PKG_CACHE", cache)
 
-        blood.drive_core.host_setenv("LUCE_GIT", wrapper)
+        luce.drive_core.host_setenv("LUCE_GIT", wrapper)
         let locked = exec_pkg_in(app, .Lock)
         bp_unsetenv("LUCE_GIT")
         assert locked.code == 0
-        let lock = blood.drive_core.parse_package_lock(pkg_manifest_text("$app/package.lock")?)?
+        let lock = luce.drive_core.parse_package_lock(pkg_manifest_text("$app/package.lock")?)?
         assert lock.deps.len() == 1
         assert lock.deps[0].commit == sha2
         assert git_cache_count_trace_fetches(trace_path)? == 0
@@ -3407,7 +3407,7 @@ exec "$PKG_GIT_TEST_REAL" "$@"
         let _ = git_cache_git(["-C", shallow.clone(), "add", "--", "n.txt"])?
         let _ = git_cache_git(["-C", shallow.clone(), "commit", "-q", "-m", "3"])?
         let sha3 = git_cache_git(["-C", shallow.clone(), "rev-parse", "HEAD"])?
-        blood.drive_core.host_setenv("LUCE_GIT", wrapper)
+        luce.drive_core.host_setenv("LUCE_GIT", wrapper)
         let resolved = pkg_git_resolve_rev(cache, shallow, "main", false, .Allow)?
         bp_unsetenv("LUCE_GIT")
         assert resolved == sha3
@@ -3424,7 +3424,7 @@ exec "$PKG_GIT_TEST_REAL" "$@"
             ["clone", "-q", "--depth", "1", "--", "file://$tiny", shallow.clone()],
         )?
         assert git_cache_read_file("$shallow/.git/shallow")?.trim() == sha4
-        blood.drive_core.host_setenv("LUCE_GIT", wrapper)
+        luce.drive_core.host_setenv("LUCE_GIT", wrapper)
         let new_root = try pkg_git_resolve_rev(cache, shallow, "main", false, .Allow)
         bp_unsetenv("LUCE_GIT")
         assert git_cache_fault_contains(new_root, "moved or could not be fetched")
@@ -3434,7 +3434,7 @@ exec "$PKG_GIT_TEST_REAL" "$@"
         // explicit batched blob prefetch with no recursive lazy fetches.
         let sf_url = "file://$shallow_filter"
         let sf_out = "$root/sf-out"
-        blood.drive_core.host_setenv("LUCE_GIT", wrapper)
+        luce.drive_core.host_setenv("LUCE_GIT", wrapper)
         let sf_mirror = pkg_git_ensure_mirror(cache, sf_url, false, .Allow)?
         assert pkg_git_is_promisor(sf_mirror)?
         pkg_git_export_tree_with(sf_mirror, sha2, "", sf_out, false, .Allow)?

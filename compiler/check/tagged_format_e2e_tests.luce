@@ -1,7 +1,7 @@
 /// End-to-end tests for `@interpolator` + `SurfaceExprKind.TaggedFormat` across the full K2
 /// pipeline (ingest -> resolve -> contract -> check -> close -> link -> eval VM). All new syntax
 /// lives inside string fixtures so this file builds with the pinned bootstrap seed.
-namespace blood.check;
+namespace luce.check;
 
 priv const TF_STD: str = """
 namespace std;
@@ -146,154 +146,154 @@ priv fn tf_hash_chunks(chunks: Vec<str>) -> u64 {
     h
 }
 
-priv fn tf_k2_link_multi_in(app_files: Vec<(str, str)>, entry_name: str) -> compiler.BirModule needs { std.sys.Fs, std.sys.Process } fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap } {
-    let cuts = blood.store_v2.Cuts {}
+priv fn tf_k2_link_multi_in(app_files: Vec<(str, str)>, entry_name: str) -> compiler.BirModule needs { std.sys.Fs, std.sys.Process } fails { luce.drive.CloseFault, NotFound, luce.Unsupported, luce.Rejected, luce.eval.Gap } {
+    let cuts = luce.store_v2.Cuts {}
     try {
         std.sys.Fs.make_dir_all("/cache")?
-        blood.store_v2.initialize("/store", blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH, mut cuts)?
+        luce.store_v2.initialize("/store", luce.query.IMAGE_WRITER, luce.query.IMAGE_BRANCH, mut cuts)?
     } catch {
-        _ => fail blood.eval.Gap { what: "k2 store init" }
+        _ => fail luce.eval.Gap { what: "k2 store init" }
     }
-    let owner = try { blood.store_v2.recover_tip("/store")? } catch {
-        _ => fail blood.eval.Gap { what: "k2 store recover" }
+    let owner = try { luce.store_v2.recover_tip("/store")? } catch {
+        _ => fail luce.eval.Gap { what: "k2 store recover" }
     }
-    let pkgs: Vec<blood.PkgMeta> = []
-    let names = Map.new<blood.PackageId, str>()
-    let ops: Vec<blood.ingest.DeltaOp> = []
-    let std_meta = blood.PkgMeta {
-        id: blood.PackageId.of_root("std"), trust: .Std, allow_ffi: false, is_root: true,
-        is_external: false, caps: blood.Cap.Unsafe.bit(), test_caps: blood.Cap.Unsafe.bit(),
+    let pkgs: Vec<luce.PkgMeta> = []
+    let names = Map.new<luce.PackageId, str>()
+    let ops: Vec<luce.ingest.DeltaOp> = []
+    let std_meta = luce.PkgMeta {
+        id: luce.PackageId.of_root("std"), trust: .Std, allow_ffi: false, is_root: true,
+        is_external: false, caps: luce.Cap.Unsafe.bit(), test_caps: luce.Cap.Unsafe.bit(),
         root: "std", entry: "",
     }
     names.insert(std_meta.id, "std")
     pkgs.push(std_meta)
-    ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: "std/vec.blood", batch: "std", text: TF_STD } })
-    ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: "std/rt.blood", batch: "std", text: TF_RT } })
-    let app_meta = blood.PkgMeta {
-        id: blood.PackageId.of_root("src"), trust: .User, allow_ffi: false, is_root: true,
+    ops.push(.Upsert { unit: luce.ingest.SourceUnit { path: "std/vec.luce", batch: "std", text: TF_STD } })
+    ops.push(.Upsert { unit: luce.ingest.SourceUnit { path: "std/rt.luce", batch: "std", text: TF_RT } })
+    let app_meta = luce.PkgMeta {
+        id: luce.PackageId.of_root("src"), trust: .User, allow_ffi: false, is_root: true,
         is_external: false, caps: 0u32, test_caps: 0u32, root: "src", entry: "",
     }
     names.insert(app_meta.id, "app")
     pkgs.push(app_meta)
     for (leaf, text) in app_files {
-        ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: "src/$leaf", batch: "app", text: text.clone() } })
+        ops.push(.Upsert { unit: luce.ingest.SourceUnit { path: "src/$leaf", batch: "app", text: text.clone() } })
     }
-    let delta = blood.ingest.IngestDelta { pkgs: pkgs.clone(), ops }
-    let registry: Vec<blood.drive.V2Decl> = []
-    let sites = blood.drive.ImportSites {}
+    let delta = luce.ingest.IngestDelta { pkgs: pkgs.clone(), ops }
+    let registry: Vec<luce.drive.V2Decl> = []
+    let sites = luce.drive.ImportSites {}
     let edits = try {
-        blood.drive.import_query_edits(mut owner, blood.drive.QueryStd {}, delta, .WhenClean, [], 1, names.clone(), mut registry, mut sites)?
+        luce.drive.import_query_edits(mut owner, luce.drive.QueryStd {}, delta, .WhenClean, [], 1, names.clone(), mut registry, mut sites)?
     } catch {
-        blood.drive.ImportFault.Rejected(fs) => {
-            if fs.len() != 0 && fs[0].diags.len() != 0 { fail blood.Rejected { diags: fs[0].diags.clone() } }
-            fail blood.Unsupported { site: blood.Site.Whole, feature: blood.Feature.Other }
+        luce.drive.ImportFault.Rejected(fs) => {
+            if fs.len() != 0 && fs[0].diags.len() != 0 { fail luce.Rejected { diags: fs[0].diags.clone() } }
+            fail luce.Unsupported { site: luce.Site.Whole, feature: luce.Feature.Other }
         }
-        blood.drive.ImportFault.Duplicate(_) => fail blood.Rejected { diags: [] }
-        _ => fail blood.eval.Gap { what: "k2 import" }
+        luce.drive.ImportFault.Duplicate(_) => fail luce.Rejected { diags: [] }
+        _ => fail luce.eval.Gap { what: "k2 import" }
     }
-    let _ = try { blood.query.ingest_k2(mut owner, move edits)? } catch {
-        _ => fail blood.eval.Gap { what: "k2 ingest" }
+    let _ = try { luce.query.ingest_k2(mut owner, move edits)? } catch {
+        _ => fail luce.eval.Gap { what: "k2 ingest" }
     }
     let catalog = try { owner.admit_catalog()? } catch {
-        _ => fail blood.eval.Gap { what: "k2 catalog" }
+        _ => fail luce.eval.Gap { what: "k2 catalog" }
     }
-    let by_name = Map.new<str, blood_core.DefId>()
-    let by_id = Map.new<blood_core.DefId, str>()
+    let by_name = Map.new<str, luce_core.DefId>()
+    let by_id = Map.new<luce_core.DefId, str>()
     for entry in catalog {
-        let raw = blood.declared_join(entry.name.ns.clone(), entry.name.label.clone())
-        let full = blood.ingest.vis_label(raw)
+        let raw = luce.declared_join(entry.name.ns.clone(), entry.name.label.clone())
+        let full = luce.ingest.vis_label(raw)
         by_name.insert(full.clone(), entry.id)
         by_id.insert(entry.id, full)
     }
     let entry_id = by_name.get_cloned(entry_name) ?? fail NotFound {}
-    let prod = blood.query.member_product(entry_id, .Link)
-    let target0 = blood.query.CloseTarget { triple: blood.drive_core.host_target_triple() }
-    let target = blood.drive.qv2_runtime(mut owner, registry, target0)
-    let req = blood.drive.evidence_request()
+    let prod = luce.query.member_product(entry_id, .Link)
+    let target0 = luce.query.CloseTarget { triple: luce.drive_core.host_target_triple() }
+    let target = luce.drive.qv2_runtime(mut owner, registry, target0)
+    let req = luce.drive.evidence_request()
     req.cache_dir = "/cache"
     req.scope = .Roots([prod])
     req.index = .Selection
     req.workers = 1
     req.mode = .Cold
     req.copy_answers = true
-    req.parameters.insert(blood.query.close_target_key(), blood_core.packed(target.clone()))
+    req.parameters.insert(luce.query.close_target_key(), luce_core.packed(target.clone()))
     for meta in pkgs {
         if names.get_cloned(meta.id) is .Some(pname) {
             if meta.trust is .Std && !req.durable.contains(pname) { req.durable.push(pname.clone()) }
-            req.parameters.insert(blood.query.pkg_meta_key(pname), blood_core.packed(meta))
+            req.parameters.insert(luce.query.pkg_meta_key(pname), luce_core.packed(meta))
         }
     }
-    let cs = try { blood.query.QuerySession.check(move owner, req)? } catch {
-        _ => fail blood.eval.Gap { what: "k2 check" }
+    let cs = try { luce.query.QuerySession.check(move owner, req)? } catch {
+        _ => fail luce.eval.Gap { what: "k2 check" }
     }
     defer cs.close()
     if !cs.is_clean() {
-        let first_fault: Option<blood.drive_core.Fault> = .None
-        for issue in blood.query.reported_issues(cs.result.issues.view_of()) {
-            if (try blood_core.unpacked<blood.drive_core.Fault>(issue.fault.view_of())).ok() is .Some(f) {
+        let first_fault: Option<luce.drive_core.Fault> = .None
+        for issue in luce.query.reported_issues(cs.result.issues.view_of()) {
+            if (try luce_core.unpacked<luce.drive_core.Fault>(issue.fault.view_of())).ok() is .Some(f) {
                 if first_fault is .None {
-                    let item = by_id.get_cloned(issue.member) ?? blood.ingest.vis_label(f.item)
-                    first_fault = .Some(blood.drive_core.Fault { stage: f.stage, item, why: f.why })
+                    let item = by_id.get_cloned(issue.member) ?? luce.ingest.vis_label(f.item)
+                    first_fault = .Some(luce.drive_core.Fault { stage: f.stage, item, why: f.why })
                 }
             }
         }
-        if first_fault is .Some(fault) { fail blood.drive.CloseFault.Check { fault } }
-        fail blood.eval.Gap { what: "k2 check refused" }
+        if first_fault is .Some(fault) { fail luce.drive.CloseFault.Check { fault } }
+        fail luce.eval.Gap { what: "k2 check refused" }
     }
-    let link = try { cs.selected_link(prod)? } catch { _ => fail blood.eval.Gap { what: "k2 link" } }
-    let k2 = try { blood.drive.k2_close_inputs(mut cs, req, prod)? } catch { _ => fail blood.eval.Gap { what: "k2 close inputs" } }
+    let link = try { cs.selected_link(prod)? } catch { _ => fail luce.eval.Gap { what: "k2 link" } }
+    let k2 = try { luce.drive.k2_close_inputs(mut cs, req, prod)? } catch { _ => fail luce.eval.Gap { what: "k2 close inputs" } }
     let closed = check_k2_close(mut k2.answers, link)?
-    blood.drive.link_test_main(closed)?
+    luce.drive.link_test_main(closed)?
 }
 
-priv fn tf_run(files: Vec<(str, str)>, entry: str) -> u64 fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap, blood.eval.Trap } {
+priv fn tf_run(files: Vec<(str, str)>, entry: str) -> u64 fails { luce.drive.CloseFault, NotFound, luce.Unsupported, luce.Rejected, luce.eval.Gap, luce.eval.Trap } {
     let m = provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             tf_k2_link_multi_in(files, entry)?
         }
     }
-    let heap = blood.eval.heap_new()
-    let val = blood.eval.run(m, m.entry, [], mut heap, blood.eval.Budget { max_steps: 400000 })?
-    blood.eval.eval_bits(val)?
+    let heap = luce.eval.heap_new()
+    let val = luce.eval.run(m, m.entry, [], mut heap, luce.eval.Budget { max_steps: 400000 })?
+    luce.eval.eval_bits(val)?
 }
 
-priv fn tf_diag_code(files: Vec<(str, str)>, entry: str) -> str fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.eval.Gap, blood.eval.Trap } {
+priv fn tf_diag_code(files: Vec<(str, str)>, entry: str) -> str fails { luce.drive.CloseFault, NotFound, luce.Unsupported, luce.eval.Gap, luce.eval.Trap } {
     try {
         let v = tf_run(files, entry)?
         "ok:$v"
     } catch {
-        blood.drive.CloseFault.Check { fault } => match fault.why {
-            blood.drive.Why.Rejected { diags } => if diags.len() > 0 { "rej:${blood.code_name(diags[0].code)}" } else { "rej:empty" }
-            blood.drive.Why.Unsupported { gap } => "unsup:${blood.feature_name(gap.feature)}"
+        luce.drive.CloseFault.Check { fault } => match fault.why {
+            luce.drive.Why.Rejected { diags } => if diags.len() > 0 { "rej:${luce.code_name(diags[0].code)}" } else { "rej:empty" }
+            luce.drive.Why.Unsupported { gap } => "unsup:${luce.feature_name(gap.feature)}"
             _ => "fault"
         }
-        blood.Rejected { diags } => if diags.len() > 0 { "rej:${blood.code_name(diags[0].code)}" } else { "rej:empty" }
+        luce.Rejected { diags } => if diags.len() > 0 { "rej:${luce.code_name(diags[0].code)}" } else { "rej:empty" }
         _ => ?
     }
 }
 
-priv fn tf_first_word(diags: Vec<blood.Diag>) -> str {
+priv fn tf_first_word(diags: Vec<luce.Diag>) -> str {
     if diags.len() > 0 && diags[0].args.len() > 0 {
         match diags[0].args[0] {
-            blood.DiagArg.Word { text } => text.clone()
-            _ => "rej:${blood.code_name(diags[0].code)}"
+            luce.DiagArg.Word { text } => text.clone()
+            _ => "rej:${luce.code_name(diags[0].code)}"
         }
     } else if diags.len() > 0 {
-        "rej:${blood.code_name(diags[0].code)}"
+        "rej:${luce.code_name(diags[0].code)}"
     } else { "rej:empty" }
 }
 
-priv fn tf_diag_word(files: Vec<(str, str)>, entry: str) -> str fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.eval.Gap, blood.eval.Trap } {
+priv fn tf_diag_word(files: Vec<(str, str)>, entry: str) -> str fails { luce.drive.CloseFault, NotFound, luce.Unsupported, luce.eval.Gap, luce.eval.Trap } {
     try {
         let v = tf_run(files, entry)?
         "ok:$v"
     } catch {
-        blood.drive.CloseFault.Check { fault } => match fault.why {
-            blood.drive.Why.Rejected { diags } => tf_first_word(diags)
-            blood.drive.Why.Unsupported { gap } => "unsup:${blood.feature_name(gap.feature)}"
+        luce.drive.CloseFault.Check { fault } => match fault.why {
+            luce.drive.Why.Rejected { diags } => tf_first_word(diags)
+            luce.drive.Why.Unsupported { gap } => "unsup:${luce.feature_name(gap.feature)}"
             _ => "fault"
         }
-        blood.Rejected { diags } => tf_first_word(diags)
+        luce.Rejected { diags } => tf_first_word(diags)
         _ => ?
     }
 }
@@ -312,7 +312,7 @@ test "tagged format e2e: zero-hole, heterogeneous values, empty chunks, block de
 namespace app;
 
 pub fn entry() -> u64 {
-    // 0-hole cross-module call (`tf` lives in `src/tf.blood`).
+    // 0-hole cross-module call (`tf` lives in `src/tf.luce`).
     let s0 = tf"SELECT 1"
     if s0.holes != 0u64 || s0.static_bytes != 8u64 || s0.lit_count != 1u64 || s0.val_count != 0u64 || s0.lit_hash != ${h0}u64 { return 1u64 }
 
@@ -355,7 +355,7 @@ pub fn entry() -> u64 {
     0u64
 }
 """
-    assert tf_run([("tf.blood", TF_BUILDER), ("app.blood", app)], "app.entry")? == 0u64
+    assert tf_run([("tf.luce", TF_BUILDER), ("app.luce", app)], "app.entry")? == 0u64
 }
 
 test "tagged format e2e: dotted namespace tag, struct/type tag, and error propagation inside holes" {
@@ -400,7 +400,7 @@ pub fn entry() -> u64 {
     0u64
 }
 """
-    assert tf_run([("tf.blood", TF_BUILDER), ("tags.blood", tags), ("app.blood", app)], "app.entry")? == 0u64
+    assert tf_run([("tf.luce", TF_BUILDER), ("tags.luce", tags), ("app.luce", app)], "app.entry")? == 0u64
 }
 
 test "tagged format e2e: missing @interpolator is refused cleanly across files and on SelfRef" {
@@ -415,7 +415,7 @@ pub fn entry() -> u64 {
     0u64
 }
 """
-    let msg = tf_diag_word([("tf.blood", TF_BUILDER), ("timer.blood", timer), ("app.blood", app)], "app.entry")?
+    let msg = tf_diag_word([("tf.luce", TF_BUILDER), ("timer.luce", timer), ("app.luce", app)], "app.entry")?
     assert msg.contains("`timer` is not a string interpolator") && msg.contains("`timer.begin` is missing `@interpolator`")
 
     // SelfRef inside a non-`@interpolator` `begin` is also refused.
@@ -429,7 +429,7 @@ pub fn begin(holes: u64, static_bytes: u64) -> tf.Builder {
 }
 pub fn entry() -> u64 { let _ = begin(0u64, 0u64); 0u64 }
 """
-    let msg2 = tf_diag_word([("tf.blood", TF_BUILDER), ("bad.blood", self_bad)], "bad.entry")?
+    let msg2 = tf_diag_word([("tf.luce", TF_BUILDER), ("bad.luce", self_bad)], "bad.entry")?
     assert msg2.contains("`bad` is not a string interpolator") && msg2.contains("`bad.begin` is missing `@interpolator`")
 
     // SelfRef inside an `@interpolator` `begin` is accepted and executes.
@@ -448,7 +448,7 @@ pub fn entry() -> u64 {
     if s.holes == 1u64 && s.val_count == 1u64 { 0u64 } else { 1u64 }
 }
 """
-    assert tf_diag_word([("tf.blood", TF_BUILDER), ("good.blood", self_ok)], "good.entry")? == "ok:0"
+    assert tf_diag_word([("tf.luce", TF_BUILDER), ("good.luce", self_ok)], "good.entry")? == "ok:0"
 }
 
 /// Recording interpolator whose finish fails `BadTag` when any literal chunk contains `!`.
@@ -600,7 +600,7 @@ pub fn entry() -> u64 {
     0u64
 }
 """
-    assert tf_run([("ftf.blood", FTF_BUILDER), ("app.blood", app)], "app.entry")? == 0u64
+    assert tf_run([("ftf.luce", FTF_BUILDER), ("app.luce", app)], "app.entry")? == 0u64
 }
 
 test "tagged format e2e: unhandled finish and hole failures, braced try, and infallible try are rejected (b1499)" {
@@ -618,7 +618,7 @@ pub fn entry() -> u64 {
     try { bad(1u64)? } catch { ftf.BadTag {} => 0u64 }
 }
 """
-    assert tf_diag_code([("ftf.blood", FTF_BUILDER), ("app.blood", hole_no_q)], "app.entry")? == "rej:unhandled_failure"
+    assert tf_diag_code([("ftf.luce", FTF_BUILDER), ("app.luce", hole_no_q)], "app.entry")? == "rej:unhandled_failure"
 
     let bare = """
 namespace app;
@@ -628,7 +628,7 @@ fn bad(x: u64) -> u64 {
 }
 pub fn entry() -> u64 { bad(1u64) }
 """
-    assert tf_diag_code([("ftf.blood", FTF_BUILDER), ("app.blood", bare)], "app.entry")? == "rej:unhandled_failure"
+    assert tf_diag_code([("ftf.luce", FTF_BUILDER), ("app.luce", bare)], "app.entry")? == "rej:unhandled_failure"
 
     let braced = """
 namespace app;
@@ -637,7 +637,7 @@ pub fn bad() -> Result<u64, ftf.BadTag> {
 }
 pub fn entry() -> u64 { let _ = bad(); 0u64 }
 """
-    assert tf_diag_code([("ftf.blood", FTF_BUILDER), ("app.blood", braced)], "app.entry")? == "rej:unhandled_failure"
+    assert tf_diag_code([("ftf.luce", FTF_BUILDER), ("app.luce", braced)], "app.entry")? == "rej:unhandled_failure"
 
     let infallible = """
 namespace app;
@@ -646,8 +646,8 @@ pub fn bad() -> Result<tf.Summary, ftf.BadTag> {
 }
 pub fn entry() -> u64 { let _ = bad(); 0u64 }
 """
-    assert tf_diag_code([("tf.blood", TF_BUILDER), ("ftf.blood", FTF_BUILDER), ("app.blood", infallible.clone())], "app.entry")? == "rej:type_mismatch"
-    let msg = tf_diag_word([("tf.blood", TF_BUILDER), ("ftf.blood", FTF_BUILDER), ("app.blood", infallible)], "app.entry")?
+    assert tf_diag_code([("tf.luce", TF_BUILDER), ("ftf.luce", FTF_BUILDER), ("app.luce", infallible.clone())], "app.entry")? == "rej:type_mismatch"
+    let msg = tf_diag_word([("tf.luce", TF_BUILDER), ("ftf.luce", FTF_BUILDER), ("app.luce", infallible)], "app.entry")?
     assert msg == "this call does not fail: drop the `try`"
 
     let try_word = "the operand of `try` is a call or a `{ ... }` block — write `try { ... }` to catch failures inside an expression"
@@ -694,8 +694,8 @@ pub fn entry() -> u64 { bad() }
 """,
     ]
     for src in braceless {
-        assert tf_diag_code([("ftf.blood", FTF_BUILDER), ("app.blood", src.clone())], "app.entry")? == "rej:type_mismatch"
-        assert tf_diag_word([("ftf.blood", FTF_BUILDER), ("app.blood", src.clone())], "app.entry")? == try_word
+        assert tf_diag_code([("ftf.luce", FTF_BUILDER), ("app.luce", src.clone())], "app.entry")? == "rej:type_mismatch"
+        assert tf_diag_word([("ftf.luce", FTF_BUILDER), ("app.luce", src.clone())], "app.entry")? == try_word
     }
 }
 
@@ -794,7 +794,7 @@ pub fn entry() -> u64 {
     0u64
 }
 """
-    assert tf_run([("mtf.blood", MTF_BUILDER), ("app.blood", app)], "app.entry")? == 0u64
+    assert tf_run([("mtf.luce", MTF_BUILDER), ("app.luce", app)], "app.entry")? == 0u64
 
     // No Option, Some or None anywhere in this source: ensure_option_slot must expose std.Option.
     let bare = """
@@ -811,7 +811,7 @@ pub fn entry() -> u64 {
     0u64
 }
 """
-    assert tf_run([("mtf.blood", MTF_BUILDER), ("bare.blood", bare)], "bare.entry")? == 0u64
+    assert tf_run([("mtf.luce", MTF_BUILDER), ("bare.luce", bare)], "bare.entry")? == 0u64
 
     let mix = """
 namespace app;
@@ -858,7 +858,7 @@ pub fn entry() -> u64 {
     0u64
 }
 """
-    assert tf_run([("mtf.blood", MTF_BUILDER), ("ftf.blood", FTF_BUILDER), ("app.blood", mix)], "app.entry")? == 0u64
+    assert tf_run([("mtf.luce", MTF_BUILDER), ("ftf.luce", FTF_BUILDER), ("app.luce", mix)], "app.entry")? == 0u64
 
     let infallible = """
 namespace app;
@@ -867,7 +867,7 @@ pub fn entry() -> u64 {
     x
 }
 """
-    assert tf_diag_code([("itf.blood", ITF_BUILDER), ("app.blood", infallible.clone())], "app.entry")? == "rej:type_mismatch"
-    let msg = tf_diag_word([("itf.blood", ITF_BUILDER), ("app.blood", infallible)], "app.entry")?
+    assert tf_diag_code([("itf.luce", ITF_BUILDER), ("app.luce", infallible.clone())], "app.entry")? == "rej:type_mismatch"
+    let msg = tf_diag_word([("itf.luce", ITF_BUILDER), ("app.luce", infallible)], "app.entry")?
     assert msg == "this call does not fail: drop the `try`"
 }

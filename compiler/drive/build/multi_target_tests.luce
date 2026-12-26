@@ -2,7 +2,7 @@
 /// cross target keeps its own seals and K2 cursor under `k2-cache/targets`, so parallel builds never
 /// supersede each other and alternating ones keep their receipts, with and without the daemon. Every
 /// `luce run` executes a whole binary only its user can change, and holds no lock while it runs.
-namespace blood.drive
+namespace luce.drive
 
 priv const MTB_WASM: str = "wasm32-unknown-unknown"
 priv const MTB_WINDOWS: str = "x86_64-pc-windows-msvc"
@@ -14,7 +14,7 @@ priv const MTB_LIMIT_NS: u64 = 25_000_000_000
 priv struct MtbLab { priv bin: str, priv dir: str, priv env: Vec<str> }
 
 /// The triple the children build for by default: [[mtb_lab]] strips `LUCE_NATIVE_TARGET`.
-priv fn mtb_host() -> str { blood.drive_core.physical_host_target().triple() }
+priv fn mtb_host() -> str { luce.drive_core.physical_host_target().triple() }
 
 priv fn mtb_write(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.write(path, std.bytes.of_str(text))?
@@ -27,22 +27,22 @@ priv fn mtb_lab() -> Option<MtbLab>
     if !std.os.linux() { return .None }
     let compiler: Option<str> = try test_compiler_path()
     let bin = compiler ?? return .None
-    let raw = std.os.temp_dir(sse_tmp(), "blood-multi-target")?
+    let raw = std.os.temp_dir(sse_tmp(), "luce-multi-target")?
     let dir = std.sys.Fs.resolve(raw)?
     let inherited = provide { std.sys.ProcSys } { std.sys.inherited_env() }
     // The daemon stands down under CI, and one test here is about the daemon.
-    let dropped = ["BLOOD_", "XDG_CACHE_HOME=", "CI=", "GITHUB_ACTIONS="]
+    let dropped = ["LUCE_", "XDG_CACHE_HOME=", "CI=", "GITHUB_ACTIONS="]
     let env: Vec<str> = []
     for e in inherited { if !dropped.any({ p => e.starts_with(p) }) { env.push(e.clone()) } }
     // No std-store and a private object cache: the app needs neither, and the host's stay untouched.
     for pair in ["LUCE_STD_STORE=0", "LUCE_JOBS=2", "XDG_CACHE_HOME=$dir/cache"] { env.push(pair.clone()) }
     for made in ["std", "app", "hold", "nest"] { std.sys.Fs.make_dir_all("$dir/ws/$made")? }
     std.sys.Fs.make_dir_all("$dir/out")?
-    mtb_write("$dir/ws/workspace.blood", "Workspace { members: [\"std\", \"app\", \"hold\", \"nest\"] }\n")?
-    mtb_write("$dir/ws/std/package.blood", "Package { name: \"std\", trust: .Std }\n")?
-    mtb_write("$dir/ws/std/rt.blood", "namespace std.rt;\nfn buf_flush() { () }\n")?
-    mtb_write("$dir/ws/app/package.blood", "Package { name: \"app\", entry: \"app.main\" }\n")?
-    mtb_write("$dir/ws/app/other.blood", "namespace app;\nfn unused() -> u8 { 1u8 }\n")?
+    mtb_write("$dir/ws/workspace.luce", "Workspace { members: [\"std\", \"app\", \"hold\", \"nest\"] }\n")?
+    mtb_write("$dir/ws/std/package.luce", "Package { name: \"std\", trust: .Std }\n")?
+    mtb_write("$dir/ws/std/rt.luce", "namespace std.rt;\nfn buf_flush() { () }\n")?
+    mtb_write("$dir/ws/app/package.luce", "Package { name: \"app\", entry: \"app.main\" }\n")?
+    mtb_write("$dir/ws/app/other.luce", "namespace app;\nfn unused() -> u8 { 1u8 }\n")?
     // `hold.main` reports that it runs, then waits up to 20 s for a file; `nest.main` runs a shell
     // command and exits 50 when that succeeds.
     mtb_c_package(dir, "hold", "#include <stdio.h>\n#include <unistd.h>\nunsigned char hold_main(unsigned char code) {\n  FILE *f = fopen(\"started\", \"w\");\n  if (f) fclose(f);\n  for (int i = 0; i < 2000 && access(\"go\", F_OK) != 0; i++) usleep(10000);\n  return code;\n}\n", 40)?
@@ -53,7 +53,7 @@ priv fn mtb_lab() -> Option<MtbLab>
 
 /// Write the app so its executable exits `code`.
 priv fn mtb_source(dir: str, code: u8) needs { std.sys.Fs } fails { std.sys.IoError } {
-    mtb_write("$dir/ws/app/main.blood", "namespace app;\nfn main() -> u8 { ${code}u8 }\n")?
+    mtb_write("$dir/ws/app/main.luce", "namespace app;\nfn main() -> u8 { ${code}u8 }\n")?
 }
 
 /// Write package `name`, whose `main` exits what the C function `<name>_main` in `source` answers for `code`.
@@ -64,9 +64,9 @@ priv fn mtb_c_package(
     code: u8,
 ) needs { std.sys.Fs } fails { std.sys.IoError } {
     let at = "$dir/ws/$name"
-    mtb_write("$at/package.blood", "Package {\n  name: \"$name\"\n  ffi: .Some { value: Ffi {\n    symbols: [\"${name}_main\"]\n    common: Link { c_sources: [\"$name.c\"] }\n  } }\n}\n")?
+    mtb_write("$at/package.luce", "Package {\n  name: \"$name\"\n  ffi: .Some { value: Ffi {\n    symbols: [\"${name}_main\"]\n    common: Link { c_sources: [\"$name.c\"] }\n  } }\n}\n")?
     mtb_write("$at/$name.c", source)?
-    mtb_write("$at/main.blood", "namespace $name;\nshareable extern service C {\n    fn call(code: u8) -> u8 = \"${name}_main\";\n}\nfn main() -> u8 { provide { C } { C.call(${code}u8) } }\n")?
+    mtb_write("$at/main.luce", "namespace $name;\nshareable extern service C {\n    fn call(code: u8) -> u8 = \"${name}_main\";\n}\nfn main() -> u8 { provide { C } { C.call(${code}u8) } }\n")?
 }
 
 /// One child in the lab's workspace.
@@ -80,17 +80,17 @@ priv fn mtb_command(lab: MtbLab, program: str, argv: Vec<str>) -> std.sys.Comman
 }
 
 /// The compiler under test, against the lab's one store.
-priv fn mtb_blood(lab: MtbLab, argv: Vec<str>) -> std.sys.Command {
+priv fn mtb_luce(lab: MtbLab, argv: Vec<str>) -> std.sys.Command {
     let full: Vec<str> = ["--db", "${lab.dir}/db"]
     for a in argv { full.push(a.clone()) }
     mtb_command(lab, lab.bin, full)
 }
 
 /// Like [[mtb_luce]], with extra `KEY=VALUE` entries appended to the child's environment.
-priv fn mtb_blood_env(lab: MtbLab, extra: Vec<str>, argv: Vec<str>) -> std.sys.Command {
+priv fn mtb_luce_env(lab: MtbLab, extra: Vec<str>, argv: Vec<str>) -> std.sys.Command {
     let env = lab.env.clone()
     for pair in extra { env.push(pair.clone()) }
-    let cmd = mtb_blood(lab, argv)
+    let cmd = mtb_luce(lab, argv)
     cmd.env = .Some(env)
     cmd
 }
@@ -106,7 +106,7 @@ priv fn mtb_run(
 ) -> Vec<(u32, str)> needs { std.sys.LuceOs } fails { std.sys.IoError } {
     let width = cmds.len()
     let outs = provide { std.sys.SystemProcess } { std.sys.run_batch(cmds, width)? }
-    [(blood.drive_core.exit_code(o.status), "${o.stdout}${o.stderr}") for o in outs]
+    [(luce.drive_core.exit_code(o.status), "${o.stdout}${o.stderr}") for o in outs]
 }
 
 /// Run every `argvs` entry at once through the compiler under test.
@@ -114,7 +114,7 @@ priv fn mtb_all(
     lab: MtbLab,
     argvs: Vec<Vec<str>>,
 ) -> Vec<(u32, str)> needs { std.sys.LuceOs } fails { std.sys.IoError } {
-    mtb_run([mtb_blood(lab, argv) for argv in argvs])?
+    mtb_run([mtb_luce(lab, argv) for argv in argvs])?
 }
 
 /// The three builds: a linked host executable, a linked wasm module, and a Windows IR seed, which
@@ -168,7 +168,7 @@ priv fn mtb_seals_survive(
 }
 
 test "qv2_target_cache_root keeps the host layout and names every other target by digest" {
-    let host = blood.drive_core.physical_host_target().triple()
+    let host = luce.drive_core.physical_host_target().triple()
     assert qv2_target_cache_root("/db/k2-cache", host) == "/db/k2-cache"
     assert qv2_target_cache_root("/db/k2-cache", "") == "/db/k2-cache"
     let seen: Vec<str> = []
@@ -183,7 +183,7 @@ test "qv2_target_cache_root keeps the host layout and names every other target b
 
 test "an unknown or blank --target is refused before it leaves anything in the store" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        assert qv2_unknown_target_refusal(blood.drive_core.physical_host_target().triple()) is .None
+        assert qv2_unknown_target_refusal(luce.drive_core.physical_host_target().triple()) is .None
         assert qv2_unknown_target_refusal(MTB_WASM) is .None
         assert qv2_unknown_target_refusal("  ") is .Some(_)
         let .Some(lab) = mtb_lab()? else { return }
@@ -209,7 +209,7 @@ test "a standalone script with an unknown target is refused before the std-store
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         let .Some(lab) = mtb_lab()? else { return }
         defer { std.os.remove_all(lab.dir) ?? () }
-        let script = "${lab.dir}/one.blood"
+        let script = "${lab.dir}/one.luce"
         mtb_write(script, "fn main() -> u8 { 9u8 }\n")?
         let base = lab.env.clone()
         // Opening a missing std-store is an error of its own, as the known target shows, so a refusal
@@ -226,8 +226,8 @@ test "a standalone script with an unknown target is refused before the std-store
             lab.env.push("LUCE_NATIVE_TARGET=nope")
             outs.push(mtb_all(lab, [["run", script.clone()]])?[0].clone())
             assert mtb_all_exit(outs, 1)
-            for (_, text) in outs { assert text == "error: ${blood.drive_core.unrecognized_target_message("nope")}\n" }
-            assert !std.sys.Fs.exists("${lab.dir}/db")? && !std.sys.Fs.exists("${lab.dir}/cache/blood/v1/run")?
+            for (_, text) in outs { assert text == "error: ${luce.drive_core.unrecognized_target_message("nope")}\n" }
+            assert !std.sys.Fs.exists("${lab.dir}/db")? && !std.sys.Fs.exists("${lab.dir}/cache/luce/v1/run")?
         }
         lab.env = [e.clone() for e in base if !e.starts_with("LUCE_STD_STORE=")]
         lab.env.push("LUCE_STD_STORE=$missing")
@@ -236,7 +236,7 @@ test "a standalone script with an unknown target is refused before the std-store
         // The same script runs once the target is known, through the cache the refusals left alone.
         lab.env = base
         assert mtb_all_exit(mtb_all(lab, [["run", script.clone()]])?, 9)
-        assert std.sys.Fs.exists("${lab.dir}/cache/blood/v1/run")?
+        assert std.sys.Fs.exists("${lab.dir}/cache/luce/v1/run")?
     }
 }
 
@@ -269,7 +269,7 @@ test "alternating targets on one store keep each other's seals and second-chance
         let host = bp_ino("${lab.dir}/out/host")
         let wasm = bp_ino("${lab.dir}/out/app.wasm")
         for value in [2u8, 3] {
-            mtb_write("${lab.dir}/ws/app/other.blood", "namespace app;\nfn unused() -> u8 { ${value}u8 }\n")?
+            mtb_write("${lab.dir}/ws/app/other.luce", "namespace app;\nfn unused() -> u8 { ${value}u8 }\n")?
             for i in [1u64, 0] { assert mtb_all_exit(mtb_all(lab, [builds[i].clone()])?, 0) }
             assert bp_ino("${lab.dir}/out/host") == host && bp_ino("${lab.dir}/out/app.wasm") == wasm
         }
@@ -293,7 +293,7 @@ test "alternating targets keep each other's seals through one daemon" {
     }
 }
 
-test "parallel blood runs of one entry all execute a whole binary and leave no private names" {
+test "parallel luce runs of one entry all execute a whole binary and leave no private names" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         let .Some(lab) = mtb_lab()? else { return }
         defer { std.os.remove_all(lab.dir) ?? () }
@@ -320,24 +320,24 @@ test "distinct LUCE_NATIVE_TARGET overrides partition into separate target roots
         let wasm_root = qv2_target_cache_root(cache, MTB_WASM)
         let win_root = qv2_target_cache_root(cache, MTB_WINDOWS)
         assert wasm_root != cache && win_root != cache && wasm_root != win_root
-        let win_cmd = mtb_blood_env(lab, ["LUCE_NATIVE_TARGET=$MTB_WINDOWS"], ["build", "app.main", "--emit-ir", "-o", "${lab.dir}/out/win-ir"])
+        let win_cmd = mtb_luce_env(lab, ["LUCE_NATIVE_TARGET=$MTB_WINDOWS"], ["build", "app.main", "--emit-ir", "-o", "${lab.dir}/out/win-ir"])
         if bp_have_wasm_ld() {
-            let wasm_cmd = mtb_blood_env(lab, ["LUCE_NATIVE_TARGET=$MTB_WASM"], ["build", "app.main", "-o", "${lab.dir}/out/app.wasm"])
+            let wasm_cmd = mtb_luce_env(lab, ["LUCE_NATIVE_TARGET=$MTB_WASM"], ["build", "app.main", "-o", "${lab.dir}/out/app.wasm"])
             assert mtb_all_exit(mtb_run([wasm_cmd, win_cmd])?, 0)
             assert std.sys.Fs.exists("$wasm_root/build/cursor/HEAD")? && std.sys.Fs.exists("$win_root/selected-build")?
             assert !std.sys.Fs.exists("$cache/build")? && !std.sys.Fs.exists("$cache/selected-build")?
             // A non-host override also never contends with the physical host's unpartitioned cursor
             // (the edit below diverges from the staged head, so the host uses `build/cursor`).
             mtb_source(lab.dir, 8)?
-            let wasm2 = mtb_blood_env(lab, ["LUCE_NATIVE_TARGET=$MTB_WASM"], ["build", "app.main", "-o", "${lab.dir}/out/app.wasm"])
-            let host2 = mtb_blood(lab, ["build", "app.main", "-o", "${lab.dir}/out/host"])
+            let wasm2 = mtb_luce_env(lab, ["LUCE_NATIVE_TARGET=$MTB_WASM"], ["build", "app.main", "-o", "${lab.dir}/out/app.wasm"])
+            let host2 = mtb_luce(lab, ["build", "app.main", "-o", "${lab.dir}/out/host"])
             assert mtb_all_exit(mtb_run([wasm2, host2])?, 0)
             assert bp_exit("${lab.dir}/out/host")? == 8
                 && std.sys.Fs.exists("$cache/build/cursor/HEAD")?
                 && !std.sys.Fs.exists("$cache/selected-build")?
             assert bp_wasm_magic(std.sys.Fs.read("${lab.dir}/out/app.wasm")?.view_of())
         } else {
-            let wasm_ir = mtb_blood_env(lab, ["LUCE_NATIVE_TARGET=$MTB_WASM"], ["build", "app.main", "--emit-ir", "-o", "${lab.dir}/out/wasm-ir"])
+            let wasm_ir = mtb_luce_env(lab, ["LUCE_NATIVE_TARGET=$MTB_WASM"], ["build", "app.main", "--emit-ir", "-o", "${lab.dir}/out/wasm-ir"])
             assert mtb_all_exit(mtb_run([wasm_ir])?, 0)
             assert mtb_all_exit(mtb_run([win_cmd])?, 0)
             assert std.sys.Fs.exists("$wasm_root/selected-build")? && std.sys.Fs.exists("$win_root/selected-build")?
@@ -346,7 +346,7 @@ test "distinct LUCE_NATIVE_TARGET overrides partition into separate target roots
     }
 }
 
-test "parallel blood runs across entries and symbol modes sharing a cursor never supersede each other" {
+test "parallel luce runs across entries and symbol modes sharing a cursor never supersede each other" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         let .Some(lab) = mtb_lab()? else { return }
         defer { std.os.remove_all(lab.dir) ?? () }
@@ -355,11 +355,11 @@ test "parallel blood runs across entries and symbol modes sharing a cursor never
             let want = 20 + round.to_u32()
             mtb_source(lab.dir, 20 + round)?
             let outs = mtb_run([
-                mtb_blood(lab, ["run", "app.main"]),
-                mtb_blood(lab, ["run", "nest.main"]),
-                mtb_blood(lab, ["run", "--release", "app.main"]),
-                mtb_blood(lab, ["run", "--release", "--symbols", "app.main"]),
-                mtb_blood(lab, ["run", "--dev", "--symbols", "app.main"]),
+                mtb_luce(lab, ["run", "app.main"]),
+                mtb_luce(lab, ["run", "nest.main"]),
+                mtb_luce(lab, ["run", "--release", "app.main"]),
+                mtb_luce(lab, ["run", "--release", "--symbols", "app.main"]),
+                mtb_luce(lab, ["run", "--dev", "--symbols", "app.main"]),
             ])?
             let expected: Vec<u32> = [want, 50, want, want, want]
             for i in 0..outs.len() {
@@ -368,10 +368,10 @@ test "parallel blood runs across entries and symbol modes sharing a cursor never
         }
         // Mixing LUCE_DEV_BACKEND=x64 and LUCE_DEV_BACKEND=llvm on the same entry shares the
         // cache key while taking distinct cursor lanes (`cursor-image-<hex>` vs `cursor-build`).
-        if blood.dev_x64.supported() {
+        if luce.dev_x64.supported() {
             let mixed = mtb_run([
-                mtb_blood_env(lab, ["LUCE_DEV_BACKEND=x64"], ["run", "app.main"]),
-                mtb_blood_env(lab, ["LUCE_DEV_BACKEND=llvm"], ["run", "app.main"]),
+                mtb_luce_env(lab, ["LUCE_DEV_BACKEND=x64"], ["run", "app.main"]),
+                mtb_luce_env(lab, ["LUCE_DEV_BACKEND=llvm"], ["run", "app.main"]),
             ])?
             assert mtb_all_exit(mixed, 21)
             let names = [e.name.clone() for e in std.os.list_dir("${lab.dir}/db/run")?]
@@ -381,12 +381,12 @@ test "parallel blood runs across entries and symbol modes sharing a cursor never
     }
 }
 
-test "blood run --dev with LUCE_DEV_BACKEND=x64 runs its provider-backed launcher on Linux" {
-    if !blood.dev_x64.supported() { return }
+test "luce run --dev with LUCE_DEV_BACKEND=x64 runs its provider-backed launcher on Linux" {
+    if !luce.dev_x64.supported() { return }
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         let .Some(lab) = mtb_lab()? else { return }
         defer { std.os.remove_all(lab.dir) ?? () }
-        let out = mtb_run([mtb_blood_env(lab, ["LUCE_DEV_BACKEND=x64"], ["run", "--dev", "app.main"])])?
+        let out = mtb_run([mtb_luce_env(lab, ["LUCE_DEV_BACKEND=x64"], ["run", "--dev", "app.main"])])?
         assert mtb_all_exit(out, 7)
         let key = run_workspace_cache_key("app.main", RunBuildMode {}, mtb_host())
         let raw = std.sys.Fs.read("${lab.dir}/db/run/$key")?
@@ -397,15 +397,15 @@ test "blood run --dev with LUCE_DEV_BACKEND=x64 runs its provider-backed launche
     }
 }
 
-test "a blood run in flight keeps its own binary while a second run rebuilds and replaces it" {
+test "a luce run in flight keeps its own binary while a second run rebuilds and replaces it" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         let .Some(lab) = mtb_lab()? else { return }
         defer { std.os.remove_all(lab.dir) ?? () }
         // Edit once the first child runs, let the first go only after the second run has replaced the
         // cached binary. Had the first kept the key's lock, the second could never get that far.
-        let second = "trap ': > go' EXIT\ni=0; while [ ! -e started ]; do i=$$((i+1)); [ $$i -lt 400 ] || exit 91; sleep 0.05; done\nbefore=$$(ls -i \"$$2/run/$$3\")\nsed -i s/40u8/41u8/ hold/main.blood\n\"$$1\" --db \"$$2\" run hold.main & pid=$$!\nwhile kill -0 $$pid 2>/dev/null && [ \"$$(ls -i \"$$2/run/$$3\")\" = \"$$before\" ]; do sleep 0.05; done\n[ \"$$(ls -i \"$$2/run/$$3\")\" != \"$$before\" ] || exit 90\n: > go\nwait $$pid\n"
+        let second = "trap ': > go' EXIT\ni=0; while [ ! -e started ]; do i=$$((i+1)); [ $$i -lt 400 ] || exit 91; sleep 0.05; done\nbefore=$$(ls -i \"$$2/run/$$3\")\nsed -i s/40u8/41u8/ hold/main.luce\n\"$$1\" --db \"$$2\" run hold.main & pid=$$!\nwhile kill -0 $$pid 2>/dev/null && [ \"$$(ls -i \"$$2/run/$$3\")\" = \"$$before\" ]; do sleep 0.05; done\n[ \"$$(ls -i \"$$2/run/$$3\")\" != \"$$before\" ] || exit 90\n: > go\nwait $$pid\n"
         let key = run_workspace_cache_key("hold.main", RunBuildMode {}, mtb_host())
-        let outs = mtb_run([mtb_blood(lab, ["run", "hold.main"]), mtb_sh(lab, second, key)])?
+        let outs = mtb_run([mtb_luce(lab, ["run", "hold.main"]), mtb_sh(lab, second, key)])?
         assert outs[0].0 == 40 && outs[1].0 == 41
     }
 }
@@ -425,7 +425,7 @@ priv fn mtb_sh_quote(s: str) -> str {
     out
 }
 
-test "a program under blood run can run its own entry and build every target on the same store" {
+test "a program under luce run can run its own entry and build every target on the same store" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         if !bp_have_wasm_ld() { return }
         let .Some(lab) = mtb_lab()? else { return }
@@ -447,7 +447,7 @@ test "a program under blood run can run its own entry and build every target on 
     }
 }
 
-test "blood run under any umask caches a binary only its owner can write, and later runs still hit it" {
+test "luce run under any umask caches a binary only its owner can write, and later runs still hit it" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         let .Some(lab) = mtb_lab()? else { return }
         defer { std.os.remove_all(lab.dir) ?? () }
@@ -484,7 +484,7 @@ test "blood run under any umask caches a binary only its owner can write, and la
     }
 }
 
-test "blood run rejects hard-linked cursor and key locks without deadlocking" {
+test "luce run rejects hard-linked cursor and key locks without deadlocking" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
         let .Some(lab) = mtb_lab()? else { return }
         defer { std.os.remove_all(lab.dir) ?? () }
@@ -498,7 +498,7 @@ test "blood run rejects hard-linked cursor and key locks without deadlocking" {
         mtb_write(cursor_lock, "")?
         rt_run_cmd("chmod", "0600", cursor_lock)?
         run_fd.link_at_bytes("cursor-build.lock", run_fd, "$key.lock", 0)?
-        let cmd = mtb_blood(lab, ["run", "--release", "app.main"])
+        let cmd = mtb_luce(lab, ["run", "--release", "app.main"])
         cmd.timeout_ns = 10_000_000_000
         let outs = mtb_run([cmd])?
         assert outs[0].0 == 2 && outs[0].1.contains("hard-linked run lock")
@@ -566,9 +566,9 @@ test "cross-target builds refuse symlinks and files at k2-cache/targets and k2-c
 test "qv2_open_target_cache_dir_for rejects foreign-owned, writable, and swapped target cache dirs" {
     if std.os.target() is .Windows | .Wasm { return }
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        let root = std.os.temp_dir(sse_tmp(), "blood-target-dir-guard")?
+        let root = std.os.temp_dir(sse_tmp(), "luce-target-dir-guard")?
         defer { std.os.remove_all(root) ?? () }
-        let euid = blood.drive_core.dir_cache_euid()
+        let euid = luce.drive_core.dir_cache_euid()
         let foreign: u32 = if euid == 0 { 1 } else { 0 }
         let .Some(hex) = qv2_target_cache_leaf(MTB_WASM) else { assert false; return }
         let db = "$root/db"
@@ -684,7 +684,7 @@ test "cross-target builds succeed on fresh and host-seeded stores under umask 00
         let host_cmds = [
             ("chk", "check", true),
             ("bld", "build app.main -o ${mtb_sh_quote("${lab.dir}/out/host-0002")}", true),
-            ("lint", "lint app/main.blood", false),
+            ("lint", "lint app/main.luce", false),
             ("prove", "profile --prove app.main", false),
             ("static", "profile --static app.main", false),
         ]
@@ -728,7 +728,7 @@ test "pruning a cross target's presentation pages preserves its cursor and lets 
         assert std.sys.Fs.exists("$target_root/build/cursor/HEAD")?
         // Editing an untouched source file exercises the target's cursor after its presentation
         // pages were pruned: the build recovers cleanly by re-capturing workspace sources.
-        mtb_write("${lab.dir}/ws/app/other.blood", "namespace app;\nfn unused() -> u8 { 9 }\n")?
+        mtb_write("${lab.dir}/ws/app/other.luce", "namespace app;\nfn unused() -> u8 { 9 }\n")?
         assert mtb_all_exit(mtb_all(lab, [["build", "app.main", "--target", MTB_WASM, "-o", "${lab.dir}/out/p2.wasm"]])?, 0)
         assert bp_wasm_magic(std.sys.Fs.read("${lab.dir}/out/p2.wasm")?.view_of())
     }

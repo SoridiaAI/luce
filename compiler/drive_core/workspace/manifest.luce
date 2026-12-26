@@ -14,7 +14,7 @@
 /// not know (so a typo is never dropped), canonicalises the lock so it cannot merge-conflict, and
 /// resolves a whole dependency graph in one pass: highest minimum within a line, one mount per
 /// line, and a capability/FFI edge check that makes escalation through a dependency impossible.
-namespace blood.drive_core;
+namespace luce.drive_core;
 
 /// A batch's marks: `early` a generator batch, `group` a recursive group, `leaf` code no
 /// other batch needs loaded first, `test` test-harness code only a test or tool load stages.
@@ -123,10 +123,10 @@ priv struct Claims { owners: Map<str, str> }
 /// path this plan claimed earlier keeps its first batch. When `emit` is false (a `.Test` batch
 /// under `LoadPurpose.Ordinary`), the path is still reserved in `claims` without appending to
 /// `out` so a later overlapping batch in the same plan cannot steal it as production code.
-priv fn claim_one(manifest: str, batch: str, is_test: bool, emit: bool, p: str, mut claims: Claims, mut out: Vec<ManifestFile>) fails { blood.drive.ManifestRefusal } {
+priv fn claim_one(manifest: str, batch: str, is_test: bool, emit: bool, p: str, mut claims: Claims, mut out: Vec<ManifestFile>) fails { luce.drive.ManifestRefusal } {
     match claims.owners.lookup_str(p) {
         .Some(first) => {
-            if first != manifest { fail blood.drive.ManifestRefusal.ClaimedTwice { path: p.clone(), first: first.clone(), second: manifest.clone() } }
+            if first != manifest { fail luce.drive.ManifestRefusal.ClaimedTwice { path: p.clone(), first: first.clone(), second: manifest.clone() } }
         }
         .None => {
             claims.owners.insert_str_view(p, manifest.clone())
@@ -176,7 +176,7 @@ priv fn compiled_matches(cs: CompiledSpec, spec: str, p: str) -> bool {
 /// no walked file is refused with its manifest line (a batch exclude that matches nothing is a
 /// no-op); a batch's files load per include line in sorted order, minus that batch's excludes and
 /// that manifest's unloaded.
-priv fn claim_plan(plan: ManifestPlan, purpose: LoadPurpose, sorted: Vec<str>, mut claims: Claims, mut out: Vec<ManifestFile>) fails { blood.drive.ManifestRefusal } {
+priv fn claim_plan(plan: ManifestPlan, purpose: LoadPurpose, sorted: Vec<str>, mut claims: Claims, mut out: Vec<ManifestFile>) fails { luce.drive.ManifestRefusal } {
     let unloaded: Set<str> = Set.new<str>()
     for spec in plan.unloaded {
         let cs = compile_spec(sorted, spec.spec)
@@ -186,7 +186,7 @@ priv fn claim_plan(plan: ManifestPlan, purpose: LoadPurpose, sorted: Vec<str>, m
             if cs.prefix.len() > 0u64 && !p.starts_with(cs.prefix) { break }
             if compiled_matches(cs, spec.spec, p) { hits = hits + 1; unloaded.insert_str_view(p); () }
         }
-        if hits == 0 { fail blood.drive.ManifestRefusal.NamesNothing { manifest: plan.name.clone(), line: spec.line, spec: spec.spec.clone(), implicit: spec.implicit } }
+        if hits == 0 { fail luce.drive.ManifestRefusal.NamesNothing { manifest: plan.name.clone(), line: spec.line, spec: spec.spec.clone(), implicit: spec.implicit } }
     }
     let has_unloaded: bool = unloaded.len() > 0u64
     let takes_tests: bool = load_purpose_takes_tests(purpose)
@@ -216,15 +216,15 @@ priv fn claim_plan(plan: ManifestPlan, purpose: LoadPurpose, sorted: Vec<str>, m
                     }
                 }
             }
-            if emit && hits == 0 { fail blood.drive.ManifestRefusal.NamesNothing { manifest: plan.name.clone(), line: spec.line, spec: spec.spec.clone(), implicit: spec.implicit } }
+            if emit && hits == 0 { fail luce.drive.ManifestRefusal.NamesNothing { manifest: plan.name.clone(), line: spec.line, spec: spec.spec.clone(), implicit: spec.implicit } }
         }
     }
 }
 
 /// Claim one plan's files from `walked` (sorted) into shared `claims` and `out`.
-priv fn manifest_files_into(plan: ManifestPlan, walked: Vec<str>, purpose: LoadPurpose, mut claims: Claims, mut out: Vec<ManifestFile>) fails { blood.drive.ManifestRefusal } {
-    let order = blood.sort_order<str>(walked)
-    let sorted = blood.permute<str>(walked, order)
+priv fn manifest_files_into(plan: ManifestPlan, walked: Vec<str>, purpose: LoadPurpose, mut claims: Claims, mut out: Vec<ManifestFile>) fails { luce.drive.ManifestRefusal } {
+    let order = luce.sort_order<str>(walked)
+    let sorted = luce.permute<str>(walked, order)
     claim_plan(plan, purpose, sorted, mut claims, mut out)?
 }
 
@@ -232,7 +232,7 @@ priv fn manifest_files_into(plan: ManifestPlan, walked: Vec<str>, purpose: LoadP
 /// each include line's files sorted, minus that batch's excludes and that manifest's unloaded.
 /// A `.Test` batch is omitted unless `purpose` carries the harness (`Test`, `Tool`), while still
 /// reserving its matched files so later overlapping batches cannot claim them as production code.
-priv fn manifest_files(plans: Vec<ManifestPlan>, walked: Vec<str>, purpose: LoadPurpose) -> Vec<ManifestFile> fails { blood.drive.ManifestRefusal } {
+priv fn manifest_files(plans: Vec<ManifestPlan>, walked: Vec<str>, purpose: LoadPurpose) -> Vec<ManifestFile> fails { luce.drive.ManifestRefusal } {
     let claims = Claims { owners: Map.with_capacity<str, str>(walked.len()) }
     let out: Vec<ManifestFile> = Vec.with_capacity<ManifestFile>(walked.len())
     for plan in plans { manifest_files_into(plan, walked, purpose, mut claims, mut out)? }
@@ -254,11 +254,6 @@ pub fn is_test_file_path(path: str) -> bool {
         || rel.ends_with("_spec.luce")
         || rel == "tests.luce"
         || rel.ends_with("/tests.luce")
-        || rel.ends_with("_tests.blood")
-        || rel.ends_with("_test.blood")
-        || rel.ends_with("_spec.blood")
-        || rel == "tests.blood"
-        || rel.ends_with("/tests.blood")
         || rel.starts_with("tests/")
         || rel.contains("/tests/")
 }
@@ -278,7 +273,7 @@ pub fn is_dot_segment(seg: str) -> bool {
 pub fn manifest_data_file(path: str) -> bool {
     let start = if path.starts_with("./") { pkg_rel_prefix_start(path, 2) } else { 0 }
     let norm = path[start..path.len()]
-    norm == "package.luce" || norm == "workspace.luce" || norm.ends_with("/package.luce") || norm == "package.blood" || norm == "workspace.blood" || norm.ends_with("/package.blood")
+    norm == "package.luce" || norm == "workspace.luce" || norm.ends_with("/package.luce")
 }
 
 /// The kind `lstat` reports at `path` (`Other` when it cannot be looked up). A symbolic link is
@@ -316,11 +311,11 @@ pub struct PkgProgram {
     files: Vec<ManifestFile>
     /// What this selection was for (a `.Test` batch is in `files` only for `Test`/`Tool`).
     purpose: LoadPurpose = LoadPurpose.Ordinary
-    pkgs: Vec<blood.PkgMeta>
+    pkgs: Vec<luce.PkgMeta>
     /// Direct dependency edges for the selected load purpose, including local test dependencies.
-    pub dependencies: Vec<(blood.PackageId, blood.PackageId)> = []
+    pub dependencies: Vec<(luce.PackageId, luce.PackageId)> = []
     /// A manifest's package name can differ from its source directory.
-    names: Map<blood.PackageId, str> = Map.new()
+    names: Map<luce.PackageId, str> = Map.new()
     unnameable: Vec<str> = []
     /// Includes empty directories, which cannot be recovered from selected files.
     walk_dirs: Vec<str> = []
@@ -397,7 +392,7 @@ pub fn pkg_has_workspace_manifest(mut disk: Disk, path: str) -> bool needs { std
         WorkspaceFault.Missing { .. } => return disk.is_system()
         WorkspaceFault.Unreadable { .. } | WorkspaceFault.Malformed { .. } => return true
     }
-    blood.is_workspace_manifest_text(text)
+    luce.is_workspace_manifest_text(text)
 }
 
 /// Whether `path` holds a readable UTF-8 regular file classified as a `Workspace { ... }`
@@ -411,14 +406,14 @@ priv fn pkg_is_regular_workspace_manifest(mut disk: Disk, path: str) -> bool nee
     } catch {
         WorkspaceFault.Missing { .. } | WorkspaceFault.Unreadable { .. } | WorkspaceFault.Malformed { .. } => return false
     }
-    blood.is_workspace_manifest_text(text)
+    luce.is_workspace_manifest_text(text)
 }
 
 /// Whether checkout-relative `rel` (ending in `/workspace.luce`) stays confined inside `root`
 /// with no traversal, backslash, drive prefix, or symlinked parent directory (reusing
 /// [[pkg_no_symlink_prefix]]), and names a regular `Workspace { ... }` manifest file.
 pub fn pkg_is_confined_workspace_manifest(mut disk: Disk, root: str, rel: str) -> bool needs { std.sys.LuceOs } {
-    let suffix_len: u64 = if rel.ends_with("/workspace.luce") { 15u64 } else if rel.ends_with("/workspace.blood") { 16u64 } else { return false }
+    let suffix_len: u64 = if rel.ends_with("/workspace.luce") { 15u64 } else { return false }
     if rel.len() <= suffix_len || pkg_external_dir(rel) { return false }
     let parent = rel[0..rel.len() - suffix_len].clone()
     if !pkg_no_symlink_prefix(mut disk, root, parent) { return false }
@@ -429,7 +424,6 @@ pub fn pkg_is_confined_workspace_manifest(mut disk: Disk, root: str, rel: str) -
 /// boundary (rather than a Luce source file named `workspace.luce`).
 priv fn pkg_is_nested_workspace(mut disk: Disk, root: str, child: str) -> bool needs { std.sys.LuceOs } {
     pkg_is_regular_workspace_manifest(mut disk, join_root_rel(root, "$child/workspace.luce"))
-        || pkg_is_regular_workspace_manifest(mut disk, join_root_rel(root, "$child/workspace.blood"))
 }
 
 priv fn pkg_resolve_canon(path: str) -> Option<str> needs { std.sys.LuceOs } {
@@ -932,7 +926,7 @@ priv fn pkg_workspace_owns_pkg(mut disk: Disk, ws_root: str, pkg: str) -> bool n
     let mode = pkg_walk_mode(disk)
     let win_sys = mode is PkgWalkMode.WinSys
     let ws_luce = pkg_join_manifest(ws_root, "workspace.luce", mode)
-    let ws_path = if pkg_has_workspace_manifest(mut disk, ws_luce) { ws_luce } else { pkg_join_manifest(ws_root, "workspace.blood", mode) }
+    let ws_path = if pkg_has_workspace_manifest(mut disk, ws_luce) { ws_luce } else { pkg_join_manifest(ws_root, "workspace.luce", mode) }
     if disk.is_system() && !(pkg_kind_at(ws_path) is std.sys.FileKind.File) { return true }
     let ws = try {
         pkg_read_workspace(mut disk, ws_path)?
@@ -1016,14 +1010,14 @@ pub fn pkg_root_above(
     let at: str = folded
     loop {
         if pkg_has_workspace_manifest(mut disk, pkg_join_manifest(at, "workspace.luce", mode))
-            || pkg_has_workspace_manifest(mut disk, pkg_join_manifest(at, "workspace.blood", mode)) {
+            || pkg_has_workspace_manifest(mut disk, pkg_join_manifest(at, "workspace.luce", mode)) {
             if pkg == "" || pkg_workspace_owns_pkg(mut disk, at, pkg) {
                 return Option<str>.Some(at.clone())
             }
             return Option<str>.Some(pkg.clone())
         }
         if pkg == "" && (pkg_has_manifest_entry(mut disk, pkg_join_manifest(at, "package.luce", mode))
-            || pkg_has_manifest_entry(mut disk, pkg_join_manifest(at, "package.blood", mode))) { pkg = at.clone() }
+            || pkg_has_manifest_entry(mut disk, pkg_join_manifest(at, "package.luce", mode))) { pkg = at.clone() }
         if boundary is .GitRepo && pkg_has_git_root(mut disk, at, mode) { break }
         let .Some(up) = pkg_walk_parent_in(mode, at, depth) else { break }
         at = up
@@ -1104,11 +1098,11 @@ priv fn pkg_enclosing_package_in(mut disk: Disk, mode: PkgWalkMode, dir: str, de
     let at: str = start
     loop {
         if pkg_has_manifest_entry(mut disk, pkg_join_manifest(at, "package.luce", mode))
-            || pkg_has_manifest_entry(mut disk, pkg_join_manifest(at, "package.blood", mode)) {
+            || pkg_has_manifest_entry(mut disk, pkg_join_manifest(at, "package.luce", mode)) {
             return EnclosingPkg.Package { dir: at }
         }
         if pkg_has_workspace_manifest(mut disk, pkg_join_manifest(at, "workspace.luce", mode))
-            || pkg_has_workspace_manifest(mut disk, pkg_join_manifest(at, "workspace.blood", mode)) {
+            || pkg_has_workspace_manifest(mut disk, pkg_join_manifest(at, "workspace.luce", mode)) {
             return EnclosingPkg.WorkspaceOnly { dir: at }
         }
         if pkg_has_git_root(mut disk, at, mode) {
@@ -1395,7 +1389,7 @@ priv fn pkg_is_nested_manifest_file(mut disk: Disk, root: str, child: str, leaf:
 
 priv fn pkg_is_nested_manifest(mut disk: Disk, root: str, child: str) -> bool needs { std.sys.LuceOs } fails { WorkspaceFault } {
     if pkg_is_nested_manifest_file(mut disk, root, child, "package.luce")? { return true }
-    pkg_is_nested_manifest_file(mut disk, root, child, "package.blood")?
+    pkg_is_nested_manifest_file(mut disk, root, child, "package.luce")?
 }
 
 /// Expand one workspace member to package directories, listed through `disk`: a plain member
@@ -1520,7 +1514,7 @@ priv fn pkg_member_cache(member: str) -> bool {
     while end > 0u64 && (folded.byte(end - 1u64) == '.' || folded.byte(end - 1u64) == ' ') {
         end = end - 1u64
     }
-    ascii_eq_ignore_case(folded[0u64..end], ".blood")
+    ascii_eq_ignore_case(folded[0u64..end], ".luce")
 }
 
 /// Whether `dir` is the checkout root itself, which a package owning the root writes `.`.
@@ -1530,8 +1524,8 @@ priv fn pkg_at_root(dir: str) -> bool { dir == "." || dir == "" }
 /// a `.` step, and trailing separators on `dir` never double the separator before
 /// `package.luce`.
 priv fn pkg_file_of_in(style: PathStyle, root: str, dir: str) -> str {
-    if pkg_at_root(dir) { join_root_rel_for(root, "package.blood", style) }
-    else { join_root_rel_for(join_root_rel_for(root, dir, style), "package.blood", style) }
+    if pkg_at_root(dir) { join_root_rel_for(root, "package.luce", style) }
+    else { join_root_rel_for(join_root_rel_for(root, dir, style), "package.luce", style) }
 }
 
 /// `root` and a package `dir` as one path for the running host's separator style.
@@ -1542,13 +1536,13 @@ priv fn pkg_file_of(root: str, dir: str) -> str {
 pub fn pkg_ws_manifest_path(mut disk: Disk, root: str) -> str needs { std.sys.LuceOs } {
     let luce = join_root_rel(root, "workspace.luce")
     if (try pkg_has_root_manifest(mut disk, luce)).ok() == Option.Some(true) { return luce }
-    join_root_rel(root, "workspace.blood")
+    join_root_rel(root, "workspace.luce")
 }
 
 pub fn pkg_pkg_manifest_path(mut disk: Disk, dir: str) -> str needs { std.sys.LuceOs } {
     let luce = join_root_rel(dir, "package.luce")
     if (try pkg_has_root_manifest(mut disk, luce)).ok() == Option.Some(true) { return luce }
-    join_root_rel(dir, "package.blood")
+    join_root_rel(dir, "package.luce")
 }
 
 priv fn pkg_file_of_disk(mut disk: Disk, root: str, dir: str) -> str needs { std.sys.LuceOs } {
@@ -1656,16 +1650,10 @@ priv fn pkg_walk_names(
                 .None => fail .Unreadable { path: cur_path }
             }
         }
-        let ws_luce_rel = if cur == "" { "workspace.luce" } else { "$cur/workspace.luce" }
-        let ws_blood_rel = if cur == "" { "workspace.blood" } else { "$cur/workspace.blood" }
-        let has_ws_luce = (cur != "" || walk_root is .ExternalTree)
+        let ws_rel = if cur == "" { "workspace.luce" } else { "$cur/workspace.luce" }
+        let cur_is_ws = (cur != "" || walk_root is .ExternalTree)
             && names.contains("workspace.luce")
-            && pkg_is_regular_workspace_manifest(mut disk, join_root_rel(root, ws_luce_rel))
-        let has_ws_blood = !has_ws_luce && (cur != "" || walk_root is .ExternalTree)
-            && names.contains("workspace.blood")
-            && pkg_is_regular_workspace_manifest(mut disk, join_root_rel(root, ws_blood_rel))
-        let ws_rel = if has_ws_luce { ws_luce_rel } else { ws_blood_rel }
-        let cur_is_ws = has_ws_luce || has_ws_blood
+            && pkg_is_regular_workspace_manifest(mut disk, join_root_rel(root, ws_rel))
         if cur_is_ws {
             if cur == start && start != pkg_base {
                 fail .Malformed {
@@ -1678,7 +1666,7 @@ priv fn pkg_walk_names(
         }
         for raw in invalid {
             if raw.len() == 0u64 || raw[0] == '.' { continue }
-            if !pkg_blood_name(raw.view_of()) { continue }
+            if !pkg_luce_name(raw.view_of()) { continue }
             let leaf: str = pkg_escape_name(raw.view_of())
             unnameable.push(if cur == "" { leaf } else { "$cur/$leaf" })
         }
@@ -1691,13 +1679,13 @@ priv fn pkg_walk_names(
                 .Some(kind) => if kind is std.sys.FileKind.Symlink { fail pkg_walk_fault(child, kind) },
                 .None => (),
             }
-            if nm.ends_with(".luce") || nm.ends_with(".blood") {
-                if (walk_root is .Checkout && manifest_data_file(child)) || nm == "package.luce" || nm == "package.blood" { continue }
+            if nm.ends_with(".luce") {
+                if (walk_root is .Checkout && manifest_data_file(child)) || nm == "package.luce" { continue }
                 match held {
                     .Some(kind) => if !(kind is std.sys.FileKind.File) { fail pkg_walk_fault(child, kind) },
                     .None => (),
                 }
-                if (nm == "workspace.luce" || nm == "workspace.blood") && cur_is_ws { continue }
+                if (nm == "workspace.luce" || nm == "workspace.luce") && cur_is_ws { continue }
                 out.push(child)
             } else {
                 let descend: bool = match held {
@@ -1714,8 +1702,8 @@ priv fn pkg_walk_names(
                     if pkg_is_nested_manifest(mut disk, root, child)? {
                         if pkg_is_regular_workspace_manifest(mut disk, join_root_rel(root, "$child/workspace.luce")) {
                             nested_manifests.push("$child/workspace.luce")
-                        } else if pkg_is_regular_workspace_manifest(mut disk, join_root_rel(root, "$child/workspace.blood")) {
-                            nested_manifests.push("$child/workspace.blood")
+                        } else if pkg_is_regular_workspace_manifest(mut disk, join_root_rel(root, "$child/workspace.luce")) {
+                            nested_manifests.push("$child/workspace.luce")
                         }
                     } else {
                         queue.push(move child)
@@ -1754,7 +1742,7 @@ priv fn pkg_merge_virtual_paths(
             continue
         }
         if pkg_invalid_rel_reason(raw) is .Some(_) { continue }
-        if (!raw.ends_with(".luce") && !raw.ends_with(".blood")) || manifest_data_file(raw) { continue }
+        if (!raw.ends_with(".luce")) || manifest_data_file(raw) { continue }
         let tail: str = if start == "" {
             raw.clone()
         } else {
@@ -1823,9 +1811,8 @@ priv fn pkg_merge_virtual_paths(
 }
 
 /// Whether raw entry bytes name a module: the last six are `.luce`.
-priv fn pkg_blood_name(raw: [u8]) -> bool {
-    (raw.len() >= 5u64 && std.bytes.eq(raw[raw.len() - 5u64..raw.len()], b".luce"))
-        || (raw.len() >= 6u64 && std.bytes.eq(raw[raw.len() - 6u64..raw.len()], b".blood"))
+priv fn pkg_luce_name(raw: [u8]) -> bool {
+    raw.len() >= 5u64 && std.bytes.eq(raw[raw.len() - 5u64..raw.len()], b".luce")
 }
 
 /// `raw` as a diagnostic spells a name no `str` can hold: a printable ASCII byte (except `\`)

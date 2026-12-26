@@ -1,4 +1,4 @@
-namespace blood.drive;
+namespace luce.drive;
 
 priv fn qv2_backslash_is_sep(system: bool, flavor: std.path.PathFlavor) -> bool {
     !system || flavor is .Windows
@@ -10,7 +10,7 @@ priv fn qv2_ends_with_sep(bs_sep: bool, path: str) -> bool {
 
 priv fn qv2_is_abs_arg(system: bool, flavor: std.path.PathFlavor, path: str) -> bool {
     if system && !(flavor is .Windows) { return cli_split_root_in(flavor, path).is_abs }
-    blood.drive_core.path_is_abs(path) || blood.drive_core.path_is_drive_prefix(path)
+    luce.drive_core.path_is_abs(path) || luce.drive_core.path_is_drive_prefix(path)
 }
 
 priv fn qv2_probe_path(system: bool, flavor: std.path.PathFlavor, launch_dir: str, arg: str) -> str {
@@ -46,17 +46,17 @@ priv fn qv2_collapse_slashes_bytes(s: str, unc: bool) -> str {
 
 priv fn qv2_collapse_slashes_in(flavor: std.path.PathFlavor, path: str) -> str {
     if !(flavor is .Windows) { return qv2_collapse_slashes_bytes(path, false) }
-    let s = blood.drive_core.path_to_slashes(path)
+    let s = luce.drive_core.path_to_slashes(path)
     qv2_collapse_slashes_bytes(s, s.starts_with("//"))
 }
 
 priv fn qv2_collapse_slashes(path: str) -> str {
-    let s = blood.drive_core.path_to_slashes(path)
-    let unc = (std.path.host_flavor() is .Windows || blood.drive_core.path_is_unc(path)) && s.starts_with("//")
+    let s = luce.drive_core.path_to_slashes(path)
+    let unc = (std.path.host_flavor() is .Windows || luce.drive_core.path_is_unc(path)) && s.starts_with("//")
     qv2_collapse_slashes_bytes(s, unc)
 }
 
-priv fn qv2_clean_probe(disk: blood.drive_core.Disk, probe: str) -> str {
+priv fn qv2_clean_probe(disk: luce.drive_core.Disk, probe: str) -> str {
     let flavor = std.path.host_flavor()
     if disk.is_system() {
         let collapsed = qv2_collapse_slashes_in(flavor, probe)
@@ -69,19 +69,19 @@ priv fn qv2_clean_probe(disk: blood.drive_core.Disk, probe: str) -> str {
     cli_path_key(std.path.normalize_in(flavor, collapsed))
 }
 
-priv fn qv2_is_dir(mut disk: blood.drive_core.Disk, clean: str) -> bool needs { std.sys.LuceOs } {
+priv fn qv2_is_dir(mut disk: luce.drive_core.Disk, clean: str) -> bool needs { std.sys.LuceOs } {
     if clean == "" { return false }
     if !disk.is_system() && clean == "." { return true }
-    blood.drive_core.pkg_dir_in(mut disk, clean)
+    luce.drive_core.pkg_dir_in(mut disk, clean)
 }
 
 /// Whether a directory-only memory tree actually holds every directory a `..` segment in
 /// `probe` climbs out of, instead of letting lexical normalization skip a missing parent.
-priv fn qv2_mem_traversal_ok(mut disk: blood.drive_core.Disk, probe: str) -> bool needs { std.sys.LuceOs } {
-    let pr = blood.drive_core.path_split_root(probe)
-    let root = blood.drive_core.path_to_slashes(pr.root)
+priv fn qv2_mem_traversal_ok(mut disk: luce.drive_core.Disk, probe: str) -> bool needs { std.sys.LuceOs } {
+    let pr = luce.drive_core.path_split_root(probe)
+    let root = luce.drive_core.path_to_slashes(pr.root)
     let stack: Vec<str> = []
-    let segs = blood.drive_core.path_split_seps(pr.rest)
+    let segs = luce.drive_core.path_split_seps(pr.rest)
     for seg in move segs {
         if seg == "" || seg == "." { continue }
         if seg == ".." {
@@ -103,12 +103,12 @@ priv fn qv2_mem_traversal_ok(mut disk: blood.drive_core.Disk, probe: str) -> boo
 /// Whether relative `arg` joined onto `cwd` maps inside `root`, falling back to canonical `root`
 /// and `cwd` keys when either crosses a symlink or junction.
 priv fn qv2_cwd_arg_in_root(
-    disk: blood.drive_core.Disk,
+    disk: luce.drive_core.Disk,
     flavor: std.path.PathFlavor,
     root: str,
     arg: str,
 ) -> bool needs { std.sys.LuceOs } {
-    let .Some(cwd) = blood.drive_core.call_cwd() else { return false }
+    let .Some(cwd) = luce.drive_core.call_cwd() else { return false }
     if qv2_rel_under(flavor, root, cwd, arg) is .Some { return true }
     let .Some(root_key) = checkout_dir_key(disk, root) else { return false }
     let .Some(cwd_key) = checkout_dir_key(disk, cwd) else { return false }
@@ -117,7 +117,7 @@ priv fn qv2_cwd_arg_in_root(
 
 /// Resolve `arg` to a cleaned directory probe path when it names an existing directory under
 /// `launch_dir` (or under `cwd` when `arg` is relative and maps inside `root`).
-priv fn qv2_resolve_dir_probe(mut disk: blood.drive_core.Disk, root: str, launch_dir: str, arg: str) -> Option<str> needs { std.sys.LuceOs } {
+priv fn qv2_resolve_dir_probe(mut disk: luce.drive_core.Disk, root: str, launch_dir: str, arg: str) -> Option<str> needs { std.sys.LuceOs } {
     let system = disk.is_system()
     let flavor = std.path.host_flavor()
     let is_abs = qv2_is_abs_arg(system, flavor, arg)
@@ -134,14 +134,14 @@ priv fn qv2_resolve_dir_probe(mut disk: blood.drive_core.Disk, root: str, launch
 /// Return the canonical checkout-relative path of `clean` when it sits inside `root` (`"."` for
 /// `root` itself), or `None` when it is outside `root` or either side cannot resolve to an
 /// absolute canonical key on the system disk.
-priv fn qv2_dir_rel_under_root(disk: blood.drive_core.Disk, root: str, clean: str) -> Option<str> needs { std.sys.LuceOs } {
+priv fn qv2_dir_rel_under_root(disk: luce.drive_core.Disk, root: str, clean: str) -> Option<str> needs { std.sys.LuceOs } {
     if !disk.is_system() {
         let flavor = std.path.host_flavor()
         let r = cli_path_key(std.path.normalize_in(flavor, root))
         let c = cli_path_key(std.path.normalize_in(flavor, clean))
         if r == "" || r == "." {
             if c == "" || c == "." { return Option.Some(".") }
-            if c == ".." || c.starts_with("../") || blood.drive_core.path_is_abs(c) || blood.drive_core.path_is_drive_prefix(c) {
+            if c == ".." || c.starts_with("../") || luce.drive_core.path_is_abs(c) || luce.drive_core.path_is_drive_prefix(c) {
                 return Option<str>.None
             }
             return Option.Some(c)
@@ -163,37 +163,37 @@ priv fn qv2_dir_rel_under_root(disk: blood.drive_core.Disk, root: str, clean: st
     Option<str>.None
 }
 
-priv fn qv2_dir_outside_root(disk: blood.drive_core.Disk, root: str, clean: str) -> bool needs { std.sys.LuceOs } {
+priv fn qv2_dir_outside_root(disk: luce.drive_core.Disk, root: str, clean: str) -> bool needs { std.sys.LuceOs } {
     qv2_dir_rel_under_root(disk, root, clean) is Option.None
 }
 
 /// Read `Package.entry` directly from `dir/package.luce` without climbing to an ancestor.
-priv fn qv2_read_dir_build_entry(mut disk: blood.drive_core.Disk, dir: str, label: str) -> Result<str, str> needs { std.sys.LuceOs } {
-    let mf_path = cli_manifest_display_path(dir, "package.blood")
-    let display_mf = cli_manifest_display_path(label, "package.blood")
-    let mf_res: Result<blood.drive_core.PackageManifest, str> = try {
-        Result<blood.drive_core.PackageManifest, str>.Ok { value: blood.drive_core.pkg_read_package(mut disk, mf_path)? }
+priv fn qv2_read_dir_build_entry(mut disk: luce.drive_core.Disk, dir: str, label: str) -> Result<str, str> needs { std.sys.LuceOs } {
+    let mf_path = cli_manifest_display_path(dir, "package.luce")
+    let display_mf = cli_manifest_display_path(label, "package.luce")
+    let mf_res: Result<luce.drive_core.PackageManifest, str> = try {
+        Result<luce.drive_core.PackageManifest, str>.Ok { value: luce.drive_core.pkg_read_package(mut disk, mf_path)? }
     } catch {
-        blood.drive_core.WorkspaceFault.Missing { .. } => {
-            let ws_path = cli_manifest_display_path(dir, "workspace.blood")
-            let mem_alt = if !disk.is_system() && !blood.drive_core.path_is_abs(ws_path) {
+        luce.drive_core.WorkspaceFault.Missing { .. } => {
+            let ws_path = cli_manifest_display_path(dir, "workspace.luce")
+            let mem_alt = if !disk.is_system() && !luce.drive_core.path_is_abs(ws_path) {
                 if ws_path.starts_with("./") { ws_path[2..ws_path.len()].clone() } else { "./$ws_path" }
             } else {
                 ""
             }
-            let has_ws = blood.drive_core.pkg_has_workspace_manifest(mut disk, ws_path)
-                || (mem_alt != "" && blood.drive_core.pkg_has_workspace_manifest(mut disk, mem_alt))
+            let has_ws = luce.drive_core.pkg_has_workspace_manifest(mut disk, ws_path)
+                || (mem_alt != "" && luce.drive_core.pkg_has_workspace_manifest(mut disk, mem_alt))
             let msg = if has_ws {
-                let display_ws = cli_manifest_display_path(label, "workspace.blood")
+                let display_ws = cli_manifest_display_path(label, "workspace.luce")
                 "$display_ws is a workspace root without a package.luce; pass a member package directory or an entry (`luce build <entry>`)"
             } else {
                 let shown = if label == "" { "." } else { label.clone() }
                 "no package.luce found in $shown; pass an entry (`luce build <entry>`) or add a package.luce with `entry: \"<name>.main\"`"
             }
-            Result<blood.drive_core.PackageManifest, str>.Err { error: msg }
+            Result<luce.drive_core.PackageManifest, str>.Err { error: msg }
         }
-        blood.drive_core.WorkspaceFault.Unreadable { path } => Result<blood.drive_core.PackageManifest, str>.Err { error: "cannot read $path" }
-        blood.drive_core.WorkspaceFault.Malformed { path, at } => Result<blood.drive_core.PackageManifest, str>.Err { error: "$path: $at" }
+        luce.drive_core.WorkspaceFault.Unreadable { path } => Result<luce.drive_core.PackageManifest, str>.Err { error: "cannot read $path" }
+        luce.drive_core.WorkspaceFault.Malformed { path, at } => Result<luce.drive_core.PackageManifest, str>.Err { error: "$path: $at" }
     }
     let mf = match mf_res {
         Result.Ok { value } => value
@@ -211,7 +211,7 @@ priv fn qv2_read_dir_build_entry(mut disk: blood.drive_core.Disk, dir: str, labe
 /// and `--staticlib` resolve package/directory targets in `qv2_library_exports`) from that
 /// directory's `package.luce`, then delegate omitted `entry` / `-o` handling to
 /// `cli_resolve_build_cmd`.
-priv fn qv2_resolve_build_cmd(mut disk: blood.drive_core.Disk, root: str, cmd: Command, launch_dir: str) -> Result<Command, str> needs { std.sys.LuceOs } {
+priv fn qv2_resolve_build_cmd(mut disk: luce.drive_core.Disk, root: str, cmd: Command, launch_dir: str) -> Result<Command, str> needs { std.sys.LuceOs } {
     let owned = cmd.clone()
     let Command.Build { entry, out, target, dev, symbols, strip_blame, no_fallback, kind, state_type, emit_header, emit_ir, rt_prefix, sanitizer, lto, pgo, opt } = owned else {
         return Result<Command, str>.Ok { value: cmd.clone() }
@@ -220,7 +220,7 @@ priv fn qv2_resolve_build_cmd(mut disk: blood.drive_core.Disk, root: str, cmd: C
         return Result<Command, str>.Err { error: CLI_BUILD_EMIT_IR_NEEDS_OUT }
     }
     let trimmed = entry.trim()
-    if trimmed == "" || blood.drive_core.link_is_library(kind) {
+    if trimmed == "" || luce.drive_core.link_is_library(kind) {
         return cli_resolve_build_cmd(mut disk, cmd, launch_dir, root)
     }
     let system = disk.is_system()
@@ -231,9 +231,9 @@ priv fn qv2_resolve_build_cmd(mut disk: blood.drive_core.Disk, root: str, cmd: C
         if explicit_dir {
             return Result<Command, str>.Err { error: "directory not found: $trimmed; pass a package directory or an entry (`luce build <entry>`)" }
         }
-        if trimmed.contains("r#") && !trimmed.ends_with(".blood") && !blood.drive_core.path_is_drive_prefix(trimmed) {
+        if trimmed.contains("r#") && !trimmed.ends_with(".luce") && !luce.drive_core.path_is_drive_prefix(trimmed) {
             let norm_entry = normalize_raw_ident_path(trimmed)
-            if norm_entry != trimmed && !norm_entry.ends_with(".blood") {
+            if norm_entry != trimmed && !norm_entry.ends_with(".luce") {
                 let updated: Command = .Build { entry: norm_entry, out, target, dev, symbols, strip_blame, no_fallback, kind, state_type, emit_header, emit_ir, rt_prefix, sanitizer, lto, pgo, opt }
                 return cli_resolve_build_cmd(mut disk, updated, launch_dir, root)
             }
@@ -259,7 +259,7 @@ priv fn qv2_dir_with_slash_in(bs_sep: bool, path: str) -> str {
 
 priv fn qv2_has_parent_segment(bs_sep: bool, path: str) -> bool {
     if bs_sep {
-        let segs = blood.drive_core.path_split_seps(path)
+        let segs = luce.drive_core.path_split_seps(path)
         for seg in segs { if seg == ".." { return true } }
         return false
     }
@@ -277,7 +277,7 @@ priv fn qv2_posix_climb_count(dir: str) -> u64 {
 priv fn qv2_posix_climbed_rel(root: str, arg: str) -> Option<str> {
     let ups = qv2_posix_climb_count(root)
     if ups == 0u64 || cli_split_root_in(std.path.PathFlavor.Posix, arg).is_abs { return Option<str>.None }
-    let cwd = blood.drive_core.call_cwd() ?? return Option<str>.None
+    let cwd = luce.drive_core.call_cwd() ?? return Option<str>.None
     let segs: Vec<str> = []
     let parts = std.text.split(cwd, "/")
     for seg in move parts {
@@ -317,7 +317,7 @@ priv fn qv2_anchor_rel(flavor: std.path.PathFlavor, root: str, rel: str, is_dir:
         if qv2_target(root, anchored) == expected { return anchored }
     }
     if qv2_target(root, expected) == expected { return expected }
-    let ups = if bs_sep { blood.drive_core.pkg_climb_count(root) } else { qv2_posix_climb_count(root) }
+    let ups = if bs_sep { luce.drive_core.pkg_climb_count(root) } else { qv2_posix_climb_count(root) }
     if ups > 0 {
         let climbed = ""
         for _ in 0..ups { climbed.push("../") }
@@ -333,7 +333,7 @@ priv fn qv2_anchor_rel(flavor: std.path.PathFlavor, root: str, rel: str, is_dir:
 /// Resolve `arg` to a cleaned file probe path when it names an existing regular file under
 /// `launch_dir` (or under `cwd` when `arg` is relative and maps inside `root`).
 priv fn qv2_resolve_file_probe(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
     launch_dir: str,
     arg: str,
@@ -356,7 +356,7 @@ priv fn qv2_resolve_file_probe(
 /// `qv2_target` resolves them once to their canonical checkout-relative target, refusing existing
 /// directories (and `..` files) outside `root`.
 priv fn qv2_normalize_check_arg(
-    mut disk: blood.drive_core.Disk,
+    mut disk: luce.drive_core.Disk,
     root: str,
     launch_dir: str,
     arg: str,
@@ -391,10 +391,10 @@ priv fn qv2_normalize_check_arg(
         // (such as `/tmp` -> `/private/tmp`) so lexical `qv2_target` strips the canonical `root`.
         // Require the resolved target to keep `.luce` so a symlink to an extensionless file
         // cannot turn into a symbol selector; outside-root, missing, and symbol args stay verbatim.
-        if system && arg.ends_with(".blood") {
+        if system && arg.ends_with(".luce") {
             if qv2_resolve_file_probe(mut disk, root, launch_dir, arg) is .Some(clean_file) {
                 if qv2_dir_rel_under_root(disk, root, clean_file) is .Some(rel)
-                    && rel.ends_with(".blood")
+                    && rel.ends_with(".luce")
                 {
                     if qv2_target(root, arg) == rel { return .Ok(arg.clone()) }
                     return .Ok(qv2_anchor_rel(flavor, root, rel, false))
@@ -424,7 +424,7 @@ priv fn qv2_normalize_check_arg(
     Result<str, str>.Ok { value: qv2_anchor_rel(flavor, root, rel, true) }
 }
 
-priv fn qv2_normalize_cmd_in(mut disk: blood.drive_core.Disk, root: str, launch_dir: str, cmd: Command) -> Result<Command, str> needs { std.sys.LuceOs } {
+priv fn qv2_normalize_cmd_in(mut disk: luce.drive_core.Disk, root: str, launch_dir: str, cmd: Command) -> Result<Command, str> needs { std.sys.LuceOs } {
     let .Check { names } = cmd else { return Result<Command, str>.Ok { value: cmd.clone() } }
     if names.len() == 0 { return Result<Command, str>.Ok { value: cmd.clone() } }
     let out: Vec<str> = []
@@ -440,7 +440,7 @@ priv fn qv2_normalize_cmd_in(mut disk: blood.drive_core.Disk, root: str, launch_
     Result<Command, str>.Ok { value: Command.Check { names: out } }
 }
 
-priv fn qv2_normalize_cmd(mut disk: blood.drive_core.Disk, root: str, cmd: Command) -> Result<Command, str> needs { std.sys.LuceOs } {
+priv fn qv2_normalize_cmd(mut disk: luce.drive_core.Disk, root: str, cmd: Command) -> Result<Command, str> needs { std.sys.LuceOs } {
     let .Check { names } = cmd else { return Result<Command, str>.Ok { value: cmd.clone() } }
     if names.len() == 0 { return Result<Command, str>.Ok { value: cmd.clone() } }
     let launch_dir = cli_build_launch_dir(mut disk, root)

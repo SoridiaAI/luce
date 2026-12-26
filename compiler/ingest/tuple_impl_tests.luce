@@ -1,7 +1,7 @@
-namespace blood.ingest;
+namespace luce.ingest;
 
-priv fn assert_seq_impl(seq: blood.Def, kind: u64) fails { NotFound } {
-    let blood.DefKind.Impl { type_params: params, self_type: self_ty, .. } = seq.kind else { fail NotFound {} }
+priv fn assert_seq_impl(seq: luce.Def, kind: u64) fails { NotFound } {
+    let luce.DefKind.Impl { type_params: params, self_type: self_ty, .. } = seq.kind else { fail NotFound {} }
     assert params.len() == 1
     let elem = match seq.types[self_ty.id] {
         std.meta.TyNode.Slice { elem } => { assert kind == 0; elem }
@@ -14,7 +14,7 @@ priv fn assert_seq_impl(seq: blood.Def, kind: u64) fails { NotFound } {
 
 test "stage_projected retains generic tuple and sequence impls through hydration" {
     let unit = SourceUnit {
-        path: "src/structural_impls.blood", batch: "app",
+        path: "src/structural_impls.luce", batch: "app",
         text: "namespace structural; trait Score { fn score(x: Self) -> u64; } impl<A: Score, B: Score> Score for (A, B) { fn score(x: Self) -> u64 { 2 } } impl<T> Score for [T] { fn score(x: Self) -> u64 { 3 } } impl<T> Score for [T; 4] { fn score(x: Self) -> u64 { 4 } } impl<T> Score for buf<T> { fn score(x: Self) -> u64 { 5 } }"
     }
     let cand = stage_projected(IngestDelta { ops: [DeltaOp.Upsert { unit }] }, CommitRule.WhenClean, 1)?
@@ -23,7 +23,7 @@ test "stage_projected retains generic tuple and sequence impls through hydration
     let binding = sv3_binding(cand.clone(), "structural.Score_for_tuple2_A_B")?
     assert binding.name != ""
     let d = sv3_hydrate_def(cand.clone(), "structural.Score_for_tuple2_A_B")?
-    let blood.DefKind.Impl { type_params, self_type, .. } = d.kind else { fail NotFound {} }
+    let luce.DefKind.Impl { type_params, self_type, .. } = d.kind else { fail NotFound {} }
     assert type_params.len() == 2
     assert type_params[0].bounds.len() == 1
     assert type_params[1].bounds.len() == 1
@@ -38,7 +38,7 @@ test "stage_projected retains generic tuple and sequence impls through hydration
 
 priv fn assert_impl_rejected(decl: str, want_message: str) fails { NotFound } {
     let unit = SourceUnit {
-        path: "src/unnamed_impl.blood",
+        path: "src/unnamed_impl.luce",
         batch: "app",
         text: "namespace unnamed\ntrait Score { fn score(x: Self) -> u64 }\n${decl}",
     }
@@ -55,7 +55,7 @@ test "stage_projected rejects an impl without a store name instead of dropping i
     let fn_message = "impl target cannot be a function type (`fn(...)`)"
     assert_impl_rejected(fn_decl, fn_message)?
     let unit = SourceUnit {
-        path: "src/unnamed_impl.blood",
+        path: "src/unnamed_impl.luce",
         batch: "app",
         text: "namespace unnamed\ntrait Score { fn score(x: Self) -> u64 }\n${fn_decl}",
     }
@@ -95,7 +95,7 @@ test "impl target diagnostics report unsupported_type for invalid impl heads" {
     }
 
     let ok_unit = SourceUnit {
-        path: "src/trait_arg_view.blood",
+        path: "src/trait_arg_view.luce",
         batch: "app",
         text: "namespace ok\ntrait Show<T> {}\nimpl Show<view str> for u64 {}",
     }
@@ -103,18 +103,18 @@ test "impl target diagnostics report unsupported_type for invalid impl heads" {
     let ok_info = cold_m1_from_surface_ex(ok_unit, ok_surface, M1Needs { lazy_meta: true })
     assert ok_info.faults.len() == 0
 
-    let span = blood.TextSpan { lo: 0, hi: 1 }
-    let trait_id: blood.SurfaceTyId = blood.Ordinal.of(0)
-    let target_id: blood.SurfaceTyId = blood.Ordinal.of(1)
-    let missing_id: blood.SurfaceTyId = blood.Ordinal.of(9)
-    let path_ty = blood.SurfaceType { span, kind: .Path { name: "Score", args: [] } }
-    let splice_ty = blood.SurfaceType { span, kind: .Splice { expr: blood.Ordinal.of(0) } }
-    let cyclic_ty = blood.SurfaceType { span, kind: .Slice { elem: target_id } }
+    let span = luce.TextSpan { lo: 0, hi: 1 }
+    let trait_id: luce.SurfaceTyId = luce.Ordinal.of(0)
+    let target_id: luce.SurfaceTyId = luce.Ordinal.of(1)
+    let missing_id: luce.SurfaceTyId = luce.Ordinal.of(9)
+    let path_ty = luce.SurfaceType { span, kind: .Path { name: "Score", args: [] } }
+    let splice_ty = luce.SurfaceType { span, kind: .Splice { expr: luce.Ordinal.of(0) } }
+    let cyclic_ty = luce.SurfaceType { span, kind: .Slice { elem: target_id } }
     let synthetic_cases: [(
-        Vec<blood.SurfaceType>,
-        blood.SurfaceTyId,
-        blood.SurfaceTyId,
-        blood.Code,
+        Vec<luce.SurfaceType>,
+        luce.SurfaceTyId,
+        luce.SurfaceTyId,
+        luce.Code,
         str,
     )] = [
         (
@@ -147,19 +147,19 @@ test "impl target diagnostics report unsupported_type for invalid impl heads" {
         ),
     ]
     for entry in synthetic_cases {
-        let item = blood.SurfaceItem {
+        let item = luce.SurfaceItem {
             name: "",
             span,
             kind: .Impl { generics: [], trait_ty: entry.1, for_ty: entry.2, members: [] },
         }
-        let surface = blood.Surface {
+        let surface = luce.Surface {
             ns: "synth", items: [item.clone()], exprs: [], types: entry.0.clone(), pats: [],
         }
         let got = try {
-            let _ = item_store_names(surface, "src/synth.blood", item)?
+            let _ = item_store_names(surface, "src/synth.luce", item)?
             ""
         } catch {
-            blood.Rejected { diags } => {
+            luce.Rejected { diags } => {
                 assert diags.len() == 1 && diags[0].code.name() == entry.3.name()
                 match diags[0].args[0] {
                     .Word(text) => text.clone()
@@ -179,7 +179,7 @@ test "impl target exceeding the maximum type size reports unsupported_type" {
     let tuple_body = std.text.join(elements, ", ")
     let wide_decl = "impl Score for (${tuple_body}) {}"
     let unit = SourceUnit {
-        path: "src/wide_impl.blood",
+        path: "src/wide_impl.luce",
         batch: "app",
         text: "namespace unnamed\ntrait Score {}\n${wide_decl}",
     }

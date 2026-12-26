@@ -1,14 +1,14 @@
 /// Tests for `manifest_parse.luce`'s refusal messages: a capability list names the set it
 /// accepts, and a word that merged into `Clock` names its replacement.
-namespace blood.drive_core;
+namespace luce.drive_core;
 
 /// The plain message an unknown `word` in `field` renders.
 priv fn mpt_unknown(field: str, word: str) -> str {
-    pkg_error_plain(ManifestError.UnknownWord { at: blood.TextSpan { lo: 0, hi: 0 }, field: field.clone(), word: word.clone() })
+    pkg_error_plain(ManifestError.UnknownWord { at: luce.TextSpan { lo: 0, hi: 0 }, field: field.clone(), word: word.clone() })
 }
 
 /// The plain message `pkg_decode` refuses `text` with, when it refuses an unknown word.
-priv fn mpt_refusal(text: str) -> str fails { blood.Rejected, ManifestError } {
+priv fn mpt_refusal(text: str) -> str fails { luce.Rejected, ManifestError } {
     try { let _ = pkg_decode(text)?; "" } catch {
         ManifestError.UnknownWord { field, word, .. } => mpt_unknown(field, word)
         _ => ?
@@ -133,7 +133,7 @@ test "workspace default accepts declared and wildcard-covered members and reject
         "Workspace { members: [\"apps/*\"], default: [\"apps//a\"] }\n",
         "Workspace { members: [\"apps//a\"], default: [\"apps/a\"] }\n",
         "Workspace { members: [\"a\\\\b\"], default: [\"a/b\"] }\n",
-        "Workspace { members: [\".blood\"], default: [\".blood\"] }\n",
+        "Workspace { members: [\".luce\"], default: [\".luce\"] }\n",
         "Workspace { members: [\"apps/*\"], default: [\"apps/a\\0b\"] }\n",
         "Workspace { members: [\"apps/*\"], default: [\"apps/a\\x00b\"] }\n",
         "Workspace { members: [\"apps/*\"], default: [\"apps/a\\u{0}b\"] }\n",
@@ -163,7 +163,7 @@ test "workspace default accepts declared and wildcard-covered members and reject
         false
     } catch {
         ManifestError.WrongShape { field, .. } => field == "default"
-        blood.Rejected { .. } => true
+        luce.Rejected { .. } => true
         _ => ?
     }
     assert nul_refused
@@ -180,9 +180,9 @@ test "workspace discovery rejects default member absent from expanded wildcard" 
         let root = std.os.temp_dir("/tmp", "mpt-ws-def")?
         defer { let _ = try std.os.remove_all(root) }
         std.sys.Fs.make_dir_all("$root/apps/real")?
-        std.sys.Fs.write("$root/apps/real/package.blood", std.bytes.of_str("Package { name: \"real\" }\n"))?
-        std.sys.Fs.write("$root/apps/real/main.blood", std.bytes.of_str("namespace real\npub fn main() {}\n"))?
-        std.sys.Fs.write("$root/workspace.blood", std.bytes.of_str("Workspace { members: [\"apps/*\"], default: [\"apps/real\"] }\n"))?
+        std.sys.Fs.write("$root/apps/real/package.luce", std.bytes.of_str("Package { name: \"real\" }\n"))?
+        std.sys.Fs.write("$root/apps/real/main.luce", std.bytes.of_str("namespace real\npub fn main() {}\n"))?
+        std.sys.Fs.write("$root/workspace.luce", std.bytes.of_str("Workspace { members: [\"apps/*\"], default: [\"apps/real\"] }\n"))?
         let disk = system_disk()
         let ok = pkg_discover(mut disk, root)?
         assert ok.member_dirs == ["apps/real"]
@@ -192,7 +192,7 @@ test "workspace discovery rejects default member absent from expanded wildcard" 
         }
 
         // Trailing-slash wildcard default is treated as a wildcard via pkg_fold_dir.
-        std.sys.Fs.write("$root/workspace.blood", std.bytes.of_str("Workspace { members: [\"apps/*\"], default: [\"apps/*/\"] }\n"))?
+        std.sys.Fs.write("$root/workspace.luce", std.bytes.of_str("Workspace { members: [\"apps/*\"], default: [\"apps/*/\"] }\n"))?
         let ok_wild = pkg_discover(mut disk, root)?
         assert ok_wild.member_dirs == ["apps/real"]
         provide { SystemManifestWorkspaceReader } {
@@ -204,10 +204,10 @@ test "workspace discovery rejects default member absent from expanded wildcard" 
         let rwild = std.os.temp_dir("/tmp", "mpt-ws-rwild")?
         defer { let _ = try std.os.remove_all(rwild) }
         std.sys.Fs.make_dir_all("$rwild/real")?
-        std.sys.Fs.write("$rwild/real/package.blood", std.bytes.of_str("Package { name: \"real\" }\n"))?
-        std.sys.Fs.write("$rwild/real/main.blood", std.bytes.of_str("namespace real\npub fn main() {}\n"))?
+        std.sys.Fs.write("$rwild/real/package.luce", std.bytes.of_str("Package { name: \"real\" }\n"))?
+        std.sys.Fs.write("$rwild/real/main.luce", std.bytes.of_str("namespace real\npub fn main() {}\n"))?
         for root_wild in ["./*", "./*/", "././*", "*"] {
-            std.sys.Fs.write("$rwild/workspace.blood", std.bytes.of_str("Workspace { members: [\"./*\"], default: [\"$root_wild\"] }\n"))?
+            std.sys.Fs.write("$rwild/workspace.luce", std.bytes.of_str("Workspace { members: [\"./*\"], default: [\"$root_wild\"] }\n"))?
             let ok_rw = pkg_discover(mut disk, rwild)?
             assert ok_rw.member_dirs == ["real"]
             provide { SystemManifestWorkspaceReader } {
@@ -216,7 +216,7 @@ test "workspace discovery rejects default member absent from expanded wildcard" 
             }
         }
 
-        std.sys.Fs.write("$root/workspace.blood", std.bytes.of_str("Workspace { members: [\"apps/*\"], default: [\"apps/missing\"] }\n"))?
+        std.sys.Fs.write("$root/workspace.luce", std.bytes.of_str("Workspace { members: [\"apps/*\"], default: [\"apps/missing\"] }\n"))?
         let refused = try {
             let _ = pkg_discover(mut disk, root)?
             false
@@ -378,7 +378,7 @@ test "manifest Dep.url normalizes github shorthand and rejects invalid or confli
 }
 
 test "manifest error_span_shifted maps every located variant and leaves lock and pin refusals plain" {
-    let at = blood.TextSpan { lo: 3, hi: 7 }
+    let at = luce.TextSpan { lo: 3, hi: 7 }
     let spanned: [ManifestError] = [
         ManifestError.ExpectedTag { at, want: "Package" },
         ManifestError.MissingField { at, tag: "Package", name: "name" },
@@ -394,7 +394,7 @@ test "manifest error_span_shifted maps every located variant and leaves lock and
         assert pkg_error_span(err) is Option.Some(span) && span.lo == 3 && span.hi == 7
     }
     assert pkg_error_span(ManifestError.LockRefused { dep: "d", what: "the path" }) is Option.None
-    assert pkg_error_at_shifted("snippet", ManifestError.LockRefused { dep: "d", what: "the path" }, 9u64) == "`d` exceeds its package.blood edge: the path"
+    assert pkg_error_at_shifted("snippet", ManifestError.LockRefused { dep: "d", what: "the path" }, 9u64) == "`d` exceeds its package.luce edge: the path"
     assert pkg_error_span(ManifestError.PinConflict { name: "d", version: "1.0.0", field: "hash" }) is Option.None
     assert pkg_error_at_shifted("snippet", ManifestError.PinConflict { name: "d", version: "1.0.0", field: "hash" }, 9u64) == "`d 1.0.0` is pinned twice with different hash"
 }
@@ -402,7 +402,7 @@ test "manifest error_span_shifted maps every located variant and leaves lock and
 test "manifest error_span_shifted formats shifted single-line and multi-line spans" {
     let single = "abc def\n"
     let single_err = ManifestError.WrongShape {
-        at: blood.TextSpan { lo: 22u32, hi: 25u32 },
+        at: luce.TextSpan { lo: 22u32, hi: 25u32 },
         field: "name",
         want: "a quoted string",
     }
@@ -410,13 +410,13 @@ test "manifest error_span_shifted formats shifted single-line and multi-line spa
 
     let multi = "abc\ndef\n"
     let first = ManifestError.WrongShape {
-        at: blood.TextSpan { lo: 21u32, hi: 23u32 },
+        at: luce.TextSpan { lo: 21u32, hi: 23u32 },
         field: "name",
         want: "a quoted string",
     }
     assert pkg_error_at_shifted(multi, first, 17u64) == "2:1: 'name' wants a quoted string"
     let middle = ManifestError.WrongShape {
-        at: blood.TextSpan { lo: 22u32, hi: 24u32 },
+        at: luce.TextSpan { lo: 22u32, hi: 24u32 },
         field: "name",
         want: "a quoted string",
     }
@@ -431,34 +431,34 @@ test "manifest error_span_shifted clamps past-end, reversed, trailing-newline an
     assert pkg_shift_span(15u32, 12u32, 10u64, 8u64) == (5u32, 5u32)
 
     let no_nl = ManifestError.WrongShape {
-        at: blood.TextSpan { lo: 105u32, hi: 106u32 },
+        at: luce.TextSpan { lo: 105u32, hi: 106u32 },
         field: "name",
         want: "a quoted string",
     }
     assert pkg_error_at_shifted("abc", no_nl, 5u64) == "1:4: 'name' wants a quoted string"
 
     let trailing_nl = ManifestError.WrongShape {
-        at: blood.TextSpan { lo: 105u32, hi: 106u32 },
+        at: luce.TextSpan { lo: 105u32, hi: 106u32 },
         field: "name",
         want: "a quoted string",
     }
     assert pkg_error_at_shifted("ab\n", trailing_nl, 5u64) == "2:1: 'name' wants a quoted string"
 
     let reversed = ManifestError.WrongShape {
-        at: blood.TextSpan { lo: 9u32, hi: 6u32 },
+        at: luce.TextSpan { lo: 9u32, hi: 6u32 },
         field: "name",
         want: "a quoted string",
     }
     assert pkg_error_at_shifted("abc\ndef\n", reversed, 5u64) == "2:1: 'name' wants a quoted string"
 
     let crlf_b = ManifestError.WrongShape {
-        at: blood.TextSpan { lo: 7u32, hi: 8u32 },
+        at: luce.TextSpan { lo: 7u32, hi: 8u32 },
         field: "name",
         want: "a quoted string",
     }
     assert pkg_error_at_shifted("a\r\nb\r\n", crlf_b, 4u64) == "2:1: 'name' wants a quoted string"
     let crlf_cr = ManifestError.WrongShape {
-        at: blood.TextSpan { lo: 8u32, hi: 9u32 },
+        at: luce.TextSpan { lo: 8u32, hi: 9u32 },
         field: "name",
         want: "a quoted string",
     }
@@ -478,13 +478,13 @@ test "manifest decoders accept leading UTF-8 BOM and keep line 1 and line 2 erro
 
     let bad_l1_plain = "Package { name: 123 }\n"
     let bad_l1_bom = "${bom}${bad_l1_plain}"
-    let msg_l1_plain = try { let _ = pkg_decode(bad_l1_plain)?; "" } catch { blood.Rejected { diags } => fail blood.Rejected { diags }, err => pkg_error_at(bad_l1_plain, err) }
-    let msg_l1_bom = try { let _ = pkg_decode(bad_l1_bom)?; "" } catch { blood.Rejected { diags } => fail blood.Rejected { diags }, err => pkg_error_at(bad_l1_bom, err) }
+    let msg_l1_plain = try { let _ = pkg_decode(bad_l1_plain)?; "" } catch { luce.Rejected { diags } => fail luce.Rejected { diags }, err => pkg_error_at(bad_l1_plain, err) }
+    let msg_l1_bom = try { let _ = pkg_decode(bad_l1_bom)?; "" } catch { luce.Rejected { diags } => fail luce.Rejected { diags }, err => pkg_error_at(bad_l1_bom, err) }
     assert msg_l1_bom == msg_l1_plain && msg_l1_bom.starts_with("1:17: ")
 
     let bad_l2_plain = "Package {\n    name: 123\n}\n"
     let bad_l2_bom = "${bom}${bad_l2_plain}"
-    let msg_l2_plain = try { let _ = pkg_decode(bad_l2_plain)?; "" } catch { blood.Rejected { diags } => fail blood.Rejected { diags }, err => pkg_error_at(bad_l2_plain, err) }
-    let msg_l2_bom = try { let _ = pkg_decode(bad_l2_bom)?; "" } catch { blood.Rejected { diags } => fail blood.Rejected { diags }, err => pkg_error_at(bad_l2_bom, err) }
+    let msg_l2_plain = try { let _ = pkg_decode(bad_l2_plain)?; "" } catch { luce.Rejected { diags } => fail luce.Rejected { diags }, err => pkg_error_at(bad_l2_plain, err) }
+    let msg_l2_bom = try { let _ = pkg_decode(bad_l2_bom)?; "" } catch { luce.Rejected { diags } => fail luce.Rejected { diags }, err => pkg_error_at(bad_l2_bom, err) }
     assert msg_l2_bom == msg_l2_plain && msg_l2_bom.starts_with("2:11: ")
 }

@@ -1,6 +1,6 @@
 /// Tests for the discovery cache: the shared `lstat` gate, the opaque evidence a `StatCacheV3`
 /// shard holds for sync, and every case where that evidence must stop being believed.
-namespace blood.drive_core
+namespace luce.drive_core
 
 test "discovery cache: both clocks must strictly precede the cutoff" {
     let st = ProbeStat { dev: 1, ino: 2, mode: 16384, size: 64, mtime_sec: 20, mtime_nsec: 42, ctime_sec: 19, ctime_nsec: 1 }
@@ -56,12 +56,12 @@ priv fn dc_checkout(tag: str) -> str needs { std.sys.LuceOs } fails { std.os.Err
     std.os.mkdir_all("$root/app/src/nested")?
     std.os.mkdir_all("$root/libs/one")?
     std.os.mkdir_all("$root/libs/two")?
-    dc_put("$root/workspace.blood", "Workspace { members: [\"app\", \"libs/*\"] }\n")?
-    dc_put("$root/app/package.blood", "Package { name: \"app\", src: \"src\" }\n")?
-    dc_put("$root/app/src/main.blood", "namespace app; fn main() -> u64 { 0 }\n")?
-    dc_put("$root/app/src/nested/deep.blood", "namespace app; fn deep() -> u64 { 1 }\n")?
-    dc_put("$root/libs/one/package.blood", "Package { name: \"one\" }\n")?
-    dc_put("$root/libs/one/one.blood", "namespace one; fn one() -> u64 { 1 }\n")?
+    dc_put("$root/workspace.luce", "Workspace { members: [\"app\", \"libs/*\"] }\n")?
+    dc_put("$root/app/package.luce", "Package { name: \"app\", src: \"src\" }\n")?
+    dc_put("$root/app/src/main.luce", "namespace app; fn main() -> u64 { 0 }\n")?
+    dc_put("$root/app/src/nested/deep.luce", "namespace app; fn deep() -> u64 { 1 }\n")?
+    dc_put("$root/libs/one/package.luce", "Package { name: \"one\" }\n")?
+    dc_put("$root/libs/one/one.luce", "namespace one; fn one() -> u64 { 1 }\n")?
     dc_stamp(root.clone())?
     root
 }
@@ -90,11 +90,11 @@ priv fn dc_probe(root: str, saved: Vec<u8>) -> Option<DiscoveryProbe> needs { st
 /// One probe that must have produced an answer; a refusal fails the test.
 priv fn dc_expect(root: str, saved: Vec<u8>) -> DiscoveryProbe needs { std.sys.LuceOs, std.test.Asserts } {
     let no_files: Vec<ManifestFile> = []
-    let no_pkgs: Vec<blood.PkgMeta> = []
+    let no_pkgs: Vec<luce.PkgMeta> = []
     let empty = PkgProgram { root: Option<PackageManifest>.None, files: no_files, pkgs: no_pkgs }
     let Option.Some(probe) = dc_probe(root.clone(), saved.clone()) else {
         assert false
-        return DiscoveryProbe { program: empty.clone(), manifest: blood.zero_hash(), replacement: Option.None }
+        return DiscoveryProbe { program: empty.clone(), manifest: luce.zero_hash(), replacement: Option.None }
     }
     probe
 }
@@ -114,12 +114,12 @@ priv fn dc_expect_hit(root: str, saved: Vec<u8>) -> DiscoveryProbe needs { std.s
     probe
 }
 
-priv fn dc_program(root: str) -> PkgProgram needs { std.sys.LuceOs } fails { WorkspaceFault, blood.drive.ManifestRefusal } {
+priv fn dc_program(root: str) -> PkgProgram needs { std.sys.LuceOs } fails { WorkspaceFault, luce.drive.ManifestRefusal } {
     let d = system_disk()
     pkg_discover(mut d, root.clone())?
 }
 
-priv fn dc_identity(root: str) -> blood.Hash needs { std.sys.LuceOs } fails { WorkspaceFault } {
+priv fn dc_identity(root: str) -> luce.Hash needs { std.sys.LuceOs } fails { WorkspaceFault } {
     let d = system_disk()
     pkg_manifest_hash(mut d, root.clone())?
 }
@@ -133,14 +133,14 @@ priv fn dc_refused(root: str) -> bool needs { std.sys.LuceOs } {
         WorkspaceFault.Missing { .. }
         | WorkspaceFault.Unreadable { .. }
         | WorkspaceFault.Malformed { .. } => true
-        blood.drive.ManifestRefusal.NamesNothing { .. }
-        | blood.drive.ManifestRefusal.ClaimedTwice { .. }
-        | blood.drive.ManifestRefusal.ManifestMissing { .. }
-        | blood.drive.ManifestRefusal.ManifestIo { .. }
-        | blood.drive.ManifestRefusal.NamesOutsidePackage { .. }
-        | blood.drive.ManifestRefusal.DuplicatePackage { .. }
-        | blood.drive.ManifestRefusal.CapEscalation { .. }
-        | blood.drive.ManifestRefusal.StoreAhead { .. } => true
+        luce.drive.ManifestRefusal.NamesNothing { .. }
+        | luce.drive.ManifestRefusal.ClaimedTwice { .. }
+        | luce.drive.ManifestRefusal.ManifestMissing { .. }
+        | luce.drive.ManifestRefusal.ManifestIo { .. }
+        | luce.drive.ManifestRefusal.NamesOutsidePackage { .. }
+        | luce.drive.ManifestRefusal.DuplicatePackage { .. }
+        | luce.drive.ManifestRefusal.CapEscalation { .. }
+        | luce.drive.ManifestRefusal.StoreAhead { .. } => true
     }
 }
 
@@ -150,7 +150,7 @@ priv fn dc_same_files(a: Vec<ManifestFile>, b: Vec<ManifestFile>) -> bool {
     true
 }
 
-priv fn dc_same_pkgs(a: Vec<blood.PkgMeta>, b: Vec<blood.PkgMeta>) -> bool {
+priv fn dc_same_pkgs(a: Vec<luce.PkgMeta>, b: Vec<luce.PkgMeta>) -> bool {
     if a.len() != b.len() { return false }
     for i in 0..a.len() { if a[i] != b[i] { return false } }
     true
@@ -166,7 +166,7 @@ priv fn dc_paths(files: Vec<ManifestFile>) -> Vec<str> {
     [f.path.clone() for f in files]
 }
 
-priv fn dc_pkg_roots(pkgs: Vec<blood.PkgMeta>) -> Vec<str> {
+priv fn dc_pkg_roots(pkgs: Vec<luce.PkgMeta>) -> Vec<str> {
     [p.root.clone() for p in pkgs]
 }
 
@@ -183,17 +183,17 @@ test "discovery cache: probe_stat reports a file and a directory and refuses a l
     provide { std.sys.LuceOs } {
         let root = std.os.temp_dir("/tmp", "dc-stat")?
         defer { std.os.remove_all(root) ?? () }
-        dc_put("$root/a.blood", "namespace a;")?
+        dc_put("$root/a.luce", "namespace a;")?
         std.os.mkdir_all("$root/d")?
-        let Option.Some(file) = probe_stat("$root/a.blood") else { assert false; return }
+        let Option.Some(file) = probe_stat("$root/a.luce") else { assert false; return }
         assert file.size == 12u64 && (file.mode & 61440u16) == 32768u16 && file.dev != 0u64
         let Option.Some(dir) = probe_stat("$root/d") else { assert false; return }
         assert (dir.mode & 61440u16) == 16384u16
         assert probe_stat("$root/missing") is Option.None
-        dc_put("$root/real.blood", "namespace a;")?
-        provide { DcProbeLink } { let _ = DcProbeLink.symlink("$root/real.blood", "$root/link.blood")? }
-        assert probe_stat("$root/link.blood") is Option.None
-        assert probe_stat("$root/real.blood") is Option.Some { .. }
+        dc_put("$root/real.luce", "namespace a;")?
+        provide { DcProbeLink } { let _ = DcProbeLink.symlink("$root/real.luce", "$root/link.luce")? }
+        assert probe_stat("$root/link.luce") is Option.None
+        assert probe_stat("$root/real.luce") is Option.Some { .. }
     }
 }
 
@@ -202,25 +202,25 @@ test "discovery cache: probe_stat_from_cstat, probe_fstat_dir and probe_stat_at 
     provide { std.sys.LuceOs } {
         let root = std.os.temp_dir("/tmp", "dc-stat-at")?
         defer { std.os.remove_all(root) ?? () }
-        dc_put("$root/a.blood", "namespace a;")?
-        dc_put("$root/target.blood", "namespace t;")?
-        provide { DcProbeLink } { let _ = DcProbeLink.symlink("$root/target.blood", "$root/link.blood")? }
+        dc_put("$root/a.luce", "namespace a;")?
+        dc_put("$root/target.luce", "namespace t;")?
+        provide { DcProbeLink } { let _ = DcProbeLink.symlink("$root/target.luce", "$root/link.luce")? }
 
         let Option.Some(dir_st) = probe_stat(root) else { assert false; return }
         assert probe_stat_from_cstat(std.os.lstat(root)?) == dir_st
-        let Option.Some(file_st) = probe_stat("$root/a.blood") else { assert false; return }
-        assert probe_stat_from_cstat(std.os.lstat("$root/a.blood")?) == file_st
-        let Option.Some(target_st) = probe_stat("$root/target.blood") else { assert false; return }
+        let Option.Some(file_st) = probe_stat("$root/a.luce") else { assert false; return }
+        assert probe_stat_from_cstat(std.os.lstat("$root/a.luce")?) == file_st
+        let Option.Some(target_st) = probe_stat("$root/target.luce") else { assert false; return }
 
         let dir = std.os.DirFd.open_dir_nofollow(root)?
         defer std.os.DirFd.close_quiet(move dir)
         assert probe_fstat_dir(dir) == .Some(dir_st)
-        assert probe_stat_at(dir, "a.blood") == .Some(file_st)
-        assert probe_stat_at(dir, "missing.blood") is Option.None
-        let Option.Some(link_st) = probe_stat_at(dir, "link.blood") else { assert false; return }
+        assert probe_stat_at(dir, "a.luce") == .Some(file_st)
+        assert probe_stat_at(dir, "missing.luce") is Option.None
+        let Option.Some(link_st) = probe_stat_at(dir, "link.luce") else { assert false; return }
         assert (link_st.mode & 61440u16) == 40960u16
         assert link_st != target_st
-        assert link_st == probe_stat_from_cstat(std.os.lstat("$root/link.blood")?)
+        assert link_st == probe_stat_from_cstat(std.os.lstat("$root/link.luce")?)
     }
 }
 
@@ -230,13 +230,13 @@ test "discovery cache: probe_capture_external_tree_stream checks the directory i
         let root = std.os.temp_dir("/tmp", "dc-stream")?
         defer { dc_ext_cleanup(root) }
         std.os.mkdir_all("$root/m/sub")?
-        dc_put("$root/m/a.blood", "namespace a;\n")?
-        let _ = blood.drive.pkg_process("/bin/chmod", ["0700", "$root/m"])?
-        let _ = blood.drive.pkg_process("/bin/chmod", ["0700", "$root/m/sub"])?
-        let _ = blood.drive.pkg_process("/bin/chmod", ["0400", "$root/m/a.blood"])?
+        dc_put("$root/m/a.luce", "namespace a;\n")?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["0700", "$root/m"])?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["0700", "$root/m/sub"])?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["0400", "$root/m/a.luce"])?
         let cutoff = (std.i64.MAX, 0i64)
         let Option.Some(dir_st) = probe_stat("$root/m") else { assert false; return }
-        let Option.Some(file_st) = probe_stat("$root/m/a.blood") else { assert false; return }
+        let Option.Some(file_st) = probe_stat("$root/m/a.luce") else { assert false; return }
 
         let bad_ino = ProbeStat { ino: dir_st.ino + 1u64, ..dir_st }
         let bad_mtime = ProbeStat { mtime_sec: dir_st.mtime_sec - 1i64, ..dir_st }
@@ -262,7 +262,7 @@ test "discovery cache: probe_capture_external_tree_stream checks the directory i
         assert dir_count == 2u64 && file_count == 1u64
         assert wave.len() == 1u64 && wave[0] == "m/sub"
         assert files.len() == 1u64
-        let Option.Some(captured) = files.remove("m/a.blood") else { assert false; return }
+        let Option.Some(captured) = files.remove("m/a.luce") else { assert false; return }
         assert captured == file_st
     }
 }
@@ -274,12 +274,12 @@ test "discovery cache: a stable probe reuses the evidence and opens no manifest"
     provide { std.sys.LuceOs } {
         let root = dc_checkout("dc-hit")?
         defer { std.os.remove_all(root) ?? () }
-        dc_put("$root/app/package.blood", r#"Package { name: "app", src: "src", deps: [Dep { name: "one" }] }"#)?
+        dc_put("$root/app/package.luce", r#"Package { name: "app", src: "src", deps: [Dep { name: "one" }] }"#)?
         dc_stamp(root)?
         assert dc_settle(root.clone())
         let cold = dc_program(root.clone())?
-        assert cold.names.get(blood.PackageId.of_root("app/src"))? == "app"
-        assert cold.names.get(blood.PackageId.of_root("libs/one"))? == "one"
+        assert cold.names.get(luce.PackageId.of_root("app/src"))? == "app"
+        assert cold.names.get(luce.PackageId.of_root("libs/one"))? == "one"
         let first = dc_expect(root.clone(), [])
         let fresh = dc_kept(first.clone())
         assert fresh.len() > 0u64
@@ -293,7 +293,7 @@ test "discovery cache: a stable probe reuses the evidence and opens no manifest"
         assert dc_same_files(second.program.files.clone(), cold.files.clone())
         assert dc_same_pkgs(second.program.pkgs.clone(), cold.pkgs.clone())
         assert second.program.names == cold.names
-        assert second.program.dependencies == [(blood.PackageId.of_root("app/src"), blood.PackageId.of_root("libs/one"))]
+        assert second.program.dependencies == [(luce.PackageId.of_root("app/src"), luce.PackageId.of_root("libs/one"))]
         assert dc_same_strs(second.program.unnameable.clone(), cold.unnameable.clone())
         assert dc_same_strs(second.program.walk_dirs.clone(), cold.walk_dirs.clone())
         assert cold.walk_dirs.contains("app/src/empty")
@@ -301,7 +301,7 @@ test "discovery cache: a stable probe reuses the evidence and opens no manifest"
 
         // The module's bytes move; nothing about the walk does, so the evidence still holds: the
         // one directory the save touched is re-listed, compared and found to hold the same names.
-        dc_put("$root/app/src/main.blood", "namespace app; fn main() -> u64 { 7 }\n")?
+        dc_put("$root/app/src/main.luce", "namespace app; fn main() -> u64 { 7 }\n")?
         dc_stamp(root.clone())?
         assert dc_settle(root.clone())
         let third = dc_expect(root.clone(), fresh.clone())
@@ -322,7 +322,7 @@ test "discovery cache: an atomic save revalidates the one directory it moved" {
         let cold = dc_program(root.clone())?
         let held = dc_kept(dc_expect(root.clone(), []))
         assert held.len() > 0u64
-        let target: Vec<u8> = dc_bytes("$root/app/src/main.blood")
+        let target: Vec<u8> = dc_bytes("$root/app/src/main.luce")
         let body: Vec<u8> = dc_bytes("namespace app; fn main() -> u64 { 9 }\n")
         std.os.save_atomic_bytes(target.view_of(), body.view_of())?
         dc_stamp(root.clone())?
@@ -348,12 +348,12 @@ test "discovery cache: the first module in an empty directory invalidates the ev
         assert dc_settle(root.clone())
         let held = dc_kept(dc_expect(root.clone(), []))
         assert held.len() > 0u64
-        dc_put("$root/app/src/empty/first.blood", "namespace app; fn first() -> u64 { 2 }\n")?
+        dc_put("$root/app/src/empty/first.luce", "namespace app; fn first() -> u64 { 2 }\n")?
         dc_stamp(root.clone())?
         assert dc_settle(root.clone())
         let second = dc_expect(root.clone(), held.clone())
         assert dc_kept(second.clone()).len() > 0u64
-        assert dc_paths(second.program.files.clone()).contains("app/src/empty/first.blood")
+        assert dc_paths(second.program.files.clone()).contains("app/src/empty/first.luce")
         assert second.program.walk_dirs.contains("app/src/empty")
     }
 }
@@ -363,17 +363,17 @@ test "discovery cache: an initially empty nested wildcard participates before an
         let root = dc_checkout("dc-nested-empty")?
         defer { std.os.remove_all(root) ?? () }
         std.os.mkdir_all("$root/other/nested/pkgs/new")?
-        dc_put("$root/workspace.blood", "Workspace { members: [\"app\", \"other/nested/pkgs/*\"] }\n")?
-        dc_put("$root/other/nested/pkgs/new/module.blood", "namespace fresh; fn f() {}\n")?
+        dc_put("$root/workspace.luce", "Workspace { members: [\"app\", \"other/nested/pkgs/*\"] }\n")?
+        dc_put("$root/other/nested/pkgs/new/module.luce", "namespace fresh; fn f() {}\n")?
         dc_stamp(root)?
         assert dc_settle(root)
         let saved = dc_kept(dc_expect(root, []))
         assert saved.len() > 0
         let hit = dc_expect_hit(root, saved)
         assert hit.program.wildcard_dirs.contains("other/nested/pkgs")
-        dc_put("$root/other/nested/pkgs/new/package.blood", "Package { name: \"fresh\" }\n")?
+        dc_put("$root/other/nested/pkgs/new/package.luce", "Package { name: \"fresh\" }\n")?
         let discovered = dc_expect(root, saved)
-        assert dc_paths(discovered.program.files).contains("other/nested/pkgs/new/module.blood")
+        assert dc_paths(discovered.program.files).contains("other/nested/pkgs/new/module.luce")
     }
 }
 
@@ -386,13 +386,13 @@ test "discovery cache: a wildcard member that appears invalidates the evidence" 
         let held = dc_kept(dc_expect(root.clone(), []))
         assert held.len() > 0u64
         std.os.mkdir_all("$root/libs/three")?
-        dc_put("$root/libs/three/package.blood", "Package { name: \"three\" }\n")?
-        dc_put("$root/libs/three/three.blood", "namespace three; fn three() -> u64 { 3 }\n")?
+        dc_put("$root/libs/three/package.luce", "Package { name: \"three\" }\n")?
+        dc_put("$root/libs/three/three.luce", "namespace three; fn three() -> u64 { 3 }\n")?
         dc_stamp(root.clone())?
         assert dc_settle(root.clone())
         let second = dc_expect(root.clone(), held.clone())
         assert dc_pkg_roots(second.program.pkgs.clone()).contains("libs/three")
-        assert dc_paths(second.program.files.clone()).contains("libs/three/three.blood")
+        assert dc_paths(second.program.files.clone()).contains("libs/three/three.luce")
         // A settled cold pass keeps fresh evidence, and that evidence is a hit next time.
         let refreshed = dc_kept(second.clone())
         assert refreshed.len() > 0u64
@@ -407,13 +407,13 @@ test "discovery cache: a candidate directory that gains a manifest invalidates t
     provide { std.sys.LuceOs } {
         let root = dc_checkout("dc-candidate")?
         // A default package's include must have a source to match. Only add the manifest after capture.
-        dc_put("$root/libs/two/two.blood", "namespace two; fn two() -> u64 { 2 }\n")?
+        dc_put("$root/libs/two/two.luce", "namespace two; fn two() -> u64 { 2 }\n")?
         dc_stamp(root)?
         defer { std.os.remove_all(root) ?? () }
         assert dc_settle(root.clone())
         let held = dc_kept(dc_expect(root.clone(), []))
         assert held.len() > 0u64
-        dc_put("$root/libs/two/package.blood", "Package { name: \"two\" }\n")?
+        dc_put("$root/libs/two/package.luce", "Package { name: \"two\" }\n")?
         dc_stamp(root.clone())?
         assert dc_settle(root.clone())
         let second = dc_expect(root.clone(), held.clone())
@@ -453,7 +453,7 @@ test "discovery cache: a manifest edit invalidates the evidence and moves the id
         let first = dc_expect(root.clone(), [])
         let held = dc_kept(first.clone())
         assert held.len() > 0u64
-        dc_put("$root/app/package.blood", "Package { name: \"app\", src: \"src\", version: \"0.2.0\" }\n")?
+        dc_put("$root/app/package.luce", "Package { name: \"app\", src: \"src\", version: \"0.2.0\" }\n")?
         dc_stamp(root.clone())?
         assert dc_settle(root.clone())
         let second = dc_expect(root.clone(), held.clone())
@@ -472,8 +472,8 @@ test "discovery cache: a link in a child directory agrees with the cold refusal"
         assert dc_settle(root.clone())
         let held = dc_kept(dc_expect(root.clone(), []))
         assert held.len() > 0u64
-        dc_put("$out/leak.blood", "namespace evil; fn leak() -> u64 { 1 }\n")?
-        provide { DcProbeLink } { let _ = DcProbeLink.symlink("$out/leak.blood", "$root/app/src/nested/leak.blood")? }
+        dc_put("$out/leak.luce", "namespace evil; fn leak() -> u64 { 1 }\n")?
+        provide { DcProbeLink } { let _ = DcProbeLink.symlink("$out/leak.luce", "$root/app/src/nested/leak.luce")? }
         assert dc_probe(root.clone(), held.clone()) is Option.None
         assert dc_refused(root.clone())
     }
@@ -493,7 +493,7 @@ test "discovery cache: a non-UTF-8 module name agrees with cold discovery" {
         raw.push(97u8)
         raw.push(100u8)
         raw.push(128u8)
-        let tail = std.bytes.of_str(".blood")
+        let tail = std.bytes.of_str(".luce")
         for i in 0..tail.len() { raw.push(tail[i]) }
         let body = dc_bytes("namespace app; fn bad() -> u64 { 0 }\n")
         let made: bool = try {
@@ -549,8 +549,8 @@ test "discovery cache: a refresh never keeps a stamp the cutoff does not trust" 
         let held = dc_kept(initial)
         assert held.len() > 0u64
         let cutoff = probe_cutoff()
-        dc_put("$root/app/package.blood", "Package { name: \"app\", src: \"src\", version: \"0.3.0\" }\n")?
-        let .Some(st) = probe_stat("$root/app/package.blood") else { assert false; return }
+        dc_put("$root/app/package.luce", "Package { name: \"app\", src: \"src\", version: \"0.3.0\" }\n")?
+        let .Some(st) = probe_stat("$root/app/package.luce") else { assert false; return }
         assert !probe_stat_safe(st, cutoff)
         let disk = system_disk()
         let .Some(second) = probe_discovery_at(mut disk, root, held.view_of(), cutoff) else { assert false; return }
@@ -580,7 +580,7 @@ test "discovery cache: malformed evidence is a miss and is replaced" {
         assert dc_ext_rejects(ProbeEvidence { version: 15u8, ..decoded.clone() })
         assert dc_ext_rejects(ProbeEvidence { version: 16u8, ..decoded.clone() })
         assert dc_ext_rejects(ProbeEvidence { version: 17u8, ..decoded.clone() })
-        let unknown = blood.PackageId.of_root("missing")
+        let unknown = luce.PackageId.of_root("missing")
         let known = decoded.pkgs[0].id
         assert dc_ext_rejects(ProbeEvidence { dependencies: [(unknown, known)], ..decoded.clone() })
         assert dc_ext_rejects(ProbeEvidence { dependencies: [(known, unknown)], ..decoded.clone() })
@@ -593,29 +593,29 @@ test "discovery cache: malformed evidence is a miss and is replaced" {
         assert dc_ext_rejects(ProbeEvidence { version: 23, ..decoded.clone() })
         // Unmarked, non-workspace, escaping, unsorted, absent (.None), or non-regular-file
         // `nested_manifests` entries are rejected.
-        assert dc_ext_rejects(ProbeEvidence { nested_manifests: ["vendor/workspace.blood"], ..decoded.clone() })
-        assert dc_ext_rejects(ProbeEvidence { nested_manifests: ["vendor/other.blood"], ..decoded.clone() })
-        assert dc_ext_rejects(ProbeEvidence { nested_manifests: ["../workspace.blood"], ..decoded.clone() })
+        assert dc_ext_rejects(ProbeEvidence { nested_manifests: ["vendor/workspace.luce"], ..decoded.clone() })
+        assert dc_ext_rejects(ProbeEvidence { nested_manifests: ["vendor/other.luce"], ..decoded.clone() })
+        assert dc_ext_rejects(ProbeEvidence { nested_manifests: ["../workspace.luce"], ..decoded.clone() })
         let file_st = ProbeStat { dev: 1, ino: 2, mode: PROBE_MODE_FILE | 420, size: 24, mtime_sec: 1, mtime_nsec: 0, ctime_sec: 1, ctime_nsec: 0 }
         let sorted_present_marks: Vec<ProbeMark> = [
-            ProbeMark { path: "aa_a/workspace.blood", st: .Some(file_st) },
-            ProbeMark { path: "aa_b/workspace.blood", st: .Some(file_st) },
+            ProbeMark { path: "aa_a/workspace.luce", st: .Some(file_st) },
+            ProbeMark { path: "aa_b/workspace.luce", st: .Some(file_st) },
         ]
         for m in decoded.marks { sorted_present_marks.push(m.clone()) }
-        assert !dc_ext_rejects(ProbeEvidence { marks: sorted_present_marks.clone(), nested_manifests: ["aa_a/workspace.blood", "aa_b/workspace.blood"], ..decoded.clone() })
-        assert dc_ext_rejects(ProbeEvidence { marks: sorted_present_marks, nested_manifests: ["aa_b/workspace.blood", "aa_a/workspace.blood"], ..decoded.clone() })
+        assert !dc_ext_rejects(ProbeEvidence { marks: sorted_present_marks.clone(), nested_manifests: ["aa_a/workspace.luce", "aa_b/workspace.luce"], ..decoded.clone() })
+        assert dc_ext_rejects(ProbeEvidence { marks: sorted_present_marks, nested_manifests: ["aa_b/workspace.luce", "aa_a/workspace.luce"], ..decoded.clone() })
         // Absent (.None) and non-regular (symlink mode) marks must not satisfy `nested_manifests`.
-        let absent_mark_list: Vec<ProbeMark> = [ProbeMark { path: "aa_a/workspace.blood", st: .None }]
+        let absent_mark_list: Vec<ProbeMark> = [ProbeMark { path: "aa_a/workspace.luce", st: .None }]
         for m in decoded.marks { absent_mark_list.push(m.clone()) }
-        assert dc_ext_rejects(ProbeEvidence { marks: absent_mark_list, nested_manifests: ["aa_a/workspace.blood"], ..decoded.clone() })
+        assert dc_ext_rejects(ProbeEvidence { marks: absent_mark_list, nested_manifests: ["aa_a/workspace.luce"], ..decoded.clone() })
         let link_st = ProbeStat { mode: PROBE_MODE_LINK | 420, ..file_st }
-        let link_mark_list: Vec<ProbeMark> = [ProbeMark { path: "aa_a/workspace.blood", st: .Some(link_st) }]
+        let link_mark_list: Vec<ProbeMark> = [ProbeMark { path: "aa_a/workspace.luce", st: .Some(link_st) }]
         for m in decoded.marks { link_mark_list.push(m.clone()) }
-        assert dc_ext_rejects(ProbeEvidence { marks: link_mark_list, nested_manifests: ["aa_a/workspace.blood"], ..decoded.clone() })
+        assert dc_ext_rejects(ProbeEvidence { marks: link_mark_list, nested_manifests: ["aa_a/workspace.luce"], ..decoded.clone() })
         let incomplete = ProbeEvidence { pkg_names: [], ..decoded }
         let junk: Vec<Vec<u8>> = [[9u8, 255u8, 7u8], [], [1u8, 0u8, 0u8, 0u8]]
-        junk.push(blood.codec.pack(stale_v7))
-        junk.push(blood.codec.pack(incomplete))
+        junk.push(luce.codec.pack(stale_v7))
+        junk.push(luce.codec.pack(incomplete))
         for raw in junk {
             let probed = dc_expect(root, raw)
             assert dc_kept(probed.clone()).len() > 0u64
@@ -646,14 +646,14 @@ test "discovery cache: evidence from another checkout is a miss" {
 test "discovery cache: a Mem tree always rediscovers" {
     provide { std.sys.LuceOs } {
         let m = mem_files()
-        dc_mem_put(mut m, "repo/package.blood", "Package { name: \"app\" }\n")?
-        dc_mem_put(mut m, "repo/main.blood", "namespace app; fn main() -> u64 { 0 }")?
+        dc_mem_put(mut m, "repo/package.luce", "Package { name: \"app\" }\n")?
+        dc_mem_put(mut m, "repo/main.luce", "namespace app; fn main() -> u64 { 0 }")?
         let held: Vec<u8> = [7u8, 7u8, 7u8]
         let probed = probe_discovery(mut m, "repo", held.view_of())
         let Option.Some(found) = probed else { assert false; return }
         assert found.program.root is Option.Some { .. }
         assert found.replacement is Option.None
-        assert dc_paths(found.program.files.clone()).contains("main.blood")
+        assert dc_paths(found.program.files.clone()).contains("main.luce")
     }
 }
 
@@ -670,22 +670,22 @@ test "discovery cache: a checkout with no manifest is a refusal" {
 priv fn dc_purpose_checkout(tag: str, compiler_root: bool) -> str needs { std.sys.LuceOs } fails { std.os.Errno, IoFailed } {
     let root = std.os.temp_dir("/tmp", tag)?
     std.os.mkdir_all("$root/std")?
-    dc_put("$root/workspace.blood", if compiler_root {
+    dc_put("$root/workspace.luce", if compiler_root {
         "Workspace { members: [\"std\", \"compiler\"] }\n"
     } else {
         "Workspace { members: [\"std\", \"app\"] }\n"
     })?
-    dc_put("$root/std/package.blood", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/*.blood\"], exclude: [\"std/*_tests.blood\"] }, Batch { name: \"std-tests\", marks: [.Leaf], include: [\"std/*_tests.blood\"] }] }\n")?
-    dc_put("$root/std/core.blood", "namespace std; pub fn core() -> u64 { 1u64 }\n")?
-    dc_put("$root/std/core_tests.blood", "namespace std; test \"core\" { assert core() == 1u64 }\n")?
+    dc_put("$root/std/package.luce", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/*.luce\"], exclude: [\"std/*_tests.luce\"] }, Batch { name: \"std-tests\", marks: [.Leaf], include: [\"std/*_tests.luce\"] }] }\n")?
+    dc_put("$root/std/core.luce", "namespace std; pub fn core() -> u64 { 1u64 }\n")?
+    dc_put("$root/std/core_tests.luce", "namespace std; test \"core\" { assert core() == 1u64 }\n")?
     if compiler_root {
         std.os.mkdir_all("$root/compiler")?
-        dc_put("$root/compiler/package.blood", "Package { name: \"blood\", trust: .Compiler, entry: \"blood.drive.main\" }\n")?
-        dc_put("$root/compiler/main.blood", "namespace blood.drive; fn main() -> u8 { 0u8 }\n")?
+        dc_put("$root/compiler/package.luce", "Package { name: \"luce\", trust: .Compiler, entry: \"luce.drive.main\" }\n")?
+        dc_put("$root/compiler/main.luce", "namespace luce.drive; fn main() -> u8 { 0u8 }\n")?
     } else {
         std.os.mkdir_all("$root/app")?
-        dc_put("$root/app/package.blood", "Package { name: \"app\", entry: \"app.main\" }\n")?
-        dc_put("$root/app/main.blood", "namespace app; fn main() -> u8 { 0u8 }\n")?
+        dc_put("$root/app/package.luce", "Package { name: \"app\", entry: \"app.main\" }\n")?
+        dc_put("$root/app/main.luce", "namespace app; fn main() -> u8 { 0u8 }\n")?
     }
     dc_stamp(root.clone())?
     root
@@ -740,7 +740,7 @@ test "discovery cache: in-window atomic source save preserves evidence without c
         assert held.len() > 0u64
 
         let cutoff = probe_cutoff()
-        let target: Vec<u8> = dc_bytes("$root/app/src/main.blood")
+        let target: Vec<u8> = dc_bytes("$root/app/src/main.luce")
         let body: Vec<u8> = dc_bytes("namespace app; fn main() -> u64 { 11 }\n")
         std.os.save_atomic_bytes(target.view_of(), body.view_of())?
         let .Some(dir_st) = probe_stat("$root/app/src") else { assert false; return }
@@ -753,18 +753,18 @@ test "discovery cache: in-window atomic source save preserves evidence without c
         assert dc_same_files(during.program.files.clone(), cold.files.clone())
 
         // Adding a new file while the evidence still holds the old stamp must still miss.
-        dc_put("$root/app/src/added.blood", "namespace app; fn added() -> u64 { 12 }\n")?
+        dc_put("$root/app/src/added.luce", "namespace app; fn added() -> u64 { 12 }\n")?
         dc_stamp(root.clone())?
         assert dc_settle(root.clone())
         let after = dc_expect(root.clone(), held.clone())
-        assert dc_paths(after.program.files.clone()).contains("app/src/added.blood")
+        assert dc_paths(after.program.files.clone()).contains("app/src/added.luce")
         assert dc_kept(after.clone()).len() > 0u64
     }
 }
 
 /// Make every sealed mount under `root` writable again, then remove it.
 priv fn dc_ext_cleanup(root: str) needs { std.sys.LuceOs } {
-    let _ = try blood.drive.pkg_process("/bin/chmod", ["-R", "--", "u+w", root.clone()])
+    let _ = try luce.drive.pkg_process("/bin/chmod", ["-R", "--", "u+w", root.clone()])
     let _ = try std.os.remove_all(root)
 }
 
@@ -772,63 +772,63 @@ priv fn dc_ext_cleanup(root: str) needs { std.sys.LuceOs } {
 /// and, when a non-empty `commit` differs from `rev`, its commit-keyed receipt.
 /// Includes a non-`.luce` file (`README.md`) and a dotfile (`.hidden`) so tests verify that full
 /// `pkg_tree_scan` coverage is reflected in the discovery cache.
-priv fn dc_ext_cached_dep_pinned(root: str, name: str, sub: str, manifest: str, body: str, rev: str, commit: str) -> LockedDep needs { std.sys.LuceOs } fails { IoFailed, std.os.Errno, blood.drive.PkgFault } {
+priv fn dc_ext_cached_dep_pinned(root: str, name: str, sub: str, manifest: str, body: str, rev: str, commit: str) -> LockedDep needs { std.sys.LuceOs } fails { IoFailed, std.os.Errno, luce.drive.PkgFault } {
     let tree = "$root/tree-$name"
     let code_dir = if sub == "" { tree.clone() } else { "$tree/$sub" }
     std.os.mkdir_all(code_dir)?
     std.os.mkdir_all("$root/cache")?
-    dc_put("$tree/package.blood", manifest)?
-    dc_put("$code_dir/value.blood", body)?
+    dc_put("$tree/package.luce", manifest)?
+    dc_put("$code_dir/value.luce", body)?
     dc_put("$tree/README.md", "readme\n")?
     dc_put("$tree/.hidden", "dot\n")?
     if std.os.target_os() < 2 {
-        let _ = blood.drive.pkg_process("/bin/chmod", ["0400", "$tree/package.blood", "$code_dir/value.blood", "$tree/README.md", "$tree/.hidden"])?
-        if sub != "" { let _ = blood.drive.pkg_process("/bin/chmod", ["0700", code_dir.clone()])? }
-        let _ = blood.drive.pkg_process("/bin/chmod", ["0700", tree.clone()])?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["0400", "$tree/package.luce", "$code_dir/value.luce", "$tree/README.md", "$tree/.hidden"])?
+        if sub != "" { let _ = luce.drive.pkg_process("/bin/chmod", ["0700", code_dir.clone()])? }
+        let _ = luce.drive.pkg_process("/bin/chmod", ["0700", tree.clone()])?
     }
-    let hex = blood.drive.pkg_tree_at(tree)?.hex()
+    let hex = luce.drive.pkg_tree_at(tree)?.hex()
     std.os.rename(tree, "$root/cache/$hex")?
     let locked = LockedDep { name: name.clone(), url: "https://example.test/$name.git", rev: rev.clone(), commit: commit.clone(), hash: "blake3:$hex" }
-    let (rpath, receipt) = blood.drive.pkg_git_receipt("$root/cache", locked.clone())
+    let (rpath, receipt) = luce.drive.pkg_git_receipt("$root/cache", locked.clone())
     dc_put(rpath, receipt)?
     if commit != "" && commit != rev {
-        let (cpath, creceipt) = blood.drive.pkg_git_receipt("$root/cache", LockedDep { rev: commit.clone(), ..locked.clone() })
+        let (cpath, creceipt) = luce.drive.pkg_git_receipt("$root/cache", LockedDep { rev: commit.clone(), ..locked.clone() })
         dc_put(cpath, creceipt)?
     }
     locked
 }
 
-priv fn dc_ext_cached_dep(root: str, name: str, sub: str, manifest: str, body: str) -> LockedDep needs { std.sys.LuceOs } fails { IoFailed, std.os.Errno, blood.drive.PkgFault } {
+priv fn dc_ext_cached_dep(root: str, name: str, sub: str, manifest: str, body: str) -> LockedDep needs { std.sys.LuceOs } fails { IoFailed, std.os.Errno, luce.drive.PkgFault } {
     dc_ext_cached_dep_pinned(root, name, sub, manifest, body, "v1.0.0", "")?
 }
 
 /// Wait until a checkout, its mount, its mounted files, and its receipt clear the write-race window.
 priv fn dc_ext_settle(app: str, mount: str, rpath: str) -> bool needs { std.sys.LuceOs } fails { IoFailed } {
     dc_stamp(app)?
-    dc_settle(app) && dc_wait_one(mount) && dc_wait_one("$mount/package.blood") && dc_wait_one(rpath)
+    dc_settle(app) && dc_wait_one(mount) && dc_wait_one("$mount/package.luce") && dc_wait_one(rpath)
 }
 
 /// Pack `ev` and verify `probe_decode` rejects it (binding the owned buffer past `view_of()`).
 priv fn dc_ext_rejects(ev: ProbeEvidence) -> bool {
-    let raw = blood.codec.pack(ev)
+    let raw = luce.codec.pack(ev)
     probe_decode(raw.view_of()) is Option.None
 }
 
 /// Pack `ev` and verify `probe_decode` accepts it.
 priv fn dc_ext_accepts(ev: ProbeEvidence) -> bool {
-    let raw = blood.codec.pack(ev)
+    let raw = luce.codec.pack(ev)
     probe_decode(raw.view_of()) is Option.Some { .. }
 }
 
 /// Build a workspace with one local `app` package and one locked external `dep` (with `src: "src"`),
 /// returning `(root, app, locked, hex, mount, rpath)`.
-priv fn dc_ext_fixture(tag: str) -> (str, str, LockedDep, str, str, str) needs { std.sys.LuceOs } fails { IoFailed, std.os.Errno, blood.drive.PkgFault } {
+priv fn dc_ext_fixture(tag: str) -> (str, str, LockedDep, str, str, str) needs { std.sys.LuceOs } fails { IoFailed, std.os.Errno, luce.drive.PkgFault } {
     let (root, app, locked, hex, mount, rpath, _) = dc_ext_commit_fixture(tag, "v1.0.0", "")?
     (root, app, locked, hex, mount, rpath)
 }
 
 /// Mount and capture settled discovery evidence for an external-dependency fixture.
-priv fn dc_ext_warm(app: str, mount: str, rpath: str) -> (PkgProgram, Vec<u8>) needs { std.sys.LuceOs, std.test.Asserts } fails { WorkspaceFault, blood.drive.ManifestRefusal, IoFailed } {
+priv fn dc_ext_warm(app: str, mount: str, rpath: str) -> (PkgProgram, Vec<u8>) needs { std.sys.LuceOs, std.test.Asserts } fails { WorkspaceFault, luce.drive.ManifestRefusal, IoFailed } {
     dc_ext_warm_commit(app, mount, rpath, "")?
 }
 
@@ -841,7 +841,7 @@ priv fn dc_probe_mounts(items: Vec<str>) -> Set<str> {
 
 /// Build a commit-pinned external-dependency fixture, returning
 /// `(root, app, locked, hex, mount, primary_receipt_path, commit_receipt_path)`.
-priv fn dc_ext_commit_fixture(tag: str, rev: str, commit: str) -> (str, str, LockedDep, str, str, str, str) needs { std.sys.LuceOs } fails { IoFailed, std.os.Errno, blood.drive.PkgFault } {
+priv fn dc_ext_commit_fixture(tag: str, rev: str, commit: str) -> (str, str, LockedDep, str, str, str, str) needs { std.sys.LuceOs } fails { IoFailed, std.os.Errno, luce.drive.PkgFault } {
     let root = std.os.temp_dir("/tmp", tag)?
     let app = "$root/app"
     std.os.mkdir_all("$app/src")?
@@ -855,13 +855,13 @@ priv fn dc_ext_commit_fixture(tag: str, rev: str, commit: str) -> (str, str, Loc
         commit,
     )?
     let hex = locked.hash[7u64..locked.hash.len()].clone()
-    dc_put("$app/package.blood", "Package { name: \"app\", src: \"src\", deps: [Dep { name: \"dep\", source: .Git { url: \"${locked.url}\", rev: \"${locked.rev}\", hash: \"${locked.hash}\" } }] }\n")?
-    dc_put("$app/src/main.blood", "namespace app; fn main() -> u64 { dep.value() }\n")?
+    dc_put("$app/package.luce", "Package { name: \"app\", src: \"src\", deps: [Dep { name: \"dep\", source: .Git { url: \"${locked.url}\", rev: \"${locked.rev}\", hash: \"${locked.hash}\" } }] }\n")?
+    dc_put("$app/src/main.luce", "namespace app; fn main() -> u64 { dep.value() }\n")?
     dc_put("$app/package.lock", render_package_lock(PackageLock { deps: [locked.clone()] }))?
     let mount = "$root/cache/$hex"
-    let (rpath, _) = blood.drive.pkg_git_receipt("$root/cache", locked.clone())
+    let (rpath, _) = luce.drive.pkg_git_receipt("$root/cache", locked.clone())
     let cpath = if commit != "" && commit != rev {
-        let (p, _) = blood.drive.pkg_git_receipt("$root/cache", LockedDep { rev: commit.clone(), ..locked.clone() })
+        let (p, _) = luce.drive.pkg_git_receipt("$root/cache", LockedDep { rev: commit.clone(), ..locked.clone() })
         p
     } else {
         ""
@@ -870,7 +870,7 @@ priv fn dc_ext_commit_fixture(tag: str, rev: str, commit: str) -> (str, str, Loc
 }
 
 /// Mount and capture settled evidence for a commit-pinned fixture, waiting on both receipts.
-priv fn dc_ext_warm_commit(app: str, mount: str, rpath: str, cpath: str) -> (PkgProgram, Vec<u8>) needs { std.sys.LuceOs, std.test.Asserts } fails { WorkspaceFault, blood.drive.ManifestRefusal, IoFailed } {
+priv fn dc_ext_warm_commit(app: str, mount: str, rpath: str, cpath: str) -> (PkgProgram, Vec<u8>) needs { std.sys.LuceOs, std.test.Asserts } fails { WorkspaceFault, luce.drive.ManifestRefusal, IoFailed } {
     let cold = dc_program(app)?
     assert dc_ext_settle(app, mount, rpath)?
     if cpath != "" { assert dc_wait_one(cpath) }
@@ -880,7 +880,7 @@ priv fn dc_ext_warm_commit(app: str, mount: str, rpath: str, cpath: str) -> (Pkg
     (cold, held)
 }
 
-test "discovery cache: external package caches on warm probe, survives unrelated .blood writes, and refreshes on local atomic save" {
+test "discovery cache: external package caches on warm probe, survives unrelated .luce writes, and refreshes on local atomic save" {
     if std.os.target_os() >= 2u8 { return }
     provide { std.sys.LuceOs } {
         let (root, app, _, hex, mount, rpath) = dc_ext_fixture("dc-ext-hit")?
@@ -904,16 +904,16 @@ test "discovery cache: external package caches on warm probe, survives unrelated
         assert dc_same_strs(hit.program.member_dirs, cold.member_dirs)
         assert dc_same_strs(hit.program.walk_dirs, cold.walk_dirs)
         assert hit.manifest == dc_identity(app)?
-        assert dc_paths(hit.program.files).contains(".blood/pkgs/$hex/src/value.blood")
+        assert dc_paths(hit.program.files).contains(".luce/pkgs/$hex/src/value.luce")
 
         // Discovery never creates `.luce` in the checkout; unrelated cache siblings stay ignored.
-        assert probe_stat("$app/.blood") is .None
+        assert probe_stat("$app/.luce") is .None
         dc_put("$root/cache/unrelated", "scratch")?
         let still_hit = dc_expect_hit(app, held)
         assert still_hit.program.root is Option.None
 
         // Atomic save of a local file moves `app/src` without changing membership: hits with refreshed stamp.
-        dc_put("$app/src/main.blood", "namespace app; fn main() -> u64 { dep.value() + 1u64 }\n")?
+        dc_put("$app/src/main.luce", "namespace app; fn main() -> u64 { dep.value() + 1u64 }\n")?
         dc_stamp(app)?
         assert dc_settle(app)
         let refreshed = dc_expect(app, held)
@@ -937,25 +937,25 @@ test "discovery cache: external package rechecks cached tree edits, unsealing, d
         defer { host_setenv("LUCE_PKG_CACHE", old_cache); host_setenv("LUCE_VERIFY", old_verify) }
 
         let (_, held) = dc_ext_warm(app, cached, rpath)?
-        assert probe_stat("$app/.blood") is .None
+        assert probe_stat("$app/.luce") is .None
 
         // 1. Editing a cached non-`.luce` file invalidates and refuses.
-        let _ = blood.drive.pkg_process("/bin/chmod", ["u+w", "$cached/README.md"])?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["u+w", "$cached/README.md"])?
         dc_put("$cached/README.md", "changed\n")?
-        let _ = blood.drive.pkg_process("/bin/chmod", ["0400", "$cached/README.md"])?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["0400", "$cached/README.md"])?
         assert dc_ext_settle(app, cached, rpath)?
         assert dc_probe(app, held) is Option.None
         assert dc_refused(app)
 
         // Restore README.md and re-warm.
-        let _ = blood.drive.pkg_process("/bin/chmod", ["u+w", "$cached/README.md"])?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["u+w", "$cached/README.md"])?
         dc_put("$cached/README.md", "readme\n")?
-        let _ = blood.drive.pkg_process("/bin/chmod", ["0400", "$cached/README.md"])?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["0400", "$cached/README.md"])?
         let (_, held2) = dc_ext_warm(app, cached, rpath)?
 
         // 2. An extra dotfile invalidates the hit and refuses via pkg_cached.
         dc_put("$cached/.extra", "x")?
-        let _ = blood.drive.pkg_process("/bin/chmod", ["0400", "$cached/.extra"])?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["0400", "$cached/.extra"])?
         assert dc_ext_settle(app, cached, rpath)?
         assert dc_probe(app, held2) is .None
         assert dc_refused(app)
@@ -963,24 +963,24 @@ test "discovery cache: external package rechecks cached tree edits, unsealing, d
         let (_, held3) = dc_ext_warm(app, cached, rpath)?
 
         // 3. Unsealing a cached file (chmod u+w) misses warm evidence without silent chmod.
-        let _ = blood.drive.pkg_process("/bin/chmod", ["u+w", "$cached/src/value.blood"])?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["u+w", "$cached/src/value.luce"])?
         let unsealed = dc_expect(app, held3)
         assert unsealed.program.root is .Some
         assert dc_kept(unsealed).len() == 0
-        let .Some(fst) = probe_stat("$cached/src/value.blood") else { assert false; return }
-        assert !blood.drive.pkg_sealed_file_mode(fst.mode)
-        let _ = blood.drive.pkg_process("/bin/chmod", ["0400", "$cached/src/value.blood"])?
+        let .Some(fst) = probe_stat("$cached/src/value.luce") else { assert false; return }
+        assert !luce.drive.pkg_sealed_file_mode(fst.mode)
+        let _ = luce.drive.pkg_process("/bin/chmod", ["0400", "$cached/src/value.luce"])?
         let (_, held4) = dc_ext_warm(app, cached, rpath)?
 
         // 4. Editing a cached `.luce` file invalidates and refuses.
-        let _ = blood.drive.pkg_process("/bin/chmod", ["u+w", "$cached/src/value.blood"])?
-        dc_put("$cached/src/value.blood", "namespace dep; pub fn value() -> u64 { 99u64 }\n")?
-        let _ = blood.drive.pkg_process("/bin/chmod", ["0400", "$cached/src/value.blood"])?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["u+w", "$cached/src/value.luce"])?
+        dc_put("$cached/src/value.luce", "namespace dep; pub fn value() -> u64 { 99u64 }\n")?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["0400", "$cached/src/value.luce"])?
         assert dc_ext_settle(app, cached, rpath)?
         assert dc_probe(app, held4) is .None
-        let _ = blood.drive.pkg_process("/bin/chmod", ["u+w", "$cached/src/value.blood"])?
-        dc_put("$cached/src/value.blood", "namespace dep; pub fn value() -> u64 { 7u64 }\n")?
-        let _ = blood.drive.pkg_process("/bin/chmod", ["0400", "$cached/src/value.blood"])?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["u+w", "$cached/src/value.luce"])?
+        dc_put("$cached/src/value.luce", "namespace dep; pub fn value() -> u64 { 7u64 }\n")?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["0400", "$cached/src/value.luce"])?
         let (_, held5) = dc_ext_warm(app, cached, rpath)?
 
         // 5. Replacing the cached entry with a symlink invalidates and refuses.
@@ -1034,12 +1034,12 @@ test "discovery cache: external package fails closed on receipt, cache root, all
         let _ = dc_expect_hit(app, held)
 
         // Flipping LUCE_PKG_OFFICIAL_REPO or LUCE_TOOLCHAIN_REPO misses even when all files are untouched.
-        host_setenv("LUCE_PKG_OFFICIAL_REPO", "https://example.invalid/blood.git")
+        host_setenv("LUCE_PKG_OFFICIAL_REPO", "https://example.invalid/luce.git")
         let off_miss = dc_expect(app, held)
         assert off_miss.program.root is Option.Some { .. }
         host_setenv("LUCE_PKG_OFFICIAL_REPO", "")
         let _ = dc_expect_hit(app, held)
-        host_setenv("LUCE_TOOLCHAIN_REPO", "example-org/blood-mirror")
+        host_setenv("LUCE_TOOLCHAIN_REPO", "example-org/luce-mirror")
         let tc_miss = dc_expect(app, held)
         assert tc_miss.program.root is Option.Some { .. }
         host_setenv("LUCE_TOOLCHAIN_REPO", "")
@@ -1047,8 +1047,8 @@ test "discovery cache: external package fails closed on receipt, cache root, all
 
         // Evidence captured under a different toolchain version must miss so .Luce ref validation reruns.
         let .Some(ev_decoded) = probe_decode(held.view_of()) else { assert false; return }
-        assert ev_decoded.official_version == blood.LUCE_VERSION
-        let stale_ver = blood.codec.pack(ProbeEvidence { official_version: "0.0.0-other", ..ev_decoded })
+        assert ev_decoded.official_version == luce.LUCE_VERSION
+        let stale_ver = luce.codec.pack(ProbeEvidence { official_version: "0.0.0-other", ..ev_decoded })
         let ver_miss = dc_expect(app, stale_ver)
         assert ver_miss.program.root is Option.Some { .. }
 
@@ -1070,7 +1070,7 @@ test "discovery cache: external package fails closed on receipt, cache root, all
         // Deleting the provenance receipt invalidates and refuses.
         std.os.remove_all(rpath)?
         assert dc_probe(app, held) is Option.None
-        let (_, receipt) = blood.drive.pkg_git_receipt("$root/cache", locked)
+        let (_, receipt) = luce.drive.pkg_git_receipt("$root/cache", locked)
         dc_put(rpath, receipt)?
         let (_, held2) = dc_ext_warm(app, mount, rpath)?
 
@@ -1086,8 +1086,8 @@ test "discovery cache: external package fails closed on receipt, cache root, all
 test "discovery cache: official repo digest never persists raw URLs and gates external evidence" {
     if std.os.target_os() >= 2u8 { return }
     provide { std.sys.LuceOs } {
-        let alice_url = "https://alice:s3cr3t-tok@private-mirror.invalid/blood.git"
-        let bob_url = "https://bob:other@other-mirror.invalid/blood.git"
+        let alice_url = "https://alice:s3cr3t-tok@private-mirror.invalid/luce.git"
+        let bob_url = "https://bob:other@other-mirror.invalid/luce.git"
         let alice_digest = probe_official_repo_digest(alice_url)
         let bob_digest = probe_official_repo_digest(bob_url)
         assert alice_digest == probe_official_repo_digest(alice_url)
@@ -1256,7 +1256,7 @@ test "discovery cache: commit-pinned external package invalidates when its secon
         let _ = dc_expect_hit(app, held.clone())
 
         // Rewriting the secondary receipt moves its stamp: the cached hit misses and recaptures.
-        let (_, creceipt) = blood.drive.pkg_git_receipt("$root/cache", LockedDep { rev: sha.clone(), ..locked.clone() })
+        let (_, creceipt) = luce.drive.pkg_git_receipt("$root/cache", LockedDep { rev: sha.clone(), ..locked.clone() })
         dc_put(cpath, creceipt)?
         assert dc_wait_one(cpath)
         let refreshed = dc_expect(app, held)
@@ -1335,7 +1335,7 @@ test "discovery cache: external evidence accepts one or two receipts per externa
         host_setenv("LUCE_VERIFY", "")
         defer { host_setenv("LUCE_PKG_CACHE", old_cache); host_setenv("LUCE_VERIFY", old_verify) }
         // A valid receipt leaf in the cache that the live lock does not require.
-        let (extra_rpath, extra_id) = blood.drive.pkg_git_receipt("$root/cache", LockedDep { rev: "v9.9.9", ..locked.clone() })
+        let (extra_rpath, extra_id) = luce.drive.pkg_git_receipt("$root/cache", LockedDep { rev: "v9.9.9", ..locked.clone() })
         dc_put(extra_rpath, "extra receipt\n")?
 
         let (_, held) = dc_ext_warm_commit(app, mount, rpath, cpath)?
@@ -1392,7 +1392,7 @@ test "discovery cache: external evidence accepts one or two receipts per externa
         let (_, held1) = dc_ext_warm(app1, mount1, rpath1)?
         let .Some(one_base) = probe_decode(held1.view_of()) else { fail NotFound {} }
         assert one_base.ext_receipts.len() == 1u64
-        let (extra2_rpath, extra2_id) = blood.drive.pkg_git_receipt("$root1/cache", LockedDep { rev: "v9.9.9", ..locked1.clone() })
+        let (extra2_rpath, extra2_id) = luce.drive.pkg_git_receipt("$root1/cache", LockedDep { rev: "v9.9.9", ..locked1.clone() })
         dc_put(extra2_rpath, "extra receipt\n")?
         assert dc_wait_one(extra2_rpath)
         let .Some(extra2_st) = probe_stat(extra2_rpath) else { fail NotFound {} }
@@ -1445,16 +1445,16 @@ test "discovery cache: probe_lock_receipt_leaves rejects bad external roots, pin
         let sha_b = "fedcba9876543210fedcba9876543210fedcba98"
         let zero64 = "0000000000000000000000000000000000000000000000000000000000000000"
         let hash_a = "blake3:$zero64"
-        let mount_a = ".blood/pkgs/$zero64"
+        let mount_a = ".luce/pkgs/$zero64"
         let hash_b = "blake3:${zero64[0u64..63u64]}1"
-        let mount_b = ".blood/pkgs/${zero64[0u64..63u64]}1"
+        let mount_b = ".luce/pkgs/${zero64[0u64..63u64]}1"
         let dep = LockedDep { name: "dep", url: "https://example.test/dep.git", rev: "v1.0.0", commit: "", hash: hash_a.clone() }
         let dep_b = LockedDep { name: "depb", url: "https://example.test/depb.git", rev: "v1.0.0", commit: "", hash: hash_b.clone() }
 
         // A matching root-level dep resolves exactly its primary receipt leaf.
         let .Some(one_leaf) = probe_lock_receipt_leaves(cache, PackageLock { deps: [dep.clone()] }, 1u64, dc_probe_mounts([mount_a.clone()])) else { assert false; return }
         assert one_leaf.len() == 1u64
-        let (rpath, _) = blood.drive.pkg_fetch_git_receipt(cache, dep.clone())
+        let (rpath, _) = luce.drive.pkg_fetch_git_receipt(cache, dep.clone())
         let .Some(expected_leaf) = probe_receipt_leaf_of(cache, rpath) else { assert false; return }
         assert one_leaf[0] == expected_leaf
 
@@ -1506,16 +1506,16 @@ test "discovery cache: multiple external packages (root src and subdir src) hit 
         std.os.mkdir_all("$app/src")?
         let dep_a = dc_ext_cached_dep(root, "alpha", "", "Package { name: \"alpha\" }\n", "namespace alpha; pub fn a() -> u64 { 1u64 }\n")?
         let dep_b = dc_ext_cached_dep(root, "beta", "src", "Package { name: \"beta\", version: \"1.0.0\", src: \"src\" }\n", "namespace beta; pub fn b() -> u64 { 2u64 }\n")?
-        dc_put("$app/package.blood", "Package { name: \"app\", src: \"src\", deps: [Dep { name: \"alpha\", source: .Git { url: \"${dep_a.url}\", rev: \"${dep_a.rev}\", hash: \"${dep_a.hash}\" } }, Dep { name: \"beta\", source: .Git { url: \"${dep_b.url}\", rev: \"${dep_b.rev}\", hash: \"${dep_b.hash}\" } }] }\n")?
-        dc_put("$app/src/main.blood", "namespace app; fn main() -> u64 { alpha.a() + beta.b() }\n")?
+        dc_put("$app/package.luce", "Package { name: \"app\", src: \"src\", deps: [Dep { name: \"alpha\", source: .Git { url: \"${dep_a.url}\", rev: \"${dep_a.rev}\", hash: \"${dep_a.hash}\" } }, Dep { name: \"beta\", source: .Git { url: \"${dep_b.url}\", rev: \"${dep_b.rev}\", hash: \"${dep_b.hash}\" } }] }\n")?
+        dc_put("$app/src/main.luce", "namespace app; fn main() -> u64 { alpha.a() + beta.b() }\n")?
         dc_put("$app/package.lock", render_package_lock(PackageLock { deps: [dep_a.clone(), dep_b.clone()] }))?
 
         let cold = dc_program(app)?
         assert cold.pkgs.len() == 3u64 && cold.member_dirs.len() == 1u64
         let mount_a = "$root/cache/${dep_a.hash[7..dep_a.hash.len()]}"
         let mount_b = "$root/cache/${dep_b.hash[7..dep_b.hash.len()]}"
-        let (git_rpath_a, _) = blood.drive.pkg_git_receipt("$root/cache", dep_a)
-        let (git_rpath_b, _) = blood.drive.pkg_git_receipt("$root/cache", dep_b)
+        let (git_rpath_a, _) = luce.drive.pkg_git_receipt("$root/cache", dep_a)
+        let (git_rpath_b, _) = luce.drive.pkg_git_receipt("$root/cache", dep_b)
         assert dc_ext_settle(app, mount_a, git_rpath_a)? && dc_ext_settle(app, mount_b, git_rpath_b)?
 
         let held = dc_kept(dc_expect(app, []))
@@ -1572,15 +1572,15 @@ test "discovery cache: external evidence declines workspace subdirectory paths a
         std.os.mkdir_all("$root/cache")?
         let tree = "$root/tree-dep"
         std.os.mkdir_all("$tree/src")?
-        dc_put("$tree/package.blood", "Package { name: \"dep\", src: \"src\" }\n")?
-        dc_put("$tree/src/value.blood", "namespace dep; pub fn value() -> u64 { 7u64 }\n")?
-        let hex = blood.drive.pkg_tree_at(tree.clone())?.hex()
+        dc_put("$tree/package.luce", "Package { name: \"dep\", src: \"src\" }\n")?
+        dc_put("$tree/src/value.luce", "namespace dep; pub fn value() -> u64 { 7u64 }\n")?
+        let hex = luce.drive.pkg_tree_at(tree.clone())?.hex()
         std.os.rename(tree, "$root/cache/$hex")?
         let locked = LockedDep { name: "dep", url: "https://example.test/dep.git", rev: "v1.0.0", hash: "blake3:$hex", path: "pkgs/foo" }
-        let (rpath, receipt) = blood.drive.pkg_git_receipt("$root/cache", locked.clone())
+        let (rpath, receipt) = luce.drive.pkg_git_receipt("$root/cache", locked.clone())
         dc_put(rpath, receipt)?
-        dc_put("$app/package.blood", "Package { name: \"app\", src: \"src\", deps: [Dep { name: \"dep\", source: .Git { url: \"${locked.url}\", rev: \"${locked.rev}\", hash: \"${locked.hash}\", path: \"${locked.path}\" } }] }\n")?
-        dc_put("$app/src/main.blood", "namespace app; fn main() -> u64 { dep.value() }\n")?
+        dc_put("$app/package.luce", "Package { name: \"app\", src: \"src\", deps: [Dep { name: \"dep\", source: .Git { url: \"${locked.url}\", rev: \"${locked.rev}\", hash: \"${locked.hash}\", path: \"${locked.path}\" } }] }\n")?
+        dc_put("$app/src/main.luce", "namespace app; fn main() -> u64 { dep.value() }\n")?
         dc_put("$app/package.lock", render_package_lock(PackageLock { deps: [locked.clone()] }))?
         host_setenv("LUCE_PKG_CACHE", "$root/cache")
         host_setenv("LUCE_VERIFY", "")
@@ -1589,9 +1589,9 @@ test "discovery cache: external evidence declines workspace subdirectory paths a
         assert cold.pkgs.len() == 2u64
         let mount = "$root/cache/$hex"
         assert dc_ext_settle(app, mount, rpath)?
-        assert dc_wait_one("$mount/src") && dc_wait_one("$mount/src/value.blood")
+        assert dc_wait_one("$mount/src") && dc_wait_one("$mount/src/value.luce")
         let mount_set = Set.new<str>()
-        let _ = mount_set.insert(".blood/pkgs/$hex")
+        let _ = mount_set.insert(".luce/pkgs/$hex")
         let disk = system_disk()
         let captured = probe_capture_external(mut disk, app, mount_set, cold.package_cache, probe_cutoff())
         assert captured is Option.None
@@ -1608,7 +1608,7 @@ test "discovery cache: external evidence declines workspace subdirectory paths a
         let (cold2, held2) = dc_ext_warm(app2, mount2, rpath2)?
         assert held2.len() > 0u64
         let empty_set = Set.new<str>()
-        let _ = empty_set.insert(".blood/pkgs/$hex2")
+        let _ = empty_set.insert(".luce/pkgs/$hex2")
         let disk2 = system_disk()
         let captured2 = probe_capture_external(mut disk2, app2, empty_set, cold2.package_cache, probe_cutoff())
         assert captured2 is Option.Some { .. }
@@ -1655,9 +1655,9 @@ test "discovery cache: external capture uses program.package_cache instead of li
         let cold = dc_program(app)?
         assert cold.package_cache is .Some
         assert dc_ext_settle(app, tree_a, rpath_a)?
-        assert dc_wait_one("$tree_a/src") && dc_wait_one("$tree_a/src/value.blood")
-        assert dc_wait_one(tree_b) && dc_wait_one("$tree_b/package.blood") && dc_wait_one(rpath_b)
-        assert dc_wait_one("$tree_b/src") && dc_wait_one("$tree_b/src/value.blood")
+        assert dc_wait_one("$tree_a/src") && dc_wait_one("$tree_a/src/value.luce")
+        assert dc_wait_one(tree_b) && dc_wait_one("$tree_b/package.luce") && dc_wait_one(rpath_b)
+        assert dc_wait_one("$tree_b/src") && dc_wait_one("$tree_b/src/value.luce")
 
         let disk = system_disk()
         let manifest = pkg_manifest_hash(mut disk, app)?
@@ -1683,7 +1683,7 @@ test "discovery cache: external capture uses program.package_cache instead of li
         let no_cache = PkgProgram { package_cache: .None, ..cold.clone() }
         let .Some(empty_saved) = probe_capture(mut disk, app, no_cache, manifest, probe_cutoff()) else { fail NotFound {} }
         assert empty_saved.len() == 0
-        let root_set = dc_probe_mounts([".blood/pkgs/$hex_a"])
+        let root_set = dc_probe_mounts([".luce/pkgs/$hex_a"])
         assert probe_capture_external(mut disk, app, root_set, .None, probe_cutoff()) is .None
     }
 }
@@ -1692,9 +1692,9 @@ test "discovery cache: Ordinary and Test snapshots never cross-talk and Compiler
     provide { std.sys.LuceOs } {
         let root = std.os.temp_dir("/tmp", "dc-purpose-switch")?
         defer { std.os.remove_all(root) ?? () }
-        dc_put("$root/package.blood", "Package { name: \"solo\", entry: \"solo.main\" }\n")?
-        dc_put("$root/lib.blood", "namespace solo;\npub fn main() -> u8 { 0u8 }\n")?
-        dc_put("$root/lib_tests.blood", "namespace solo;\ntest \"ok\" { assert true }\n")?
+        dc_put("$root/package.luce", "Package { name: \"solo\", entry: \"solo.main\" }\n")?
+        dc_put("$root/lib.luce", "namespace solo;\npub fn main() -> u8 { 0u8 }\n")?
+        dc_put("$root/lib_tests.luce", "namespace solo;\ntest \"ok\" { assert true }\n")?
         dc_stamp(root)?
         assert dc_settle(root)
 
@@ -1703,7 +1703,7 @@ test "discovery cache: Ordinary and Test snapshots never cross-talk and Compiler
         let .Some(ord1) = probe_discovery_with(mut d, root, [], DiscoveryPurpose.Exact(LoadPurpose.Ordinary)) else { assert false; return }
         let ord_bytes = dc_kept(ord1)
         assert ord_bytes.len() > 0u64 && ord1.program.purpose is LoadPurpose.Ordinary
-        assert dc_paths(ord1.program.files) == ["lib.blood"]
+        assert dc_paths(ord1.program.files) == ["lib.luce"]
         // Warm Ordinary (and Checkout) hit the Ordinary snapshot.
         let .Some(ord_hit) = probe_discovery_with(mut d, root, ord_bytes.view_of(), DiscoveryPurpose.Exact(LoadPurpose.Ordinary)) else { assert false; return }
         assert ord_hit.replacement is Option.None && ord_hit.program.purpose is LoadPurpose.Ordinary
@@ -1714,12 +1714,12 @@ test "discovery cache: Ordinary and Test snapshots never cross-talk and Compiler
         let .Some(tst1) = probe_discovery_with(mut d, root, ord_bytes.view_of(), DiscoveryPurpose.Exact(LoadPurpose.Test)) else { assert false; return }
         let tst_bytes = dc_kept(tst1)
         assert tst_bytes.len() > 0u64 && tst1.program.purpose is LoadPurpose.Test
-        assert dc_paths(tst1.program.files) == ["lib.blood", "lib_tests.blood"]
+        assert dc_paths(tst1.program.files) == ["lib.luce", "lib_tests.luce"]
         assert !tst1.program.files[0].is_test && tst1.program.files[1].is_test
         // Warm Test (and CheckoutWithTests) hit the Test snapshot.
         let .Some(tst_hit) = probe_discovery_with(mut d, root, tst_bytes.view_of(), DiscoveryPurpose.Exact(LoadPurpose.Test)) else { assert false; return }
         assert tst_hit.replacement is Option.None && tst_hit.program.purpose is LoadPurpose.Test
-        assert dc_paths(tst_hit.program.files) == ["lib.blood", "lib_tests.blood"]
+        assert dc_paths(tst_hit.program.files) == ["lib.luce", "lib_tests.luce"]
         assert !tst_hit.program.files[0].is_test && tst_hit.program.files[1].is_test
         let .Some(cwt_hit) = probe_discovery_with(mut d, root, tst_bytes.view_of(), DiscoveryPurpose.CheckoutWithTests) else { assert false; return }
         assert cwt_hit.replacement is Option.None && cwt_hit.program.purpose is LoadPurpose.Test
@@ -1727,7 +1727,7 @@ test "discovery cache: Ordinary and Test snapshots never cross-talk and Compiler
         // Asking for Ordinary again with Test bytes must miss and drop lib_tests.luce.
         let .Some(ord2) = probe_discovery_with(mut d, root, tst_bytes.view_of(), DiscoveryPurpose.Exact(LoadPurpose.Ordinary)) else { assert false; return }
         assert dc_kept(ord2).len() > 0u64 && ord2.program.purpose is LoadPurpose.Ordinary
-        assert dc_paths(ord2.program.files) == ["lib.blood"]
+        assert dc_paths(ord2.program.files) == ["lib.luce"]
 
         // A `.Compiler` root resolves to Ordinary for Checkout and Tool for CheckoutWithTests,
         // missing cleanly in both directions when alternating on one saved snapshot.
@@ -1756,7 +1756,7 @@ test "discovery cache: probe_listing returns Some for empty dir and None on list
         std.os.mkdir_all("$root/empty")?
         std.os.mkdir_all("$root/empty2")?
         std.os.mkdir_all("$root/populated/sub")?
-        dc_put("$root/populated/a.blood", "namespace a;\n")?
+        dc_put("$root/populated/a.luce", "namespace a;\n")?
         dc_put("$root/regular", "not a dir\n")?
 
         let sys = system_disk()
@@ -1828,8 +1828,8 @@ test "discovery cache: an empty cached directory becoming unreadable misses inst
         let root = std.os.temp_dir("/tmp", "dc-empty-eacces")?
         defer { std.os.remove_all(root) ?? () }
         std.os.mkdir_all("$root/src/empty")?
-        dc_put("$root/package.blood", "Package { name: \"solo\", src: \"src\" }\n")?
-        dc_put("$root/src/main.blood", "namespace solo; fn main() -> u64 { 0 }\n")?
+        dc_put("$root/package.luce", "Package { name: \"solo\", src: \"src\" }\n")?
+        dc_put("$root/src/main.luce", "namespace solo; fn main() -> u64 { 0 }\n")?
         dc_stamp(root)?
         assert dc_settle(root)
         let first = dc_expect(root, [])
@@ -1862,15 +1862,15 @@ test "discovery cache: an empty cached directory becoming unreadable misses inst
     }
 }
 
-test "discovery cache: adding or removing a nested package.blood under pkg/** invalidates the evidence" {
+test "discovery cache: adding or removing a nested package.luce under pkg/** invalidates the evidence" {
     provide { std.sys.LuceOs } {
         let root = std.os.temp_dir("/tmp", "dc-nested-glob")?
         defer { std.os.remove_all(root) ?? () }
         std.os.mkdir_all("$root/pkg/ui/sub")?
-        dc_put("$root/workspace.blood", "Workspace { members: [\"pkg/**\"] }\n")?
-        dc_put("$root/pkg/ui/package.blood", "Package { name: \"ui\" }\n")?
-        dc_put("$root/pkg/ui/lib.blood", "namespace ui; pub fn u() -> u64 { 1u64 }\n")?
-        dc_put("$root/pkg/ui/sub/doc.blood", "namespace ui; pub fn d() -> u64 { 2u64 }\n")?
+        dc_put("$root/workspace.luce", "Workspace { members: [\"pkg/**\"] }\n")?
+        dc_put("$root/pkg/ui/package.luce", "Package { name: \"ui\" }\n")?
+        dc_put("$root/pkg/ui/lib.luce", "namespace ui; pub fn u() -> u64 { 1u64 }\n")?
+        dc_put("$root/pkg/ui/sub/doc.luce", "namespace ui; pub fn d() -> u64 { 2u64 }\n")?
         dc_stamp(root.clone())?
         assert dc_settle(root.clone())
 
@@ -1878,12 +1878,12 @@ test "discovery cache: adding or removing a nested package.blood under pkg/** in
         let want_two: Vec<str> = ["pkg/ui", "pkg/ui/sub"]
         let first = dc_expect(root.clone(), [])
         assert dc_pkg_roots(first.program.pkgs.clone()) == want_one
-        assert dc_paths(first.program.files.clone()).contains("pkg/ui/sub/doc.blood")
+        assert dc_paths(first.program.files.clone()).contains("pkg/ui/sub/doc.luce")
         let held1 = dc_kept(first)
         assert held1.len() > 0u64
         let _ = dc_expect_hit(root.clone(), held1.clone())
 
-        dc_put("$root/pkg/ui/sub/package.blood", "Package { name: \"ui.sub\" }\n")?
+        dc_put("$root/pkg/ui/sub/package.luce", "Package { name: \"ui.sub\" }\n")?
         dc_stamp(root.clone())?
         assert dc_settle(root.clone())
         let added = dc_expect(root.clone(), held1)
@@ -1892,12 +1892,12 @@ test "discovery cache: adding or removing a nested package.blood under pkg/** in
         assert held2.len() > 0u64
         let _ = dc_expect_hit(root.clone(), held2.clone())
 
-        std.os.remove_all("$root/pkg/ui/sub/package.blood")?
+        std.os.remove_all("$root/pkg/ui/sub/package.luce")?
         dc_stamp(root.clone())?
         assert dc_settle(root.clone())
         let removed = dc_expect(root.clone(), held2)
         assert dc_pkg_roots(removed.program.pkgs.clone()) == want_one
-        assert dc_paths(removed.program.files.clone()).contains("pkg/ui/sub/doc.blood")
+        assert dc_paths(removed.program.files.clone()).contains("pkg/ui/sub/doc.luce")
         let held3 = dc_kept(removed)
         assert held3.len() > 0u64
         let _ = dc_expect_hit(root.clone(), held3)
@@ -1911,14 +1911,14 @@ test "discovery cache: probe_capture_external_tree_with_cap bounds directories a
         let root = std.os.temp_dir("/tmp", "dc-mount-cap")?
         defer { dc_ext_cleanup(root) }
         let hex = "0000000000000000000000000000000000000000000000000000000000000009"
-        let key = ".blood/pkgs/$hex"
+        let key = ".luce/pkgs/$hex"
         let tree = "$root/$hex"
         std.os.mkdir_all("$tree/s1")?
         std.os.mkdir_all("$tree/s2")?
-        dc_put("$tree/a.blood", "namespace a;\n")?
-        dc_put("$tree/b.blood", "namespace b;\n")?
-        let _ = blood.drive.pkg_process("/bin/chmod", ["0700", tree.clone(), "$tree/s1", "$tree/s2"])?
-        let _ = blood.drive.pkg_process("/bin/chmod", ["0400", "$tree/a.blood", "$tree/b.blood"])?
+        dc_put("$tree/a.luce", "namespace a;\n")?
+        dc_put("$tree/b.luce", "namespace b;\n")?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["0700", tree.clone(), "$tree/s1", "$tree/s2"])?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["0400", "$tree/a.luce", "$tree/b.luce"])?
         let cutoff = (std.i64.MAX, 0i64)
 
         let zero_dirs = Map.new<str, ProbeStat>()
@@ -1935,12 +1935,12 @@ test "discovery cache: probe_capture_external_tree_with_cap bounds directories a
         assert dirs.len() == 3u64
         assert dirs.contains_str(key) && dirs.contains_str("$key/s1") && dirs.contains_str("$key/s2")
         assert files.len() == 2u64
-        assert files.contains_str("$key/a.blood") && files.contains_str("$key/b.blood")
+        assert files.contains_str("$key/a.luce") && files.contains_str("$key/b.luce")
 
         // Four files exceed a cap of three; a cap of four admits both subdirectories and all files.
-        dc_put("$tree/c.blood", "namespace c;\n")?
-        dc_put("$tree/d.blood", "namespace d;\n")?
-        let _ = blood.drive.pkg_process("/bin/chmod", ["0400", "$tree/c.blood", "$tree/d.blood"])?
+        dc_put("$tree/c.luce", "namespace c;\n")?
+        dc_put("$tree/d.luce", "namespace d;\n")?
+        let _ = luce.drive.pkg_process("/bin/chmod", ["0400", "$tree/c.luce", "$tree/d.luce"])?
         let three_dirs = Map.new<str, ProbeStat>()
         let three_files = Map.new<str, ProbeStat>()
         assert !probe_capture_external_tree_with_cap(root, key, cutoff, 3, mut three_dirs, mut three_files)
@@ -1950,11 +1950,11 @@ test "discovery cache: probe_capture_external_tree_with_cap bounds directories a
         assert four_dirs.len() == 3u64 && four_files.len() == 4u64
 
         // A symlinked file fails closed, as does a symlinked subdirectory.
-        provide { DcProbeLink } { let _ = DcProbeLink.symlink("$tree/a.blood", "$tree/link.blood")? }
+        provide { DcProbeLink } { let _ = DcProbeLink.symlink("$tree/a.luce", "$tree/link.luce")? }
         let link_dirs = Map.new<str, ProbeStat>()
         let link_files = Map.new<str, ProbeStat>()
         assert !probe_capture_external_tree_with_cap(root, key, cutoff, 8, mut link_dirs, mut link_files)
-        std.os.remove_all("$tree/link.blood")?
+        std.os.remove_all("$tree/link.luce")?
         provide { DcProbeLink } { let _ = DcProbeLink.symlink("$tree/s1", "$tree/link_dir")? }
         let link_dir_dirs = Map.new<str, ProbeStat>()
         let link_dir_files = Map.new<str, ProbeStat>()
@@ -1967,22 +1967,22 @@ priv fn dc_pkg_found(dir: str, name: str) -> PkgFound {
     PkgFound { dir: dir.clone(), manifest: PackageManifest { name: name.clone() } }
 }
 
-priv fn dc_entries_refused(found: Vec<PkgFound>) -> bool fails { blood.drive.ManifestRefusal } {
+priv fn dc_entries_refused(found: Vec<PkgFound>) -> bool fails { luce.drive.ManifestRefusal } {
     try { let _ = pkg_check_member_entries(found)?; false } catch {
-        blood.drive.ManifestRefusal.ClaimedTwice { .. } => true
+        luce.drive.ManifestRefusal.ClaimedTwice { .. } => true
         _ => ?
     }
 }
 
 test "authority: external package names reject reserved roots and local-package nesting" {
     let local = "app"
-    let ext = ".blood/pkgs/0000000000000000000000000000000000000000000000000000000000000001"
-    let ext2 = ".blood/pkgs/0000000000000000000000000000000000000000000000000000000000000002"
-    let ext_win = ".blood\\pkgs\\0000000000000000000000000000000000000000000000000000000000000001"
+    let ext = ".luce/pkgs/0000000000000000000000000000000000000000000000000000000000000001"
+    let ext2 = ".luce/pkgs/0000000000000000000000000000000000000000000000000000000000000002"
+    let ext_win = ".luce\\pkgs\\0000000000000000000000000000000000000000000000000000000000000001"
     assert dc_entries_refused([dc_pkg_found(ext, "std"), dc_pkg_found(local, "app")])?
     assert dc_entries_refused([dc_pkg_found(ext, "std.crypto"), dc_pkg_found(local, "app")])?
-    assert dc_entries_refused([dc_pkg_found(ext, "blood"), dc_pkg_found(local, "app")])?
-    assert dc_entries_refused([dc_pkg_found(ext, "blood.rt"), dc_pkg_found(local, "app")])?
+    assert dc_entries_refused([dc_pkg_found(ext, "luce"), dc_pkg_found(local, "app")])?
+    assert dc_entries_refused([dc_pkg_found(ext, "luce.rt"), dc_pkg_found(local, "app")])?
     assert dc_entries_refused([dc_pkg_found(ext, "compiler"), dc_pkg_found(local, "app")])?
     assert dc_entries_refused([dc_pkg_found(ext, "compiler.ir"), dc_pkg_found(local, "app")])?
     assert dc_entries_refused([dc_pkg_found(ext, "app.std"), dc_pkg_found(local, "app")])?
@@ -1992,7 +1992,7 @@ test "authority: external package names reject reserved roots and local-package 
     assert dc_entries_refused([dc_pkg_found("sub", "app.sub"), dc_pkg_found(ext, "app")])?
     assert !dc_entries_refused([dc_pkg_found(ext, "std_http"), dc_pkg_found(local, "app")])?
     assert !dc_entries_refused([dc_pkg_found(ext, "app2"), dc_pkg_found(local, "app")])?
-    assert !dc_entries_refused([dc_pkg_found(ext, "blood_core"), dc_pkg_found(local, "app")])?
+    assert !dc_entries_refused([dc_pkg_found(ext, "luce_core"), dc_pkg_found(local, "app")])?
     assert !dc_entries_refused([dc_pkg_found(ext, "compiler2"), dc_pkg_found(local, "app")])?
     assert !dc_entries_refused([dc_pkg_found(ext, "tls"), dc_pkg_found(ext2, "tls.io"), dc_pkg_found(local, "app")])?
     assert !dc_entries_refused([dc_pkg_found(local, "app"), dc_pkg_found("sub", "app.sub")])?
@@ -2004,7 +2004,7 @@ test "authority: external package names reject reserved roots and local-package 
     let unlisted_root = PackageManifest { name: "myws" }
     for bad_ext in ["myws", "myws.sub"] {
         let hit = try { let _ = pkg_table([dc_pkg_found(local, "app"), dc_pkg_found(ext, bad_ext)], true, Option.Some(unlisted_root.clone()), [], DiscoveryPurpose.Checkout)?; false } catch {
-            blood.drive.ManifestRefusal.ClaimedTwice { .. } => true
+            luce.drive.ManifestRefusal.ClaimedTwice { .. } => true
             _ => ?
         }
         assert hit
@@ -2013,28 +2013,28 @@ test "authority: external package names reject reserved roots and local-package 
     assert ok_tbl.len() == 2u64
 }
 
-test "discovery cache invalidates when a nested workspace.blood transitions in place between manifest and source" {
+test "discovery cache invalidates when a nested workspace.luce transitions in place between manifest and source" {
     if std.os.target() is .Windows | .Wasm { return }
     provide { std.sys.LuceOs } {
         let root = std.os.temp_dir("/tmp", "b2-dc-ws-role")?
         defer { std.os.remove_all(root) ?? () }
         std.os.mkdir_all("$root/vendor")?
-        dc_put("$root/package.blood", "Package { name: \"app\", src: \".\" }\n")?
-        dc_put("$root/main.blood", "namespace app\n\npub fn main() -> u64 { 0 }\n")?
-        dc_put("$root/vendor/workspace.blood", "Workspace { members: [] }\n")?
+        dc_put("$root/package.luce", "Package { name: \"app\", src: \".\" }\n")?
+        dc_put("$root/main.luce", "namespace app\n\npub fn main() -> u64 { 0 }\n")?
+        dc_put("$root/vendor/workspace.luce", "Workspace { members: [] }\n")?
         dc_stamp(root)?
         assert dc_settle(root)
 
-        let ws_file = "$root/vendor/workspace.blood"
+        let ws_file = "$root/vendor/workspace.luce"
         let .Some(st0) = probe_stat(ws_file) else { assert false; return }
         let first = dc_expect(root, [])
         let saved = dc_kept(first)
         assert saved.len() > 0
         let p0: Vec<str> = [f.path.clone() for f in first.program.files]
-        assert p0 == ["main.blood"]
-        assert first.program.nested_manifests == ["vendor/workspace.blood"]
+        assert p0 == ["main.luce"]
+        assert first.program.nested_manifests == ["vendor/workspace.luce"]
         let hit0 = dc_expect_hit(root, saved)
-        assert hit0.program.nested_manifests == ["vendor/workspace.blood"]
+        assert hit0.program.nested_manifests == ["vendor/workspace.luce"]
 
         // True same-inode overwrite: nested manifest -> Luce source module.
         {
@@ -2050,7 +2050,7 @@ test "discovery cache invalidates when a nested workspace.blood transitions in p
         let saved2 = dc_kept(second)
         assert saved2.len() > 0
         let p1: Vec<str> = [f.path.clone() for f in second.program.files]
-        assert p1 == ["main.blood", "vendor/workspace.blood"]
+        assert p1 == ["main.luce", "vendor/workspace.luce"]
         assert second.program.nested_manifests.len() == 0
         let _ = dc_expect_hit(root, saved2)
 
@@ -2066,7 +2066,7 @@ test "discovery cache invalidates when a nested workspace.blood transitions in p
         assert dc_settle(root)
         let third = dc_expect(root, saved2)
         let p2: Vec<str> = [f.path.clone() for f in third.program.files]
-        assert p2 == ["main.blood"]
-        assert third.program.nested_manifests == ["vendor/workspace.blood"]
+        assert p2 == ["main.luce"]
+        assert third.program.nested_manifests == ["vendor/workspace.luce"]
     }
 }

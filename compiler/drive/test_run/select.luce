@@ -1,30 +1,30 @@
 /// Cached test-target selection (`k2_select_cached`) and workspace runtime checks.
-namespace blood.drive
+namespace luce.drive
 
 priv fn k2_mark_member_kind(
-    mut owner: blood.store_v2.Session,
-    mut tagged: Set<blood_core.DefId>,
+    mut owner: luce.store_v2.Session,
+    mut tagged: Set<luce_core.DefId>,
     mut g: K2Graph,
-    id: blood_core.DefId
+    id: luce_core.DefId
 ) needs { std.sys.Fs } fails { HostRefusal } {
     if !tagged.insert(id) { return }
     let .Some(name) = g.names.get_cloned(id) else { return }
     let body = k2_form(mut owner, id)?
-    let m = try { blood.query.decode_form(move name, body)? } catch {
+    let m = try { luce.query.decode_form(move name, body)? } catch {
         _ => {
             if g.names.get_view(id) is .Some(n) { fail HostRefusal { text: "invalid K2 member ${n.label}" } }
             fail HostRefusal { text: "invalid K2 member" }
         }
     }
     if m.form.canon.len() == 0 { return }
-    let tag = blood.codec.def_tag_of(m.form.canon[0]) ?? return
+    let tag = luce.codec.def_tag_of(m.form.canon[0]) ?? return
     if tag is .Impl {
-        if blood.query.attached_target(m) is .Some { let _ = g.derives.insert(id); () }
+        if luce.query.attached_target(m) is .Some { let _ = g.derives.insert(id); () }
         else { let _ = g.impls.insert(id); () }
     }
 }
 
-priv fn k2_cached_reason(kind: blood.query.CachedReachKind) -> K2Reason {
+priv fn k2_cached_reason(kind: luce.query.CachedReachKind) -> K2Reason {
     match kind {
         .Transitive => K2Reason.TransitiveDef
         .Contract => K2Reason.ContractEdge
@@ -32,8 +32,8 @@ priv fn k2_cached_reason(kind: blood.query.CachedReachKind) -> K2Reason {
     }
 }
 
-priv fn k2_reach_seeds(ask: K2Targets) -> Set<blood_core.DefId> {
-    let seeds = Set.with_capacity<blood_core.DefId>(ask.named.len() + ask.files.len())
+priv fn k2_reach_seeds(ask: K2Targets) -> Set<luce_core.DefId> {
+    let seeds = Set.with_capacity<luce_core.DefId>(ask.named.len() + ask.files.len())
     for id in ask.named.items_view() { let _ = seeds.insert(id) }
     for id in ask.files.items_view() { let _ = seeds.insert(id) }
     seeds
@@ -41,51 +41,51 @@ priv fn k2_reach_seeds(ask: K2Targets) -> Set<blood_core.DefId> {
 
 /// Seed-scoped cache key for a partial reverse-closure graph recovered from `k2-cache`.
 /// Distinct from `k2_reach_key` so a single-file closure can never answer another target.
-fn k2_reach_seed_key(domain: str, key: blood_core.ContentDigest, ask: K2Targets) -> blood_core.ContentDigest {
+fn k2_reach_seed_key(domain: str, key: luce_core.ContentDigest, ask: K2Targets) -> luce_core.ContentDigest {
     let seeds = k2_reach_seeds(ask).items()
     seeds.sort()
     let bytes: Vec<u8> = []
     bind.Pack.pack(key, mut bytes.items)
     bind.Pack.pack(seeds, mut bytes.items)
-    blood_core.digest(domain, bytes.view_of())
+    luce_core.digest(domain, bytes.view_of())
 }
 
 /// Both catalogs must resolve the exact same runtime roots as the link
 /// target. Keep the verified rows in wire order for the durable key.
 struct K2WorkspaceRuntime { expected: Vec<u8>, wanted: Set<str> }
 
-priv fn k2_ws_runtime_spec(q: blood.query.QueryRequest) -> Option<K2WorkspaceRuntime> needs { std.sys.Fs } {
+priv fn k2_ws_runtime_spec(q: luce.query.QueryRequest) -> Option<K2WorkspaceRuntime> needs { std.sys.Fs } {
     if q.mode is .Cold || q.cache_dir == "" || !(std.sys.Fs.exists("${q.cache_dir}/HEAD") ?? false) { return .None }
-    let raw = q.parameters.get_view(blood.query.close_target_key())?
-    let target = blood_core.unpacked<blood.query.CloseTarget>(raw.view_of()) ?? return .None
-    target.runtime.sort_by_key(|r: blood.query.RuntimeRoot| -> str { r.name.clone() })
+    let raw = q.parameters.get_view(luce.query.close_target_key())?
+    let target = luce_core.unpacked<luce.query.CloseTarget>(raw.view_of()) ?? return .None
+    target.runtime.sort_by_key(|r: luce.query.RuntimeRoot| -> str { r.name.clone() })
     let wanted = k2_wanted_rt_roots()
-    .Some(K2WorkspaceRuntime { expected: blood_core.packed(target.runtime), wanted })
+    .Some(K2WorkspaceRuntime { expected: luce_core.packed(target.runtime), wanted })
 }
 
 priv fn k2_verify_ws_runtime(
-    runtime: K2WorkspaceRuntime, entries: [blood_core.DefEntry]
-) -> Option<(Vec<blood.query.RuntimeRoot>, Set<blood_core.DefId>)> {
-    let rows: Vec<blood.query.RuntimeRoot> = Vec.with_capacity(runtime.wanted.len())
-    let ids = Set.with_capacity<blood_core.DefId>(runtime.wanted.len())
+    runtime: K2WorkspaceRuntime, entries: [luce_core.DefEntry]
+) -> Option<(Vec<luce.query.RuntimeRoot>, Set<luce_core.DefId>)> {
+    let rows: Vec<luce.query.RuntimeRoot> = Vec.with_capacity(runtime.wanted.len())
+    let ids = Set.with_capacity<luce_core.DefId>(runtime.wanted.len())
     for e in entries {
-        let name = blood.declared_join(e.name.ns, e.name.label)
+        let name = luce.declared_join(e.name.ns, e.name.label)
         if runtime.wanted.contains(name) {
-            rows.push(blood.query.RuntimeRoot { id: e.id, name })
+            rows.push(luce.query.RuntimeRoot { id: e.id, name })
             let _ = ids.insert(e.id)
-        } else if e.name.pkg == "std" && blood.link.rt_is_prop_helper(name) {
+        } else if e.name.pkg == "std" && luce.link.rt_is_prop_helper(name) {
             let _ = ids.insert(e.id)
         }
     }
-    rows.sort_by_key(|r: blood.query.RuntimeRoot| -> str { r.name.clone() })
+    rows.sort_by_key(|r: luce.query.RuntimeRoot| -> str { r.name.clone() })
     for i in 1..rows.len() {
         if rows[i - 1].name == rows[i].name { return .None }
     }
-    if blood_core.packed(rows) != runtime.expected { return .None }
+    if luce_core.packed(rows) != runtime.expected { return .None }
     .Some((move rows, move ids))
 }
 
-priv fn k2_def_id_set_eq(a: Set<blood_core.DefId>, b: Set<blood_core.DefId>) -> bool {
+priv fn k2_def_id_set_eq(a: Set<luce_core.DefId>, b: Set<luce_core.DefId>) -> bool {
     if a.len() != b.len() { return false }
     for id in a.items_view() {
         if !b.contains(id) { return false }
@@ -95,15 +95,15 @@ priv fn k2_def_id_set_eq(a: Set<blood_core.DefId>, b: Set<blood_core.DefId>) -> 
 
 /// Tag only the members the proof actually reached. The catalog is no
 /// longer needed after a hit, so transfer its names into the graph.
-fn k2_cached_graph(move entries: Vec<blood_core.DefEntry>) -> K2Graph {
-    let names = Map.with_capacity<blood_core.DefId, blood_core.DefName>(entries.len())
+fn k2_cached_graph(move entries: Vec<luce_core.DefEntry>) -> K2Graph {
+    let names = Map.with_capacity<luce_core.DefId, luce_core.DefName>(entries.len())
     for e in move entries { names.insert(e.id, move e.name) }
     K2Graph { names }
 }
 
 fn k2_cached_edge(
-    mut owner: blood.store_v2.Session, mut graph: K2Graph, mut tagged: Set<blood_core.DefId>,
-    caller: blood_core.DefId, dependency: blood_core.DefId, reason: K2Reason
+    mut owner: luce.store_v2.Session, mut graph: K2Graph, mut tagged: Set<luce_core.DefId>,
+    caller: luce_core.DefId, dependency: luce_core.DefId, reason: K2Reason
 ) needs { std.sys.Fs } fails { HostRefusal } {
     k2_mark_member_kind(mut owner, mut tagged, mut graph, caller)?
     k2_mark_member_kind(mut owner, mut tagged, mut graph, dependency)?
@@ -115,16 +115,16 @@ fn k2_cached_edge(
 /// Never writes a partial graph into the global `k2-reach` slot; callers fall back to
 /// `k2_graph_accepted` / `k2_graph` on `.None`.
 fn k2_graph_from_ws_cache(
-    mut owner: blood.store_v2.Session,
-    move entries: Vec<blood_core.DefEntry>,
-    q: blood.query.QueryRequest,
+    mut owner: luce.store_v2.Session,
+    move entries: Vec<luce_core.DefEntry>,
+    q: luce.query.QueryRequest,
     ask: K2Targets
 ) -> Option<(K2Graph, u64)> needs { std.sys.Fs } fails { HostRefusal } {
     let runtime = k2_ws_runtime_spec(q) ?? return .None
     let (_, rt_ids) = k2_verify_ws_runtime(runtime, entries) ?? return .None
-    let found = blood.query.cached_reach_from_workspace(mut owner, q, entries, k2_reach_seeds(ask), rt_ids) ?? return .None
+    let found = luce.query.cached_reach_from_workspace(mut owner, q, entries, k2_reach_seeds(ask), rt_ids) ?? return .None
     let g = k2_cached_graph(move entries)
-    let tagged = Set.new<blood_core.DefId>()
+    let tagged = Set.new<luce_core.DefId>()
     for edge in found.edges {
         k2_cached_edge(mut owner, mut g, mut tagged, edge.caller, edge.dependency, k2_cached_reason(edge.kind))?
     }
@@ -132,17 +132,17 @@ fn k2_graph_from_ws_cache(
 }
 
 priv fn k2_ws_project_graph(
-    mut owner: blood.store_v2.Session,
-    entries: [blood_core.DefEntry],
-    rows: [blood.query.CachedProductEvidence]
+    mut owner: luce.store_v2.Session,
+    entries: [luce_core.DefEntry],
+    rows: [luce.query.CachedProductEvidence]
 ) -> K2Graph needs { std.sys.Fs } fails { HostRefusal } {
     let g = K2Graph { names: Map.with_capacity(entries.len()) }
-    let prelude = blood.resolve.std_prelude()
+    let prelude = luce.resolve.std_prelude()
     for e in entries {
-        if e.id.hi == blood.query.LIBRARY_WRITER {
+        if e.id.hi == luce.query.LIBRARY_WRITER {
             g.names.insert(e.id, e.name.clone())
-            if prelude.get_view(e.name.label) is .Some(full) && blood.declared_join(e.name.ns, e.name.label) == full {
-                g.offers.push_entry<blood_core.InputKey, blood_core.DefId>(blood.store_v2.candidate(e.name), e.id)
+            if prelude.get_view(e.name.label) is .Some(full) && luce.declared_join(e.name.ns, e.name.label) == full {
+                g.offers.push_entry<luce_core.InputKey, luce_core.DefId>(luce.store_v2.candidate(e.name), e.id)
             }
         } else {
             let decoded = k2_decode_member(mut owner, e)?
@@ -166,9 +166,9 @@ priv fn k2_ws_project_graph(
 /// certified `StdPrefix` covering every durable member, recover paired non-library reachability
 /// graphs read-only without building `$db/k2-reach/head` or checking `std`.
 priv fn k2_graph_dirty_project_from_ws_cache(
-    mut base: blood.store_v2.Session,
-    mut owner: blood.store_v2.Session,
-    q: blood.query.QueryRequest,
+    mut base: luce.store_v2.Session,
+    mut owner: luce.store_v2.Session,
+    q: luce.query.QueryRequest,
     ask: K2Targets
 ) -> Option<(K2Graph, K2Graph, u64)> needs { std.sys.Fs } fails { HostRefusal } {
     if !k2_can_ws_project_only(q, ask) { return .None }
@@ -178,7 +178,7 @@ priv fn k2_graph_dirty_project_from_ws_cache(
     let (_, rt_ids) = k2_verify_ws_runtime(runtime, base_entries) ?? return .None
     let (_, now_rt_ids) = k2_verify_ws_runtime(runtime, now_entries) ?? return .None
     if !k2_def_id_set_eq(rt_ids, now_rt_ids) { return .None }
-    let delta = blood.query.cached_reach_project_delta(
+    let delta = luce.query.cached_reach_project_delta(
         mut base, mut owner, q, base_entries, now_entries, k2_reach_seeds(ask), rt_ids
     ) ?? return .None
     let before = k2_ws_project_graph(mut base, base_entries.view_of(), delta.before.view_of())?
@@ -187,23 +187,23 @@ priv fn k2_graph_dirty_project_from_ws_cache(
     .Some((move before, move now, delta.checks))
 }
 
-fn k2_ws_base_key(base_pin: blood.query.CacheStamp, q: blood.query.QueryRequest, seal_digest: blood_core.ContentDigest) -> blood_core.ContentDigest {
+fn k2_ws_base_key(base_pin: luce.query.CacheStamp, q: luce.query.QueryRequest, seal_digest: luce_core.ContentDigest) -> luce_core.ContentDigest {
     let bytes: Vec<u8> = []
     bind.Pack.pack(base_pin, mut bytes.items)
     bind.Pack.pack(k2_reach_env_key(q), mut bytes.items)
     bind.Pack.pack(seal_digest, mut bytes.items)
-    blood_core.digest("b2.drive.reach.ws-base-key.v1", bytes.view_of())
+    luce_core.digest("b2.drive.reach.ws-base-key.v1", bytes.view_of())
 }
 
 fn k2_ws_durable_key(
-    entries: Vec<blood_core.DefEntry>,
-    q: blood.query.QueryRequest,
-    rt_rows: Vec<blood.query.RuntimeRoot>
-) -> blood_core.ContentDigest {
+    entries: Vec<luce_core.DefEntry>,
+    q: luce.query.QueryRequest,
+    rt_rows: Vec<luce.query.RuntimeRoot>
+) -> luce_core.ContentDigest {
     let durable_set = Set.with_capacity<str>(q.durable.len())
     for pkg in q.durable { let _ = durable_set.insert(pkg.clone()) }
-    let kept: Vec<blood_core.DefEntry> = [e.clone() for e in entries if durable_set.contains(e.name.pkg)]
-    kept.sort_by(|a: blood_core.DefEntry, b: blood_core.DefEntry| -> Ordering {
+    let kept: Vec<luce_core.DefEntry> = [e.clone() for e in entries if durable_set.contains(e.name.pkg)]
+    kept.sort_by(|a: luce_core.DefEntry, b: luce_core.DefEntry| -> Ordering {
         if a.id.hi != b.id.hi { a.id.hi.cmp(b.id.hi) } else { a.id.lo.cmp(b.id.lo) }
     })
     let bytes: Vec<u8> = []
@@ -211,33 +211,33 @@ fn k2_ws_durable_key(
     bind.Pack.pack(k2_reach_env_key(q), mut bytes.items)
     bind.Pack.pack(rt_rows, mut bytes.items)
     bind.Pack.pack(kept, mut bytes.items)
-    blood_core.digest("b2.drive.reach.ws-durable-key.v1", bytes.view_of())
+    luce_core.digest("b2.drive.reach.ws-durable-key.v1", bytes.view_of())
 }
 
-fn k2_ws_base_read(store: K2ReachCache, key: blood_core.ContentDigest, pin: blood.query.CacheStamp) -> Option<Vec<blood.query.CachedBaseSlot>> needs { std.sys.Fs } {
+fn k2_ws_base_read(store: K2ReachCache, key: luce_core.ContentDigest, pin: luce.query.CacheStamp) -> Option<Vec<luce.query.CachedBaseSlot>> needs { std.sys.Fs } {
     let saved = k2_slot_read<K2WsBaseSlots>(store, "ws-base", K2_WS_BASE_DOMAIN)?
     if saved.key == key && saved.pin == pin { .Some(move saved.slots) } else { .None }
 }
 
-fn k2_ws_base_save(store: K2ReachCache, key: blood_core.ContentDigest, pin: blood.query.CacheStamp, move slots: Vec<blood.query.CachedBaseSlot>) needs { std.sys.Fs } {
+fn k2_ws_base_save(store: K2ReachCache, key: luce_core.ContentDigest, pin: luce.query.CacheStamp, move slots: Vec<luce.query.CachedBaseSlot>) needs { std.sys.Fs } {
     k2_slot_save(store, "ws-base", K2_WS_BASE_DOMAIN, K2WsBaseSlots { key, pin, slots }, true)
 }
 
-fn k2_ws_durable_read(store: K2ReachCache, key: blood_core.ContentDigest) -> Option<blood.query.CachedDurableCert> needs { std.sys.Fs } {
+fn k2_ws_durable_read(store: K2ReachCache, key: luce_core.ContentDigest) -> Option<luce.query.CachedDurableCert> needs { std.sys.Fs } {
     let saved = k2_slot_read<K2WsDurableSeal>(store, "ws-durable", K2_WS_DURABLE_DOMAIN)?
     if saved.key == key { .Some(move saved.cert) } else { .None }
 }
 
-fn k2_ws_durable_save(store: K2ReachCache, key: blood_core.ContentDigest, move cert: blood.query.CachedDurableCert) needs { std.sys.Fs } {
+fn k2_ws_durable_save(store: K2ReachCache, key: luce_core.ContentDigest, move cert: luce.query.CachedDurableCert) needs { std.sys.Fs } {
     k2_slot_save(store, "ws-durable", K2_WS_DURABLE_DOMAIN, K2WsDurableSeal { key, cert }, true)
 }
 
 /// A raw prelude shadow records absence before member tagging can turn
 /// a dependency into an impl or derive edge.
 fn k2_cached_dirty_edges(
-    mut owner: blood.store_v2.Session, edges: [blood.query.CachedDirtyEdge], mut graph: K2Graph
+    mut owner: luce.store_v2.Session, edges: [luce.query.CachedDirtyEdge], mut graph: K2Graph
 ) needs { std.sys.Fs } fails { HostRefusal } {
-    let tagged = Set.new<blood_core.DefId>()
+    let tagged = Set.new<luce_core.DefId>()
     for edge in edges {
         let reason: K2Reason = match edge.kind {
             .RawAbsence => {
@@ -259,17 +259,17 @@ fn k2_cached_dirty_edges(
 /// durable-root verification certificate) under `.Update`, never under `.Read`, and never writes
 /// partial edges into `k2-reach/reach`.
 fn k2_graph_dirty_from_ws_cache(
-    mut base: blood.store_v2.Session,
-    mut owner: blood.store_v2.Session,
-    q: blood.query.QueryRequest,
+    mut base: luce.store_v2.Session,
+    mut owner: luce.store_v2.Session,
+    q: luce.query.QueryRequest,
     ask: K2Targets,
     store: K2ReachCache
 ) -> Option<(K2Graph, K2Graph, u64)> needs { std.sys.Fs } fails { HostRefusal } {
     let runtime = k2_ws_runtime_spec(q) ?? return .None
-    let base_pin = blood.query.CacheStamp.of(base)
+    let base_pin = luce.query.CacheStamp.of(base)
     if base.owner().generation.value == 0 || base.owner() != base_pin.fence { return .None }
     if owner.owner() != base_pin.fence || owner.view().fence() == base_pin.fence { return .None }
-    let seal = blood.query.read_seal(q.cache_dir) ?? return .None
+    let seal = luce.query.read_seal(q.cache_dir) ?? return .None
     if seal.bad != 0 || seal.pending != 0 || seal.pin != base_pin { return .None }
     let seeds = k2_reach_seeds(ask)
     let base_entries = qv2_entries(mut base) ?? return .None
@@ -277,20 +277,20 @@ fn k2_graph_dirty_from_ws_cache(
     let (base_rt_rows, rt_ids) = k2_verify_ws_runtime(runtime, base_entries) ?? return .None
     let (_, now_rt_ids) = k2_verify_ws_runtime(runtime, now_entries) ?? return .None
     if !k2_def_id_set_eq(rt_ids, now_rt_ids) { return .None }
-    let seal_raw = blood_core.packed(seal)
-    let seal_digest = blood_core.digest("b2.drive.reach.ws-seal.v1", seal_raw.view_of())
+    let seal_raw = luce_core.packed(seal)
+    let seal_digest = luce_core.digest("b2.drive.reach.ws-seal.v1", seal_raw.view_of())
     let ws_base_key = k2_ws_base_key(base_pin, q, seal_digest)
     let cached_slots = k2_ws_base_read(store, ws_base_key, base_pin)
     let has_durable = q.durable.len() != 0
     let durable_key = if has_durable {
         k2_ws_durable_key(base_entries, q, base_rt_rows)
-    } else { blood_core.ContentDigest.zero() }
-    let cached_durable: Option<blood.query.CachedDurableCert> = if has_durable { k2_ws_durable_read(store, durable_key) } else { .None }
+    } else { luce_core.ContentDigest.zero() }
+    let cached_durable: Option<luce.query.CachedDurableCert> = if has_durable { k2_ws_durable_read(store, durable_key) } else { .None }
     let want_save = store is .Update(_)
-    let input = blood.query.CachedWsBaseInput {
+    let input = luce.query.CachedWsBaseInput {
         slots: move cached_slots, durable: move cached_durable, want_save
     }
-    let found = blood.query.cached_reach_dirty_from_workspace(
+    let found = luce.query.cached_reach_dirty_from_workspace(
         mut base, mut owner, q, base_entries, now_entries, seeds, rt_ids, move input
     ) ?? return .None
     let g_before = k2_cached_graph(move base_entries)
@@ -300,7 +300,7 @@ fn k2_graph_dirty_from_ws_cache(
         k2_record_issues(mut g_now, found.issues.view_of())?
     }
     k2_cached_dirty_edges(mut owner, found.after_edges, mut g_now)?
-    if want_save && blood.query.CacheStamp.of(base) == base_pin && (base.current_on_disk() ?? false) {
+    if want_save && luce.query.CacheStamp.of(base) == base_pin && (base.current_on_disk() ?? false) {
         if move found.saved_slots is .Some(slots) { k2_ws_base_save(store, ws_base_key, base_pin, move slots) }
         if has_durable {
             if move found.saved_durable is .Some(cert) { k2_ws_durable_save(store, durable_key, move cert) }
@@ -311,13 +311,13 @@ fn k2_graph_dirty_from_ws_cache(
 
 /// Plan *after* prepare assigns ids. Bare runs, campaigns and explicit tests with no
 /// helpers do not need the inverse graph. Uncached callers keep the pure `Fs`-only signature.
-priv fn k2_ensure_selection_current(owner: blood.store_v2.Session, fence: blood_core.PublishFence) needs { std.sys.Fs } fails { HostRefusal } {
+priv fn k2_ensure_selection_current(owner: luce.store_v2.Session, fence: luce_core.PublishFence) needs { std.sys.Fs } fails { HostRefusal } {
     if fence != owner.view().fence() || !(owner.current_on_disk() ?? false) {
         fail HostRefusal { text: K2_SUPERSEDED_SELECTION_MSG }
     }
 }
 
-priv fn k2_select_retired(owner: blood.store_v2.Session, mut prior: Option<blood.store_v2.Session>, rq: blood.query.QueryRequest, roots: Vec<K2TestRoot>, req: TestRequest, args: Vec<K2TargetArg>, fence: blood_core.PublishFence, was_cold: bool) -> K2Change needs { std.sys.Fs } fails { HostRefusal } {
+priv fn k2_select_retired(owner: luce.store_v2.Session, mut prior: Option<luce.store_v2.Session>, rq: luce.query.QueryRequest, roots: Vec<K2TestRoot>, req: TestRequest, args: Vec<K2TargetArg>, fence: luce_core.PublishFence, was_cold: bool) -> K2Change needs { std.sys.Fs } fails { HostRefusal } {
     let change = K2Change {}
     if req.cases is .Default && req.targets.len() != 0 {
         // Taken out and put back so cached reads from `k2_retired` stay on the caller's session,
@@ -341,7 +341,7 @@ priv fn k2_select_retired(owner: blood.store_v2.Session, mut prior: Option<blood
     change
 }
 
-priv fn k2_select(mut owner: blood.store_v2.Session, move prior: Option<blood.store_v2.Session>, decls: Vec<V2Decl>, q: blood.query.QueryRequest, req: TestRequest, args: Vec<K2TargetArg>, dir: str, was_cold: bool, projection: CheckoutProjection = .Complete) -> K2Selection needs { std.sys.Fs } fails { HostRefusal } {
+priv fn k2_select(mut owner: luce.store_v2.Session, move prior: Option<luce.store_v2.Session>, decls: Vec<V2Decl>, q: luce.query.QueryRequest, req: TestRequest, args: Vec<K2TargetArg>, dir: str, was_cold: bool, projection: CheckoutProjection = .Complete) -> K2Selection needs { std.sys.Fs } fails { HostRefusal } {
     let rq = k2_reach_request(q)
     let capture = K2TestCapture { fence: owner.view().fence(), target: k2_query_target_triple(q) }
     let roots = k2_roots(mut owner, decls, req.cases)?
@@ -376,7 +376,7 @@ priv fn k2_select(mut owner: blood.store_v2.Session, move prior: Option<blood.st
             reach = .Computed(2)
             .Some(k2_graph(mut base, rq, old_dir)?)
         } else { .None }
-        let pair = k2_reach_finish(owner, .Off, blood_core.ContentDigest.zero(), req, K2ReachGraphs { before, now, work: reach, persist: false }, mut capture)
+        let pair = k2_reach_finish(owner, .Off, luce_core.ContentDigest.zero(), req, K2ReachGraphs { before, now, work: reach, persist: false }, mut capture)
         change.before = move pair.before
         capture.edges = move pair.after
     }
@@ -391,16 +391,16 @@ priv fn k2_select(mut owner: blood.store_v2.Session, move prior: Option<blood.st
 enum K2ReachRoute {
     Full
     FreshProject
-    Accepted { workspace: blood_core.ContentDigest }
-    Dirty { scoped: blood_core.ContentDigest, order: K2DirtyOrder }
+    Accepted { workspace: luce_core.ContentDigest }
+    Dirty { scoped: luce_core.ContentDigest, order: K2DirtyOrder }
 }
 
 @derive(Copy)
 enum K2DirtyOrder { Scoped, ProjectThenScoped }
 
 fn k2_reach_route(
-    owner: blood.store_v2.Session, prior: Option<blood.store_v2.Session>, fence: blood_core.PublishFence,
-    q: blood.query.QueryRequest, ask: K2Targets, key: blood_core.ContentDigest, was_cold: bool
+    owner: luce.store_v2.Session, prior: Option<luce.store_v2.Session>, fence: luce_core.PublishFence,
+    q: luce.query.QueryRequest, ask: K2Targets, key: luce_core.ContentDigest, was_cold: bool
 ) -> K2ReachRoute {
     if prior is .Some(base) && base.view().fence() != fence {
         let scoped = k2_reach_seed_key("b2.drive.reach.scoped-key.v1", key, ask)
@@ -414,7 +414,7 @@ fn k2_reach_route(
 }
 
 fn k2_reach_replay(
-    store: K2ReachCache, key: blood_core.ContentDigest, route: K2ReachRoute
+    store: K2ReachCache, key: luce_core.ContentDigest, route: K2ReachRoute
 ) -> Option<K2ReachEdges> needs { std.sys.Fs } {
     if k2_reach_read(store, key) is .Some(pair) { return .Some(move pair) }
     if route is .FreshProject | .Dirty { order: .ProjectThenScoped, .. } {
@@ -444,7 +444,7 @@ fn K2ReachGraphs.destination(g: K2ReachGraphs, req: TestRequest) -> Option<K2Rea
 }
 
 fn k2_reach_from_base(
-    mut owner: blood.store_v2.Session, q: blood.query.QueryRequest, dir: str, store: K2ReachCache,
+    mut owner: luce.store_v2.Session, q: luce.query.QueryRequest, dir: str, store: K2ReachCache,
     move before: K2Graph, saved: Option<K2BaseGraph>, head_hit: bool
 ) -> K2ReachGraphs needs { std.sys.Fs } fails { HostRefusal } {
     let (now, incremental) = if saved is .Some(graph) && k2_reach_dir(store) is .Some(path) {
@@ -456,10 +456,10 @@ fn k2_reach_from_base(
 }
 
 fn k2_dirty_reach(
-    mut owner: blood.store_v2.Session, mut base: blood.store_v2.Session, q: blood.query.QueryRequest,
-    ask: K2Targets, dir: str, store: K2ReachCache, order: K2DirtyOrder, scoped: blood_core.ContentDigest
+    mut owner: luce.store_v2.Session, mut base: luce.store_v2.Session, q: luce.query.QueryRequest,
+    ask: K2Targets, dir: str, store: K2ReachCache, order: K2DirtyOrder, scoped: luce_core.ContentDigest
 ) -> K2ReachGraphs needs { std.sys.Fs, std.sys.Process } fails { HostRefusal } {
-    let pin = blood.query.CacheStamp.of(base)
+    let pin = luce.query.CacheStamp.of(base)
     if k2_base_read(store, k2_base_key(base, q)) is .Some(saved) && saved.pin == pin {
         let before = k2_graph_from_base(saved, q)?
         return k2_reach_from_base(mut owner, q, dir, store, move before, .Some(move saved), true)?
@@ -477,12 +477,12 @@ fn k2_dirty_reach(
     k2_reach_from_base(mut owner, q, dir, store, move before, saved, head_hit)?
 }
 
-priv fn k2_in_cone(by_id: Map<blood_core.DefId, u32>, cone_pos: [u32], id: blood_core.DefId) -> bool {
+priv fn k2_in_cone(by_id: Map<luce_core.DefId, u32>, cone_pos: [u32], id: luce_core.DefId) -> bool {
     let .Some(idx) = by_id.get_cloned(id) else { return false }
     cone_pos[idx.to_u64()] != std.u32.MAX
 }
 
-priv fn k2_valid_owner_tag(tag: blood.codec.DefTag) -> bool {
+priv fn k2_valid_owner_tag(tag: luce.codec.DefTag) -> bool {
     tag is .Struct | .Enum | .Refined
 }
 
@@ -510,10 +510,10 @@ enum K2ConeRun { Ready(K2Graph, u64), TooWide, Rejected }
 
 priv struct K2ClosedCone {
     graph: K2Graph
-    by_id: Map<blood_core.DefId, u32>
+    by_id: Map<luce_core.DefId, u32>
     cone_pos: Vec<u32>
-    cone_ids: Vec<blood_core.DefId>
-    target: blood.query.CloseTarget
+    cone_ids: Vec<luce_core.DefId>
+    target: luce.query.CloseTarget
 }
 
 /// Build the syntactic reverse-slot cone of `ask` and prove it is closed against implicit
@@ -522,8 +522,8 @@ priv struct K2ClosedCone {
 /// `std-store` requires the rebuilt target runtime to match the request's raw target. Oversized
 /// cones return `.TooWide` under `.Capped`; every other bailout returns `.Rejected`.
 priv fn k2_closed_cone(
-    mut owner: blood.store_v2.Session, entries: [blood_core.DefEntry],
-    q: blood.query.QueryRequest, ask: K2Targets, std_mode: K2ConeStd,
+    mut owner: luce.store_v2.Session, entries: [luce_core.DefEntry],
+    q: luce.query.QueryRequest, ask: K2Targets, std_mode: K2ConeStd,
     limit: K2ConeLimit, shadow: K2ConeShadow
 ) -> K2ConeBuild needs { std.sys.Fs } fails { HostRefusal } {
     let mounted_std = std_mode is .CertifiedMounted
@@ -532,47 +532,47 @@ priv fn k2_closed_cone(
     if seeds.len() == 0 || n == 0 || n >= std.u32.MAX.to_u64() { return .Rejected }
     if mounted_std {
         for id in seeds.items_view() {
-            if id.hi == blood.query.LIBRARY_WRITER { return .Rejected }
+            if id.hi == luce.query.LIBRARY_WRITER { return .Rejected }
         }
     }
-    let target_key = blood.query.close_target_key()
+    let target_key = luce.query.close_target_key()
     let orig_raw = q.parameters.get_view(target_key) ?? return .Rejected
-    let target = (try blood_core.unpacked<blood.query.CloseTarget>(orig_raw.view_of())).ok() ?? return .Rejected
-    let orig_runtime: Vec<blood.query.RuntimeRoot> = if mounted_std { target.runtime.clone() } else { [] }
+    let target = (try luce_core.unpacked<luce.query.CloseTarget>(orig_raw.view_of())).ok() ?? return .Rejected
+    let orig_runtime: Vec<luce.query.RuntimeRoot> = if mounted_std { target.runtime.clone() } else { [] }
     if mounted_std {
-        orig_runtime.sort_by_key(|r: blood.query.RuntimeRoot| -> str { r.name.clone() })
+        orig_runtime.sort_by_key(|r: luce.query.RuntimeRoot| -> str { r.name.clone() })
     }
-    let rt = blood.link.rt_roots()
-    let rtp = blood.link.rt_print_roots()
+    let rt = luce.link.rt_roots()
+    let rtp = luce.link.rt_print_roots()
     let rt_cap = rt.len() + rtp.len()
     let wanted_rt = Set.with_capacity<str>(rt_cap)
     let wanted_rt_ns = Set.with_capacity<str>(rt_cap)
     k2_add_rt_names(rt, mut wanted_rt, mut wanted_rt_ns)
     k2_add_rt_names(rtp, mut wanted_rt, mut wanted_rt_ns)
     let _ = wanted_rt_ns.insert("std.rt")
-    let by_id = Map.with_capacity<blood_core.DefId, u32>(n)
-    let rt_ids = Set.with_capacity<blood_core.DefId>(rt_cap)
+    let by_id = Map.with_capacity<luce_core.DefId, u32>(n)
+    let rt_ids = Set.with_capacity<luce_core.DefId>(rt_cap)
     let proj_n: u64 = 0u64
     target.runtime.clear()
     for i in 0..n {
         let e = entries[i]
         by_id.insert(e.id, i.to_u32())
-        if e.id.hi != blood.query.LIBRARY_WRITER { proj_n += 1u64 }
+        if e.id.hi != luce.query.LIBRARY_WRITER { proj_n += 1u64 }
         if wanted_rt_ns.contains(e.name.ns) {
-            let full = blood.declared_join(e.name.ns, e.name.label)
+            let full = luce.declared_join(e.name.ns, e.name.label)
             if wanted_rt.contains(full) {
                 let _ = rt_ids.insert(e.id)
-                target.runtime.push(blood.query.RuntimeRoot { id: e.id, name: full })
-            } else if e.name.pkg == "std" && blood.link.rt_is_prop_helper(full) {
+                target.runtime.push(luce.query.RuntimeRoot { id: e.id, name: full })
+            } else if e.name.pkg == "std" && luce.link.rt_is_prop_helper(full) {
                 let _ = rt_ids.insert(e.id)
             }
         }
     }
-    target.runtime.sort_by_key(|r: blood.query.RuntimeRoot| -> str { r.name.clone() })
+    target.runtime.sort_by_key(|r: luce.query.RuntimeRoot| -> str { r.name.clone() })
     for i in 1..target.runtime.len() {
         if target.runtime[i - 1].name == target.runtime[i].name { return .Rejected }
     }
-    if mounted_std && blood_core.packed(orig_runtime) != blood_core.packed(target.runtime) { return .Rejected }
+    if mounted_std && luce_core.packed(orig_runtime) != luce_core.packed(target.runtime) { return .Rejected }
     let cone_pos: Vec<u32> = Vec.with_capacity(n)
     let counts: Vec<u32> = Vec.with_capacity(n)
     for _ in 0..n { cone_pos.push(std.u32.MAX); counts.push(0u32) }
@@ -586,20 +586,20 @@ priv fn k2_closed_cone(
         }
     }
     let fence = owner.view().fence()
-    let _ = owner.fetch_input(fence, blood.store_v2.member(entries[cone[0].to_u64()].id, .Form)) ?? return .Rejected
-    let slot_buf: Vec<blood_core.DefId> = []
+    let _ = owner.fetch_input(fence, luce.store_v2.member(entries[cone[0].to_u64()].id, .Form)) ?? return .Rejected
+    let slot_buf: Vec<luce_core.DefId> = []
     let cap_base = if mounted_std { proj_n } else { n }
     let rev_dep: Vec<u32> = Vec.with_capacity(cap_base * 8u64)
     let rev_caller: Vec<u32> = Vec.with_capacity(cap_base * 8u64)
     for i in 0..n {
         // Immutable `StdGenesis` is verified untouched by `seed_std` (or the accepted base);
         // its slots cannot name project defs.
-        if mounted_std && entries[i].id.hi == blood.query.LIBRARY_WRITER { continue }
-        if !blood.query.fetch_def_slots_into(mut owner, fence, entries[i].id, mut slot_buf) { return .Rejected }
+        if mounted_std && entries[i].id.hi == luce.query.LIBRARY_WRITER { continue }
+        if !luce.query.fetch_def_slots_into(mut owner, fence, entries[i].id, mut slot_buf) { return .Rejected }
         let caller = i.to_u32()
         for dep in slot_buf.view_of() {
             let .Some(di) = by_id.get_cloned(dep) else { return .Rejected }
-            if di == caller || (mounted_std && dep.hi == blood.query.LIBRARY_WRITER) { continue }
+            if di == caller || (mounted_std && dep.hi == luce.query.LIBRARY_WRITER) { continue }
             if rev_dep.len() >= std.u32.MAX.to_u64() { return .Rejected }
             counts[di.to_u64()] = counts[di.to_u64()] + 1u32
             rev_dep.push(di)
@@ -634,17 +634,17 @@ priv fn k2_closed_cone(
         }
     }
     let g = K2Graph { names: Map.with_capacity(cone.len()) }
-    let cone_tags: Vec<blood.codec.DefTag> = Vec.with_capacity(cone.len())
-    let cone_ids: Vec<blood_core.DefId> = Vec.with_capacity(cone.len())
-    let needed_owners: Vec<blood_core.DefId> = []
-    let cone_slot_pairs: Vec<(blood_core.DefId, Vec<blood_core.DefId>)> = Vec.with_capacity(cone.len())
-    let prelude = if shadow is .RejectPrelude { blood.resolve.std_prelude() } else { Map.new<str, str>() }
+    let cone_tags: Vec<luce.codec.DefTag> = Vec.with_capacity(cone.len())
+    let cone_ids: Vec<luce_core.DefId> = Vec.with_capacity(cone.len())
+    let needed_owners: Vec<luce_core.DefId> = []
+    let cone_slot_pairs: Vec<(luce_core.DefId, Vec<luce_core.DefId>)> = Vec.with_capacity(cone.len())
+    let prelude = if shadow is .RejectPrelude { luce.resolve.std_prelude() } else { Map.new<str, str>() }
     for pos in 0..cone.len() {
         let e = entries[cone[pos].to_u64()]
-        if mounted_std && e.id.hi == blood.query.LIBRARY_WRITER { return .Rejected }
+        if mounted_std && e.id.hi == luce.query.LIBRARY_WRITER { return .Rejected }
         if shadow is .RejectPrelude && (prelude.get_view(e.name.label) is .Some(_)) { return .Rejected }
         let body = (try k2_form(mut owner, e.id)).ok() ?? return .Rejected
-        let (exp, tag_opt, is_derive) = blood.query.reach_member_exposure(mut owner, fence, e, body)
+        let (exp, tag_opt, is_derive) = luce.query.reach_member_exposure(mut owner, fence, e, body)
         let .Some(tag) = tag_opt else { return .Rejected }
         match exp {
             .Open => return .Rejected
@@ -678,28 +678,28 @@ priv fn k2_closed_cone(
 /// unsettled wave pins, verify every skipped product is immutable library output under a mounted
 /// certified `std-store`, and record in-cone evidence and provider edges.
 priv fn k2_cone_collect_wave(
-    mut owner: blood.store_v2.Session, mut wave: blood.query.Wave,
-    mut cone: K2ClosedCone, q: blood.query.QueryRequest,
-    pin: blood.query.CacheStamp, allow_replayed_std: bool
+    mut owner: luce.store_v2.Session, mut wave: luce.query.Wave,
+    mut cone: K2ClosedCone, q: luce.query.QueryRequest,
+    pin: luce.query.CacheStamp, allow_replayed_std: bool
 ) -> Option<()> needs { std.sys.Fs } fails { HostRefusal } {
-    if wave.pending.len() != 0 || blood.query.CacheStamp.of(owner) != pin {
+    if wave.pending.len() != 0 || luce.query.CacheStamp.of(owner) != pin {
         fail HostRefusal { text: "incomplete K2 reachability" }
     }
     if wave.issues.len() != 0 || wave.gap is .Some { return .None }
-    let seed_products: Vec<blood_core.Product> = [p for p in wave.computed.keys_view()]
+    let seed_products: Vec<luce_core.Product> = [p for p in wave.computed.keys_view()]
     for p in seed_products {
         if !wave.produced.contains(p) {
             if !allow_replayed_std { return .None }
             let .Member(id) = p.subject else { return .None }
-            if id.hi != blood.query.LIBRARY_WRITER { return .None }
+            if id.hi != luce.query.LIBRARY_WRITER { return .None }
             let _ = wave.computed.remove(p)
         }
     }
-    let trace = try { blood.query.take_dependencies(mut wave, mut owner)? } catch {
-        blood.query.QueryFault.MissingTrace | blood.query.QueryFault.Unsettled | blood.query.QueryFault.MissingMemo => return .None
+    let trace = try { luce.query.take_dependencies(mut wave, mut owner)? } catch {
+        luce.query.QueryFault.MissingTrace | luce.query.QueryFault.Unsettled | luce.query.QueryFault.MissingMemo => return .None
         fault => fail HostRefusal { text: qv2_query_fault_text(fault) }
     }
-    let ev_edges: Vec<(blood_core.DefId, K2Reason)> = []
+    let ev_edges: Vec<(luce_core.DefId, K2Reason)> = []
     for product in wave.computed.keys_view() {
         if !wave.produced.contains(product) { continue }
         let .Member(id) = product.subject else { continue }
@@ -710,7 +710,7 @@ priv fn k2_cone_collect_wave(
         for (dep, why) in ev_edges.view_of() {
             if k2_in_cone(cone.by_id, cone.cone_pos.view_of(), dep) { k2_edge(mut cone.graph, id, dep, why) }
         }
-        let probe = blood_core.Probe { product, domain: q.domains.at(product.phase) }
+        let probe = luce_core.Probe { product, domain: q.domains.at(product.phase) }
         let deps = k2_dependencies_with(trace, pin, probe, false)?
         for key in deps.providers {
             if k2_provider_reason(product.phase, key) is .Some((dep, why)) && k2_in_cone(cone.by_id, cone.cone_pos.view_of(), dep) {
@@ -727,13 +727,13 @@ priv fn k2_cone_collect_wave(
 /// `owner.swap_table([])` on every exit once seeding begins), and re-checks
 /// `cache.options_changed` after `seed_std`. Never persists a seal.
 priv fn k2_run_private_seeded_req(
-    mut owner: blood.store_v2.Session, pin: blood.query.CacheStamp,
-    move probe_req: blood.query.QueryRequest
-) -> Option<(blood.query.Wave, u64)> needs { std.sys.Fs } fails { HostRefusal } {
-    let cache = blood.query.open_cache(pin, probe_req) ?? return .None
+    mut owner: luce.store_v2.Session, pin: luce.query.CacheStamp,
+    move probe_req: luce.query.QueryRequest
+) -> Option<(luce.query.Wave, u64)> needs { std.sys.Fs } fails { HostRefusal } {
+    let cache = luce.query.open_cache(pin, probe_req) ?? return .None
     defer cache.close()
     if cache.parent is .Some || cache.mode is .Cold || cache.options_changed { return .None }
-    if blood.query.seed_std(mut cache, mut owner, probe_req) is .None {
+    if luce.query.seed_std(mut cache, mut owner, probe_req) is .None {
         let _ = owner.swap_table([])
         return .None
     }
@@ -742,14 +742,14 @@ priv fn k2_run_private_seeded_req(
         ()
     }
     if cache.options_changed { return .None }
-    let wave_req = blood.query.QueryRequest {
+    let wave_req = luce.query.QueryRequest {
         durable: [], proofs: .None, collect_dependencies: true, ..probe_req
     }
-    let snapshot = blood.query.pin_delta(mut owner, .None) ?? return .None
+    let snapshot = luce.query.pin_delta(mut owner, .None) ?? return .None
     let wave = try {
-        blood.query.run_wave(mut cache, mut owner, blood.query.QueryStage<blood.query.WaveRecorder> {}, wave_req, .ReadOnly, move snapshot)?
+        luce.query.run_wave(mut cache, mut owner, luce.query.QueryStage<luce.query.WaveRecorder> {}, wave_req, .ReadOnly, move snapshot)?
     } catch {
-        blood.query.QueryFault.Cache(_) => return .None
+        luce.query.QueryFault.Cache(_) => return .None
         fault => fail HostRefusal { text: qv2_query_fault_text(fault) }
     }
     let checks = cache.stats.checks
@@ -761,13 +761,13 @@ priv fn k2_run_private_seeded_req(
 /// to `target_raw`, closing the cache on every exit. With proofs, delegate to
 /// `k2_run_private_seeded_req`; never persists a seal.
 priv fn k2_run_private_seeded_wave(
-    mut owner: blood.store_v2.Session, q: blood.query.QueryRequest, dir: str,
-    move products: Vec<blood_core.Product>, target_key: blood_core.InputKey,
-    target_raw: Vec<u8>, move std_proofs: Option<blood.query.StdSource>
-) -> Option<(blood.query.Wave, u64)> needs { std.sys.Fs } fails { HostRefusal } {
-    let pin = blood.query.CacheStamp.of(owner)
+    mut owner: luce.store_v2.Session, q: luce.query.QueryRequest, dir: str,
+    move products: Vec<luce_core.Product>, target_key: luce_core.InputKey,
+    target_raw: Vec<u8>, move std_proofs: Option<luce.query.StdSource>
+) -> Option<(luce.query.Wave, u64)> needs { std.sys.Fs } fails { HostRefusal } {
+    let pin = luce.query.CacheStamp.of(owner)
     if move std_proofs is .Some(source) {
-        let probe_req = blood.query.QueryRequest {
+        let probe_req = luce.query.QueryRequest {
             scope: .Roots(products), index: .BranchGreen, mode: .Incremental,
             proofs: .Some(move source), collect_dependencies: false,
             copy_answers: false, cache_dir: dir.clone(), ..q.clone()
@@ -775,19 +775,19 @@ priv fn k2_run_private_seeded_wave(
         probe_req.parameters.insert(target_key, target_raw.clone())
         return k2_run_private_seeded_req(mut owner, pin, move probe_req)?
     }
-    let request = blood.query.QueryRequest {
+    let request = luce.query.QueryRequest {
         scope: .Roots(products), index: .BranchGreen, mode: .Incremental, durable: [],
         proofs: .None, collect_dependencies: true, copy_answers: false, cache_dir: dir.clone(), ..q.clone()
     }
     request.parameters.insert(target_key, target_raw.clone())
-    let cache = blood.query.open_cache(pin, request) ?? return .None
+    let cache = luce.query.open_cache(pin, request) ?? return .None
     defer cache.close()
     if cache.parent is .Some || cache.mode is .Cold { return .None }
-    let snapshot = blood.query.pin_delta(mut owner, .None) ?? return .None
+    let snapshot = luce.query.pin_delta(mut owner, .None) ?? return .None
     let wave = try {
-        blood.query.run_wave(mut cache, mut owner, blood.query.QueryStage<blood.query.WaveRecorder> {}, request, .ReadOnly, move snapshot)?
+        luce.query.run_wave(mut cache, mut owner, luce.query.QueryStage<luce.query.WaveRecorder> {}, request, .ReadOnly, move snapshot)?
     } catch {
-        blood.query.QueryFault.Cache(_) => return .None
+        luce.query.QueryFault.Cache(_) => return .None
         fault => fail HostRefusal { text: qv2_query_fault_text(fault) }
     }
     let checks = cache.stats.checks
@@ -808,15 +808,15 @@ priv fn k2_run_private_seeded_wave(
 /// faults, missing `wave.computed` rows, `k2_output_edges`/`k2_dependencies_with` failures, and
 /// non-`Cache` `run_wave` `QueryFault`s.
 priv fn k2_cone_run_private(
-    mut owner: blood.store_v2.Session, move cone: K2ClosedCone,
-    q: blood.query.QueryRequest, dir: str, std_mode: K2ConeStd,
-    move std_proofs: Option<blood.query.StdSource>, extra_checks: [blood_core.DefId]
+    mut owner: luce.store_v2.Session, move cone: K2ClosedCone,
+    q: luce.query.QueryRequest, dir: str, std_mode: K2ConeStd,
+    move std_proofs: Option<luce.query.StdSource>, extra_checks: [luce_core.DefId]
 ) -> Option<(K2Graph, u64)> needs { std.sys.Fs } fails { HostRefusal } {
     std.sys.Fs.make_dir_all(dir) ?? return .None
-    let target_key = blood.query.close_target_key()
-    let pin = blood.query.CacheStamp.of(owner)
+    let target_key = luce.query.close_target_key()
+    let pin = luce.query.CacheStamp.of(owner)
     let orig_target_raw = q.parameters.get_cloned(target_key) ?? return .None
-    let products = [blood.query.member_product(id, .Check) for id in cone.cone_ids.view_of()]
+    let products = [luce.query.member_product(id, .Check) for id in cone.cone_ids.view_of()]
     if move std_proofs is .Some(source) {
         if !(std_mode is .CertifiedMounted) || extra_checks.len() != 0 { return .None }
         let .Some((got_wave, checks)) = k2_run_private_seeded_wave(
@@ -826,8 +826,8 @@ priv fn k2_cone_run_private(
         if k2_cone_collect_wave(mut owner, mut wave, mut cone, q, pin, true)? is .None { return .None }
         return .Some((move cone.graph, checks))
     }
-    for id in extra_checks { products.push(blood.query.member_product(id, .Check)) }
-    let target_raw = if std_mode is .CertifiedMounted { orig_target_raw } else { blood_core.packed(cone.target) }
+    for id in extra_checks { products.push(luce.query.member_product(id, .Check)) }
+    let target_raw = if std_mode is .CertifiedMounted { orig_target_raw } else { luce_core.packed(cone.target) }
     let .Some((got_wave, checks)) = k2_run_private_seeded_wave(
         mut owner, q, dir, move products, target_key, target_raw, .None
     )? else { return .None }
@@ -867,9 +867,9 @@ priv fn k2_cone_run_private(
 ///   `k2_extra_local_lib_checks` so broken, `.Blocked`, or non-durable local library definitions
 ///   fail closed identically across `.Accepted`, `.Dirty`, and fresh scoped runs.
 priv fn k2_graph_fresh_scoped_run(
-    mut owner: blood.store_v2.Session, entries: [blood_core.DefEntry],
-    q: blood.query.QueryRequest, ask: K2Targets, dir: str,
-    move std_proofs: Option<blood.query.StdSource>, was_cold: bool, limit: K2ConeLimit
+    mut owner: luce.store_v2.Session, entries: [luce_core.DefEntry],
+    q: luce.query.QueryRequest, ask: K2Targets, dir: str,
+    move std_proofs: Option<luce.query.StdSource>, was_cold: bool, limit: K2ConeLimit
 ) -> K2ConeRun needs { std.sys.Fs } fails { HostRefusal } {
     if (!was_cold && owner.owner().generation.value != 0) || q.mode is .Cold || q.proofs is .Some { return .Rejected }
     let std_mode: K2ConeStd = if q.upstream is .Some {
@@ -893,9 +893,9 @@ priv fn k2_graph_fresh_scoped_run(
 /// graph: maps `.Ready(g, checks)` to `.Some((g, checks, false))` (never persisted) and collapses
 /// `.TooWide` and `.Rejected` to `.None`.
 fn k2_graph_fresh_scoped(
-    mut owner: blood.store_v2.Session, entries: [blood_core.DefEntry],
-    q: blood.query.QueryRequest, ask: K2Targets, dir: str,
-    move std_proofs: Option<blood.query.StdSource>, was_cold: bool, limit: K2ConeLimit
+    mut owner: luce.store_v2.Session, entries: [luce_core.DefEntry],
+    q: luce.query.QueryRequest, ask: K2Targets, dir: str,
+    move std_proofs: Option<luce.query.StdSource>, was_cold: bool, limit: K2ConeLimit
 ) -> Option<(K2Graph, u64, bool)> needs { std.sys.Fs } fails { HostRefusal } {
     match move k2_graph_fresh_scoped_run(mut owner, entries, q, ask, dir, move std_proofs, was_cold, limit)? {
         .Ready(g, checks) => .Some((move g, checks, false))
@@ -906,15 +906,15 @@ fn k2_graph_fresh_scoped(
 /// True when every reported gap names a non-library, non-durable project member (never a
 /// `group:` cycle refusal, a `LIBRARY_WRITER`/durable member, or an ambiguous duplicate name).
 priv fn k2_gaps_all_project(
-    entries: [blood_core.DefEntry], durable: [str], gaps: [K2Notice]
+    entries: [luce_core.DefEntry], durable: [str], gaps: [K2Notice]
 ) -> bool {
     let durable_set = Set.with_capacity<str>(durable.len)
     for pkg in durable { let _ = durable_set.insert(pkg.clone()) }
     let blocked_names = Set.new<str>()
     let proj_names = Set.new<str>()
     for e in entries {
-        let full = blood.declared_join(e.name.ns, e.name.label)
-        if e.id.hi == blood.query.LIBRARY_WRITER || durable_set.contains(e.name.pkg) {
+        let full = luce.declared_join(e.name.ns, e.name.label)
+        if e.id.hi == luce.query.LIBRARY_WRITER || durable_set.contains(e.name.pkg) {
             let _ = blocked_names.insert(full)
         } else if !proj_names.insert(full.clone()) {
             // Duplicate project display names move into `blocked_names` to fail closed.
@@ -933,18 +933,18 @@ priv fn k2_gaps_all_project(
 /// packages whose pinned `PkgMeta` declares `.Std` trust (covering post-genesis local `std/`).
 /// Unparseable `PkgMeta` fails closed as a library package; a missing `PkgMeta` is skipped.
 priv fn k2_library_pkgs(
-    entries: [blood_core.DefEntry], durable: [str], params: Map<blood_core.InputKey, Vec<u8>>
+    entries: [luce_core.DefEntry], durable: [str], params: Map<luce_core.InputKey, Vec<u8>>
 ) -> Vec<str> {
     let seen = Set.new<str>()
     let checked = Set.new<str>()
     for pkg in durable { let _ = seen.insert(pkg.clone()) }
     for e in entries {
         if seen.contains(e.name.pkg) { continue }
-        if e.id.hi == blood.query.LIBRARY_WRITER {
+        if e.id.hi == luce.query.LIBRARY_WRITER {
             let _ = seen.insert(e.name.pkg.clone())
         } else if checked.insert(e.name.pkg.clone()) {
-            let .Some(raw) = params.get_view(blood.query.pkg_meta_key(e.name.pkg)) else { continue }
-            let .Some(meta) = (try blood_core.unpacked<blood.PkgMeta>(raw.view_of())).ok() else {
+            let .Some(raw) = params.get_view(luce.query.pkg_meta_key(e.name.pkg)) else { continue }
+            let .Some(meta) = (try luce_core.unpacked<luce.PkgMeta>(raw.view_of())).ok() else {
                 let _ = seen.insert(e.name.pkg.clone())
                 continue
             }
@@ -955,16 +955,16 @@ priv fn k2_library_pkgs(
 }
 
 /// True when `id`'s stored form is absent or carries the `.Std` realm byte (fail closed).
-priv fn k2_is_std_realm(mut owner: blood.store_v2.Session, id: blood_core.DefId) -> bool needs { std.sys.Fs } {
+priv fn k2_is_std_realm(mut owner: luce.store_v2.Session, id: luce_core.DefId) -> bool needs { std.sys.Fs } {
     let .Some(body) = (try k2_form(mut owner, id)).ok() else { return true }
-    body.form.len() == 0 || (body.form[0] & blood.query.FORM_REALM_MASK) == blood.realm_byte(.Std)
+    body.form.len() == 0 || (body.form[0] & luce.query.FORM_REALM_MASK) == luce.realm_byte(.Std)
 }
 
 /// True when every reported gap names a non-library project member, treating any `.Std`-realm
 /// form as a library member even when created post-genesis without `LIBRARY_WRITER`.
 priv fn k2_owner_gaps_all_project(
-    mut owner: blood.store_v2.Session, entries: [blood_core.DefEntry],
-    q: blood.query.QueryRequest, gaps: [K2Notice]
+    mut owner: luce.store_v2.Session, entries: [luce_core.DefEntry],
+    q: luce.query.QueryRequest, gaps: [K2Notice]
 ) -> bool needs { std.sys.Fs } {
     if gaps.len == 0 { return true }
     let lib_pkgs = k2_library_pkgs(entries, q.durable.view_of(), q.parameters)
@@ -972,7 +972,7 @@ priv fn k2_owner_gaps_all_project(
     let gap_names = Set.with_capacity<str>(gaps.len)
     for g in gaps { let _ = gap_names.insert(g.name.clone()) }
     for e in entries {
-        if gap_names.contains(blood.declared_join(e.name.ns, e.name.label)) && k2_is_std_realm(mut owner, e.id) {
+        if gap_names.contains(luce.declared_join(e.name.ns, e.name.label)) && k2_is_std_realm(mut owner, e.id) {
             return false
         }
     }
@@ -987,20 +987,20 @@ priv enum K2MetaTrust { Current, Prior }
 
 /// True when `params` pins `pkg`'s `luce.PkgMeta` and it decodes with `.Std` trust
 /// (matching `reach_seal`).
-priv fn k2_pkg_is_std_meta(params: Map<blood_core.InputKey, Vec<u8>>, pkg: str) -> bool {
-    let .Some(raw) = params.get_view(blood.query.pkg_meta_key(pkg)) else { return false }
-    let .Some(meta) = (try blood_core.unpacked<blood.PkgMeta>(raw.view_of())).ok() else { return false }
+priv fn k2_pkg_is_std_meta(params: Map<luce_core.InputKey, Vec<u8>>, pkg: str) -> bool {
+    let .Some(raw) = params.get_view(luce.query.pkg_meta_key(pkg)) else { return false }
+    let .Some(meta) = (try luce_core.unpacked<luce.PkgMeta>(raw.view_of())).ok() else { return false }
     meta.trust is .Std
 }
 
 /// Cached missing-`PkgMeta` lookup: `checked` records each package probed once and `missing`
 /// remembers absent `pkg_meta_key` pins so repeated entries avoid re-reading `params`.
 priv fn k2_missing_pkg_meta(
-    params: Map<blood_core.InputKey, Vec<u8>>, pkg: str,
+    params: Map<luce_core.InputKey, Vec<u8>>, pkg: str,
     mut checked: Set<str>, mut missing: Set<str>
 ) -> bool {
     if checked.insert(pkg.clone()) {
-        if params.get_view(blood.query.pkg_meta_key(pkg)) is .None {
+        if params.get_view(luce.query.pkg_meta_key(pkg)) is .None {
             let _ = missing.insert(pkg.clone())
             return true
         }
@@ -1025,10 +1025,10 @@ priv fn k2_missing_pkg_meta(
 /// runs where every library package is in `q.durable` with a valid `.Std` `PkgMeta` and every
 /// other package carries a pinned `PkgMeta`.
 priv fn k2_extra_local_lib_checks(
-    mut owner: blood.store_v2.Session, entries: [blood_core.DefEntry],
-    q: blood.query.QueryRequest, by_id: Map<blood_core.DefId, u32>, cone_pos: [u32],
+    mut owner: luce.store_v2.Session, entries: [luce_core.DefEntry],
+    q: luce.query.QueryRequest, by_id: Map<luce_core.DefId, u32>, cone_pos: [u32],
     meta_trust: K2MetaTrust, std_mode: K2ConeStd
-) -> Vec<blood_core.DefId> needs { std.sys.Fs } {
+) -> Vec<luce_core.DefId> needs { std.sys.Fs } {
     let mounted = q.upstream is .Some
     let skip_durable = mounted && std_mode is .CertifiedMounted && meta_trust is .Current
     let certified_cap: u64 = if skip_durable { q.durable.len() } else { 0u64 }
@@ -1040,7 +1040,7 @@ priv fn k2_extra_local_lib_checks(
             }
         }
     }
-    let out: Vec<blood_core.DefId> = []
+    let out: Vec<luce_core.DefId> = []
     if meta_trust is .Current {
         let lib_pkgs = Set.new<str>()
         let has_non_durable_lib = false
@@ -1055,7 +1055,7 @@ priv fn k2_extra_local_lib_checks(
             let pkg_missing = k2_missing_pkg_meta(q.parameters, e.name.pkg, mut meta_checked, mut missing_meta)
             if !has_non_durable_lib && !pkg_missing { continue }
             if k2_in_cone(by_id, cone_pos, e.id) { continue }
-            let is_lib = e.id.hi == blood.query.LIBRARY_WRITER || lib_pkgs.contains(e.name.pkg) ||
+            let is_lib = e.id.hi == luce.query.LIBRARY_WRITER || lib_pkgs.contains(e.name.pkg) ||
                 (pkg_missing && k2_is_std_realm(mut owner, e.id))
             if is_lib { out.push(e.id) }
         }
@@ -1067,7 +1067,7 @@ priv fn k2_extra_local_lib_checks(
     }
     for e in entries {
         if k2_in_cone(by_id, cone_pos, e.id) { continue }
-        if (mounted && durable_set.contains(e.name.pkg)) || e.id.hi == blood.query.LIBRARY_WRITER || k2_is_std_realm(mut owner, e.id) { out.push(e.id) }
+        if (mounted && durable_set.contains(e.name.pkg)) || e.id.hi == luce.query.LIBRARY_WRITER || k2_is_std_realm(mut owner, e.id) { out.push(e.id) }
     }
     out
 }
@@ -1076,16 +1076,16 @@ priv fn k2_extra_local_lib_checks(
 /// classified with its own library packages, `base_libs` and `now_libs`, plus `LIBRARY_WRITER`
 /// members): same id, full DefName (pkg, ns, label), and content, same count.
 priv fn k2_library_entries_same(
-    base: [blood_core.DefEntry], now: [blood_core.DefEntry], base_libs: [str], now_libs: [str]
+    base: [luce_core.DefEntry], now: [luce_core.DefEntry], base_libs: [str], now_libs: [str]
 ) -> bool {
     if base.len >= std.u32.MAX.to_u64() { return false }
     let base_set = Set.with_capacity<str>(base_libs.len)
     for pkg in base_libs { let _ = base_set.insert(pkg.clone()) }
-    let base_lib = Map.with_capacity<blood_core.DefId, u32>(base.len)
+    let base_lib = Map.with_capacity<luce_core.DefId, u32>(base.len)
     let base_count: u64 = 0u64
     for i in 0..base.len {
         let e = base[i]
-        if e.id.hi == blood.query.LIBRARY_WRITER || base_set.contains(e.name.pkg) {
+        if e.id.hi == luce.query.LIBRARY_WRITER || base_set.contains(e.name.pkg) {
             base_count += 1u64
             base_lib.insert(e.id, i.to_u32())
         }
@@ -1096,7 +1096,7 @@ priv fn k2_library_entries_same(
     for pkg in now_libs { let _ = now_set.insert(pkg.clone()) }
     let matched: u64 = 0u64
     for ne in now {
-        if ne.id.hi != blood.query.LIBRARY_WRITER && !now_set.contains(ne.name.pkg) { continue }
+        if ne.id.hi != luce.query.LIBRARY_WRITER && !now_set.contains(ne.name.pkg) { continue }
         let .Some(bi) = base_lib.remove(ne.id) else { return false }
         let be = base[bi.to_u64()]
         if be.name != ne.name || be.content != ne.content { return false }
@@ -1109,13 +1109,13 @@ priv fn k2_library_entries_same(
 /// without trusting `now`'s `q.parameters`: durable packages, `LIBRARY_WRITER` entries, and any
 /// entry whose stored form carries the `.Std` realm byte (missing forms fail closed as `.Std`).
 priv fn k2_prior_library_pkgs(
-    mut base: blood.store_v2.Session, base_entries: [blood_core.DefEntry], durable: [str]
+    mut base: luce.store_v2.Session, base_entries: [luce_core.DefEntry], durable: [str]
 ) -> Vec<str> needs { std.sys.Fs } {
     let seen = Set.new<str>()
     for pkg in durable { let _ = seen.insert(pkg.clone()) }
     for e in base_entries {
         if seen.contains(e.name.pkg) { continue }
-        if e.id.hi == blood.query.LIBRARY_WRITER || k2_is_std_realm(mut base, e.id) {
+        if e.id.hi == luce.query.LIBRARY_WRITER || k2_is_std_realm(mut base, e.id) {
             let _ = seen.insert(e.name.pkg.clone())
         }
     }
@@ -1127,7 +1127,7 @@ priv fn k2_prior_library_pkgs(
 /// while only missing `PkgMeta` falls back to stored realm bytes), with zero form reads when every
 /// package carries a pinned `PkgMeta`.
 priv fn k2_current_library_pkgs(
-    mut owner: blood.store_v2.Session, entries: [blood_core.DefEntry], q: blood.query.QueryRequest
+    mut owner: luce.store_v2.Session, entries: [luce_core.DefEntry], q: luce.query.QueryRequest
 ) -> Vec<str> needs { std.sys.Fs } {
     let seen = Set.new<str>()
     for pkg in k2_library_pkgs(entries, q.durable.view_of(), q.parameters) {
@@ -1148,9 +1148,9 @@ priv fn k2_current_library_pkgs(
 /// True when `base` and `now` hold the same mounted library entries, classifying each snapshot's
 /// library packages with its own metadata trust (`base` never uses `now`'s `q.parameters`).
 priv fn k2_mounted_libraries_same(
-    mut base: blood.store_v2.Session, base_entries: [blood_core.DefEntry],
-    mut owner: blood.store_v2.Session, now_entries: [blood_core.DefEntry],
-    q: blood.query.QueryRequest
+    mut base: luce.store_v2.Session, base_entries: [luce_core.DefEntry],
+    mut owner: luce.store_v2.Session, now_entries: [luce_core.DefEntry],
+    q: luce.query.QueryRequest
 ) -> bool needs { std.sys.Fs } {
     let base_libs = k2_prior_library_pkgs(mut base, base_entries, q.durable.view_of())
     let now_libs = k2_current_library_pkgs(mut owner, now_entries, q)
@@ -1161,7 +1161,7 @@ priv fn k2_mounted_libraries_same(
 /// project members, appending non-cone local library / `.Std` entries as extra `.Check` roots.
 /// Never cached (callers set `persist = false`).
 priv fn k2_graph_accepted_scoped(
-    mut owner: blood.store_v2.Session, q: blood.query.QueryRequest, ask: K2Targets,
+    mut owner: luce.store_v2.Session, q: luce.query.QueryRequest, ask: K2Targets,
     gaps: [K2Notice], dir: str
 ) -> Option<(K2Graph, u64)> needs { std.sys.Fs } fails { HostRefusal } {
     if q.mode is .Cold || q.proofs is .Some { return .None }
@@ -1182,11 +1182,11 @@ priv fn k2_graph_accepted_scoped(
 }
 
 /// Reverse closure of `seeds` over `edges` (`dependency -> caller`).
-priv fn k2_reverse_cone_ids(seeds: Set<blood_core.DefId>, edges: [K2Dependency]) -> Set<blood_core.DefId> {
-    let by_dep = Map.new<blood_core.DefId, Vec<blood_core.DefId>>()
-    for edge in edges { by_dep.push_entry<blood_core.DefId, blood_core.DefId>(edge.dependency, edge.caller) }
-    let visited = Set.with_capacity<blood_core.DefId>(seeds.len())
-    let queue: Vec<blood_core.DefId> = Vec.with_capacity(seeds.len())
+priv fn k2_reverse_cone_ids(seeds: Set<luce_core.DefId>, edges: [K2Dependency]) -> Set<luce_core.DefId> {
+    let by_dep = Map.new<luce_core.DefId, Vec<luce_core.DefId>>()
+    for edge in edges { by_dep.push_entry<luce_core.DefId, luce_core.DefId>(edge.dependency, edge.caller) }
+    let visited = Set.with_capacity<luce_core.DefId>(seeds.len())
+    let queue: Vec<luce_core.DefId> = Vec.with_capacity(seeds.len())
     for id in seeds.items_view() {
         if visited.insert(id) { queue.push(id) }
     }
@@ -1205,23 +1205,23 @@ priv fn k2_reverse_cone_ids(seeds: Set<blood_core.DefId>, edges: [K2Dependency])
 /// Prove `k2_changes` (both withdrawn and introduced candidate offers, plus prelude-shadow
 /// edges in either direction) adds zero edges targeting any member of `watched = now_cone ∪ before_cone`.
 priv fn k2_dirty_cone_offers_stable(
-    mut base: blood.store_v2.Session, mut owner: blood.store_v2.Session,
-    base_entries: [blood_core.DefEntry], now_entries: [blood_core.DefEntry],
-    now_by_id: Map<blood_core.DefId, u32>, now_cone_ids: [blood_core.DefId],
-    before_cone_ids: Set<blood_core.DefId>, before_lookups: [K2Lookup],
+    mut base: luce.store_v2.Session, mut owner: luce.store_v2.Session,
+    base_entries: [luce_core.DefEntry], now_entries: [luce_core.DefEntry],
+    now_by_id: Map<luce_core.DefId, u32>, now_cone_ids: [luce_core.DefId],
+    before_cone_ids: Set<luce_core.DefId>, before_lookups: [K2Lookup],
     before_has_full_lookups: bool, std_mode: K2ConeStd
 ) -> bool needs { std.sys.Fs } {
     if base_entries.len >= std.u32.MAX.to_u64() { return false }
-    let base_by_id = Map.with_capacity<blood_core.DefId, u32>(base_entries.len)
+    let base_by_id = Map.with_capacity<luce_core.DefId, u32>(base_entries.len)
     for i in 0..base_entries.len { base_by_id.insert(base_entries[i].id, i.to_u32()) }
-    let watched = Set.with_capacity<blood_core.DefId>(now_cone_ids.len + before_cone_ids.len())
+    let watched = Set.with_capacity<luce_core.DefId>(now_cone_ids.len + before_cone_ids.len())
     for id in now_cone_ids { let _ = watched.insert(id) }
     for id in before_cone_ids.items_view() { let _ = watched.insert(id) }
-    let prelude = blood.resolve.std_prelude()
+    let prelude = luce.resolve.std_prelude()
     let lookup_keys_ready = false
-    let lookup_keys = Set.new<blood_core.InputKey>()
+    let lookup_keys = Set.new<luce_core.InputKey>()
     for id in watched.items_view() {
-        if std_mode is .CertifiedMounted && id.hi == blood.query.LIBRARY_WRITER { return false }
+        if std_mode is .CertifiedMounted && id.hi == luce.query.LIBRARY_WRITER { return false }
         let b_opt = base_by_id.get_cloned(id)
         let n_opt = now_by_id.get_cloned(id)
         match (b_opt, n_opt) {
@@ -1233,8 +1233,8 @@ priv fn k2_dirty_cone_offers_stable(
                 if be.content == ne.content { continue }
                 let b_body = (try k2_form(mut base, id)).ok() ?? return false
                 let n_body = (try k2_form(mut owner, id)).ok() ?? return false
-                let (_, bb) = (try blood.store_v2.form_buckets(b_body.form.view_of())).ok() ?? return false
-                let (_, nb) = (try blood.store_v2.form_buckets(n_body.form.view_of())).ok() ?? return false
+                let (_, bb) = (try luce.store_v2.form_buckets(b_body.form.view_of())).ok() ?? return false
+                let (_, nb) = (try luce.store_v2.form_buckets(n_body.form.view_of())).ok() ?? return false
                 // `form_buckets` validates strict `digest_order` sorting with no duplicates, so
                 // elementwise comparison equals set equality without allocating or hashing sets.
                 if bb.len() != nb.len() { return false }
@@ -1248,11 +1248,11 @@ priv fn k2_dirty_cone_offers_stable(
                 let ne = now_entries[ni.to_u64()]
                 if prelude.get_view(ne.name.label) is .Some(_) { return false }
                 let n_body = (try k2_form(mut owner, id)).ok() ?? return false
-                let (_, nb) = (try blood.store_v2.form_buckets(n_body.form.view_of())).ok() ?? return false
-                let name_bucket: Option<blood_core.ContentDigest> = if nb.len() != 0 {
-                    let m = (try blood.query.decode_form(ne.name.clone(), n_body)).ok() ?? return false
-                    if blood.query.has_dispatch_bucket(ne.name, m.visibility, nb.view_of()) { return false }
-                    blood.query.member_name_bucket(ne.name, m.visibility)
+                let (_, nb) = (try luce.store_v2.form_buckets(n_body.form.view_of())).ok() ?? return false
+                let name_bucket: Option<luce_core.ContentDigest> = if nb.len() != 0 {
+                    let m = (try luce.query.decode_form(ne.name.clone(), n_body)).ok() ?? return false
+                    if luce.query.has_dispatch_bucket(ne.name, m.visibility, nb.view_of()) { return false }
+                    luce.query.member_name_bucket(ne.name, m.visibility)
                 } else {
                     .None
                 }
@@ -1260,8 +1260,8 @@ priv fn k2_dirty_cone_offers_stable(
                     for r in before_lookups { let _ = lookup_keys.insert(r.key) }
                     lookup_keys_ready = true
                 }
-                if lookup_keys.contains(blood.store_v2.candidate(ne.name)) { return false }
-                if name_bucket is .Some(b) && nb.contains(b) && lookup_keys.contains(blood.store_v2.bucket_key(b)) { return false }
+                if lookup_keys.contains(luce.store_v2.candidate(ne.name)) { return false }
+                if name_bucket is .Some(b) && nb.contains(b) && lookup_keys.contains(luce.store_v2.bucket_key(b)) { return false }
             }
         }
     }
@@ -1273,8 +1273,8 @@ priv fn k2_dirty_cone_offers_stable(
 /// prelude-shadow edges cannot target any member of the now or before cone, and appending
 /// non-cone local library / `.Std` entries as extra `.Check` roots. Never cached.
 priv fn k2_dirty_scoped_clean(
-    mut base: blood.store_v2.Session, mut owner: blood.store_v2.Session,
-    entries: [blood_core.DefEntry], q: blood.query.QueryRequest, ask: K2Targets,
+    mut base: luce.store_v2.Session, mut owner: luce.store_v2.Session,
+    entries: [luce_core.DefEntry], q: luce.query.QueryRequest, ask: K2Targets,
     dir: str, now_gaps: [K2Notice], before_edges: [K2Dependency], before_lookups: [K2Lookup],
     source: K2ReachSource
 ) -> Option<(K2Graph, u64)> needs { std.sys.Fs } fails { HostRefusal } {
@@ -1314,8 +1314,8 @@ priv fn k2_dirty_scoped_clean(
 /// proves dirty offers cannot target either cone, and runs each cone privately with non-cone local
 /// library / `.Std` entries appended as extra `.Check` roots. Never cached.
 priv fn k2_dirty_scoped_gapped(
-    mut base: blood.store_v2.Session, mut owner: blood.store_v2.Session,
-    entries: [blood_core.DefEntry], q: blood.query.QueryRequest, ask: K2Targets,
+    mut base: luce.store_v2.Session, mut owner: luce.store_v2.Session,
+    entries: [luce_core.DefEntry], q: luce.query.QueryRequest, ask: K2Targets,
     dir: str, before_gaps: [K2Notice], now_gaps: [K2Notice]
 ) -> Option<(K2Graph, K2Graph, u64, u64)> needs { std.sys.Fs } fails { HostRefusal } {
     let base_entries = (try qv2_entries(mut base)).ok() ?? return .None
@@ -1336,7 +1336,7 @@ priv fn k2_dirty_scoped_gapped(
         .Ready(cone) => cone
         .TooWide | .Rejected => return .None
     }
-    let before_cone_ids = Set.with_capacity<blood_core.DefId>(base_cone.cone_ids.len())
+    let before_cone_ids = Set.with_capacity<luce_core.DefId>(base_cone.cone_ids.len())
     for id in base_cone.cone_ids.view_of() { let _ = before_cone_ids.insert(id) }
     let no_lookups: [K2Lookup] = []
     if !k2_dirty_cone_offers_stable(
@@ -1351,10 +1351,10 @@ priv fn k2_dirty_scoped_gapped(
 }
 
 fn k2_reach_compute(
-    mut owner: blood.store_v2.Session, move entries: Vec<blood_core.DefEntry>,
-    move prior: Option<blood.store_v2.Session>, q: blood.query.QueryRequest,
+    mut owner: luce.store_v2.Session, move entries: Vec<luce_core.DefEntry>,
+    move prior: Option<luce.store_v2.Session>, q: luce.query.QueryRequest,
     ask: K2Targets, dir: str, store: K2ReachCache, route: K2ReachRoute,
-    move std_proofs: Option<blood.query.StdSource>, was_cold: bool
+    move std_proofs: Option<luce.query.StdSource>, was_cold: bool
 ) -> K2ReachGraphs needs { std.sys.Fs, std.sys.Process } fails { HostRefusal } {
     match route {
         .Dirty { scoped, order } => {
@@ -1425,7 +1425,7 @@ fn k2_reach_compute(
         }
         .Full => {
             let is_fresh = (was_cold || owner.owner().generation.value == 0) && prior is .None
-            let retry_proofs: Option<blood.query.StdSource> = if is_fresh { std_proofs.clone() } else { .None }
+            let retry_proofs: Option<luce.query.StdSource> = if is_fresh { std_proofs.clone() } else { .None }
             let capped_too_wide = false
             if is_fresh {
                 match move k2_graph_fresh_scoped_run(mut owner, entries.view_of(), q, ask, dir, move std_proofs, was_cold, .Capped)? {
@@ -1448,7 +1448,7 @@ fn k2_reach_compute(
 }
 
 fn k2_reach_finish(
-    owner: blood.store_v2.Session, store: K2ReachCache, key: blood_core.ContentDigest,
+    owner: luce.store_v2.Session, store: K2ReachCache, key: luce_core.ContentDigest,
     req: TestRequest, move graphs: K2ReachGraphs, mut capture: K2TestCapture
 ) -> K2ReachEdges needs { std.sys.Fs } {
     let destination = graphs.destination(req)
@@ -1478,9 +1478,9 @@ fn k2_reach_finish(
 }
 
 fn k2_select_cached(
-    mut owner: blood.store_v2.Session, move prior: Option<blood.store_v2.Session>,
-    decls: Vec<V2Decl>, q: blood.query.QueryRequest, req: TestRequest, args: Vec<K2TargetArg>,
-    dir: str, move cache: K2ReachCache, move std_proofs: Option<blood.query.StdSource>,
+    mut owner: luce.store_v2.Session, move prior: Option<luce.store_v2.Session>,
+    decls: Vec<V2Decl>, q: luce.query.QueryRequest, req: TestRequest, args: Vec<K2TargetArg>,
+    dir: str, move cache: K2ReachCache, move std_proofs: Option<luce.query.StdSource>,
     was_cold: bool
 ) -> K2Selection needs { std.sys.Fs, std.sys.Process } fails { HostRefusal } {
     if cache is .Off || q.mode is .Cold || !q.ban.permits(q.ban, q.domains.check.space) {

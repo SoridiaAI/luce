@@ -1,7 +1,7 @@
 /// Default generic type arguments on `struct`, `enum`, and `trait` (Math & 3D D2).
 /// All `= DefaultTy` generic syntax stays inside string fixtures so this file compiles
 /// with the pinned `v0.0.14` bootstrap seed.
-namespace blood.check;
+namespace luce.check;
 
 priv const DGA_STD_CORE: str = """
 namespace std;
@@ -36,109 +36,109 @@ fn str_free_val(data: u64, cap: u64) {}
 fn str_slice_v2(s: str, start: u64, end: u64, borrowed: bool, site: u64) -> str { "" }
 """
 
-priv fn dga_diag_code(diags: Vec<blood.Diag>) -> str {
+priv fn dga_diag_code(diags: Vec<luce.Diag>) -> str {
     if diags.len() == 0 { return "" }
     let word = for a in diags[0].args {
-        if a is blood.DiagArg.Word { text } { break " (${text})" }
+        if a is luce.DiagArg.Word { text } { break " (${text})" }
     } else { "" }
     let where_str = match diags[0].site {
         .Expr { id } => " @e${id}"
         .Whole => " @whole"
         _ => ""
     }
-    "${blood.code_name(diags[0].code)}${word}${where_str}"
+    "${luce.code_name(diags[0].code)}${word}${where_str}"
 }
 
 priv fn dga_status(std_files: Vec<(str, str)>, src: str, entry: str) -> str {
     try { "ok ${check_k2_run(std_files, src, entry, 400000)?}" } catch {
-        blood.drive.CloseFault.Check { fault } => match fault.why {
-            blood.drive.Why.Unsupported { gap } => "unsupported ${blood.feature_name(gap.feature)} rule=${gap.rule} in ${fault.item}"
-            blood.drive.Why.Rejected { diags } => "rejected ${dga_diag_code(diags)} in ${fault.item}"
-            blood.drive.Why.UnknownIntrinsic { op } => "unknown intrinsic $op in ${fault.item}"
-            blood.drive.Why.MissingDef { .. } => "missing def in ${fault.item}"
-            blood.drive.Why.NeedsCallee { .. } => "needs callee in ${fault.item}"
-            blood.drive.Why.Malformed { at } => "malformed $at in ${fault.item}"
-            blood.drive.Why.Cycle => "cycle in ${fault.item}"
+        luce.drive.CloseFault.Check { fault } => match fault.why {
+            luce.drive.Why.Unsupported { gap } => "unsupported ${luce.feature_name(gap.feature)} rule=${gap.rule} in ${fault.item}"
+            luce.drive.Why.Rejected { diags } => "rejected ${dga_diag_code(diags)} in ${fault.item}"
+            luce.drive.Why.UnknownIntrinsic { op } => "unknown intrinsic $op in ${fault.item}"
+            luce.drive.Why.MissingDef { .. } => "missing def in ${fault.item}"
+            luce.drive.Why.NeedsCallee { .. } => "needs callee in ${fault.item}"
+            luce.drive.Why.Malformed { at } => "malformed $at in ${fault.item}"
+            luce.drive.Why.Cycle => "cycle in ${fault.item}"
         }
-        blood.drive.CloseFault.Unsupported { item, gap } => "unsupported ${blood.feature_name(gap.feature)} in $item"
-        blood.Unsupported { feature, .. } => "unsupported ${blood.feature_name(feature)}"
-        blood.Rejected { diags } => "rejected ${dga_diag_code(diags)}"
-        blood.eval.Trap { .. } => "trap"
-        blood.eval.Gap { what } => "eval gap $what"
-        blood.drive.CloseFault.InvalidBir { item, reason } => "invalid bir $reason in $item"
-        blood.drive.CloseFault.BodyGap { item, reason } => "body gap $reason in $item"
-        blood.drive.CloseFault.MissingRuntime { missing } => "missing runtime ${std.text.join(missing, ", ")}"
-        blood.drive.CloseFault.Malformed { item, at } => "close malformed $at in $item"
+        luce.drive.CloseFault.Unsupported { item, gap } => "unsupported ${luce.feature_name(gap.feature)} in $item"
+        luce.Unsupported { feature, .. } => "unsupported ${luce.feature_name(feature)}"
+        luce.Rejected { diags } => "rejected ${dga_diag_code(diags)}"
+        luce.eval.Trap { .. } => "trap"
+        luce.eval.Gap { what } => "eval gap $what"
+        luce.drive.CloseFault.InvalidBir { item, reason } => "invalid bir $reason in $item"
+        luce.drive.CloseFault.BodyGap { item, reason } => "body gap $reason in $item"
+        luce.drive.CloseFault.MissingRuntime { missing } => "missing runtime ${std.text.join(missing, ", ")}"
+        luce.drive.CloseFault.Malformed { item, at } => "close malformed $at in $item"
         NotFound { .. } => "not found"
-        blood.drive.CloseFault.ConstEval { item, what } => "const eval $what in $item"
-        blood.drive.CloseFault.SymbolCollision { symbol } => "symbol collision $symbol"
-        blood.drive.CloseFault.InvalidTarget { target } => "invalid target $target"
-        blood.drive.CloseFault.EmptyTests => "empty tests"
+        luce.drive.CloseFault.ConstEval { item, what } => "const eval $what in $item"
+        luce.drive.CloseFault.SymbolCollision { symbol } => "symbol collision $symbol"
+        luce.drive.CloseFault.InvalidTarget { target } => "invalid target $target"
+        luce.drive.CloseFault.EmptyTests => "empty tests"
     }
 }
 
-priv fn dga_multi_check(files: Vec<(str, str, str)>, entry_name: str, check_phase: bool) -> str fails { blood.eval.Gap } {
+priv fn dga_multi_check(files: Vec<(str, str, str)>, entry_name: str, check_phase: bool) -> str fails { luce.eval.Gap } {
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
-            let cuts = blood.store_v2.Cuts {}
+            let cuts = luce.store_v2.Cuts {}
             try {
                 std.sys.Fs.make_dir_all("/cache")?
-                blood.store_v2.initialize("/store", blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH, mut cuts)?
-            } catch { err => { let _ = err; fail blood.eval.Gap { what: "init failed" } } }
-            let owner = try { blood.store_v2.recover_tip("/store")? } catch { err => { let _ = err; fail blood.eval.Gap { what: "recover failed" } } }
-            let pkgs: Vec<blood.PkgMeta> = []
-            let names = Map.new<blood.PackageId, str>()
+                luce.store_v2.initialize("/store", luce.query.IMAGE_WRITER, luce.query.IMAGE_BRANCH, mut cuts)?
+            } catch { err => { let _ = err; fail luce.eval.Gap { what: "init failed" } } }
+            let owner = try { luce.store_v2.recover_tip("/store")? } catch { err => { let _ = err; fail luce.eval.Gap { what: "recover failed" } } }
+            let pkgs: Vec<luce.PkgMeta> = []
+            let names = Map.new<luce.PackageId, str>()
             let seen_pkgs: Set<str> = Set.new()
             let prior_deps: Vec<str> = []
-            let ops: Vec<blood.ingest.DeltaOp> = []
+            let ops: Vec<luce.ingest.DeltaOp> = []
             for (pkg_name, path, text) in files {
                 if seen_pkgs.insert(pkg_name.clone()) {
                     let meta = ordered_fixture_pkg(pkg_name, mut prior_deps)
                     names.insert(meta.id, pkg_name.clone())
                     pkgs.push(meta)
                 }
-                ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: path.clone(), batch: pkg_name.clone(), text: text.clone() } })
+                ops.push(.Upsert { unit: luce.ingest.SourceUnit { path: path.clone(), batch: pkg_name.clone(), text: text.clone() } })
             }
-            let delta = blood.ingest.IngestDelta { pkgs: pkgs.clone(), ops }
-            let registry: Vec<blood.drive.V2Decl> = []
-            let sites = blood.drive.ImportSites {}
+            let delta = luce.ingest.IngestDelta { pkgs: pkgs.clone(), ops }
+            let registry: Vec<luce.drive.V2Decl> = []
+            let sites = luce.drive.ImportSites {}
             let edits = try {
-                blood.drive.import_query_edits(mut owner, blood.drive.QueryStd {}, delta, .WhenClean, [], 1, names.clone(), mut registry, mut sites)?
+                luce.drive.import_query_edits(mut owner, luce.drive.QueryStd {}, delta, .WhenClean, [], 1, names.clone(), mut registry, mut sites)?
             } catch {
-                blood.drive.ImportFault.Rejected(fs) => {
+                luce.drive.ImportFault.Rejected(fs) => {
                     if fs.len() != 0 && fs[0].diags.len() != 0 { return "import rejected ${dga_diag_code(fs[0].diags)}" }
                     return "import rejected"
                 }
-                blood.drive.ImportFault.Duplicate(_) => return "import duplicate"
-                blood.drive.ImportFault.Query(_) => return "import query"
-                blood.drive.ImportFault.Malformed(m) => return "import malformed: $m"
+                luce.drive.ImportFault.Duplicate(_) => return "import duplicate"
+                luce.drive.ImportFault.Query(_) => return "import query"
+                luce.drive.ImportFault.Malformed(m) => return "import malformed: $m"
             }
-            let _ = try { blood.query.ingest_k2(mut owner, move edits)? } catch { err => { let _ = err; fail blood.eval.Gap { what: "ingest failed" } } }
-            let catalog = try { owner.admit_catalog()? } catch { err => { let _ = err; fail blood.eval.Gap { what: "catalog failed" } } }
-            let by_name = Map.new<str, blood_core.DefId>()
+            let _ = try { luce.query.ingest_k2(mut owner, move edits)? } catch { err => { let _ = err; fail luce.eval.Gap { what: "ingest failed" } } }
+            let catalog = try { owner.admit_catalog()? } catch { err => { let _ = err; fail luce.eval.Gap { what: "catalog failed" } } }
+            let by_name = Map.new<str, luce_core.DefId>()
             for entry in catalog {
-                let raw = blood.declared_join(entry.name.ns.clone(), entry.name.label.clone())
-                by_name.insert(blood.ingest.vis_label(raw), entry.id)
+                let raw = luce.declared_join(entry.name.ns.clone(), entry.name.label.clone())
+                by_name.insert(luce.ingest.vis_label(raw), entry.id)
             }
             let Option.Some(entry_id) = by_name.get_cloned(entry_name) else { return "entry not found" }
-            let phase: blood_core.Phase = if check_phase { .Check } else { .Link }
-            let prod = blood.query.member_product(entry_id, phase)
-            let target0 = blood.query.CloseTarget { triple: blood.drive_core.host_target_triple() }
-            let target = blood.drive.qv2_runtime(mut owner, registry, target0)
-            let req = blood.drive.evidence_request()
+            let phase: luce_core.Phase = if check_phase { .Check } else { .Link }
+            let prod = luce.query.member_product(entry_id, phase)
+            let target0 = luce.query.CloseTarget { triple: luce.drive_core.host_target_triple() }
+            let target = luce.drive.qv2_runtime(mut owner, registry, target0)
+            let req = luce.drive.evidence_request()
             req.cache_dir = "/cache"
             req.scope = .Roots([prod])
             req.index = .Selection
             req.workers = 1
             req.mode = .Cold
             req.copy_answers = true
-            req.parameters.insert(blood.query.close_target_key(), blood_core.packed(target.clone()))
+            req.parameters.insert(luce.query.close_target_key(), luce_core.packed(target.clone()))
             for meta in pkgs {
                 if names.get_cloned(meta.id) is .Some(pname) {
-                    req.parameters.insert(blood.query.pkg_meta_key(pname), blood_core.packed(meta))
+                    req.parameters.insert(luce.query.pkg_meta_key(pname), luce_core.packed(meta))
                 }
             }
-            let cs = try { blood.query.QuerySession.check(move owner, req)? } catch { err => { let _ = err; fail blood.eval.Gap { what: "session failed" } } }
+            let cs = try { luce.query.QuerySession.check(move owner, req)? } catch { err => { let _ = err; fail luce.eval.Gap { what: "session failed" } } }
             defer cs.close()
             if cs.is_clean() { "ok" } else { "dirty" }
         }
@@ -146,7 +146,7 @@ priv fn dga_multi_check(files: Vec<(str, str, str)>, entry_name: str, check_phas
 }
 
 test "default generic args: Vec3/At/Pair/enum/trait expansion and canonical TyId equality" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DGA_STD_CORE), ("rt.blood", DGA_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DGA_STD_CORE), ("rt.luce", DGA_STD_RT)]
     let src = """
 namespace app;
 pub struct World {}
@@ -199,7 +199,7 @@ pub fn entry() -> u64 {
     )?
     let sig = sig_of(draft.def, env)?
     match sig.node {
-        blood.SigNode.Fn { params, .. } => {
+        luce.SigNode.Fn { params, .. } => {
             assert params.len() == 4
             assert params[0].ty == params[1].ty
             assert params[2].ty == params[3].ty
@@ -209,7 +209,7 @@ pub fn entry() -> u64 {
 }
 
 test "default generic args: expression-position inference, deferred enum, companion calls, and self-referential fields" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DGA_STD_CORE), ("rt.blood", DGA_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DGA_STD_CORE), ("rt.luce", DGA_STD_RT)]
     let src = """
 namespace app;
 pub struct World {}
@@ -251,7 +251,7 @@ pub fn entry() -> u64 {
     // Self-referential generic field `std.Vec<Node>` expands `Node` -> `Node<u64>` and type-checks cleanly
     // (linking generic recursive nominals is a separate pre-existing `nominal_source_cycles` limit).
     let node_src = "namespace app;\npub struct Node<T = u64> { val: T, next: std.Vec<Node> }\npub fn mk_node() -> Node<u64> { Node { val: 8u64, next: [] } }\n"
-    assert dga_multi_check([("std", "std/core.blood", DGA_STD_CORE), ("app", "app/node.blood", node_src)], "app.mk_node", true)? == "ok"
+    assert dga_multi_check([("std", "std/core.luce", DGA_STD_CORE), ("app", "app/node.luce", node_src)], "app.mk_node", true)? == "ok"
 
     // Unannotated `Vec3 { x: 1 }` defaults to `Vec3<()>`, so passing it to `takes_world` fails.
     let mismatch = """
@@ -266,7 +266,7 @@ pub fn entry() -> u64 { let v = Vec3 { x: 1u64 }; takes_world(v) }
 }
 
 test "default generic args: cross-package multi-hop defaults, chained defaults, privacy, and invalidation" {
-    let std_file = ("std", "std/core.blood", DGA_STD_CORE)
+    let std_file = ("std", "std/core.luce", DGA_STD_CORE)
     let defs_v1 = """
 namespace defs;
 pub struct Tag {}
@@ -288,7 +288,7 @@ pub fn entry() -> u64 {
     w.x + mid.get_outer(o)
 }
 """
-    assert dga_multi_check([std_file.clone(), ("defs", "defs/d.blood", defs_v1), ("mid", "mid/m.blood", mid.clone()), ("caller", "caller/c.blood", caller.clone())], "caller.entry", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("defs", "defs/d.luce", defs_v1), ("mid", "mid/m.luce", mid.clone()), ("caller", "caller/c.luce", caller.clone())], "caller.entry", true)? == "ok"
 
     // Changing default `S = Tag` -> `S = u64` invalidates caller matching `Vec3<Tag>`.
     let defs_v2 = """
@@ -298,7 +298,7 @@ pub struct Vec3<S = u64> { x: u64 }
 pub struct Inner<T = u64> { v: T }
 pub struct Outer<U = Inner> { inner: U }
 """
-    assert dga_multi_check([std_file.clone(), ("defs", "defs/d.blood", defs_v2), ("mid", "mid/m.blood", mid), ("caller", "caller/c.blood", caller)], "caller.entry", true)? == "dirty"
+    assert dga_multi_check([std_file.clone(), ("defs", "defs/d.luce", defs_v2), ("mid", "mid/m.luce", mid), ("caller", "caller/c.luce", caller)], "caller.entry", true)? == "dirty"
 
     // Privacy: pub struct/enum/trait cannot expose a priv type in a generic default; priv struct can.
     let priv_ok = """
@@ -307,20 +307,20 @@ priv struct Secret {}
 priv struct OkBox<T = Secret> { x: u64 }
 pub fn entry() -> u64 { let b: OkBox = OkBox { x: 1u64 }; b.x }
 """
-    assert dga_multi_check([("p", "p/ok.blood", priv_ok)], "p.entry", true)? == "ok"
-    assert dga_multi_check([("p", "p/bad.blood", "namespace p;\npriv struct Secret {}\npub struct Leak<T = Secret> { x: u64 }\npub fn entry() -> u64 { 0u64 }\n")], "p.entry", true)?.starts_with("import rejected")
-    assert dga_multi_check([("p", "p/bad.blood", "namespace p;\npriv struct Secret {}\npub enum Leak<T = Secret> { A }\npub fn entry() -> u64 { 0u64 }\n")], "p.entry", true)?.starts_with("import rejected")
-    assert dga_multi_check([("p", "p/bad.blood", "namespace p;\npriv struct Secret {}\npub trait Leak<T = Secret> { fn f(x: Self) -> u64; }\npub fn entry() -> u64 { 0u64 }\n")], "p.entry", true)?.starts_with("import rejected")
+    assert dga_multi_check([("p", "p/ok.luce", priv_ok)], "p.entry", true)? == "ok"
+    assert dga_multi_check([("p", "p/bad.luce", "namespace p;\npriv struct Secret {}\npub struct Leak<T = Secret> { x: u64 }\npub fn entry() -> u64 { 0u64 }\n")], "p.entry", true)?.starts_with("import rejected")
+    assert dga_multi_check([("p", "p/bad.luce", "namespace p;\npriv struct Secret {}\npub enum Leak<T = Secret> { A }\npub fn entry() -> u64 { 0u64 }\n")], "p.entry", true)?.starts_with("import rejected")
+    assert dga_multi_check([("p", "p/bad.luce", "namespace p;\npriv struct Secret {}\npub trait Leak<T = Secret> { fn f(x: Self) -> u64; }\npub fn entry() -> u64 { 0u64 }\n")], "p.entry", true)?.starts_with("import rejected")
     // Nested `priv` type in a default is also rejected.
-    assert dga_multi_check([std_file.clone(), ("p", "p/bad.blood", "namespace p;\npriv struct Secret {}\npub struct Leak<T = std.Vec<Secret>> { x: u64 }\npub fn entry() -> u64 { 0u64 }\n")], "p.entry", true)?.starts_with("import rejected")
+    assert dga_multi_check([std_file.clone(), ("p", "p/bad.luce", "namespace p;\npriv struct Secret {}\npub struct Leak<T = std.Vec<Secret>> { x: u64 }\npub fn entry() -> u64 { 0u64 }\n")], "p.entry", true)?.starts_with("import rejected")
     // Cross-file same-package `priv` type exposed in a public default is rejected; `pub` is allowed.
-    let xfile_res = dga_multi_check([("p", "p/sec.blood", "namespace p;\npriv struct Secret {}\n"), ("p", "p/leak.blood", "namespace p;\npub struct Leak<T = Secret> { x: u64 }\n")], "p.Leak", true)?
+    let xfile_res = dga_multi_check([("p", "p/sec.luce", "namespace p;\npriv struct Secret {}\n"), ("p", "p/leak.luce", "namespace p;\npub struct Leak<T = Secret> { x: u64 }\n")], "p.Leak", true)?
     assert (if xfile_res.starts_with("import rejected") { "ok" } else { "xfile: $xfile_res" }) == "ok"
-    let xfile_pub = dga_multi_check([("p", "p/tag.blood", "namespace p;\npub struct Tag {}\n"), ("p", "p/vec.blood", "namespace p;\npub struct Vec3<S = Tag> { x: u64 }\npub fn ok(v: Vec3) -> Vec3<Tag> { v }\n")], "p.ok", true)?
+    let xfile_pub = dga_multi_check([("p", "p/tag.luce", "namespace p;\npub struct Tag {}\n"), ("p", "p/vec.luce", "namespace p;\npub struct Vec3<S = Tag> { x: u64 }\npub fn ok(v: Vec3) -> Vec3<Tag> { v }\n")], "p.ok", true)?
     assert (if xfile_pub == "ok" { "ok" } else { "xfile_pub: $xfile_pub" }) == "ok"
     // `SurfaceGeneric.span` stops before `=`, so `@derive` stub emission omits `= DefaultTy`.
     let derive_src = "namespace p;\nstruct Vec3<S = ()> { x: u64 }\nstruct Bnd<T: Eq = u64> { x: T }\n"
-    let parsed = blood.parse(derive_src)?
+    let parsed = luce.parse(derive_src)?
     let gsp = parsed.items[0].generics[0].span
     let bsp = parsed.items[1].generics[0].span
     assert derive_src[gsp.lo.to_u64()..gsp.hi.to_u64()] == "S"
@@ -332,12 +332,12 @@ pub fn entry() -> u64 { let b: OkBox = OkBox { x: 1u64 }; b.x }
     let sa = sig_of(da.def, ea)?
     let sb = sig_of(db.def, eb)?
     assert sa.hash != sb.hash
-    let facts = blood.NominalShellFacts { flags: 0u16, param_roles: [0u8] }
+    let facts = luce.NominalShellFacts { flags: 0u16, param_roles: [0u8] }
     assert sig_shell_digest(sa.generics, sa.types, sa.node, [], facts) != sig_shell_digest(sb.generics, sb.types, sb.node, [], facts)
 }
 
 test "default generic args: bounds and linearity checks" {
-    let std_file = ("std", "std/core.blood", DGA_STD_CORE)
+    let std_file = ("std", "std/core.luce", DGA_STD_CORE)
     let ok_src = """
 namespace app;
 pub trait Marker {}
@@ -355,7 +355,7 @@ pub fn entry() -> u64 {
     b.x + d.x + h.x
 }
 """
-    assert dga_multi_check([std_file.clone(), ("app", "app/ok.blood", ok_src)], "app.entry", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/ok.luce", ok_src)], "app.entry", true)? == "ok"
 
     let bad_cases: Vec<(str, str)> = [
         ("closed-bound", "namespace app;\npub trait Marker {}\npub struct NoMark {}\npub struct Bad<T: Marker = NoMark> { x: u64 }\n"),
@@ -365,7 +365,7 @@ pub fn entry() -> u64 {
     ]
     for (label, src) in bad_cases {
         let target = if label == "dep-bound-inst" { "app.use_bad" } else { "app.Bad" }
-        let res = dga_multi_check([("std", "std/core.blood", DGA_STD_CORE), ("app", "app/bad.blood", src.clone())], target, true)?
+        let res = dga_multi_check([("std", "std/core.luce", DGA_STD_CORE), ("app", "app/bad.luce", src.clone())], target, true)?
         assert (if res == "dirty" || res.starts_with("import rejected") { "ok" } else { "$label: $res" }) == "ok"
     }
 }
@@ -384,18 +384,18 @@ test "default generic args: rejected declarations, non-trailing, self/forward re
         ("non-trailing-trait", "namespace t;\ntrait Bad<A = (), B> { fn f(x: Self); }\n"),
     ]
     for (label, src) in parse_bad {
-        let rejected = try { let _ = blood.parse(src)?; false } catch { blood.Rejected { .. } => true }
+        let rejected = try { let _ = luce.parse(src)?; false } catch { luce.Rejected { .. } => true }
         assert (if rejected { "ok" } else { "parse accepted $label" }) == "ok"
     }
 
-    let names = blood.resolve.spec_names(["t.Bad"])
+    let names = luce.resolve.spec_names(["t.Bad"])
     for (label, src) in [
         ("self-param", "namespace t;\nstruct Bad<T = T> { x: T }\n"),
         ("forward-param", "namespace t;\nstruct Bad<T = U, U = ()> { x: T, y: U }\n"),
     ] {
-        let is_unbound = try { let _ = blood.resolve.resolve_presented(blood.parse(src)?, 0, names)?; false } catch {
-            blood.Rejected { diags } => diags.len() != 0 && diags[0].code is blood.Code.UnboundName
-            blood.Unsupported { .. } => false
+        let is_unbound = try { let _ = luce.resolve.resolve_presented(luce.parse(src)?, 0, names)?; false } catch {
+            luce.Rejected { diags } => diags.len() != 0 && diags[0].code is luce.Code.UnboundName
+            luce.Unsupported { .. } => false
         }
         assert (if is_unbound { "ok" } else { "expected UnboundName for $label" }) == "ok"
     }
@@ -409,38 +409,38 @@ test "default generic args: rejected declarations, non-trailing, self/forward re
     ]
     for (label, src) in k2_bad {
         let target = if label == "self-cycle-omit" || label == "infinite-size" { "app.Bad" } else { "app.entry" }
-        let res = dga_multi_check([("std", "std/core.blood", DGA_STD_CORE), ("app", "app/bad.blood", src.clone())], target, true)?
+        let res = dga_multi_check([("std", "std/core.luce", DGA_STD_CORE), ("app", "app/bad.luce", src.clone())], target, true)?
         assert (if res == "dirty" || res.starts_with("import rejected") { "ok" } else { "$label: $res" }) == "ok"
     }
 
     // Defense-in-depth: resolver rejects non-trailing or disallowed SurfaceGeneric directly.
-    let s_fn = blood.parse("namespace t;\nfn f<T>() {}\n")?
-    let unit_id: blood.SurfaceTyId = blood.Ordinal.of(s_fn.types.len())
-    s_fn.types.push(blood.SurfaceType { span: blood.TextSpan { lo: 0, hi: 0 }, kind: blood.SurfaceTypeKind.Unit })
+    let s_fn = luce.parse("namespace t;\nfn f<T>() {}\n")?
+    let unit_id: luce.SurfaceTyId = luce.Ordinal.of(s_fn.types.len())
+    s_fn.types.push(luce.SurfaceType { span: luce.TextSpan { lo: 0, hi: 0 }, kind: luce.SurfaceTypeKind.Unit })
     s_fn.items[0].kind = match s_fn.items[0].kind.clone() {
-        blood.SurfaceItemKind.Fn { generics, params, ret, needs_row, fails_row, body } => {
+        luce.SurfaceItemKind.Fn { generics, params, ret, needs_row, fails_row, body } => {
             let gs = generics
             gs[0].default = Option.Some(unit_id)
-            blood.SurfaceItemKind.Fn { generics: gs, params, ret, needs_row, fails_row, body }
+            luce.SurfaceItemKind.Fn { generics: gs, params, ret, needs_row, fails_row, body }
         }
         other => other
     }
-    assert try { let _ = blood.resolve.resolve_presented(s_fn, 0, names)?; false } catch {
-        blood.Rejected { .. } => true
-        blood.Unsupported { .. } => false
+    assert try { let _ = luce.resolve.resolve_presented(s_fn, 0, names)?; false } catch {
+        luce.Rejected { .. } => true
+        luce.Unsupported { .. } => false
     }
 
-    let s_gap = blood.parse("namespace t;\nstruct Bad<A, B> { x: u64 }\n")?
-    let uid2: blood.SurfaceTyId = blood.Ordinal.of(s_gap.types.len())
-    s_gap.types.push(blood.SurfaceType { span: blood.TextSpan { lo: 0, hi: 0 }, kind: blood.SurfaceTypeKind.Unit })
+    let s_gap = luce.parse("namespace t;\nstruct Bad<A, B> { x: u64 }\n")?
+    let uid2: luce.SurfaceTyId = luce.Ordinal.of(s_gap.types.len())
+    s_gap.types.push(luce.SurfaceType { span: luce.TextSpan { lo: 0, hi: 0 }, kind: luce.SurfaceTypeKind.Unit })
     s_gap.items[0].generics[0].default = Option.Some(uid2)
-    assert try { let _ = blood.resolve.resolve_presented(s_gap, 0, names)?; false } catch {
-        blood.Rejected { .. } => true
-        blood.Unsupported { .. } => false
+    assert try { let _ = luce.resolve.resolve_presented(s_gap, 0, names)?; false } catch {
+        luce.Rejected { .. } => true
+        luce.Unsupported { .. } => false
     }
 }
 test "default generic args: R2 deferred init defaults, open Bind.Var, cross-module default-closing, and trait self-name rejection" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DGA_STD_CORE), ("rt.blood", DGA_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DGA_STD_CORE), ("rt.luce", DGA_STD_RT)]
 
     // P1 #1: deferred enum constructors under open Mode.Check expectations, without overriding
     // sibling argument or later-statement constraints, and P1 #2: Bind.Var in fill_nominal_close
@@ -581,7 +581,7 @@ pub fn entry() -> u64 {
     f() + f_open() + g() + h() + b() + sp() + pw()
 }
 """
-    let xmod = dga_multi_check([("std", "std/core.blood", DGA_STD_CORE), ("defs", "defs/d.blood", defs), ("app", "app/a.blood", app)], "app.entry", true)?
+    let xmod = dga_multi_check([("std", "std/core.luce", DGA_STD_CORE), ("defs", "defs/d.luce", defs), ("app", "app/a.luce", app)], "app.entry", true)?
     assert (if xmod == "ok" { "ok" } else { "xmod: $xmod" }) == "ok"
 
     // P1 #4: trait self-name in generic default must be rejected (not resolved to `Self`),
@@ -592,24 +592,24 @@ pub fn entry() -> u64 {
         ("trait-self-qual", "namespace app;\npub trait Tr<T = app.Tr> {}\npub fn entry() -> u64 { 0u64 }\n", "app.Tr"),
         ("enum-self-cycle", "namespace app;\npub enum Bad<T = Bad> { A }\npub fn entry() -> u64 { 0u64 }\n", "app.Bad"),
     ] {
-        let res = dga_multi_check([("std", "std/core.blood", DGA_STD_CORE), ("app", "app/t.blood", tsrc.clone())], target, true)?
+        let res = dga_multi_check([("std", "std/core.luce", DGA_STD_CORE), ("app", "app/t.luce", tsrc.clone())], target, true)?
         assert (if res == "dirty" || res.starts_with("import rejected") { "ok" } else { "$label: $res" }) == "ok"
     }
-    let tr_ok = dga_multi_check([("app", "app/t.blood", "namespace app;\npub trait Add<Rhs = Self> { fn add(a: Self, b: Rhs) -> Self; }\npub struct N { v: u64 }\nimpl Add for N { fn add(a: Self, b: N) -> Self { N { v: a.v + b.v } } }\npub fn use_add<T: Add>(a: T, b: T) -> T { a.add(b) }\n")], "app.use_add", true)?
+    let tr_ok = dga_multi_check([("app", "app/t.luce", "namespace app;\npub trait Add<Rhs = Self> { fn add(a: Self, b: Rhs) -> Self; }\npub struct N { v: u64 }\nimpl Add for N { fn add(a: Self, b: N) -> Self { N { v: a.v + b.v } } }\npub fn use_add<T: Add>(a: T, b: T) -> T { a.add(b) }\n")], "app.use_add", true)?
     assert (if tr_ok == "ok" { "ok" } else { "tr_ok: $tr_ok" }) == "ok"
 
     // Confirm `trait Tr<T = Tr>` does not emit `DefRef.SelfRef` for `Tr`, and `dga_status`
     // reports an explicit `rejected` diagnostic (never `malformed` or `unsupported`).
-    let t_names = blood.resolve.spec_names(["t.Tr"])
-    let t_pres = blood.resolve.resolve_presented(blood.parse("namespace t;\ntrait Tr<T = Tr> {}\n")?, 0, t_names)?
-    let has_self_ref = for r in t_pres.draft.def.refs { if r is blood.DefRef.SelfRef { break true } } else { false }
+    let t_names = luce.resolve.spec_names(["t.Tr"])
+    let t_pres = luce.resolve.resolve_presented(luce.parse("namespace t;\ntrait Tr<T = Tr> {}\n")?, 0, t_names)?
+    let has_self_ref = for r in t_pres.draft.def.refs { if r is luce.DefRef.SelfRef { break true } } else { false }
     assert !has_self_ref
     let tr_st = dga_status([], "namespace app;\npub trait Tr<T = Tr> {}\nfn f<T: Tr<u64>>(x: T) {}\npub fn entry() -> u64 { f(1u64); 0u64 }\n", "app.entry")
     assert (if tr_st.starts_with("rejected") { "ok" } else { "tr_st: $tr_st" }) == "ok"
 }
 
 test "default generic args: per-slot init defaults, positional variant deferral, and aliased bind sync" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DGA_STD_CORE), ("rt.blood", DGA_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DGA_STD_CORE), ("rt.luce", DGA_STD_RT)]
     let prelude = """
 namespace app;
 pub enum PairDef<A = u64, B = ()> { Empty }
@@ -708,15 +708,15 @@ fn expect_tag3_str(t: Tag3<str, str, str>) -> u64 { match t { .Mk { x } => x + 1
 
     // Non-General inference vars (`IntLit` / `FloatLit`) occurring in `var_tys` must not
     // mark a slot wanted or default sibling/dependency slots before later constraints arrive.
-    let origin = ExpectOrigin.Slot { site: blood.Site.Whole }
-    let pair_int_sig = blood.Sig {
+    let origin = ExpectOrigin.Slot { site: luce.Site.Whole }
+    let pair_int_sig = luce.Sig {
         hash: fx_hash(50),
         generics: [
-            blood.SigGeneric { bounds: [] },
-            blood.SigGeneric { bounds: [], default: Option.Some(blood.Ordinal.of(0)) },
+            luce.SigGeneric { bounds: [] },
+            luce.SigGeneric { bounds: [], default: Option.Some(luce.Ordinal.of(0)) },
         ],
-        types: fx_types([blood.TyNode.Unit]),
-        node: blood.SigNode.Enum { origin: blood.NominalOrigin { a: 50, b: 50 }, variants: [], ownership: blood.DeclOwnership.Affine },
+        types: fx_types([luce.TyNode.Unit]),
+        node: luce.SigNode.Enum { origin: luce.NominalOrigin { a: 50, b: 50 }, variants: [], ownership: luce.DeclOwnership.Affine },
     }
     let env_int = fx_env([], pair_int_sig)
     let s_int = fx_state(env_int)
@@ -724,30 +724,30 @@ fn expect_tag3_str(t: Tag3<str, str, str>) -> u64 { match t { .Mk { x } => x + 1
     let (_, b_ty) = elab_fresh(mut s_int, origin, InferKind.General)?
     s_int.elab.inits.push(PendingInit {
         node: 0u32, origin: fx_e(0),
-        owner: Target { callee: blood.Callee.Slot { slot: 0 }, path: blood.SlotPath { slots: [0] }, sig: pair_int_sig },
-        variant: 0u32, args_cty: [a_ty, b_ty], values: [], order: [], field_sites: [], at: blood.Site.Whole,
-        gap: PendingGap { entry_bb: blood.Ordinal.of(0), cont_bb: blood.Ordinal.of(0), dst_temp: blood.Ordinal.of(0), saved_unwinds: [], saved_handlers: [] },
+        owner: Target { callee: luce.Callee.Slot { slot: 0 }, path: luce.SlotPath { slots: [0] }, sig: pair_int_sig },
+        variant: 0u32, args_cty: [a_ty, b_ty], values: [], order: [], field_sites: [], at: luce.Site.Whole,
+        gap: PendingGap { entry_bb: luce.Ordinal.of(0), cont_bb: luce.Ordinal.of(0), dst_temp: luce.Ordinal.of(0), saved_unwinds: [], saved_handlers: [] },
         body: 0u32,
     })
     let inf_int = Infer { binds: [Bind.Var { var: a_var }], self_ty: Option.None, self_mode: MatchSelf.Closed }
     assert !(infer_default_init_vars(env_int, mut s_int, mut inf_int)?)
     assert elab_try_zonk(mut s_int, a_ty)? is Option.None
     assert elab_try_zonk(mut s_int, b_ty)? is Option.None
-    let str_ty = ty(mut s_int, blood.TyNode.Str, blood.Site.Whole)?
-    let u32_ty = ty(mut s_int, blood.TyNode.Int { signed: false, bits: 32 }, blood.Site.Whole)?
-    elab_unify_cty(env_int, mut s_int, b_ty, str_ty, Rel.Exact, origin, blood.Code.TypeMismatch)?
-    elab_unify_cty(env_int, mut s_int, a_ty, u32_ty, Rel.Exact, origin, blood.Code.TypeMismatch)?
+    let str_ty = ty(mut s_int, luce.TyNode.Str, luce.Site.Whole)?
+    let u32_ty = ty(mut s_int, luce.TyNode.Int { signed: false, bits: 32 }, luce.Site.Whole)?
+    elab_unify_cty(env_int, mut s_int, b_ty, str_ty, Rel.Exact, origin, luce.Code.TypeMismatch)?
+    elab_unify_cty(env_int, mut s_int, a_ty, u32_ty, Rel.Exact, origin, luce.Code.TypeMismatch)?
     assert elab_try_zonk(mut s_int, a_ty)? is Option.Some
     assert elab_try_zonk(mut s_int, b_ty)? is Option.Some
 
-    let chain_dep_sig = blood.Sig {
+    let chain_dep_sig = luce.Sig {
         hash: fx_hash(51),
         generics: [
-            blood.SigGeneric { bounds: [], default: Option.Some(blood.Ordinal.of(0)) },
-            blood.SigGeneric { bounds: [], default: Option.Some(blood.Ordinal.of(1)) },
+            luce.SigGeneric { bounds: [], default: Option.Some(luce.Ordinal.of(0)) },
+            luce.SigGeneric { bounds: [], default: Option.Some(luce.Ordinal.of(1)) },
         ],
-        types: fx_types([blood.TyNode.Int { signed: false, bits: 64 }, blood.TyNode.Param { index: 0u32 }]),
-        node: blood.SigNode.Enum { origin: blood.NominalOrigin { a: 51, b: 51 }, variants: [], ownership: blood.DeclOwnership.Affine },
+        types: fx_types([luce.TyNode.Int { signed: false, bits: 64 }, luce.TyNode.Param { index: 0u32 }]),
+        node: luce.SigNode.Enum { origin: luce.NominalOrigin { a: 51, b: 51 }, variants: [], ownership: luce.DeclOwnership.Affine },
     }
     for kind in [InferKind.IntLit { high: 0, low: 7 }, InferKind.FloatLit { bits: 0u64 }] {
         let env_dep = fx_env([], chain_dep_sig)
@@ -756,9 +756,9 @@ fn expect_tag3_str(t: Tag3<str, str, str>) -> u64 { match t { .Mk { x } => x + 1
         let (db_var, db_ty) = elab_fresh(mut s_dep, origin, kind)?
         s_dep.elab.inits.push(PendingInit {
             node: 0u32, origin: fx_e(0),
-            owner: Target { callee: blood.Callee.Slot { slot: 0 }, path: blood.SlotPath { slots: [0] }, sig: chain_dep_sig.clone() },
-            variant: 0u32, args_cty: [da_ty, db_ty], values: [], order: [], field_sites: [], at: blood.Site.Whole,
-            gap: PendingGap { entry_bb: blood.Ordinal.of(0), cont_bb: blood.Ordinal.of(0), dst_temp: blood.Ordinal.of(0), saved_unwinds: [], saved_handlers: [] },
+            owner: Target { callee: luce.Callee.Slot { slot: 0 }, path: luce.SlotPath { slots: [0] }, sig: chain_dep_sig.clone() },
+            variant: 0u32, args_cty: [da_ty, db_ty], values: [], order: [], field_sites: [], at: luce.Site.Whole,
+            gap: PendingGap { entry_bb: luce.Ordinal.of(0), cont_bb: luce.Ordinal.of(0), dst_temp: luce.Ordinal.of(0), saved_unwinds: [], saved_handlers: [] },
             body: 0u32,
         })
         let inf_dep = Infer { binds: [Bind.Var { var: db_var }], self_ty: Option.None, self_mode: MatchSelf.Closed }
@@ -768,33 +768,33 @@ fn expect_tag3_str(t: Tag3<str, str, str>) -> u64 { match t { .Mk { x } => x + 1
     }
 }
 
-priv fn dga_seal_bytes(src: str) -> Vec<u8> fails { blood.Rejected, blood.Unsupported, std.Malformed, blood.codec.Unsupported } {
-    let env = blood.Sigs.empty()
+priv fn dga_seal_bytes(src: str) -> Vec<u8> fails { luce.Rejected, luce.Unsupported, std.Malformed, luce.codec.Unsupported } {
+    let env = luce.Sigs.empty()
     let draft = seal_draft_last(src, mut env)?
     for r in 0..env.sigs.len() {
-        if env.sigs[r].node is blood.SigNode.Impl && !env.slot.contains(r.to_u32()) { env.slot.push(r.to_u32()) }
+        if env.sigs[r].node is luce.SigNode.Impl && !env.slot.contains(r.to_u32()) { env.slot.push(r.to_u32()) }
     }
     let checked = check_draft(draft, fill_restore_dot_slots(draft, env))?
     checked.cfg.validate()?
-    let bytes = blood.codec.encode(checked.def)?
-    let decoded = blood.codec.decode(bytes.view_of())?
+    let bytes = luce.codec.encode(checked.def)?
+    let decoded = luce.codec.decode(bytes.view_of())?
     let reenv = env
     reenv.slot = []
     for sl in decoded.slots {
-        let row = reenv.defs.index_of(sl.target) ?? fail missing(blood.Site.Whole, blood.Construct.Malformed)
+        let row = reenv.defs.index_of(sl.target) ?? fail missing(luce.Site.Whole, luce.Construct.Malformed)
         reenv.slot.push(row.to_u32())
     }
     for r in 0..reenv.sigs.len() {
-        if reenv.sigs[r].node is blood.SigNode.Impl && !reenv.slot.contains(r.to_u32()) { reenv.slot.push(r.to_u32()) }
+        if reenv.sigs[r].node is luce.SigNode.Impl && !reenv.slot.contains(r.to_u32()) { reenv.slot.push(r.to_u32()) }
     }
-    let rechecked = check(blood.Draft { def: decoded, open: [] }, reenv)?
+    let rechecked = check(luce.Draft { def: decoded, open: [] }, reenv)?
     rechecked.cfg.validate()?
-    if rechecked.cfg.ops.rows.len() != checked.cfg.ops.rows.len() { fail missing(blood.Site.Whole, blood.Construct.Malformed) }
+    if rechecked.cfg.ops.rows.len() != checked.cfg.ops.rows.len() { fail missing(luce.Site.Whole, luce.Construct.Malformed) }
     bytes
 }
 
 test "default generic args: unannotated and partial static trait-op calls" {
-    let std_files: Vec<(str, str)> = [("vec.blood", DGA_STD_CORE), ("rt.blood", DGA_STD_RT)]
+    let std_files: Vec<(str, str)> = [("vec.luce", DGA_STD_CORE), ("rt.luce", DGA_STD_RT)]
     let src = """
 namespace app;
 pub struct Unit {}
@@ -878,7 +878,7 @@ pub fn ok() -> u64 {
     v.x + p.a
 }
 """
-    assert dga_multi_check([("defs", "defs/lib.blood", defs_src), ("app", "app/main.blood", app_xpkg)], "app.ok", true)? == "ok"
+    assert dga_multi_check([("defs", "defs/lib.luce", defs_src), ("app", "app/main.luce", app_xpkg)], "app.ok", true)? == "ok"
 
     // Sealed parity: omitted and partial owner args seal identically to fully-written owner args
     // and round-trip through codec encode/decode + sealed re-check.
@@ -954,7 +954,7 @@ fn takes_nd_u64<B>(p: NoDef<u64, B>) -> u64 { p.a }
 }
 
 test "default generic args: recursive-group sibling defaults (b1438)" {
-    let std_file = ("std", "std/core.blood", DGA_STD_CORE)
+    let std_file = ("std", "std/core.luce", DGA_STD_CORE)
 
     // Forward name order (`A` before `B`): `B` omits `A`'s defaulted arg.
     let fwd_src = """
@@ -964,8 +964,8 @@ pub struct B { xs: std.Vec<A> }
 pub fn ok(b: B) -> std.Vec<A<u64>> { b.xs }
 pub fn bad(b: B) -> std.Vec<A<bool>> { b.xs }
 """
-    assert dga_multi_check([std_file.clone(), ("app", "app/fwd.blood", fwd_src.clone())], "app.ok", true)? == "ok"
-    assert dga_multi_check([std_file.clone(), ("app", "app/fwd.blood", fwd_src)], "app.bad", true)? == "dirty"
+    assert dga_multi_check([std_file.clone(), ("app", "app/fwd.luce", fwd_src.clone())], "app.ok", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/fwd.luce", fwd_src)], "app.bad", true)? == "dirty"
 
     // Reverse name order (`A` before `B` alphabetically, while `B` carries the default).
     let rev_src = """
@@ -975,8 +975,8 @@ pub struct B<T = u64> { y: T, a: std.Vec<A> }
 pub fn ok(a: A) -> std.Vec<B<u64>> { a.bs }
 pub fn bad(a: A) -> std.Vec<B<bool>> { a.bs }
 """
-    assert dga_multi_check([std_file.clone(), ("app", "app/rev.blood", rev_src.clone())], "app.ok", true)? == "ok"
-    assert dga_multi_check([std_file.clone(), ("app", "app/rev.blood", rev_src)], "app.bad", true)? == "dirty"
+    assert dga_multi_check([std_file.clone(), ("app", "app/rev.luce", rev_src.clone())], "app.ok", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/rev.luce", rev_src)], "app.bad", true)? == "dirty"
 
     // Partial default + earlier-param substitution across recursive enum and struct.
     let partial_src = """
@@ -986,8 +986,8 @@ pub struct Forest { roots: std.Vec<Tree<u64>> }
 pub fn ok(f: Forest) -> std.Vec<Tree<u64, u64>> { f.roots }
 pub fn bad(f: Forest) -> std.Vec<Tree<u64, bool>> { f.roots }
 """
-    assert dga_multi_check([std_file.clone(), ("app", "app/p.blood", partial_src.clone())], "app.ok", true)? == "ok"
-    assert dga_multi_check([std_file.clone(), ("app", "app/p.blood", partial_src)], "app.bad", true)? == "dirty"
+    assert dga_multi_check([std_file.clone(), ("app", "app/p.luce", partial_src.clone())], "app.ok", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/p.luce", partial_src)], "app.bad", true)? == "dirty"
 
     // Chained sibling default in reverse order + non-cyclic mutual reference with explicit arg.
     let chain_src = """
@@ -1000,9 +1000,9 @@ pub fn ok_chain(a: A) -> B<u64> { a.x }
 pub fn ok_explicit(q: Q) -> P<Q<u64>> { q.p }
 pub fn ok_q_full(q: Q) -> Q<P<Q<u64>>> { q }
 """
-    assert dga_multi_check([std_file.clone(), ("app", "app/c.blood", chain_src.clone())], "app.ok_chain", true)? == "ok"
-    assert dga_multi_check([std_file.clone(), ("app", "app/c.blood", chain_src.clone())], "app.ok_explicit", true)? == "ok"
-    assert dga_multi_check([std_file.clone(), ("app", "app/c.blood", chain_src)], "app.ok_q_full", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/c.luce", chain_src.clone())], "app.ok_chain", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/c.luce", chain_src.clone())], "app.ok_explicit", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/c.luce", chain_src)], "app.ok_q_full", true)? == "ok"
 
     // Peer-referencing default collapses to `Self` (`SlotPath { slots: [] }`) and checks end-to-end.
     let peer_src = """
@@ -1015,7 +1015,7 @@ pub fn entry() -> u64 {
     takes_ab(b.a) + takes_ab(b.same)
 }
 """
-    let peer_st = dga_status([("vec.blood", DGA_STD_CORE), ("rt.blood", DGA_STD_RT)], peer_src, "app.entry")
+    let peer_st = dga_status([("vec.luce", DGA_STD_CORE), ("rt.luce", DGA_STD_RT)], peer_src, "app.entry")
     assert (if peer_st == "ok 9" { "ok" } else { peer_st }) == "ok"
 
     // 2-hop cross-package external default absent from the referencing sibling's own slots.
@@ -1024,8 +1024,8 @@ pub fn entry() -> u64 {
     let ext_b = "namespace app;\npub struct B { xs: std.Vec<A> }\n"
     let ext_ok = "namespace app;\npub fn ok(b: B) -> std.Vec<A<defs.Tag>> { b.xs }\n"
     let ext_bad = "namespace app;\npub fn bad(b: B) -> std.Vec<A<defs.Other>> { b.xs }\n"
-    assert dga_multi_check([std_file.clone(), ("defs", "defs/d.blood", defs_src.clone()), ("app", "app/a.blood", ext_a.clone()), ("app", "app/b.blood", ext_b.clone()), ("app", "app/use.blood", ext_ok)], "app.ok", true)? == "ok"
-    assert dga_multi_check([std_file.clone(), ("defs", "defs/d.blood", defs_src), ("app", "app/a.blood", ext_a), ("app", "app/b.blood", ext_b), ("app", "app/use.blood", ext_bad)], "app.bad", true)? == "dirty"
+    assert dga_multi_check([std_file.clone(), ("defs", "defs/d.luce", defs_src.clone()), ("app", "app/a.luce", ext_a.clone()), ("app", "app/b.luce", ext_b.clone()), ("app", "app/use.luce", ext_ok)], "app.ok", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("defs", "defs/d.luce", defs_src), ("app", "app/a.luce", ext_a), ("app", "app/b.luce", ext_b), ("app", "app/use.luce", ext_bad)], "app.bad", true)? == "dirty"
 
     // Reject cycles (default-argument cycles and 2-hop infinite-size cycle via sibling default).
     let bad_cases: Vec<(str, str)> = [
@@ -1035,7 +1035,7 @@ pub fn entry() -> u64 {
         ("infinite-size-2hop", "namespace app;\npub struct A<T = C> { x: T }\npub struct B { a: A }\npub struct C { b: B }\npub fn entry(b: B) -> u64 { 0u64 }\n"),
     ]
     for (label, src) in bad_cases {
-        let got = dga_multi_check([std_file.clone(), ("app", "app/bad.blood", src.clone())], "app.entry", true)?
+        let got = dga_multi_check([std_file.clone(), ("app", "app/bad.luce", src.clone())], "app.entry", true)?
         assert (if got == "dirty" { "ok" } else { "${label}: ${got}" }) == "ok"
     }
 
@@ -1043,23 +1043,23 @@ pub fn entry() -> u64 {
     // collapse on `A<T = B>` + `B { a: A }`, and acyclic/cyclic sibling defaults.
     let gh = fixture_hash(910)
     let st_a = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [91u8; 16],
-            type_params: [blood.TypeParam { bounds: [blood.TypeBound { target: std.meta.Def { id: 0 }, args: [] }] }],
-            ownership: blood.DeclOwnership.Affine,
+            type_params: [luce.TypeParam { bounds: [luce.TypeBound { target: std.meta.Def { id: 0 }, args: [] }] }],
+            ownership: luce.DeclOwnership.Affine,
             fields: [],
         },
         [],
         911,
     )
-    st_a.group = Option.Some(blood.GroupMember { group_hash: gh, index: 0, count: 2 })
-    st_a.refs = [blood.DefRef.External { slot: 0 }]
-    st_a.slots = [blood.Slot { target: blood.member_hash(gh, 1), iface: true, body: false, calls: false }]
+    st_a.group = Option.Some(luce.GroupMember { group_hash: gh, index: 0, count: 2 })
+    st_a.refs = [luce.DefRef.External { slot: 0 }]
+    st_a.slots = [luce.Slot { target: luce.member_hash(gh, 1), iface: true, body: false, calls: false }]
 
     let tr_u64 = fixture_def(
-        blood.DefKind.Trait {
+        luce.DefKind.Trait {
             origin: [92u8; 16],
-            type_params: [blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            type_params: [luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
             ops: [],
             deriver_fn: Option.None,
             attrs: Option.None,
@@ -1068,16 +1068,16 @@ pub fn entry() -> u64 {
         [std.meta.TyNode.Scalar { kind: std.meta.Scalar.U64 }],
         912,
     )
-    tr_u64.group = Option.Some(blood.GroupMember { group_hash: gh, index: 1, count: 2 })
+    tr_u64.group = Option.Some(luce.GroupMember { group_hash: gh, index: 1, count: 2 })
     let tr_sigs = sig_of_group_at([st_a.clone(), tr_u64], fixture_sigs())?
     assert tr_sigs[0].generics[0].bounds[0].args.len() == 1
-    let filled_u64 = tr_sigs[0].types.nodes[blood.Ordinal.index(tr_sigs[0].generics[0].bounds[0].args[0])]
-    assert filled_u64 is blood.TyNode.Int { signed: false, bits: 64 }
+    let filled_u64 = tr_sigs[0].types.nodes[luce.Ordinal.index(tr_sigs[0].generics[0].bounds[0].args[0])]
+    assert filled_u64 is luce.TyNode.Int { signed: false, bits: 64 }
 
     let tr_self = fixture_def(
-        blood.DefKind.Trait {
+        luce.DefKind.Trait {
             origin: [93u8; 16],
-            type_params: [blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            type_params: [luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
             ops: [],
             deriver_fn: Option.None,
             attrs: Option.None,
@@ -1086,12 +1086,12 @@ pub fn entry() -> u64 {
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         913,
     )
-    tr_self.group = Option.Some(blood.GroupMember { group_hash: gh, index: 1, count: 2 })
-    tr_self.refs = [blood.DefRef.SelfRef]
+    tr_self.group = Option.Some(luce.GroupMember { group_hash: gh, index: 1, count: 2 })
+    tr_self.refs = [luce.DefRef.SelfRef]
     let self_sigs = sig_of_group_at([st_a, tr_self], fixture_sigs())?
     assert self_sigs[0].generics[0].bounds[0].args.len() == 1
-    let filled_self = self_sigs[0].types.nodes[blood.Ordinal.index(self_sigs[0].generics[0].bounds[0].args[0])]
-    assert filled_self is blood.TyNode.Param { index: 0 }
+    let filled_self = self_sigs[0].types.nodes[luce.Ordinal.index(self_sigs[0].generics[0].bounds[0].args[0])]
+    assert filled_self is luce.TyNode.Param { index: 0 }
 
     // Acyclic bound-mediated sibling defaults: `A<T: Mark<B> = u64>` + `B<U = A>`.
     let bound_src = """
@@ -1103,8 +1103,8 @@ impl Mark<B<A<u64>>> for u64 {}
 pub fn ok_a(a: A) -> u64 { a.x }
 pub fn ok_b(b: B) -> A<u64> { b.y }
 """
-    assert dga_multi_check([std_file.clone(), ("app", "app/bnd.blood", bound_src.clone())], "app.ok_a", true)? == "ok"
-    assert dga_multi_check([std_file.clone(), ("app", "app/bnd.blood", bound_src)], "app.ok_b", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/bnd.luce", bound_src.clone())], "app.ok_a", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/bnd.luce", bound_src)], "app.ok_b", true)? == "ok"
 
     // Field default expressions in a recursive group (`Option<A>.None`, `Wrap<A> { ... }`, `Vec.new<A>()`).
     let fdef_src = """
@@ -1120,9 +1120,9 @@ pub fn mk() -> B { B {} }
 pub fn ok_opt(b: B) -> std.Option<A<u64>> { b.opt }
 pub fn ok_xs(b: B) -> std.Vec<A<u64>> { b.xs }
 """
-    assert dga_multi_check([std_file.clone(), ("app", "app/fd.blood", fdef_src.clone())], "app.mk", true)? == "ok"
-    assert dga_multi_check([std_file.clone(), ("app", "app/fd.blood", fdef_src.clone())], "app.ok_opt", true)? == "ok"
-    assert dga_multi_check([std_file.clone(), ("app", "app/fd.blood", fdef_src)], "app.ok_xs", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/fd.luce", fdef_src.clone())], "app.mk", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/fd.luce", fdef_src.clone())], "app.ok_opt", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/fd.luce", fdef_src)], "app.ok_xs", true)? == "ok"
 
     // Field default expressions also expand in end-to-end execution when fields are omitted.
     let fdef_run = """
@@ -1140,7 +1140,7 @@ pub fn entry() -> u64 {
     b.w.v + b.xs.len() + o
 }
 """
-    let fdef_st = dga_status([("vec.blood", DGA_STD_CORE), ("rt.blood", DGA_STD_RT)], fdef_run, "app.entry")
+    let fdef_st = dga_status([("vec.luce", DGA_STD_CORE), ("rt.luce", DGA_STD_RT)], fdef_run, "app.entry")
     assert (if fdef_st == "ok 12" { "ok" } else { fdef_st }) == "ok"
 
     // 3-hop external default chain (`A<T = defs.Wrap>` where `defs.Wrap<X = defs.Tag>`).
@@ -1149,8 +1149,8 @@ pub fn entry() -> u64 {
     let h3_b = "namespace app;\npub struct B { xs: std.Vec<A> }\n"
     let h3_ok = "namespace app;\npub fn ok(b: B) -> std.Vec<A<defs.Wrap<defs.Tag>>> { b.xs }\n"
     let h3_bad = "namespace app;\npub fn bad(b: B) -> std.Vec<A<defs.Wrap<defs.Other>>> { b.xs }\n"
-    assert dga_multi_check([std_file.clone(), ("defs", "defs/d.blood", defs3.clone()), ("app", "app/a.blood", h3_a.clone()), ("app", "app/b.blood", h3_b.clone()), ("app", "app/u.blood", h3_ok)], "app.ok", true)? == "ok"
-    assert dga_multi_check([std_file.clone(), ("defs", "defs/d.blood", defs3), ("app", "app/a.blood", h3_a), ("app", "app/b.blood", h3_b), ("app", "app/u.blood", h3_bad)], "app.bad", true)? == "dirty"
+    assert dga_multi_check([std_file.clone(), ("defs", "defs/d.luce", defs3.clone()), ("app", "app/a.luce", h3_a.clone()), ("app", "app/b.luce", h3_b.clone()), ("app", "app/u.luce", h3_ok)], "app.ok", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("defs", "defs/d.luce", defs3), ("app", "app/a.luce", h3_a), ("app", "app/b.luce", h3_b), ("app", "app/u.luce", h3_bad)], "app.bad", true)? == "dirty"
 
     // `@derive(std.Copy)` is opt-in, so `copy_bad` leaves `C` underived and adds `s: str` while
     // keeping `f: fn(B) -> u64` identical to `copy_ok`: both break the size cycle via `fn`, and
@@ -1165,7 +1165,7 @@ pub struct A<T = C> { x: T }
 pub struct B { a: A }
 pub fn entry(b: B) -> u64 { 0u64 }
 """
-    assert dga_multi_check([std_file.clone(), ("app", "app/cb.blood", copy_bad)], "app.entry", true)? == "dirty"
+    assert dga_multi_check([std_file.clone(), ("app", "app/cb.luce", copy_bad)], "app.entry", true)? == "dirty"
     let copy_ok = """
 namespace app;
 @derive(std.Copy)
@@ -1176,28 +1176,28 @@ pub struct A<T = C> { x: T }
 pub struct B { a: A }
 pub fn entry(b: B) -> u64 { 0u64 }
 """
-    let copy_ok_got = dga_multi_check([std_file.clone(), ("app", "app/co.blood", copy_ok)], "app.entry", true)?
+    let copy_ok_got = dga_multi_check([std_file.clone(), ("app", "app/co.luce", copy_ok)], "app.entry", true)?
     assert (if copy_ok_got == "ok" { "ok" } else { "copy_ok: ${copy_ok_got}" }) == "ok"
 
     // Direct `sig_of_group_at`: `struct A<T: Tr = u64>` + `trait Tr<X = A>` is acyclic now
     // (defaults resolve before bounds), so `A` gets bound `Tr<A<u64>>` and `Tr` gets default `A<u64>`.
     let mut_a = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [94u8; 16],
-            type_params: [blood.TypeParam { bounds: [blood.TypeBound { target: std.meta.Def { id: 0 }, args: [] }], default: Option.Some(std.meta.Ty { id: 0 }) }],
-            ownership: blood.DeclOwnership.Affine,
+            type_params: [luce.TypeParam { bounds: [luce.TypeBound { target: std.meta.Def { id: 0 }, args: [] }], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            ownership: luce.DeclOwnership.Affine,
             fields: [],
         },
         [std.meta.TyNode.Scalar { kind: std.meta.Scalar.U64 }],
         914,
     )
-    mut_a.group = Option.Some(blood.GroupMember { group_hash: gh, index: 0, count: 2 })
-    mut_a.refs = [blood.DefRef.External { slot: 0 }]
-    mut_a.slots = [blood.Slot { target: blood.member_hash(gh, 1), iface: true, body: false, calls: false }]
+    mut_a.group = Option.Some(luce.GroupMember { group_hash: gh, index: 0, count: 2 })
+    mut_a.refs = [luce.DefRef.External { slot: 0 }]
+    mut_a.slots = [luce.Slot { target: luce.member_hash(gh, 1), iface: true, body: false, calls: false }]
     let mut_tr = fixture_def(
-        blood.DefKind.Trait {
+        luce.DefKind.Trait {
             origin: [95u8; 16],
-            type_params: [blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            type_params: [luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
             ops: [],
             deriver_fn: Option.None,
             attrs: Option.None,
@@ -1206,20 +1206,20 @@ pub fn entry(b: B) -> u64 { 0u64 }
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         915,
     )
-    mut_tr.group = Option.Some(blood.GroupMember { group_hash: gh, index: 1, count: 2 })
-    mut_tr.refs = [blood.DefRef.Member { index: 0 }]
-    mut_tr.slots = [blood.Slot { target: blood.member_hash(gh, 0), iface: true, body: false, calls: false }]
+    mut_tr.group = Option.Some(luce.GroupMember { group_hash: gh, index: 1, count: 2 })
+    mut_tr.refs = [luce.DefRef.Member { index: 0 }]
+    mut_tr.slots = [luce.Slot { target: luce.member_hash(gh, 0), iface: true, body: false, calls: false }]
     let mut_sigs = sig_of_group_at([mut_a, mut_tr], fixture_sigs())?
     assert mut_sigs[0].generics[0].bounds[0].args.len() == 1
     let Option.Some(tr_dty) = mut_sigs[1].generics[0].default else { assert false; return }
-    let blood.TyNode.Named { args: tr_dargs, .. } = mut_sigs[1].types.nodes[blood.Ordinal.index(tr_dty)] else { assert false; return }
-    assert tr_dargs.len() == 1 && mut_sigs[1].types.nodes[blood.Ordinal.index(tr_dargs[0])] is blood.TyNode.Int { signed: false, bits: 64 }
+    let luce.TyNode.Named { args: tr_dargs, .. } = mut_sigs[1].types.nodes[luce.Ordinal.index(tr_dty)] else { assert false; return }
+    assert tr_dargs.len() == 1 && mut_sigs[1].types.nodes[luce.Ordinal.index(tr_dargs[0])] is luce.TyNode.Int { signed: false, bits: 64 }
 
     // Direct `sig_of_group_at`: `trait Eq<Rhs: Eq = Self>` is not treated as a self-cycle.
     let eq_tr = fixture_def(
-        blood.DefKind.Trait {
+        luce.DefKind.Trait {
             origin: [98u8; 16],
-            type_params: [blood.TypeParam { bounds: [blood.TypeBound { target: std.meta.Def { id: 0 }, args: [] }], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            type_params: [luce.TypeParam { bounds: [luce.TypeBound { target: std.meta.Def { id: 0 }, args: [] }], default: Option.Some(std.meta.Ty { id: 0 }) }],
             ops: [],
             deriver_fn: Option.None,
             attrs: Option.None,
@@ -1228,66 +1228,66 @@ pub fn entry(b: B) -> u64 { 0u64 }
         [std.meta.TyNode.Named { def: std.meta.Def { id: 1 }, args: [] }],
         918,
     )
-    eq_tr.group = Option.Some(blood.GroupMember { group_hash: gh, index: 0, count: 2 })
-    eq_tr.refs = [blood.DefRef.External { slot: 0 }, blood.DefRef.SelfRef]
-    eq_tr.slots = [blood.Slot { target: blood.member_hash(gh, 0), iface: true, body: false, calls: false }]
+    eq_tr.group = Option.Some(luce.GroupMember { group_hash: gh, index: 0, count: 2 })
+    eq_tr.refs = [luce.DefRef.External { slot: 0 }, luce.DefRef.SelfRef]
+    eq_tr.slots = [luce.Slot { target: luce.member_hash(gh, 0), iface: true, body: false, calls: false }]
     let eq_peer = fixture_struct(107)
-    eq_peer.group = Option.Some(blood.GroupMember { group_hash: gh, index: 1, count: 2 })
+    eq_peer.group = Option.Some(luce.GroupMember { group_hash: gh, index: 1, count: 2 })
     let eq_sigs = sig_of_group_at([eq_tr, eq_peer], fixture_sigs())?
     assert eq_sigs.len() == 2
     assert eq_sigs[0].generics[0].bounds[0].target.slots.len() == 1 && eq_sigs[0].generics[0].bounds[0].target.slots[0].to_u64() == 0
     assert eq_sigs[0].generics[0].bounds[0].args.len() == 0
     let Option.Some(eq_def) = eq_sigs[0].generics[0].default else { assert false; return }
-    assert eq_sigs[0].types.nodes[blood.Ordinal.index(eq_def)] == blood.TyNode.Named { slot: blood.SlotPath { slots: [] }, args: [] }
+    assert eq_sigs[0].types.nodes[luce.Ordinal.index(eq_def)] == luce.TyNode.Named { slot: luce.SlotPath { slots: [] }, args: [] }
 
     // Resolve vs grouped parity for trait self-bounds: a source trait cannot bound its own
     // parameter via itself, while `Rhs = Self` compiles; the grouped fixture above leaves the
     // self-bound default argument unfilled (`args == []`), matching the standalone empty Self path.
     let self_bound_src = "namespace app;\npub trait Eq<Rhs: Eq = Self> { fn eq(a: Self, b: Rhs) -> bool; }\npub fn entry() -> bool { true }\n"
-    let self_bound_got = dga_multi_check([std_file.clone(), ("app", "app/sb.blood", self_bound_src)], "app.entry", true)?
+    let self_bound_got = dga_multi_check([std_file.clone(), ("app", "app/sb.luce", self_bound_src)], "app.entry", true)?
     assert self_bound_got.starts_with("import rejected type_argument")
     let self_default_src = "namespace app;\npub trait Eq<Rhs = Self> { fn eq(a: Self, b: Rhs) -> bool; }\n"
-    assert dga_multi_check([std_file.clone(), ("app", "app/sd.blood", self_default_src)], "app.Eq", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/sd.luce", self_default_src)], "app.Eq", true)? == "ok"
     // Generic trait methods are rejected at resolve/import as unsupported (`Feature.TraitCall` /
     // `Code.NotBuiltYet`) before `<T: Eq>` is resolved, not as a trait self-bound rejection.
     let op_generic_src = "namespace app;\npub trait Eq<Rhs = Self> { fn helper<T: Eq>(x: T); }\npub fn entry() -> bool { true }\n"
-    let op_generic_got = dga_multi_check([std_file.clone(), ("app", "app/og.blood", op_generic_src)], "app.entry", true)?
+    let op_generic_got = dga_multi_check([std_file.clone(), ("app", "app/og.luce", op_generic_src)], "app.entry", true)?
     assert op_generic_got.contains("not_built_yet") && op_generic_got.contains("trait_call")
     // Recursive group source: the trait default `Self` resolves alongside a sibling bound; root
     // both members so the mutual `Eq` / `Peer` group is actually checked.
     let grouped_src = "namespace app;\npub trait Eq<Rhs = Self> { fn eq(a: Self, b: Rhs) -> bool; fn peer() -> Peer<u64>; }\npub struct Peer<T: Eq + std.Discard> { x: T }\nimpl Eq for u64 { fn eq(a: Self, b: u64) -> bool { a == b } fn peer() -> Peer<u64> { Peer<u64> { x: 0u64 } } }\n"
-    assert dga_multi_check([std_file.clone(), ("app", "app/gr.blood", grouped_src.clone())], "app.Eq", true)? == "ok"
-    assert dga_multi_check([std_file.clone(), ("app", "app/gr.blood", grouped_src)], "app.Peer", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/gr.luce", grouped_src.clone())], "app.Eq", true)? == "ok"
+    assert dga_multi_check([std_file.clone(), ("app", "app/gr.luce", grouped_src)], "app.Peer", true)? == "ok"
 
     // Direct `sig_of_group_at`: mutual default cycle (`A<T = B>` + `B<U = A>`) rejects with `Code.TypeArgument`.
     let mc_a = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [99u8; 16],
-            type_params: [blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
-            ownership: blood.DeclOwnership.Affine,
+            type_params: [luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            ownership: luce.DeclOwnership.Affine,
             fields: [],
         },
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         920,
     )
-    mc_a.group = Option.Some(blood.GroupMember { group_hash: gh, index: 0, count: 2 })
-    mc_a.refs = [blood.DefRef.Member { index: 1 }]
-    mc_a.slots = [blood.Slot { target: blood.member_hash(gh, 1), iface: true, body: false, calls: false }]
+    mc_a.group = Option.Some(luce.GroupMember { group_hash: gh, index: 0, count: 2 })
+    mc_a.refs = [luce.DefRef.Member { index: 1 }]
+    mc_a.slots = [luce.Slot { target: luce.member_hash(gh, 1), iface: true, body: false, calls: false }]
     let mc_b = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [100u8; 16],
-            type_params: [blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
-            ownership: blood.DeclOwnership.Affine,
+            type_params: [luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            ownership: luce.DeclOwnership.Affine,
             fields: [],
         },
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         921,
     )
-    mc_b.group = Option.Some(blood.GroupMember { group_hash: gh, index: 1, count: 2 })
-    mc_b.refs = [blood.DefRef.Member { index: 0 }]
-    mc_b.slots = [blood.Slot { target: blood.member_hash(gh, 0), iface: true, body: false, calls: false }]
+    mc_b.group = Option.Some(luce.GroupMember { group_hash: gh, index: 1, count: 2 })
+    mc_b.refs = [luce.DefRef.Member { index: 0 }]
+    mc_b.slots = [luce.Slot { target: luce.member_hash(gh, 0), iface: true, body: false, calls: false }]
     let mc_rej = try { let _ = sig_of_group_at([mc_a, mc_b], fixture_sigs())?; false } catch {
-        GroupRefused { why: GroupWhy.Rejected { diags }, .. } => diags.len() == 1 && diags[0].code is blood.Code.TypeArgument
+        GroupRefused { why: GroupWhy.Rejected { diags }, .. } => diags.len() == 1 && diags[0].code is luce.Code.TypeArgument
         GroupRefused { why: GroupWhy.Unsupported { .. }, .. } => false
     }
     assert mc_rej
@@ -1295,70 +1295,70 @@ pub fn entry(b: B) -> u64 { 0u64 }
     // Direct `sig_of_group_at`: synthetic forward `Param(1)` in sibling default is attributed to
     // the declaring sibling (`member: Some(1)`) as `Code.TypeArgument`, not `Unsupported` on `0`.
     let fp_b = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [101u8; 16],
-            type_params: [blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
-            ownership: blood.DeclOwnership.Affine,
+            type_params: [luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            ownership: luce.DeclOwnership.Affine,
             fields: [],
         },
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         922,
     )
-    fp_b.group = Option.Some(blood.GroupMember { group_hash: gh, index: 0, count: 2 })
-    fp_b.refs = [blood.DefRef.Member { index: 1 }]
-    fp_b.slots = [blood.Slot { target: blood.member_hash(gh, 1), iface: true, body: false, calls: false }]
+    fp_b.group = Option.Some(luce.GroupMember { group_hash: gh, index: 0, count: 2 })
+    fp_b.refs = [luce.DefRef.Member { index: 1 }]
+    fp_b.slots = [luce.Slot { target: luce.member_hash(gh, 1), iface: true, body: false, calls: false }]
     let fp_a = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [102u8; 16],
             type_params: [
-                blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) },
-                blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 1 }) },
+                luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) },
+                luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 1 }) },
             ],
-            ownership: blood.DeclOwnership.Affine,
+            ownership: luce.DeclOwnership.Affine,
             fields: [],
         },
         [std.meta.TyNode.Param { index: 1 }, std.meta.TyNode.Scalar { kind: std.meta.Scalar.U64 }],
         923,
     )
-    fp_a.group = Option.Some(blood.GroupMember { group_hash: gh, index: 1, count: 2 })
+    fp_a.group = Option.Some(luce.GroupMember { group_hash: gh, index: 1, count: 2 })
     let fp_rej = try { let _ = sig_of_group_at([fp_b, fp_a], fixture_sigs())?; false } catch {
-        GroupRefused { member, why: GroupWhy.Rejected { diags } } => member is Option.Some(1) && diags.len() == 1 && diags[0].code is blood.Code.TypeArgument
+        GroupRefused { member, why: GroupWhy.Rejected { diags } } => member is Option.Some(1) && diags.len() == 1 && diags[0].code is luce.Code.TypeArgument
         GroupRefused { why: GroupWhy.Unsupported { .. }, .. } => false
     }
     assert fp_rej
 
     // Direct `sig_of_group_at`: `DefKind.Refined` expands sibling default in its base type.
     let rf_a = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [103u8; 16],
-            type_params: [blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
-            ownership: blood.DeclOwnership.Affine,
+            type_params: [luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            ownership: luce.DeclOwnership.Affine,
             fields: [],
         },
         [std.meta.TyNode.Scalar { kind: std.meta.Scalar.U64 }],
         924,
     )
-    rf_a.group = Option.Some(blood.GroupMember { group_hash: gh, index: 0, count: 2 })
+    rf_a.group = Option.Some(luce.GroupMember { group_hash: gh, index: 0, count: 2 })
     let rf_r = fixture_def(
-        blood.DefKind.Refined { origin: [104u8; 16], base: std.meta.Ty { id: 0 }, rule: std.meta.Expr { id: 0 } },
+        luce.DefKind.Refined { origin: [104u8; 16], base: std.meta.Ty { id: 0 }, rule: std.meta.Expr { id: 0 } },
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         925,
     )
     rf_r.exprs = [std.meta.ExprNode.Bool { value: true }]
-    rf_r.group = Option.Some(blood.GroupMember { group_hash: gh, index: 1, count: 2 })
-    rf_r.refs = [blood.DefRef.Member { index: 0 }]
-    rf_r.slots = [blood.Slot { target: blood.member_hash(gh, 0), iface: true, body: false, calls: false }]
+    rf_r.group = Option.Some(luce.GroupMember { group_hash: gh, index: 1, count: 2 })
+    rf_r.refs = [luce.DefRef.Member { index: 0 }]
+    rf_r.slots = [luce.Slot { target: luce.member_hash(gh, 0), iface: true, body: false, calls: false }]
     let rf_sigs = sig_of_group_at([rf_a, rf_r], fixture_sigs())?
-    let blood.SigNode.Refined { base: rf_base, .. } = rf_sigs[1].node else { assert false; return }
-    let blood.TyNode.Named { args: rf_args, .. } = rf_sigs[1].types.nodes[blood.Ordinal.index(rf_base)] else { assert false; return }
-    assert rf_args.len() == 1 && rf_sigs[1].types.nodes[blood.Ordinal.index(rf_args[0])] is blood.TyNode.Int { signed: false, bits: 64 }
+    let luce.SigNode.Refined { base: rf_base, .. } = rf_sigs[1].node else { assert false; return }
+    let luce.TyNode.Named { args: rf_args, .. } = rf_sigs[1].types.nodes[luce.Ordinal.index(rf_base)] else { assert false; return }
+    assert rf_args.len() == 1 && rf_sigs[1].types.nodes[luce.Ordinal.index(rf_args[0])] is luce.TyNode.Int { signed: false, bits: 64 }
 
     // Direct `sig_of_group_at`: `Trait` does not collapse `S<Tr>` to `S<Self>` (fails as non-type
     // trait argument, never misreporting a trait default referencing `Self`).
     let nc_tr = fixture_def(
-        blood.DefKind.Trait {
+        luce.DefKind.Trait {
             origin: [105u8; 16],
-            type_params: [blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            type_params: [luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
             ops: [],
             deriver_fn: Option.None,
             attrs: Option.None,
@@ -1367,94 +1367,94 @@ pub fn entry(b: B) -> u64 { 0u64 }
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         926,
     )
-    nc_tr.group = Option.Some(blood.GroupMember { group_hash: gh, index: 0, count: 2 })
-    nc_tr.refs = [blood.DefRef.Member { index: 1 }]
-    nc_tr.slots = [blood.Slot { target: blood.member_hash(gh, 1), iface: true, body: false, calls: false }]
+    nc_tr.group = Option.Some(luce.GroupMember { group_hash: gh, index: 0, count: 2 })
+    nc_tr.refs = [luce.DefRef.Member { index: 1 }]
+    nc_tr.slots = [luce.Slot { target: luce.member_hash(gh, 1), iface: true, body: false, calls: false }]
     let nc_s = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [106u8; 16],
-            type_params: [blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
-            ownership: blood.DeclOwnership.Affine,
+            type_params: [luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            ownership: luce.DeclOwnership.Affine,
             fields: [],
         },
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         927,
     )
-    nc_s.group = Option.Some(blood.GroupMember { group_hash: gh, index: 1, count: 2 })
-    nc_s.refs = [blood.DefRef.Member { index: 0 }]
-    nc_s.slots = [blood.Slot { target: blood.member_hash(gh, 0), iface: true, body: false, calls: false }]
+    nc_s.group = Option.Some(luce.GroupMember { group_hash: gh, index: 1, count: 2 })
+    nc_s.refs = [luce.DefRef.Member { index: 0 }]
+    nc_s.slots = [luce.Slot { target: luce.member_hash(gh, 0), iface: true, body: false, calls: false }]
     let nc_rej = try { let _ = sig_of_group_at([nc_tr, nc_s], fixture_sigs())?; false } catch {
-        GroupRefused { why: GroupWhy.Rejected { diags }, .. } => diags.len() == 1 && diags[0].code is blood.Code.UnsupportedType
+        GroupRefused { why: GroupWhy.Rejected { diags }, .. } => diags.len() == 1 && diags[0].code is luce.Code.UnsupportedType
         GroupRefused { why: GroupWhy.Unsupported { .. }, .. } => false
     }
     assert nc_rej
 
     // Direct `sig_of_group_at`: `A<T = B>` + `B { a: A }` collapses `B`'s defaulted arg to `slots: []`.
     let pa = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [96u8; 16],
-            type_params: [blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
-            ownership: blood.DeclOwnership.Affine,
+            type_params: [luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            ownership: luce.DeclOwnership.Affine,
             fields: [],
         },
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         916,
     )
-    pa.group = Option.Some(blood.GroupMember { group_hash: gh, index: 0, count: 2 })
-    pa.refs = [blood.DefRef.Member { index: 1 }]
-    pa.slots = [blood.Slot { target: blood.member_hash(gh, 1), iface: true, body: false, calls: false }]
+    pa.group = Option.Some(luce.GroupMember { group_hash: gh, index: 0, count: 2 })
+    pa.refs = [luce.DefRef.Member { index: 1 }]
+    pa.slots = [luce.Slot { target: luce.member_hash(gh, 1), iface: true, body: false, calls: false }]
     let pb = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [97u8; 16],
             type_params: [],
-            ownership: blood.DeclOwnership.Affine,
-            fields: [blood.DefField { name: "a", ty: std.meta.Ty { id: 0 }, born: Option.None, attrs: [], private: false, default: Option.None }],
+            ownership: luce.DeclOwnership.Affine,
+            fields: [luce.DefField { name: "a", ty: std.meta.Ty { id: 0 }, born: Option.None, attrs: [], private: false, default: Option.None }],
         },
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         917,
     )
-    pb.group = Option.Some(blood.GroupMember { group_hash: gh, index: 1, count: 2 })
-    pb.refs = [blood.DefRef.Member { index: 0 }]
-    pb.slots = [blood.Slot { target: blood.member_hash(gh, 0), iface: true, body: false, calls: false }]
+    pb.group = Option.Some(luce.GroupMember { group_hash: gh, index: 1, count: 2 })
+    pb.refs = [luce.DefRef.Member { index: 0 }]
+    pb.slots = [luce.Slot { target: luce.member_hash(gh, 0), iface: true, body: false, calls: false }]
     let p_sigs = sig_of_group_at([pa, pb], fixture_sigs())?
-    let blood.SigNode.Struct { fields, .. } = p_sigs[1].node else { assert false; return }
-    let blood.TyNode.Named { args, .. } = p_sigs[1].types.nodes[blood.Ordinal.index(fields[0].ty)] else { assert false; return }
+    let luce.SigNode.Struct { fields, .. } = p_sigs[1].node else { assert false; return }
+    let luce.TyNode.Named { args, .. } = p_sigs[1].types.nodes[luce.Ordinal.index(fields[0].ty)] else { assert false; return }
     assert args.len() == 1
-    let blood.TyNode.Named { slot, args: inner_args } = p_sigs[1].types.nodes[blood.Ordinal.index(args[0])] else { assert false; return }
+    let luce.TyNode.Named { slot, args: inner_args } = p_sigs[1].types.nodes[luce.Ordinal.index(args[0])] else { assert false; return }
     assert !slot.forwarded && slot.slots.len() == 0 && inner_args.len() == 0
 }
 
 test "default generic args: group pre-pass attributes ill-shaped sibling defaults (b1495)" {
     let gh = fixture_hash(940)
     let caller = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [120u8; 16],
-            type_params: [blood.TypeParam { bounds: [], default: Option.None }],
-            ownership: blood.DeclOwnership.Affine,
-            fields: [blood.DefField { name: "b", ty: std.meta.Ty { id: 0 }, born: Option.None, attrs: [], private: false, default: Option.None }],
+            type_params: [luce.TypeParam { bounds: [], default: Option.None }],
+            ownership: luce.DeclOwnership.Affine,
+            fields: [luce.DefField { name: "b", ty: std.meta.Ty { id: 0 }, born: Option.None, attrs: [], private: false, default: Option.None }],
         },
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         940,
     )
-    caller.group = Option.Some(blood.GroupMember { group_hash: gh, index: 0, count: 2 })
-    caller.refs = [blood.DefRef.Member { index: 1 }]
-    caller.slots = [blood.Slot { target: blood.member_hash(gh, 1), iface: true, body: false, calls: false }]
+    caller.group = Option.Some(luce.GroupMember { group_hash: gh, index: 0, count: 2 })
+    caller.refs = [luce.DefRef.Member { index: 1 }]
+    caller.slots = [luce.Slot { target: luce.member_hash(gh, 1), iface: true, body: false, calls: false }]
     let arity_bad = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [121u8; 16],
-            type_params: [blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
-            ownership: blood.DeclOwnership.Affine,
+            type_params: [luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            ownership: luce.DeclOwnership.Affine,
             fields: [],
         },
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         941,
     )
-    arity_bad.group = Option.Some(blood.GroupMember { group_hash: gh, index: 1, count: 2 })
-    arity_bad.refs = [blood.DefRef.Member { index: 0 }]
-    arity_bad.slots = [blood.Slot { target: blood.member_hash(gh, 0), iface: true, body: false, calls: false }]
+    arity_bad.group = Option.Some(luce.GroupMember { group_hash: gh, index: 1, count: 2 })
+    arity_bad.refs = [luce.DefRef.Member { index: 0 }]
+    arity_bad.slots = [luce.Slot { target: luce.member_hash(gh, 0), iface: true, body: false, calls: false }]
     let arity_blamed = try { let _ = sig_of_group_at([caller, arity_bad], fixture_sigs())?; false } catch {
-        GroupRefused { member, why: GroupWhy.Rejected { diags } } => member is Option.Some(1) && diags.len() == 1 && diags[0].code is blood.Code.TypeArgument && diags[0].args.len() == 2 && match (diags[0].args[0].clone(), diags[0].args[1].clone()) {
-            (blood.DiagArg.Num { n: want }, blood.DiagArg.Num { n: got }) => want == 1 && got == 0
+        GroupRefused { member, why: GroupWhy.Rejected { diags } } => member is Option.Some(1) && diags.len() == 1 && diags[0].code is luce.Code.TypeArgument && diags[0].args.len() == 2 && match (diags[0].args[0].clone(), diags[0].args[1].clone()) {
+            (luce.DiagArg.Num { n: want }, luce.DiagArg.Num { n: got }) => want == 1 && got == 0
             _ => false
         }
         GroupRefused { why: GroupWhy.Unsupported { .. }, .. } => false
@@ -1463,32 +1463,32 @@ test "default generic args: group pre-pass attributes ill-shaped sibling default
 
     let gh2 = fixture_hash(941)
     let simd_caller = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [122u8; 16],
             type_params: [],
-            ownership: blood.DeclOwnership.Affine,
-            fields: [blood.DefField { name: "b", ty: std.meta.Ty { id: 0 }, born: Option.None, attrs: [], private: false, default: Option.None }],
+            ownership: luce.DeclOwnership.Affine,
+            fields: [luce.DefField { name: "b", ty: std.meta.Ty { id: 0 }, born: Option.None, attrs: [], private: false, default: Option.None }],
         },
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         942,
     )
-    simd_caller.group = Option.Some(blood.GroupMember { group_hash: gh2, index: 0, count: 2 })
-    simd_caller.refs = [blood.DefRef.Member { index: 1 }]
-    simd_caller.slots = [blood.Slot { target: blood.member_hash(gh2, 1), iface: true, body: false, calls: false }]
+    simd_caller.group = Option.Some(luce.GroupMember { group_hash: gh2, index: 0, count: 2 })
+    simd_caller.refs = [luce.DefRef.Member { index: 1 }]
+    simd_caller.slots = [luce.Slot { target: luce.member_hash(gh2, 1), iface: true, body: false, calls: false }]
     let simd_bad = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [123u8; 16],
-            type_params: [blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
-            ownership: blood.DeclOwnership.Affine,
+            type_params: [luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            ownership: luce.DeclOwnership.Affine,
             fields: [],
         },
         [std.meta.TyNode.Simd { lane: std.meta.Scalar.U8, width: 0u32 }],
         943,
     )
-    simd_bad.group = Option.Some(blood.GroupMember { group_hash: gh2, index: 1, count: 2 })
+    simd_bad.group = Option.Some(luce.GroupMember { group_hash: gh2, index: 1, count: 2 })
     let simd_blamed = try { let _ = sig_of_group_at([simd_caller, simd_bad], fixture_sigs())?; false } catch {
-        GroupRefused { member, why: GroupWhy.Rejected { diags } } => member is Option.Some(1) && diags.len() == 1 && diags[0].code is blood.Code.UnsupportedType && diags[0].args.len() == 1 && match diags[0].args[0].clone() {
-            blood.DiagArg.Word { text } => text.contains("simd") && text.contains("0")
+        GroupRefused { member, why: GroupWhy.Rejected { diags } } => member is Option.Some(1) && diags.len() == 1 && diags[0].code is luce.Code.UnsupportedType && diags[0].args.len() == 1 && match diags[0].args[0].clone() {
+            luce.DiagArg.Word { text } => text.contains("simd") && text.contains("0")
             _ => false
         }
         GroupRefused { why: GroupWhy.Unsupported { .. }, .. } => false
@@ -1498,40 +1498,40 @@ test "default generic args: group pre-pass attributes ill-shaped sibling default
     let gh3 = fixture_hash(942)
     let ext_hash = fixture_hash(945)
     let nt_caller = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [124u8; 16],
             type_params: [],
-            ownership: blood.DeclOwnership.Affine,
-            fields: [blood.DefField { name: "b", ty: std.meta.Ty { id: 0 }, born: Option.None, attrs: [], private: false, default: Option.None }],
+            ownership: luce.DeclOwnership.Affine,
+            fields: [luce.DefField { name: "b", ty: std.meta.Ty { id: 0 }, born: Option.None, attrs: [], private: false, default: Option.None }],
         },
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         944,
     )
-    nt_caller.group = Option.Some(blood.GroupMember { group_hash: gh3, index: 0, count: 2 })
-    nt_caller.refs = [blood.DefRef.Member { index: 1 }]
-    nt_caller.slots = [blood.Slot { target: blood.member_hash(gh3, 1), iface: true, body: false, calls: false }]
+    nt_caller.group = Option.Some(luce.GroupMember { group_hash: gh3, index: 0, count: 2 })
+    nt_caller.refs = [luce.DefRef.Member { index: 1 }]
+    nt_caller.slots = [luce.Slot { target: luce.member_hash(gh3, 1), iface: true, body: false, calls: false }]
     let nt_bad = fixture_def(
-        blood.DefKind.Struct {
+        luce.DefKind.Struct {
             origin: [125u8; 16],
-            type_params: [blood.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
-            ownership: blood.DeclOwnership.Affine,
+            type_params: [luce.TypeParam { bounds: [], default: Option.Some(std.meta.Ty { id: 0 }) }],
+            ownership: luce.DeclOwnership.Affine,
             fields: [],
         },
         [std.meta.TyNode.Named { def: std.meta.Def { id: 0 }, args: [] }],
         945,
     )
-    nt_bad.group = Option.Some(blood.GroupMember { group_hash: gh3, index: 1, count: 2 })
-    nt_bad.refs = [blood.DefRef.External { slot: 0 }]
-    nt_bad.slots = [blood.Slot { target: ext_hash, iface: true, body: false, calls: false }]
-    let ext_env = blood.Sigs {
+    nt_bad.group = Option.Some(luce.GroupMember { group_hash: gh3, index: 1, count: 2 })
+    nt_bad.refs = [luce.DefRef.External { slot: 0 }]
+    nt_bad.slots = [luce.Slot { target: ext_hash, iface: true, body: false, calls: false }]
+    let ext_env = luce.Sigs {
         slot: [0u32],
         defs: [ext_hash],
-        sigs: [blood.Sig { hash: ext_hash, generics: [], types: blood.Types { nodes: [] }, node: blood.SigNode.Test { params: [] } }],
+        sigs: [luce.Sig { hash: ext_hash, generics: [], types: luce.Types { nodes: [] }, node: luce.SigNode.Test { params: [] } }],
         edges: [[]],
     }
     let nt_blamed = try { let _ = sig_of_group_at([nt_caller, nt_bad], ext_env)?; false } catch {
-        GroupRefused { member, why: GroupWhy.Rejected { diags } } => member is Option.Some(1) && diags.len() == 1 && diags[0].code is blood.Code.UnsupportedType && diags[0].args.len() == 1 && match diags[0].args[0].clone() {
-            blood.DiagArg.Def { slot } => !slot.forwarded && slot.slots.len() == 1
+        GroupRefused { member, why: GroupWhy.Rejected { diags } } => member is Option.Some(1) && diags.len() == 1 && diags[0].code is luce.Code.UnsupportedType && diags[0].args.len() == 1 && match diags[0].args[0].clone() {
+            luce.DiagArg.Def { slot } => !slot.forwarded && slot.slots.len() == 1
             _ => false
         }
         GroupRefused { why: GroupWhy.Unsupported { .. }, .. } => false

@@ -1,7 +1,7 @@
 /// End-to-end tests for capturing `@inline` blocks inside lifted closures and plain `fn` literals,
 /// nested explicit-move propagation across `rerun` boundaries, ownership rejection of implicit
 /// moves, and outer `Callee.Local` captures.
-namespace blood.check
+namespace luce.check
 
 priv const NESTED_INLINE_STD: str = """
 namespace std
@@ -13,7 +13,7 @@ pub fn std.buf_push<T>(mut b: buf<T>, move x: T) = @intrinsic("buf_push")
 """
 
 priv fn nested_inline_status(source: str) -> str {
-    wfp_status([("traits.blood", NESTED_INLINE_STD), ("rt.blood", COERCE_EQ_E2E_RT)], source, "app.entry")
+    wfp_status([("traits.luce", NESTED_INLINE_STD), ("rt.luce", COERCE_EQ_E2E_RT)], source, "app.entry")
 }
 
 test "lifted closure and sort_by comparator with capturing @inline read and mutate inner and outer locals" {
@@ -160,9 +160,9 @@ pub fn entry() -> u64 {
     // read_window = (3 + 3) + (3 + 3) = 12; s = 2.
     assert nested_inline_status(borrow_ctrl) == "ok 122"
 
-    let unsup = "unsupported ${blood.feature_name(.Closure)}"
-    let loop_mv = "rejected ${blood.code_name(.LoopMoveCapture)}"
-    let moved_param = "rejected ${blood.code_name(.MovedReadParam)}"
+    let unsup = "unsupported ${luce.feature_name(.Closure)}"
+    let loop_mv = "rejected ${luce.code_name(.LoopMoveCapture)}"
+    let moved_param = "rejected ${luce.code_name(.MovedReadParam)}"
 
     // Explicit move and direct Move-convention Op.Call inside rerun:false -> rerun:false -> lifted.
     assert nested_inline_status("${hdr}pub fn entry() -> u64 { let c = Cursor { at: 1 }; run() { once() { once() { eat(move c) } } } }").starts_with(unsup)
@@ -172,15 +172,15 @@ pub fn entry() -> u64 {
     // heap-owning or linear outer values.
     assert nested_inline_status("${hdr}pub fn entry() -> u64 { let c = Cursor { at: 1 }; run() { once() { once() { let b = Boxed { c }; b.c.at } } } }").starts_with(moved_param)
     assert nested_inline_status("${hdr}pub fn entry() -> u64 { let c = Cursor { at: 1 }; run() { once() { once() { let b = Boxed { c: Cursor { at: 0 } }; b.c = c; b.c.at } } } }").starts_with(moved_param)
-    assert nested_inline_status("${hdr}pub fn entry() -> u64 { let a = std.buf_new<u64>(); let c = std.buf_new<u64>(); run() { once() { a = c; 0 } } }").starts_with("unsupported ${blood.feature_name(.Ownership)}")
+    assert nested_inline_status("${hdr}pub fn entry() -> u64 { let a = std.buf_new<u64>(); let c = std.buf_new<u64>(); run() { once() { a = c; 0 } } }").starts_with("unsupported ${luce.feature_name(.Ownership)}")
     assert nested_inline_status("${hdr}pub fn entry() -> u64 { let c = Cursor { at: 1 }; run() { once() { once() { let b = std.buf_new<Cursor>(); std.buf_push<Cursor>(mut b, c); 0 } } } }").starts_with(moved_param)
     assert nested_inline_status("${hdr}pub fn entry() -> u64 { let b = std.buf_new<u64>(); run() { once() { let h = HeapBox { b }; let _ = h; 0 } } }").starts_with(moved_param)
     assert nested_inline_status("${hdr}pub fn entry() -> u64 { let b = std.buf_new<u64>(); run() { once() { let y = b; let h = HeapBox { b: y }; let _ = h; 0 } } }").starts_with(moved_param)
     assert nested_inline_status("${hdr}pub fn entry() -> u64 { let b = std.buf_new<u64>(); let r = run_b() { once_b() { b } }; let _ = r; 0 }").starts_with(moved_param)
     assert nested_inline_status("${hdr}pub fn entry() -> u64 { let flag = true; let b1 = std.buf_new<u64>(); let b2 = std.buf_new<u64>(); run() { once() { eat_buf(if flag { b1 } else { b2 }) } } }").starts_with(moved_param)
-    assert nested_inline_status("${hdr}pub fn entry() -> u64 { let t = Ticket { id: 1 }; let r = run_t() { once_t() { t } }; let Ticket { id } = r; id }").starts_with("rejected ${blood.code_name(.LinearNotConsumed)}")
-    assert nested_inline_status("${hdr}pub fn entry() -> u64 { let e = HeapBox { b: std.buf_new<u64>() }; let s: u64 = 0; twice() { _ => s += try { once() { fail e } } catch { HeapBox { b } => eat_buf(move b) } }; s }").starts_with("rejected ${blood.code_name(.UseAfterMove)}")
-    assert nested_inline_status("${hdr}pub fn entry() -> u64 { let b = std.buf_new<u64>(); let s: u64 = 0; for _ in 0..2 { s += once() { let x = b; eat_buf(move x) } }; s }").starts_with("rejected ${blood.code_name(.ViewEscapes)}")
+    assert nested_inline_status("${hdr}pub fn entry() -> u64 { let t = Ticket { id: 1 }; let r = run_t() { once_t() { t } }; let Ticket { id } = r; id }").starts_with("rejected ${luce.code_name(.LinearNotConsumed)}")
+    assert nested_inline_status("${hdr}pub fn entry() -> u64 { let e = HeapBox { b: std.buf_new<u64>() }; let s: u64 = 0; twice() { _ => s += try { once() { fail e } } catch { HeapBox { b } => eat_buf(move b) } }; s }").starts_with("rejected ${luce.code_name(.UseAfterMove)}")
+    assert nested_inline_status("${hdr}pub fn entry() -> u64 { let b = std.buf_new<u64>(); let s: u64 = 0; for _ in 0..2 { s += once() { let x = b; eat_buf(move x) } }; s }").starts_with("rejected ${luce.code_name(.ViewEscapes)}")
 
     // rerun:true inside rerun:false inside lifted rejects moving mid-local or outer local.
     assert nested_inline_status("${hdr}pub fn entry() -> u64 { run() { once() { let c = Cursor { at: 1 }; let s: u64 = 0; twice() { _ => s += eat(move c) }; s } } }").starts_with(loop_mv)
@@ -221,7 +221,7 @@ pub fn entry() -> u64 {
     // a = (2 + 5) + 5 = 12; b = (4 + 1) + 10 = 15; c = 7 + 2 = 9; d = 4.
     assert nested_inline_status(ok_src) == "ok 12150904"
 
-    let unsup = "unsupported ${blood.feature_name(.Closure)}"
+    let unsup = "unsupported ${luce.feature_name(.Closure)}"
     let base = "namespace app\n@inline priv fn once(f: () -> u64) -> u64 { f() }\npriv fn run(f: () -> u64) -> u64 { f() }\npriv fn apply(f: fn(u64) -> u64, x: u64) -> u64 { f(x) }\n"
     assert nested_inline_status("${base}pub fn entry() -> u64 { let outer: u64 = 9; apply({ x => once() { x + outer } }, 1) }").starts_with(unsup)
     assert nested_inline_status("${base}pub fn entry() -> u64 { let outer: u64 = 9; apply({ x => run() { x + outer } }, 1) }").starts_with(unsup)
@@ -239,7 +239,7 @@ priv fn apply(f: fn(u64) -> u64, x: u64) -> u64 { f(x) }
 """
     assert nested_inline_status("${svc_hdr}pub fn entry() -> u64 { provide { Tag.Fixed } { once() { once() { 1 + Tag.get() } } } }") == "ok 8"
     let amb = nested_inline_status("${svc_hdr}pub fn entry() -> u64 { provide { Tag.Fixed } { apply({ x => once() { once() { x + Tag.get() } } }, 1) } }")
-    assert amb.starts_with("rejected ${blood.code_name(.ServiceWiring)}")
+    assert amb.starts_with("rejected ${luce.code_name(.ServiceWiring)}")
 }
 
 test "inline callee forwarding its block formal into a nested inline block splices inside lifted closures" {
@@ -283,7 +283,7 @@ pub fn probe(ro: u64, move c: Cursor, cb: () -> u64) -> u64 {
     assert cl.captures.len() == 4
     assert cl.capture_modes.len() == 4
     for i in 0..cl.captures.len() {
-        let li = blood.Ordinal.index(cl.captures[i])
+        let li = luce.Ordinal.index(cl.captures[i])
         let mode = cl.capture_modes[i]
         assert !(mode is .Move)
         if li == 3 {

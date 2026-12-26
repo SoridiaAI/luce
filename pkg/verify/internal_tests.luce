@@ -108,7 +108,7 @@ test "internal synthetic TapeWitness formatting handles Custom, CampaignEnd, sta
     }
     assert taped.clone().token() == Option.Some(tok.clone())
     let taped_rendered: str = breaks("taped_double_fire", taped, .{}).render()
-    assert taped_rendered.contains("  replay token: ${tok}\n") && !taped_rendered.contains("blood test --replay")
+    assert taped_rendered.contains("  replay token: ${tok}\n") && !taped_rendered.contains("luce test --replay")
 
     // Distinct trial_seed and campaign_seed, plus drifted width-mismatch omission.
     let sp = spec<IntProbeModel, IntProbeState, IntProbeAct>(IntProbeModel { fail_at_two: true })
@@ -122,7 +122,7 @@ test "internal synthetic TapeWitness formatting handles Custom, CampaignEnd, sta
     let rendered: str = sp.format_tape("probe_suite", Proof<StepFrame>.Violated { id: id.clone(), detail: "hit two", witness: Witness<StepFrame>.Tape { witness: tw }, secondary: [] }, .Some(4u64))
     assert rendered.contains("trial_seed 107, campaign_seed 100")
     assert rendered.contains("  replay token: ${ok_tok}\n")
-    assert !rendered.contains("blood test --replay")
+    assert !rendered.contains("luce test --replay")
 
     let drift_tok: str = std.tape.replay_token("probe_suite", 107u64, [9u64])
     let drift_tw = make_tape_witness(
@@ -131,7 +131,7 @@ test "internal synthetic TapeWitness formatting handles Custom, CampaignEnd, sta
         0u64, .None, TapeProtocol.ModelJudge,
     )
     let drift_txt: str = sp.format_tape("probe_suite", Proof<StepFrame>.Violated { id, detail: "hit two", witness: Witness<StepFrame>.Tape { witness: drift_tw }, secondary: [] }, .Some(4u64))
-    assert drift_txt.contains("token error:") && !drift_txt.contains("replay token:") && !drift_txt.contains("blood test --replay")
+    assert drift_txt.contains("token error:") && !drift_txt.contains("replay token:") && !drift_txt.contains("luce test --replay")
 
     // CampaignEnd and non-reproducing ModelJudge tapes preserve FAIL.
     let sound = verify.tests.BreakerSpec { mode: verify.tests.BreakerMode.Sound }
@@ -145,7 +145,7 @@ test "internal synthetic TapeWitness formatting handles Custom, CampaignEnd, sta
         id: FailureId.in_suite("reach", "sometimes", FailureKind.Custom("never")),
         detail: "never reached", witness: Witness<StepFrame>.Tape { witness: empty_tw }, secondary: [],
     }, .Some(4u64))
-    assert empty_fmt.contains("FAIL reach sometimes custom:never") && !empty_fmt.contains("blood test --replay") && empty_fmt.contains("no replay token")
+    assert empty_fmt.contains("FAIL reach sometimes custom:never") && !empty_fmt.contains("luce test --replay") && empty_fmt.contains("no replay token")
 
     let sound_tok: str = std.tape.replay_token("breaker", 1u64, [0u64])
     let stale_tw: TapeWitness = make_tape_witness(
@@ -183,17 +183,17 @@ test "internal synthetic TapeWitness formatting handles Custom, CampaignEnd, sta
     }, .None).contains("token error")
 }
 
-test "internal trace and mermaid format replay token safely without bogus blood test --replay command" {
+test "internal trace and mermaid format replay token safely without bogus luce test --replay command" {
     let sound = verify.tests.BreakerSpec { mode: verify.tests.BreakerMode.Sound }
     let sound_spec = spec<verify.tests.BreakerSpec, verify.tests.BreakerMachine, verify.tests.BreakerAct>(sound)
     let base_space = sound_spec.explore(.{ name: "breaker" })
 
     let bad_trace: str = sound_spec.format_tape("breaker", trial_proof_with_token<StepFrame>("not_a_token", TapeProtocol.ModelJudge), .Some(4u64))
-    assert bad_trace.contains("token error:") && !bad_trace.contains("replay token:") && !bad_trace.contains("blood test --replay")
+    assert bad_trace.contains("token error:") && !bad_trace.contains("replay token:") && !bad_trace.contains("luce test --replay")
     let empty_trace: str = sound_spec.format_tape("breaker", trial_proof_with_token<StepFrame>("", TapeProtocol.ModelJudge), .Some(4u64))
-    assert empty_trace.contains("token error:") && !empty_trace.contains("replay token:") && !empty_trace.contains("blood test --replay")
+    assert empty_trace.contains("token error:") && !empty_trace.contains("replay token:") && !empty_trace.contains("luce test --replay")
     let bad_chart: str = Spec.render_statechart(sound, "breaker", Explored { space: base_space.clone(), verdict: trial_proof_with_token<verify.tests.BreakerAct>("not_a_token", TapeProtocol.Simulate) })
-    assert !bad_chart.contains("replay token:") && !bad_chart.contains("blood test --replay")
+    assert !bad_chart.contains("replay token:") && !bad_chart.contains("luce test --replay")
 
     let empty_suite_tok: str = std.tape.replay_token("", 2u64, [0u64])
     let empty_suite_chart: str = Spec.render_statechart(sound, "breaker", Explored { space: base_space.clone(), verdict: trial_proof_with_token<verify.tests.BreakerAct>(empty_suite_tok, TapeProtocol.Simulate) })
@@ -202,16 +202,16 @@ test "internal trace and mermaid format replay token safely without bogus blood 
     let space_tok: str = std.tape.replay_token("my sim suite", 2u64, [0u64])
     let quoted_space: str = std.os.shell_quote(space_tok)
     let sim_trace: str = sound_spec.format_tape("breaker", trial_proof_with_token<StepFrame>(space_tok, TapeProtocol.Simulate), .Some(4u64))
-    assert sim_trace.contains("  replay token: ${quoted_space}\n") && !sim_trace.contains("blood test --replay")
+    assert sim_trace.contains("  replay token: ${quoted_space}\n") && !sim_trace.contains("luce test --replay")
     let space_chart: str = Spec.render_statechart(sound, "breaker", Explored { space: base_space.clone(), verdict: trial_proof_with_token<verify.tests.BreakerAct>(space_tok, TapeProtocol.Simulate) })
-    assert space_chart.contains("    %% replay token: ${quoted_space}\n") && !space_chart.contains("blood test --replay")
+    assert space_chart.contains("    %% replay token: ${quoted_space}\n") && !space_chart.contains("luce test --replay")
 
     let pass_trace: str = sound_spec.format_tape("breaker", trial_proof_with_token<StepFrame>(space_tok, TapeProtocol.ModelJudge), .Some(4u64))
-    assert pass_trace.contains("did not reproduce") && pass_trace.contains("  replay token: ${quoted_space}\n") && !pass_trace.contains("blood test --replay")
+    assert pass_trace.contains("did not reproduce") && pass_trace.contains("  replay token: ${quoted_space}\n") && !pass_trace.contains("luce test --replay")
 
     let nl_tok: str = std.tape.replay_token("a\nb", 1u64, [0u64])
     let nl_chart: str = Spec.render_statechart(sound, "breaker", Explored { space: base_space, verdict: trial_proof_with_token<verify.tests.BreakerAct>(nl_tok, TapeProtocol.Simulate) })
-    assert !nl_chart.contains("replay token:") && !nl_chart.contains("blood test --replay")
+    assert !nl_chart.contains("replay token:") && !nl_chart.contains("luce test --replay")
 }
 
 test "internal lasso_lifts verifies concrete closure and deadlock-only empty cycles" {

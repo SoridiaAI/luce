@@ -17,4 +17,4 @@ Luce's compiler, written in Luce. To change it, follow the [contributing workflo
 
 - Change syntax: see `syntax/` and run `luce test compiler/syntax/parse_expr_tests.luce` and `luce test compiler/syntax/editor_drift_tests.luce`.
 - Change ownership: see `own/` and run `luce test compiler/own/strict_tests.luce`.
-- Build a development compiler: `luce build --dev blood.drive.main -o /tmp/luce-dev`.
+- Build a development compiler: `luce build --dev luce.drive.main -o /tmp/luce-dev`.

@@ -1,6 +1,6 @@
 /// Test purity tiers, reachability cones, and per-test case-plan schemas shared across
 /// `luce.query`, the V1 conductor, `luce.runner`, `luce.emit`, and `luce.drive`.
-namespace blood.query;
+namespace luce.query;
 /// Whether a test's reachable cone is pure (`needs {}`) and eligible for `Key.TestVerdict`.
 /// The cache projection of `TestTier`: run-dependent and host-effectful tests are impure.
 @derive(Eq, std.Hash, bind.Pack, Copy)
@@ -61,42 +61,42 @@ pub fn TestTier.from_flags(bits: u8) -> TestTier {
 /// Per-test reachability cone digest for `RootSpec.Tests`.
 @derive(Eq, std.Hash, bind.Pack, Copy)
 pub struct TestConeSpec {
-    test_def: blood.ingest.Lineage
+    test_def: luce.ingest.Lineage
     purity: TestPurity
-    cone_obj_digest: blood.Hash
+    cone_obj_digest: luce.Hash
     /// The proved tier; `purity` is its cache projection, never a second classification.
     tier: TestTier = TestTier.Pure
     /// The target a tier 1 or 2 verdict is proved for (`target_key` of its triple); zero for
     /// tier 0, which every target answers. A hash, not the text, so a cone stays a plain copy.
-    target: blood.Hash = blood.Hash { a: 0u64, b: 0u64, c: 0u64, d: 0u64 }
+    target: luce.Hash = luce.Hash { a: 0u64, b: 0u64, c: 0u64, d: 0u64 }
     /// The native link the batch that proved this verdict linked: `native_link_digest` of the
     /// package C the tests reach, zero when they link none. `verdict_key` folds it, so editing a
     /// `.c`, `.m` or header file misses every pass the old link proved.
-    native: blood.Hash = blood.Hash { a: 0u64, b: 0u64, c: 0u64, d: 0u64 }
+    native: luce.Hash = luce.Hash { a: 0u64, b: 0u64, c: 0u64, d: 0u64 }
 }
 
 /// The identity a target triple hashes to in a verdict key. Zero is the "every target" value and
 /// no real target hashes to it, so tier 0 keys zero and tiers 1-2 key the triple they were closed
 /// for.
-priv fn target_key(target: str) -> blood.Hash {
+priv fn target_key(target: str) -> luce.Hash {
     let out: Vec<u8> = Vec.with_capacity_u8(target.len + 10u64)
     bind.Pack.pack(target, mut out.items)
-    blood.digest("b2.test.target.v1", out.view_of())
+    luce.digest("b2.test.target.v1", out.view_of())
 }
 
 /// One cone from its proven tier: `purity` and `target` are derived here, so a cone cannot state
 /// a tier and a purity that disagree, and a tier 0 cone keys zero because every target answers it.
-pub fn TestConeSpec.of(tier: TestTier, target: str, test_def: blood.ingest.Lineage, cone_obj_digest: blood.Hash) -> TestConeSpec {
-    TestConeSpec { test_def, purity: tier.purity(), cone_obj_digest, tier, target: if tier is TestTier.Pure { blood.zero_hash() } else { target_key(target) } }
+pub fn TestConeSpec.of(tier: TestTier, target: str, test_def: luce.ingest.Lineage, cone_obj_digest: luce.Hash) -> TestConeSpec {
+    TestConeSpec { test_def, purity: tier.purity(), cone_obj_digest, tier, target: if tier is TestTier.Pure { luce.zero_hash() } else { target_key(target) } }
 }
 
 /// A call graph cannot see implicit runtime calls or the runner's dispatch ABI.
-pub fn TestConeSpec.with_runtime(cone: TestConeSpec, runtime: blood.Hash, plan: TestCasePlan) -> TestConeSpec {
+pub fn TestConeSpec.with_runtime(cone: TestConeSpec, runtime: luce.Hash, plan: TestCasePlan) -> TestConeSpec {
     let buf: Vec<u8> = []
     bind.Pack.pack(cone.cone_obj_digest, mut buf.items)
     bind.Pack.pack(runtime, mut buf.items)
     bind.Pack.pack(plan, mut buf.items)
-    TestConeSpec { cone_obj_digest: blood.digest("b2.test.cone.rt.v4", buf.view_of()), ..cone }
+    TestConeSpec { cone_obj_digest: luce.digest("b2.test.cone.rt.v4", buf.view_of()), ..cone }
 }
 
 /// Default ring size for seeded tests (`0..TEST_SEED_RING_LEN`).
@@ -104,11 +104,11 @@ pub const TEST_SEED_RING_LEN: u64 = 8u64
 
 /// Maximum packed 64-bit tape-draw words past `seed: u64` in one `SeedRing` plan
 /// (mirrors `luce.link.TEST_DISPATCH_MAX_DRAW_WORDS`).
-pub const TEST_CASE_MAX_WIDTHS: u64 = blood.link.TEST_DISPATCH_MAX_DRAW_WORDS.to_u64()
+pub const TEST_CASE_MAX_WIDTHS: u64 = luce.link.TEST_DISPATCH_MAX_DRAW_WORDS.to_u64()
 
 /// Maximum byte length of a `[u8; len]` report-ABI parameter accepted by `case_push_bytes_widths`
 /// (mirrors `luce.link.TEST_DISPATCH_BYTES_MAX_LEN`).
-pub const TEST_CASE_BYTES_MAX_LEN: u32 = blood.link.TEST_DISPATCH_BYTES_MAX_LEN
+pub const TEST_CASE_BYTES_MAX_LEN: u32 = luce.link.TEST_DISPATCH_BYTES_MAX_LEN
 
 /// Case-generation contract for one test across VM, `luce sim`, and native execution:
 /// - `Single`: unseeded test (0 params, or non-`u64` report-ABI words zero-filled by dispatch).
@@ -133,7 +133,7 @@ pub struct TestCasePlan {
 /// `CachedTestBatch` so pick-order vs sorted-lineage-order remapping never shifts case plans.
 @derive(Eq, std.Hash, bind.Pack)
 pub struct TestCasePlanRow {
-    test_def: blood.ingest.Lineage
+    test_def: luce.ingest.Lineage
     plan: TestCasePlan
 }
 
@@ -198,28 +198,28 @@ priv fn case_plan_single(has_tape: bool) -> TestCasePlan {
 /// planning; as defense in depth for synthetic `DispatchArg` lists, rejected signatures return
 /// `TestCaseKind.Single` while preserving `has_tape` whenever any `DispatchArg.Tape` is present
 /// so `selected_span` and `vm_only` never drop a tape requirement.
-pub fn case_plan_from_dispatch_args(args: Vec<blood.link.DispatchArg>) -> TestCasePlan {
-    let any_tape = for a in args { if a is blood.link.DispatchArg.Tape { .. } { break true } } else { false }
+pub fn case_plan_from_dispatch_args(args: Vec<luce.link.DispatchArg>) -> TestCasePlan {
+    let any_tape = for a in args { if a is luce.link.DispatchArg.Tape { .. } { break true } } else { false }
     let n = args.len()
-    if n == 0u64 || !(args[0] is blood.link.DispatchArg.Word { scalar: compiler.BirScalar.U64 }) {
+    if n == 0u64 || !(args[0] is luce.link.DispatchArg.Word { scalar: compiler.BirScalar.U64 }) {
         return case_plan_single(any_tape)
     }
     let widths: Vec<u64> = []
     for i in 1u64..n {
         match args[i] {
-            blood.link.DispatchArg.Word { scalar } => {
+            luce.link.DispatchArg.Word { scalar } => {
                 let Option.Some(w) = case_scalar_width(scalar) else { return case_plan_single(any_tape) }
                 if widths.len() >= TEST_CASE_MAX_WIDTHS { return case_plan_single(any_tape) }
                 widths.push(w)
             }
-            blood.link.DispatchArg.Flag => {
+            luce.link.DispatchArg.Flag => {
                 if widths.len() >= TEST_CASE_MAX_WIDTHS { return case_plan_single(any_tape) }
                 widths.push(2u64)
             }
-            blood.link.DispatchArg.Bytes { len } => {
+            luce.link.DispatchArg.Bytes { len } => {
                 if !case_push_bytes_widths(mut widths, len) { return case_plan_single(any_tape) }
             }
-            blood.link.DispatchArg.Tape { .. } => {
+            luce.link.DispatchArg.Tape { .. } => {
                 if i + 1u64 != n { return case_plan_single(any_tape) }
             }
         }

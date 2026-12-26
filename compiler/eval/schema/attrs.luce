@@ -1,7 +1,7 @@
-namespace blood.eval
+namespace luce.eval
 
 @derive(Copy)
-priv enum SchemaAttrSelfRef { Keep, Replace { owner: blood.Hash, ty: std.meta.Ty } }
+priv enum SchemaAttrSelfRef { Keep, Replace { owner: luce.Hash, ty: std.meta.Ty } }
 
 @derive(Copy)
 priv enum SchemaAttrSite { Header, Field, Variant, Param }
@@ -17,12 +17,12 @@ priv struct SchemaAttrStruct {
 /// call (not across definitions in a whole `SchemaBuild`): trait operation names, attrs-struct
 /// fields and ordered required keys, and validated enum variant names.
 priv struct SchemaAttrCache {
-    priv ops: Map<blood.Hash, Map<str, u64>> = Map.new(),
-    priv structs: Map<blood.Hash, SchemaAttrStruct> = Map.new(),
-    priv enums: Map<blood.Hash, Set<str>> = Map.new(),
+    priv ops: Map<luce.Hash, Map<str, u64>> = Map.new(),
+    priv structs: Map<luce.Hash, SchemaAttrStruct> = Map.new(),
+    priv enums: Map<luce.Hash, Set<str>> = Map.new(),
 }
 
-priv fn schema_attr_op_lookup(mut cache: Map<blood.Hash, Map<str, u64>>, trait_h: blood.Hash, ops: Vec<blood.DefOpSig>, key: str, mut work: u64) -> Option<u64> fails { Gap } {
+priv fn schema_attr_op_lookup(mut cache: Map<luce.Hash, Map<str, u64>>, trait_h: luce.Hash, ops: Vec<luce.DefOpSig>, key: str, mut work: u64) -> Option<u64> fails { Gap } {
     if cache.get_view(trait_h) is .Some(table) { return table.get_cloned_str(key) }
     if ops.len() == 0 { return .None }
     schema_impl_charge(mut work, ops.len())?
@@ -34,7 +34,7 @@ priv fn schema_attr_op_lookup(mut cache: Map<blood.Hash, Map<str, u64>>, trait_h
 }
 
 /// Build the attrs-struct field lookup map and its ordered required-key list on first use.
-priv fn schema_attr_struct_ensure(sd: blood.Def, sd_h: blood.Hash, mut structs: Map<blood.Hash, SchemaAttrStruct>, mut work: u64) fails { Gap } {
+priv fn schema_attr_struct_ensure(sd: luce.Def, sd_h: luce.Hash, mut structs: Map<luce.Hash, SchemaAttrStruct>, mut work: u64) fails { Gap } {
     if structs.contains(sd_h) { return }
     let .Struct { fields, .. } = sd.kind else { fail Gap { what: "trait attrs is not a struct" } }
     if fields.len() == 0 { return }
@@ -48,7 +48,7 @@ priv fn schema_attr_struct_ensure(sd: blood.Def, sd_h: blood.Hash, mut structs: 
     structs.insert(sd_h, SchemaAttrStruct { fields: lookup, required })
 }
 
-priv fn schema_fail_missing_required(w: World, owner: blood.Hash, site: SchemaAttrSite, name: str, key: str) fails { Gap } {
+priv fn schema_fail_missing_required(w: World, owner: luce.Hash, site: SchemaAttrSite, name: str, key: str) fails { Gap } {
     let at = plan_hash_short(w, owner)
     let kind = schema_attr_site_label(site)
     fail Gap { what: "${at} ${kind} ${name} omits required key ${key}" }
@@ -57,7 +57,7 @@ priv fn schema_fail_missing_required(w: World, owner: blood.Hash, site: SchemaAt
 /// Resolve a validated attribute-owner trait and its optional, non-generic `attrs:` struct,
 /// returning the struct's hash and definition index.
 /// Resolves through `world_def_idx`, so no presentation names blob is required.
-priv fn schema_attr_owner_data(w: World, attr_owner: blood.Hash) -> Option<(blood.Hash, u64)> fails { Gap } {
+priv fn schema_attr_owner_data(w: World, attr_owner: luce.Hash) -> Option<(luce.Hash, u64)> fails { Gap } {
     let declared = w.defs.values[world_def_idx(w, attr_owner)?]
     let .Trait { type_params, attrs, .. } = declared.kind else { fail Gap { what: "attribute owner is not a trait" } }
     if type_params.len() != 0 { fail Gap { what: "generic attribute trait" } }
@@ -85,7 +85,7 @@ priv fn schema_attr_args_check_layout_work(args: Vec<std.meta.AttrArg>, mut work
     }
 }
 
-priv fn schema_resolve_attr_args_with_work(w: World, data: Option<(blood.Hash, u64)>, args: Vec<std.meta.AttrArg>, require_declared: bool, mut work: u64) -> Vec<std.meta.AttrArg> fails { Gap } {
+priv fn schema_resolve_attr_args_with_work(w: World, data: Option<(luce.Hash, u64)>, args: Vec<std.meta.AttrArg>, require_declared: bool, mut work: u64) -> Vec<std.meta.AttrArg> fails { Gap } {
     schema_impl_charge(mut work, args.len())?
     if args.len() == 0 || args[0].key != "" { return args.clone() }
     match data {
@@ -111,7 +111,7 @@ priv fn schema_resolve_attr_args_with_work(w: World, data: Option<(blood.Hash, u
 /// before resolving the owner. When `attr_owner` declares no `attrs:` struct, keeps
 /// `key = ""` if `!require_declared` (marker traits such as `http.get`) and fails `Gap` if
 /// `require_declared`.
-priv fn schema_resolve_attr_args_work(w: World, attr_owner: blood.Hash, args: Vec<std.meta.AttrArg>, require_declared: bool, mut work: u64) -> Vec<std.meta.AttrArg> fails { Gap } {
+priv fn schema_resolve_attr_args_work(w: World, attr_owner: luce.Hash, args: Vec<std.meta.AttrArg>, require_declared: bool, mut work: u64) -> Vec<std.meta.AttrArg> fails { Gap } {
     schema_attr_args_check_layout_work(args, mut work)?
     if !require_declared && (args.len() == 0 || args[0].key != "") && (w.defs.index_of_opt(attr_owner) is .None) {
         return args.clone()
@@ -121,7 +121,7 @@ priv fn schema_resolve_attr_args_work(w: World, attr_owner: blood.Hash, args: Ve
 }
 
 /// Standalone wrapper initializing a fresh zero work budget for callers without a shared counter.
-priv fn schema_resolve_attr_args(w: World, attr_owner: blood.Hash, args: Vec<std.meta.AttrArg>, require_declared: bool) -> Vec<std.meta.AttrArg> fails { Gap } {
+priv fn schema_resolve_attr_args(w: World, attr_owner: luce.Hash, args: Vec<std.meta.AttrArg>, require_declared: bool) -> Vec<std.meta.AttrArg> fails { Gap } {
     let work: u64 = 0
     schema_resolve_attr_args_work(w, attr_owner, args, require_declared, mut work)?
 }
@@ -137,7 +137,7 @@ priv fn schema_attr_check_pos_dup_work(raw: Vec<std.meta.AttrArg>, norm: Vec<std
 
 /// Validate the attribute block owned by `attr_owner` and return its normalized args, failing
 /// with `Gap` if more than one block matches, or returning empty args when none matches.
-priv fn schema_check_attrs_normalized_work(w: World, trait_h: blood.Hash, attr_owner: blood.Hash, owner: blood.Hash, d: blood.Def, attrs: Vec<blood.DefAttr>, self_ty: std.meta.Ty, name: str, site: SchemaAttrSite, mut cache: SchemaAttrCache, mut work: u64) -> Vec<std.meta.AttrArg> fails { Gap } {
+priv fn schema_check_attrs_normalized_work(w: World, trait_h: luce.Hash, attr_owner: luce.Hash, owner: luce.Hash, d: luce.Def, attrs: Vec<luce.DefAttr>, self_ty: std.meta.Ty, name: str, site: SchemaAttrSite, mut cache: SchemaAttrCache, mut work: u64) -> Vec<std.meta.AttrArg> fails { Gap } {
     schema_impl_charge(mut work, attrs.len())?
     let seen = false
     let out: Vec<std.meta.AttrArg> = []
@@ -163,7 +163,7 @@ priv fn schema_check_attrs_normalized_work(w: World, trait_h: blood.Hash, attr_o
 /// operation overrides so an explicit attribute field (e.g. `@std.Default(default)`) is not shadowed
 /// by a same-named trait operation (and stays consistent with the required-field check below).
 /// Callers must pass `arg_keys` containing exactly the keys in `args` when `data` is `.Some`.
-priv fn schema_attr_check_work(w: World, trait_h: blood.Hash, data: Option<(blood.Hash, u64)>, owner: blood.Hash, d: blood.Def, args: Vec<std.meta.AttrArg>, arg_keys: Set<str>, self_ty: std.meta.Ty, name: str, site: SchemaAttrSite, mut cache: SchemaAttrCache, mut work: u64) fails { Gap } {
+priv fn schema_attr_check_work(w: World, trait_h: luce.Hash, data: Option<(luce.Hash, u64)>, owner: luce.Hash, d: luce.Def, args: Vec<std.meta.AttrArg>, arg_keys: Set<str>, self_ty: std.meta.Ty, name: str, site: SchemaAttrSite, mut cache: SchemaAttrCache, mut work: u64) fails { Gap } {
     let td = w.defs.values[world_def_idx(w, trait_h)?]
     let .Trait { ops, type_params, .. } = td.kind else { fail Gap { what: "attribute instance is not a trait" } }
     if type_params.len() != 0 { fail Gap { what: "generic attribute trait" } }
@@ -195,7 +195,7 @@ priv fn schema_attr_check_work(w: World, trait_h: blood.Hash, data: Option<(bloo
                 .Scalar(kind) => match kind {
                     .Bool => (arg.value is .Bool, "bool")
                     .F16 | .F32 | .F64 => fail Gap { what: "unsupported attribute data type" }
-                    _ => (arg.value is .Int(n) && schema_attr_scalar_holds(kind, n), blood.codec.scalar_row(kind).spell)
+                    _ => (arg.value is .Int(n) && schema_attr_scalar_holds(kind, n), luce.codec.scalar_row(kind).spell)
                 }
                 .Named { def, args: targs } => schema_attr_enum_check_work(w, sd_h, sd, def, targs, arg.key, arg.value, mut cache, mut work)?
                 _ => fail Gap { what: "unsupported attribute data type" }
@@ -229,7 +229,7 @@ priv fn schema_attr_check_work(w: World, trait_h: blood.Hash, data: Option<(bloo
     }
 }
 
-priv fn schema_attr_enum_check_work(w: World, sd_h: blood.Hash, sd: blood.Def, def: std.meta.Def, targs: Vec<std.meta.Ty>, key: str, value: std.meta.AttrValue, mut cache: SchemaAttrCache, mut work: u64) -> (bool, str) fails { Gap } {
+priv fn schema_attr_enum_check_work(w: World, sd_h: luce.Hash, sd: luce.Def, def: std.meta.Def, targs: Vec<std.meta.Ty>, key: str, value: std.meta.AttrValue, mut cache: SchemaAttrCache, mut work: u64) -> (bool, str) fails { Gap } {
     let th = world_ref(sd, sd_h, def)?
     let tdi = w.defs.index_of_opt(th) ?? fail Gap { what: "schema missing definition ${hash_hex(th)}" }
     let td = w.defs.values[tdi]
@@ -263,7 +263,7 @@ priv fn schema_attr_enum_check_work(w: World, sd_h: blood.Hash, sd: blood.Def, d
 
 priv fn schema_attr_scalar_holds(kind: std.meta.Scalar, value: i64) -> bool {
     if kind is .Bool { return false }
-    let row = blood.codec.scalar_row(kind)
+    let row = luce.codec.scalar_row(kind)
     if row.float || row.bits == 0 { return false }
     let mask = if row.bits >= 64 { std.u64.MAX } else { (1 << row.bits.to_u64()) - 1 }
     if row.signed {
@@ -274,7 +274,7 @@ priv fn schema_attr_scalar_holds(kind: std.meta.Scalar, value: i64) -> bool {
     }
 }
 
-priv fn schema_attr_fn(w: World, td: blood.Def, trait_h: blood.Hash, op: blood.DefOpSig, d: blood.Def, owner: blood.Hash, self_ty: std.meta.Ty, value: std.meta.AttrValue, mut work: u64) fails { Gap } {
+priv fn schema_attr_fn(w: World, td: luce.Def, trait_h: luce.Hash, op: luce.DefOpSig, d: luce.Def, owner: luce.Hash, self_ty: std.meta.Ty, value: std.meta.AttrValue, mut work: u64) fails { Gap } {
     let .Fn(def) = value else { fail Gap { what: "attribute operation ${op.name} requires a function" } }
     let fh = world_ref(d, owner, def)?
     let fdi = w.defs.index_of_opt(fh) ?? fail Gap { what: "attribute function missing" }
@@ -321,7 +321,7 @@ priv fn schema_attr_fn(w: World, td: blood.Def, trait_h: blood.Hash, op: blood.D
     if fr != or { fail Gap { what: "attribute function return type mismatch" } }
     if func.errors.len() != 0 {
         schema_impl_charge(mut work, func.errors.len())?
-        let op_seen: Set<blood.Hash> = Set.new()
+        let op_seen: Set<luce.Hash> = Set.new()
         let op_cursor: u64 = 0
         for e in func.errors {
             let h = world_ref(fd, fh, e)?
@@ -371,10 +371,10 @@ priv fn schema_attr_key_leaf(move key: str, mut work: u64) -> (str, u64) fails {
 }
 
 priv fn schema_attr_type_key_step(
-    d: blood.Def,
-    owner: blood.Hash,
+    d: luce.Def,
+    owner: luce.Hash,
     ty: std.meta.Ty,
-    self_def: blood.Def,
+    self_def: luce.Def,
     subst: SchemaAttrSelfRef,
     depth: u64,
     mut work: u64,
@@ -387,10 +387,10 @@ priv fn schema_attr_type_key_step(
 }
 
 priv fn schema_attr_binder_key_step(
-    d: blood.Def,
-    owner: blood.Hash,
+    d: luce.Def,
+    owner: luce.Hash,
     binder: std.meta.Binder,
-    self_def: blood.Def,
+    self_def: luce.Def,
     subst: SchemaAttrSelfRef,
     depth: u64,
     mut work: u64,
@@ -409,10 +409,10 @@ priv fn schema_attr_binder_key_step(
 /// `SelfRef`, and `self_memo` caches nodes inside it under `SchemaAttrSelfRef.Keep` so their
 /// arena indices stay disjoint from `d.types`.
 priv fn schema_attr_type_key_in(
-    d: blood.Def,
-    owner: blood.Hash,
+    d: luce.Def,
+    owner: luce.Hash,
     ty: std.meta.Ty,
-    self_def: blood.Def,
+    self_def: luce.Def,
     subst: SchemaAttrSelfRef,
     depth: u64,
     mut work: u64,
@@ -427,13 +427,13 @@ priv fn schema_attr_type_key_in(
         .Unit => return schema_attr_key_leaf("unit", mut work)?
         .Bool => return schema_attr_key_leaf("bool", mut work)?
         .Str => return schema_attr_key_leaf("str", mut work)?
-        .Scalar(kind) => return schema_attr_key_leaf("scalar:${blood.codec.WireOrdinal_for_scalar_tag(kind)}", mut work)?
+        .Scalar(kind) => return schema_attr_key_leaf("scalar:${luce.codec.WireOrdinal_for_scalar_tag(kind)}", mut work)?
         .Any(target) => return schema_attr_key_leaf("any:${hash_hex(world_ref(d, owner, target)?)}", mut work)?
         .Variant { target, variant } => {
             let h = hash_hex(world_ref(d, owner, target)?)
             return (schema_attr_key_wrap("variant:$h:${variant.len()}:", variant, "", mut work)?, 0)
         }
-        .Simd { lane, width } => return schema_attr_key_leaf("simd:${blood.codec.WireOrdinal_for_scalar_tag(lane)}:$width", mut work)?
+        .Simd { lane, width } => return schema_attr_key_leaf("simd:${luce.codec.WireOrdinal_for_scalar_tag(lane)}:$width", mut work)?
         .Text(form) => match form {
             .String => return schema_attr_key_leaf("string", mut work)?
             .Substring => return schema_attr_key_leaf("substring", mut work)?
@@ -555,10 +555,10 @@ priv fn schema_attr_binder_tag(binder: std.meta.Binder) -> str {
 }
 
 priv fn schema_attr_binders_key_into(
-    d: blood.Def,
-    owner: blood.Hash,
+    d: luce.Def,
+    owner: luce.Hash,
     params: Vec<std.meta.Binder>,
-    self_def: blood.Def,
+    self_def: luce.Def,
     subst: SchemaAttrSelfRef,
     depth: u64,
     mut work: u64,

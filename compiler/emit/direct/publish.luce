@@ -1,19 +1,19 @@
 /// `FnShard` wave dispatch helpers (`emit_direct_run_fn_specs_*`, `direct_emit_is_optimized`)
 /// and object-receipt fencing, atomic move, batch publishing, and host-cache guards for `direct.luce`.
-namespace blood.emit;
+namespace luce.emit;
 
 /// Validate member and leaf presence for each `FnShard` in `fn_idxs` (in input order) and return
 /// its LPT wave weight alongside its bucket id without cloning any `DirectFnUnit`.
 priv fn emit_direct_fn_spec_weights(
     specs: Vec<ShardSpec>,
     fn_idxs: Vec<u64>,
-    fn_units: Map<blood.query.CloseNode, DirectFnUnit>,
+    fn_units: Map<luce.query.CloseNode, DirectFnUnit>,
     release_leaves: Option<ReleaseLeafPlan>,
 ) -> (Vec<u64>, Vec<ShardBucket>) fails { EmitFault } {
     let total = fn_idxs.len()
     let wts: Vec<u64> = Vec.with_capacity(total)
     let want_buckets: Vec<ShardBucket> = Vec.with_capacity(total)
-    let seen_nodes = Set.new<blood.query.CloseNode>()
+    let seen_nodes = Set.new<luce.query.CloseNode>()
     let all = fn_units.values_view()
     for si in fn_idxs {
         let spec = specs[si]
@@ -61,7 +61,7 @@ priv fn emit_direct_fn_spec_weights(
 priv fn emit_direct_fn_spec_units_clone(
     spec: ShardSpec,
     bucket: ShardBucket,
-    fn_units: Map<blood.query.CloseNode, DirectFnUnit>,
+    fn_units: Map<luce.query.CloseNode, DirectFnUnit>,
 ) -> Vec<DirectFnUnit> fails { EmitFault } {
     let out: Vec<DirectFnUnit> = Vec.with_capacity(spec.members.len())
     let all = fn_units.values_view()
@@ -106,7 +106,7 @@ priv fn emit_direct_run_fn_specs_borrowed(
     table: EmitFrozenTable,
     specs: Vec<ShardSpec>,
     fn_idxs: Vec<u64>,
-    fn_units: Map<blood.query.CloseNode, DirectFnUnit>,
+    fn_units: Map<luce.query.CloseNode, DirectFnUnit>,
     release_leaves: Option<ReleaseLeafPlan>,
     locate: compiler.LocateMode,
     sanitizer: compiler.Sanitizer,
@@ -135,7 +135,7 @@ priv fn emit_direct_run_fn_specs_take(
     mut table: EmitFrozenTable,
     specs: Vec<ShardSpec>,
     fn_idxs: Vec<u64>,
-    mut fn_units: Map<blood.query.CloseNode, DirectFnUnit>,
+    mut fn_units: Map<luce.query.CloseNode, DirectFnUnit>,
     mut release_leaves: Option<ReleaseLeafPlan>,
     locate: compiler.LocateMode,
     sanitizer: compiler.Sanitizer,
@@ -186,13 +186,13 @@ priv fn emit_receipt_fence_or_fail(objs_dir: str, stubs: Vec<ObjReceipt>) needs 
 priv fn emit_receipt_accept_on_disk(
     target_os: std.os.Os,
     dest: ReceiptMoveDest,
-    scope: blood.Hash,
+    scope: luce.Hash,
     kind: ShardKind,
-    spec_digest: blood.Hash,
+    spec_digest: luce.Hash,
     dst: str,
     bytes: [u8],
     err: i32,
-) -> (u64, blood.Hash) needs { std.sys.LuceOs } fails { EmitFault } {
+) -> (u64, luce.Hash) needs { std.sys.LuceOs } fails { EmitFault } {
     if target_os != std.os.Os.Windows { fail EmitFault.Io { op: .Replace, code: err, path: dst.clone() } }
     let Option.Some { value: on_disk } = emit_read_regular_obj(dst) else {
         fail EmitFault.Io { op: .Replace, code: err, path: dst.clone() }
@@ -221,13 +221,13 @@ priv fn emit_receipt_accept_on_disk(
 priv fn emit_receipt_publish_obj(
     receipts: ObjectReceipts,
     objs_dir: str,
-    scope: blood.Hash,
+    scope: luce.Hash,
     kind: ShardKind,
-    spec_digest: blood.Hash,
+    spec_digest: luce.Hash,
     dst: str,
     bytes: [u8],
     allow_receipt_fallback: bool,
-) -> (u64, blood.Hash) needs { std.sys.LuceOs } fails { EmitFault } {
+) -> (u64, luce.Hash) needs { std.sys.LuceOs } fails { EmitFault } {
     let err: i32 = try {
         std.os.replace_file(dst, bytes, std.os.Durability.RenameOnly)?
         0
@@ -265,7 +265,7 @@ priv struct ReceiptMoveDest {
 /// Shard identity and backing flag for `emit_receipt_move_one_with`.
 @derive(Copy)
 priv struct ReceiptMoveShard {
-    priv spec_digest: blood.Hash
+    priv spec_digest: luce.Hash
     priv kind: ShardKind
     priv readonly_src: bool
 }
@@ -275,7 +275,7 @@ priv struct ReceiptMoveShard {
 /// concurrent winner returned when another writer already published the same key).
 priv struct ReceiptMoveDone {
     priv len: u64
-    priv cas: blood.Hash
+    priv cas: luce.Hash
     priv renamed: bool
     priv pgo: Option<PgoNote> = Option<PgoNote>.None
 }
@@ -299,13 +299,13 @@ priv struct ReceiptMoveDone {
 /// never renamed or hard-linked (leaving the backing inode untouched).
 priv fn emit_receipt_move_one_with(
     dest: ReceiptMoveDest,
-    scope: blood.Hash,
+    scope: luce.Hash,
     shard: ReceiptMoveShard,
     unit_name: str,
     src: str,
     dst: str,
-    known: Option<(u64, blood.Hash)>,
-    pgo_note: Option<(str, str, blood.Hash)>,
+    known: Option<(u64, luce.Hash)>,
+    pgo_note: Option<(str, str, luce.Hash)>,
 ) -> ReceiptMoveDone needs { std.sys.LuceOs } fails { EmitFault } {
     let pgo_done: Option<PgoNote> = Option<PgoNote>.None
     match pgo_note {
@@ -346,23 +346,23 @@ priv fn emit_receipt_move_one_with(
 /// of a batch that names its bytes, with the `(length, CAS digest)` the compile already knows.
 priv struct ReceiptObjMove {
     priv kind: ShardKind
-    priv spec_digest: blood.Hash
+    priv spec_digest: luce.Hash
     priv unit_name: str
     priv src: str
     priv dst: str
-    priv known: Option<(u64, blood.Hash)> = Option<(u64, blood.Hash)>.None
+    priv known: Option<(u64, luce.Hash)> = Option<(u64, luce.Hash)>.None
     priv readonly_src: bool = false
-    priv pgo_key: Option<blood.Hash> = Option<blood.Hash>.None
+    priv pgo_key: Option<luce.Hash> = Option<luce.Hash>.None
     priv pgo_src: str = ""
     priv pgo_dst: str = ""
 }
 
 /// [[emit_receipt_move_one_with]] with its fault carried back as a value, off the calling thread.
-priv fn emit_receipt_move_result(receipts: ObjectReceipts, objs_dir: str, scope: blood.Hash, mv: ReceiptObjMove, allow_receipt_fallback: bool) -> std.Result<ReceiptMoveDone, EmitFault> needs { std.sys.LuceOs } {
+priv fn emit_receipt_move_result(receipts: ObjectReceipts, objs_dir: str, scope: luce.Hash, mv: ReceiptObjMove, allow_receipt_fallback: bool) -> std.Result<ReceiptMoveDone, EmitFault> needs { std.sys.LuceOs } {
     try {
         let dest = ReceiptMoveDest { receipts, objs_dir, allow_receipt_fallback }
         let shard = ReceiptMoveShard { spec_digest: mv.spec_digest, kind: mv.kind, readonly_src: mv.readonly_src }
-        let pgo_note: Option<(str, str, blood.Hash)> = match mv.pgo_key {
+        let pgo_note: Option<(str, str, luce.Hash)> = match mv.pgo_key {
             Option.Some { value: pk } => Option.Some { value: (mv.pgo_src.clone(), mv.pgo_dst.clone(), pk) }
             Option.None => Option.None
         }
@@ -377,7 +377,7 @@ priv fn emit_receipt_move_result(receipts: ObjectReceipts, objs_dir: str, scope:
 /// moves and two workers the renames run across `PoolTasks`; the caller then reads the answers in
 /// shard order ([[emit_receipt_move_answer]]) and fails on the first fault there, exactly the fault
 /// a serial walk reports.
-priv fn emit_receipt_move_all(receipts: ObjectReceipts, objs_dir: str, scope: blood.Hash, moves: Vec<ReceiptObjMove>, allow_receipt_fallback: bool, workers: u64) -> Vec<std.Result<ReceiptMoveDone, EmitFault>> needs { std.sys.LuceOs } {
+priv fn emit_receipt_move_all(receipts: ObjectReceipts, objs_dir: str, scope: luce.Hash, moves: Vec<ReceiptObjMove>, allow_receipt_fallback: bool, workers: u64) -> Vec<std.Result<ReceiptMoveDone, EmitFault>> needs { std.sys.LuceOs } {
     let n = moves.len()
     if workers <= 1u64 || n < OBJ_RECEIPT_PUBLISH_PAR_MIN {
         let out: Vec<std.Result<ReceiptMoveDone, EmitFault>> = Vec.with_capacity(n)
@@ -400,7 +400,7 @@ priv fn emit_receipt_move_answer(mut moved: Vec<std.Result<ReceiptMoveDone, Emit
         }
         return ReceiptMoveDone { len: done.len, cas: done.cas, renamed: done.renamed, pgo }
     }
-    let dummy = std.Result<ReceiptMoveDone, EmitFault>.Ok { value: ReceiptMoveDone { len: 0u64, cas: blood.zero_hash(), renamed: false } }
+    let dummy = std.Result<ReceiptMoveDone, EmitFault>.Ok { value: ReceiptMoveDone { len: 0u64, cas: luce.zero_hash(), renamed: false } }
     let taken = std.mem.replace<std.Result<ReceiptMoveDone, EmitFault>>(mut moved[ji], dummy)
     match taken {
         std.Result.Ok { value } => value
@@ -443,8 +443,8 @@ priv struct ReceiptPublishPolicy {
 priv struct ReceiptPublishBatch {
     priv units: view Vec<EmittedUnit>
     priv kinds: view Vec<ShardKind>
-    priv specs: view Vec<Option<blood.Hash>>
-    priv obj_digests: view Map<str, (u64, blood.Hash)>
+    priv specs: view Vec<Option<luce.Hash>>
+    priv obj_digests: view Map<str, (u64, luce.Hash)>
     priv backing_paths: view Map<str, str>
 }
 
@@ -452,8 +452,8 @@ priv struct ReceiptPublishBatch {
 @derive(Copy)
 priv struct ReceiptPublishGlue {
     priv built_at: view Map<ShardBucket, u64>
-    priv glue_keys: view Vec<Option<blood.Hash>>
-    priv written_glue: view Set<blood.Hash>
+    priv glue_keys: view Vec<Option<luce.Hash>>
+    priv written_glue: view Set<luce.Hash>
 }
 
 /// Move every distinct compiled object of `batch.units` from `scratch` into `objs_dir` once, then
@@ -470,7 +470,7 @@ priv fn emit_receipt_publish_batch(
     receipts: ObjectReceipts,
     scratch: str,
     objs_dir: str,
-    scope: blood.Hash,
+    scope: luce.Hash,
     policy: ReceiptPublishPolicy,
     batch: ReceiptPublishBatch,
     glue: ReceiptPublishGlue,
@@ -508,7 +508,7 @@ priv fn emit_receipt_publish_batch(
             }
             Option.None => local_name.clone()
         }
-        let pgo_key: Option<blood.Hash> = Option<blood.Hash>.None
+        let pgo_key: Option<luce.Hash> = Option<luce.Hash>.None
         let pgo_src = ""
         let pgo_dst = ""
         if unit_pgo {
@@ -533,7 +533,7 @@ priv fn emit_receipt_publish_batch(
             continue
         }
         let ji = moves.len()
-        let known = if is_backed { Option<(u64, blood.Hash)>.None } else { batch.obj_digests.lookup(local_name) }
+        let known = if is_backed { Option<(u64, luce.Hash)>.None } else { batch.obj_digests.lookup(local_name) }
         let src: str = match backed_opt {
             Option.Some { value: bp } => bp.to_owned()
             Option.None => "$scratch/$local_name"
@@ -582,10 +582,10 @@ priv fn emit_receipt_publish_batch(
             if done.pgo is Option.Some { value: n } { eff_pgo[ji] = Option.Some { value: n } }
             (got_len, got_cas)
         } else {
-            let retry_known = if is_backed { Option<(u64, blood.Hash)>.None } else { batch.obj_digests.lookup(obj_name) }
+            let retry_known = if is_backed { Option<(u64, luce.Hash)>.None } else { batch.obj_digests.lookup(obj_name) }
             let dest = ReceiptMoveDest { receipts, objs_dir, allow_receipt_fallback: policy.keep_evidence }
             let shard = ReceiptMoveShard { spec_digest, kind, readonly_src: is_backed }
-            let retry_pgo: Option<(str, str, blood.Hash)> = match moves[ji].pgo_key {
+            let retry_pgo: Option<(str, str, luce.Hash)> = match moves[ji].pgo_key {
                 Option.Some { value: pk } => Option.Some { value: (moves[ji].pgo_src.clone(), moves[ji].pgo_dst.clone(), pk) }
                 Option.None => Option.None
             }
@@ -769,7 +769,7 @@ priv fn emit_receipt_copy_obj_verified(src: str, dst_dir: str, receipt: ObjRecei
 /// Copy the `.k2g` bundle `gk` from `src_rcpts` to `dst_rcpts` only after reading it back through
 /// `read_shard_glue` (`O_NOFOLLOW`, unsealed, refs/defs parity) and re-sealing it to the same key;
 /// `publish_shard_glue` writes atomically unless a verified bundle already stands at `dst`.
-priv fn emit_receipt_copy_glue_verified(src_rcpts: ObjectReceipts, dst_rcpts: ObjectReceipts, gk: blood.Hash) -> bool needs { std.sys.LuceOs } {
+priv fn emit_receipt_copy_glue_verified(src_rcpts: ObjectReceipts, dst_rcpts: ObjectReceipts, gk: luce.Hash) -> bool needs { std.sys.LuceOs } {
     let Option.Some { value: g } = src_rcpts.read_shard_glue(gk) else { return false }
     let (sealed, frame) = obj_shard_glue_seal(g)
     if !sealed.eq(gk) { return false }
@@ -793,7 +793,7 @@ priv fn emit_host_receipts_open(host_cache: Option<str>, objs_dir: str, bypass: 
 /// by real directory identity, owned by another user, group- or other-writable, or obstructed by
 /// a symlink or file at either level. Used for host-tier receipt publish only.
 priv fn emit_host_receipts_ensure(host_dir: str, objs_dir: str) -> Option<ObjectReceipts> needs { std.sys.LuceOs } {
-    (try blood.drive_core.ensure_cache_dir(host_dir)).ok() ?? return .None
+    (try luce.drive_core.ensure_cache_dir(host_dir)).ok() ?? return .None
     let host_fd: std.os.DirFd = (try emit_ensure_real_dir(host_dir)).ok() ?? return Option<ObjectReceipts>.None
     if emit_same_real_dir(host_fd, objs_dir) {
         std.os.DirFd.close_quiet(move host_fd)
@@ -801,7 +801,7 @@ priv fn emit_host_receipts_ensure(host_dir: str, objs_dir: str) -> Option<Object
     }
     std.os.DirFd.close_quiet(move host_fd)
     let hr = ObjectReceipts.at(host_dir)
-    (try blood.drive_core.ensure_cache_dir(hr.dir)).ok() ?? return .None
+    (try luce.drive_core.ensure_cache_dir(hr.dir)).ok() ?? return .None
     let rcpt_fd: std.os.DirFd = (try emit_ensure_real_dir(hr.dir)).ok() ?? return Option<ObjectReceipts>.None
     std.os.DirFd.close_quiet(move rcpt_fd)
     Option.Some { value: hr }
@@ -820,14 +820,14 @@ priv fn emit_receipt_publish_host(
     local: ObjectReceipts,
     objs_dir: str,
     host_dir: str,
-    scope: blood.Hash,
+    scope: luce.Hash,
     pgo_use: bool,
     move rs: Vec<ObjReceipt>,
 ) needs { std.sys.LuceOs } {
     if host_dir == "" || rs.len() == 0u64 { return }
     let Option.Some { value: eff_host } = emit_host_cache_guard(host_dir, emit_trim_slash(objs_dir)) else { return }
-    let pub_objs: Map<str, (u64, blood.Hash)> = Map.new()
-    let pub_glues = Set.new<blood.Hash>()
+    let pub_objs: Map<str, (u64, luce.Hash)> = Map.new()
+    let pub_glues = Set.new<luce.Hash>()
     let ready_rs: Vec<ObjReceipt> = []
     let host_rcpts = ObjectReceipts.at(eff_host)
     let have_host = false

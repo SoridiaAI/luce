@@ -7,7 +7,7 @@
 /// `binfmt` (class, endianness, `ET_DYN`, `EM_AARCH64`, 16 KiB `PT_LOAD` alignment, `SONAME`,
 /// `DT_NEEDED`, `GLOBAL DEFAULT` exports, and `__errno` without `__errno_location`). Also checks
 /// the pre-store refusal when no Android NDK and no `LUCE_CC` are configured.
-namespace blood.drive;
+namespace luce.drive;
 
 priv const AC_DT_STRSZ: i64 = 10
 priv const AC_DT_SONAME: i64 = 14
@@ -25,11 +25,11 @@ priv struct AcDynSyms {
 priv fn ac_write_smoke_pkg(dir: str, std_mounted: bool) needs { std.sys.LuceOs } fails { std.os.Errno } {
     std.os.mkdir_all("$dir/src")?
     hot_build_write(
-        "$dir/workspace.blood",
+        "$dir/workspace.luce",
         if std_mounted { "Workspace { members: [\".\"] }\n" } else { "Workspace { members: [\".\", \"std\"] }\n" },
     )?
     hot_build_write(
-        "$dir/package.blood",
+        "$dir/package.luce",
         "Package {\n    name: \"android_smoke\"\n    src: \"src\"\n    ffi: .Some { value: Ffi {\n        symbols: [\"android_smoke_add\"]\n        common: Link { c_sources: [\"src/android_entrypoints.c\"], c_flags: [\"-std=c23\"] }\n    } }\n}\n",
     )?
     hot_build_write(
@@ -37,7 +37,7 @@ priv fn ac_write_smoke_pkg(dir: str, std_mounted: bool) needs { std.sys.LuceOs }
         "#include <android/native_activity.h>\n#include <jni.h>\n\n__attribute__((visibility(\"default\"))) void ANativeActivity_onCreate(\n    ANativeActivity *activity, void *saved_state, size_t saved_state_size) {\n    (void)activity;\n    (void)saved_state;\n    (void)saved_state_size;\n}\n\n__attribute__((visibility(\"default\"))) jint JNI_OnLoad(JavaVM *vm, void *reserved) {\n    (void)vm;\n    (void)reserved;\n    return JNI_VERSION_1_6;\n}\n",
     )?
     hot_build_write(
-        "$dir/src/lib.blood",
+        "$dir/src/lib.luce",
         "namespace android_smoke;\n\n@export(\"android_smoke_add\")\nfn smoke_add(a: i64, b: i64) -> i64 {\n    let xs: Vec<u64> = []\n    xs.push(1u64)\n    let _ = xs.len()\n    a + b\n}\n",
     )?
 }
@@ -141,8 +141,8 @@ test "android-arm64 cdylib: missing NDK refuses before creating a store" {
             bp_unsetenv(k)
         }
         let empty_home = "$dir/empty-home"
-        blood.drive_core.host_setenv("HOME", empty_home.clone())
-        blood.drive_core.host_setenv("LOCALAPPDATA", empty_home)
+        luce.drive_core.host_setenv("HOME", empty_home.clone())
+        luce.drive_core.host_setenv("LOCALAPPDATA", empty_home)
         let db = "$dir/missing-db"
         let out_path = "$dir/libandroid_smoke.so"
         let cmd = Command.Build {
@@ -150,11 +150,11 @@ test "android-arm64 cdylib: missing NDK refuses before creating a store" {
             out: out_path.clone(),
             target: "android-arm64",
             dev: false,
-            kind: blood.drive_core.LinkKind.CDylib,
+            kind: luce.drive_core.LinkKind.CDylib,
         }
         let rep = tgt_run(tgt_inv(db.clone(), cmd), dir)?
         assert rep.code == 1u8
-        assert rep.text.contains(blood.drive_core.android_ndk_missing_message())
+        assert rep.text.contains(luce.drive_core.android_ndk_missing_message())
         assert !std.sys.Fs.exists(db)?
         assert !std.sys.Fs.exists(out_path)?
     }
@@ -162,8 +162,8 @@ test "android-arm64 cdylib: missing NDK refuses before creating a store" {
 
 test "live android-arm64 cdylib: release and dev build valid 16 KiB ELF64 AArch64 shared libraries" {
     provide { std.sys.LuceOs, std.sys.SystemFs, std.sys.SystemProcess } {
-        if blood.drive_core.env_text("LUCE_CC") != "" || blood.drive_core.android_ndk_clang() is Option.None {
-            assert blood.drive_core.android_ndk_missing_message().contains("Android NDK")
+        if luce.drive_core.env_text("LUCE_CC") != "" || luce.drive_core.android_ndk_clang() is Option.None {
+            assert luce.drive_core.android_ndk_missing_message().contains("Android NDK")
             return
         }
         let dir = build_scratch()?
@@ -181,7 +181,7 @@ test "live android-arm64 cdylib: release and dev build valid 16 KiB ELF64 AArch6
                 out: rel_path.clone(),
                 target: "android-arm64",
                 dev: false,
-                kind: blood.drive_core.LinkKind.CDylib,
+                kind: luce.drive_core.LinkKind.CDylib,
             },
             mut std_lib,
             std_id,
@@ -194,7 +194,7 @@ test "live android-arm64 cdylib: release and dev build valid 16 KiB ELF64 AArch6
                 out: dev_path.clone(),
                 target: "android-arm64",
                 dev: true,
-                kind: blood.drive_core.LinkKind.CDylib,
+                kind: luce.drive_core.LinkKind.CDylib,
             },
             mut std_lib,
             std_id,
@@ -216,11 +216,11 @@ test "live android-arm64 cdylib: release and dev build valid 16 KiB ELF64 AArch6
             "ANativeActivity_onCreate",
             "JNI_OnLoad",
             "android_smoke_add",
-            "blood_thread_enter",
-            "blood_thread_leave",
-            "blood_last_trap_code",
-            "blood_last_trap_msg",
-            "blood_cdylib_last_trap",
+            "luce_thread_enter",
+            "luce_thread_leave",
+            "luce_last_trap_code",
+            "luce_last_trap_msg",
+            "luce_cdylib_last_trap",
         ] {
             assert syms.exports.contains(sym)
         }

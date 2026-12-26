@@ -12,7 +12,7 @@
 /// many shards hoist the same glue and always before any receipt that names it. Every `.k2r` and
 /// `.k2g` file is one sealed frame: a fixed 32-byte digest head (four little-endian words) and the
 /// packed body, so a truncated, bit-flipped or spliced file fails its head.
-namespace blood.emit;
+namespace luce.emit;
 
 /// Format version folded into every receipt scope: an older compiler's evidence is a miss.
 /// Version 4 widens `ObjReceipt.bucket` to `u16` for packed [[ShardBucket]] tags (keeping version
@@ -46,7 +46,7 @@ pub struct ObjReceiptScope {
     backend: u8
     cc_version: str
     cc_flags: Vec<str>
-    cc_digest: blood.Hash
+    cc_digest: luce.Hash
     locate: u8
     remarks: bool
 }
@@ -54,19 +54,19 @@ pub struct ObjReceiptScope {
 /// One shard's published object, bound to the scope and the fold of every input that shaped it.
 @derive(bind.Pack)
 pub struct ObjReceipt {
-    scope: blood.Hash
+    scope: luce.Hash
     kind: u8
     bucket: u16
-    spec_digest: blood.Hash
+    spec_digest: luce.Hash
     name: str
     obj_name: str
     obj_len: u64
-    obj_cas: blood.Hash
+    obj_cas: luce.Hash
     /// The content key of the [[ObjShardGlue]] bundle this function shard hoisted, `None` when it
     /// hoisted nothing (and for every non-function shard). A hit reads the bundle back
     /// ([[ObjectReceipts.read_shard_glue]]), so the glue shards can be keyed from evidence and a
     /// cached function is never linked without the glue it calls into.
-    glue_blob: Option<blood.Hash> = Option<blood.Hash>.None
+    glue_blob: Option<luce.Hash> = Option<luce.Hash>.None
 }
 
 /// One function shard's hoisted glue, stored whole as one content-addressed `.k2g` bundle: its
@@ -118,11 +118,11 @@ pub fn obj_receipt_kind_bucket(kind: ShardKind) -> u16 {
 /// callers): `Test` and `Dev` share tag `1u8` because both emit `-O0` without release leaf
 /// mirroring or LTO, while `ObjReceiptScope` still separates differing backends or flags (e.g.
 /// `LUCE_DEV_CC` vs `LUCE_TEST_CC`) via `CcIdentity` and `cc_digest`.
-pub fn obj_receipt_purpose_tag(purpose: blood.drive_core.EmitPurpose) -> u8 {
+pub fn obj_receipt_purpose_tag(purpose: luce.drive_core.EmitPurpose) -> u8 {
     match purpose {
-        blood.drive_core.EmitPurpose.Release => 0u8
+        luce.drive_core.EmitPurpose.Release => 0u8
         // tag 2 reserved: former separate `Dev` tag
-        blood.drive_core.EmitPurpose.Test | blood.drive_core.EmitPurpose.Dev => 1u8
+        luce.drive_core.EmitPurpose.Test | luce.drive_core.EmitPurpose.Dev => 1u8
     }
 }
 
@@ -145,7 +145,7 @@ pub fn obj_receipt_locate_tag(locate: compiler.LocateMode) -> u8 {
 /// The digest every receipt of one build shares: this format's version, the emitter image, the
 /// target, the purpose, the actual C compiler's backend/version/flags/content identity and the
 /// debug-location and remarks choices.
-pub fn obj_receipt_scope_digest(cc: CcIdentity, purpose: blood.drive_core.EmitPurpose, emitter: compiler.UnitEmitterId, target: str, cc_digest: blood.Hash, locate: compiler.LocateMode, remarks: bool) -> blood.Hash {
+pub fn obj_receipt_scope_digest(cc: CcIdentity, purpose: luce.drive_core.EmitPurpose, emitter: compiler.UnitEmitterId, target: str, cc_digest: luce.Hash, locate: compiler.LocateMode, remarks: bool) -> luce.Hash {
     let scope = ObjReceiptScope {
         version: OBJ_RECEIPT_VERSION,
         emitter: emitter.clone(),
@@ -158,31 +158,31 @@ pub fn obj_receipt_scope_digest(cc: CcIdentity, purpose: blood.drive_core.EmitPu
         locate: obj_receipt_locate_tag(locate),
         remarks,
     }
-    let body = blood.codec.pack(scope)
-    blood.digest(OBJ_RECEIPT_SCOPE_DOMAIN, body.view_of())
+    let body = luce.codec.pack(scope)
+    luce.digest(OBJ_RECEIPT_SCOPE_DOMAIN, body.view_of())
 }
 
 /// The key one shard's receipt is stored under.
-pub fn obj_receipt_key(scope: blood.Hash, kind: ShardKind, spec_digest: blood.Hash) -> blood.Hash {
+pub fn obj_receipt_key(scope: luce.Hash, kind: ShardKind, spec_digest: luce.Hash) -> luce.Hash {
     let buf: Vec<u8> = []
     bind.Pack.pack(scope, mut buf.items)
     buf.push(obj_receipt_kind_tag(kind))
     bind.Pack.pack(obj_receipt_kind_bucket(kind), mut buf.items)
     bind.Pack.pack(spec_digest, mut buf.items)
-    blood.digest(OBJ_RECEIPT_KEY_DOMAIN, buf.view_of())
+    luce.digest(OBJ_RECEIPT_KEY_DOMAIN, buf.view_of())
 }
 
 /// A glue shard's key without assembling its IR: the ordered bodies it holds (by symbol and body
 /// digest), the declarations/types/attributes they name, and the target, emitter and locate mode
 /// that render them. Assembling the same inputs always writes the same object, so the receipt's
 /// own object binding is what a hit trusts.
-pub fn obj_receipt_glue_spec(prefix: [u8], support_digest: blood.Hash, bucket: u8, refs: Vec<ParGlueRef>) -> blood.Hash {
+pub fn obj_receipt_glue_spec(prefix: [u8], support_digest: luce.Hash, bucket: u8, refs: Vec<ParGlueRef>) -> luce.Hash {
     let buf: Vec<u8> = []
     buf.push_bytes(prefix)
     buf.push(bucket)
     bind.Pack.pack(support_digest, mut buf.items)
     bind.Pack.pack(refs, mut buf.items)
-    blood.digest(OBJ_RECEIPT_GLUE_DOMAIN, buf.view_of())
+    luce.digest(OBJ_RECEIPT_GLUE_DOMAIN, buf.view_of())
 }
 
 /// The part of every glue shard key one build shares: the target, the emitter image and the
@@ -195,20 +195,20 @@ pub fn obj_receipt_glue_prefix(target: str, emitter: compiler.UnitEmitterId, loc
     buf
 }
 
-priv fn obj_receipt_leaf(key: blood.Hash) -> str {
+priv fn obj_receipt_leaf(key: luce.Hash) -> str {
     "${key.hex()}.k2r"
 }
 
-priv fn obj_receipt_glue_leaf(key: blood.Hash) -> str {
+priv fn obj_receipt_glue_leaf(key: luce.Hash) -> str {
     "${key.hex()}.k2g"
 }
 
-priv fn obj_receipt_path(receipts: ObjectReceipts, key: blood.Hash) -> str {
+priv fn obj_receipt_path(receipts: ObjectReceipts, key: luce.Hash) -> str {
     "${receipts.dir}/${obj_receipt_leaf(key)}"
 }
 
 /// Where the glue bundle keyed `key` lives: `<receipts>/<key hex>.k2g` (no nested subdir to symlink).
-priv fn obj_receipt_glue_path(receipts: ObjectReceipts, key: blood.Hash) -> str {
+priv fn obj_receipt_glue_path(receipts: ObjectReceipts, key: luce.Hash) -> str {
     "${receipts.dir}/${obj_receipt_glue_leaf(key)}"
 }
 
@@ -279,9 +279,9 @@ priv fn obj_receipt_frame_head() -> Vec<u8> { Vec.filled(OBJ_RECEIPT_HEAD_BYTES,
 
 /// Seal a frame [[obj_receipt_frame_head]] began: hash the body in place under `domain` and write
 /// that digest into the head as four little-endian words. Answers the digest.
-priv fn obj_receipt_seal(domain: str, mut frame: Vec<u8>) -> blood.Hash {
-    let digest = blood.digest(domain, frame.items.slice_u8(OBJ_RECEIPT_HEAD_BYTES, frame.len()))
-    let head = blood.hash_to_bytes(digest)
+priv fn obj_receipt_seal(domain: str, mut frame: Vec<u8>) -> luce.Hash {
+    let digest = luce.digest(domain, frame.items.slice_u8(OBJ_RECEIPT_HEAD_BYTES, frame.len()))
+    let head = luce.hash_to_bytes(digest)
     frame.copy_from_slice(0u64, head, 0u64, OBJ_RECEIPT_HEAD_BYTES)
     digest
 }
@@ -289,12 +289,12 @@ priv fn obj_receipt_seal(domain: str, mut frame: Vec<u8>) -> blood.Hash {
 /// The digest a sealed frame's head names, when its non-empty body hashes to exactly that under
 /// `domain`. A frame no longer than its head, longer than `OBJ_RECEIPT_MAX_BYTES`, truncated
 /// mid-body or flipped anywhere answers `None`.
-priv fn obj_receipt_unseal(domain: str, raw: [u8]) -> Option<blood.Hash> {
+priv fn obj_receipt_unseal(domain: str, raw: [u8]) -> Option<luce.Hash> {
     if raw.len <= OBJ_RECEIPT_HEAD_BYTES || raw.len > OBJ_RECEIPT_MAX_BYTES { return .None }
     let head: [u8; 32] = [0; 32]
     let _ = std.slice.copy_bytes(mut head, raw[0u64..OBJ_RECEIPT_HEAD_BYTES])
-    let want = blood.hash_from_bytes(head)
-    let got = blood.digest(domain, raw[OBJ_RECEIPT_HEAD_BYTES..raw.len])
+    let want = luce.hash_from_bytes(head)
+    let got = luce.digest(domain, raw[OBJ_RECEIPT_HEAD_BYTES..raw.len])
     if !got.eq(want) { return .None }
     Option.Some { value: got }
 }
@@ -310,7 +310,7 @@ priv fn obj_receipt_frame(receipt: ObjReceipt) -> Vec<u8> {
 
 priv fn obj_receipt_parse(raw: Vec<u8>) -> Option<ObjReceipt> {
     let _ = obj_receipt_unseal(OBJ_RECEIPT_FRAME_DOMAIN, raw.view_of()) ?? return .None
-    let parsed = try { blood.codec.unpack_bytes<ObjReceipt>(raw.items.slice_u8(OBJ_RECEIPT_HEAD_BYTES, raw.len()))? } catch {
+    let parsed = try { luce.codec.unpack_bytes<ObjReceipt>(raw.items.slice_u8(OBJ_RECEIPT_HEAD_BYTES, raw.len()))? } catch {
         std.Malformed { .. } => return .None
     }
     Option.Some { value: parsed }
@@ -318,7 +318,7 @@ priv fn obj_receipt_parse(raw: Vec<u8>) -> Option<ObjReceipt> {
 
 /// `g` sealed as its `.k2g` frame, and the content key it is stored under: the
 /// `k2.obj-receipt.shard-glue.v1` digest of its packed bytes, which is also the frame's head.
-pub fn obj_shard_glue_seal(g: ObjShardGlue) -> (blood.Hash, Vec<u8>) {
+pub fn obj_shard_glue_seal(g: ObjShardGlue) -> (luce.Hash, Vec<u8>) {
     let frame = obj_receipt_frame_head()
     bind.Pack.pack(g, mut frame.items)
     let key = obj_receipt_seal(OBJ_RECEIPT_SHARD_GLUE_DOMAIN, mut frame)
@@ -378,13 +378,13 @@ priv fn obj_receipt_entry_ok(r: ObjReceipt) -> bool {
     emit_obj_name_ok(r.obj_name)
         && !r.obj_name.ends_with(".")
         && !r.obj_name.ends_with(" ")
-        && blood.drive_core.win_reserved_device(r.obj_name) is .None
+        && luce.drive_core.win_reserved_device(r.obj_name) is .None
         && r.obj_len != 0
 }
 
 /// Whether `r`'s header binds it to `(scope, kind, spec)` and passes [[obj_receipt_entry_ok]],
 /// shared by [[ObjectReceipts.ask]] and [[ObjectReceipts.ask_many]] before touching disk.
-priv fn obj_receipt_header_ok(r: ObjReceipt, scope: blood.Hash, kind: ShardKind, spec: blood.Hash) -> bool {
+priv fn obj_receipt_header_ok(r: ObjReceipt, scope: luce.Hash, kind: ShardKind, spec: luce.Hash) -> bool {
     r.scope.eq(scope)
         && r.kind == obj_receipt_kind_tag(kind)
         && r.bucket == obj_receipt_kind_bucket(kind)
@@ -457,17 +457,17 @@ pub fn obj_receipt_fence_ok(objs_root: str, receipts: Vec<ObjReceipt>) -> bool n
 }
 
 /// Read one raw `.k2r` receipt frame for `key` directly under pinned `receipt_fd`.
-priv fn obj_receipt_read_frame_at(receipt_fd: std.os.DirFd, key: blood.Hash) -> Option<Vec<u8>> needs { std.sys.LuceOs } {
+priv fn obj_receipt_read_frame_at(receipt_fd: std.os.DirFd, key: luce.Hash) -> Option<Vec<u8>> needs { std.sys.LuceOs } {
     obj_receipt_read_bounded_at(receipt_fd, obj_receipt_leaf(key), OBJ_RECEIPT_MAX_BYTES)
 }
 
 /// Read and parse one `.k2r` receipt for `key` directly under pinned `receipt_fd`.
-priv fn obj_receipt_load_at(receipt_fd: std.os.DirFd, key: blood.Hash) -> Option<ObjReceipt> needs { std.sys.LuceOs } {
+priv fn obj_receipt_load_at(receipt_fd: std.os.DirFd, key: luce.Hash) -> Option<ObjReceipt> needs { std.sys.LuceOs } {
     let raw = obj_receipt_read_frame_at(receipt_fd, key) ?? return .None
     obj_receipt_parse(raw)
 }
 
-pub fn ObjectReceipts.load(receipts: ObjectReceipts, key: blood.Hash) -> Option<ObjReceipt> needs { std.sys.LuceOs } {
+pub fn ObjectReceipts.load(receipts: ObjectReceipts, key: luce.Hash) -> Option<ObjReceipt> needs { std.sys.LuceOs } {
     let receipt_fd = obj_receipt_open_dir(receipts) ?? return .None
     defer std.os.DirFd.close_quiet(move receipt_fd)
     obj_receipt_load_at(receipt_fd, key)
@@ -476,7 +476,7 @@ pub fn ObjectReceipts.load(receipts: ObjectReceipts, key: blood.Hash) -> Option<
 /// Ask for one shard's published evidence. Both `objs_root` and `receipts.dir` must be real
 /// directories, and the receipt must be this scope's, name this kind and bucket, carry this spec
 /// digest, and still describe the object its digest and length bind.
-pub fn ObjectReceipts.ask(receipts: ObjectReceipts, objs_root: str, scope: blood.Hash, kind: ShardKind, spec_digest: blood.Hash) -> Option<(ObjReceipt, str)> needs { std.sys.LuceOs } {
+pub fn ObjectReceipts.ask(receipts: ObjectReceipts, objs_root: str, scope: luce.Hash, kind: ShardKind, spec_digest: luce.Hash) -> Option<(ObjReceipt, str)> needs { std.sys.LuceOs } {
     let objs_fd = (try emit_open_real_dir(objs_root)).ok() ?? return .None
     defer std.os.DirFd.close_quiet(move objs_fd)
     let receipt_fd = obj_receipt_open_dir(receipts) ?? return .None
@@ -505,7 +505,7 @@ priv fn obj_receipt_parse_par(raws: [Vec<u8>]) -> Vec<Option<ObjReceipt>> {
 /// object's length and CAS digest, re-hashed from its bytes. Files are read on the calling thread;
 /// parsing frames and hashing objects, most of a warm build's ask time, run across `PoolTasks`,
 /// `OBJ_RECEIPT_ASK_CHUNK` asks at a time.
-pub fn ObjectReceipts.ask_many(receipts: ObjectReceipts, objs_root: str, scope: blood.Hash, asks: Vec<(ShardKind, blood.Hash)>) -> Vec<Option<(ObjReceipt, str)>> needs { std.sys.LuceOs } {
+pub fn ObjectReceipts.ask_many(receipts: ObjectReceipts, objs_root: str, scope: luce.Hash, asks: Vec<(ShardKind, luce.Hash)>) -> Vec<Option<(ObjReceipt, str)>> needs { std.sys.LuceOs } {
     let n = asks.len()
     if n == 0 { return [] }
     let objs_fd = (try emit_open_real_dir(objs_root)).ok() ?? return Vec.filled(n, .None)
@@ -514,7 +514,7 @@ pub fn ObjectReceipts.ask_many(receipts: ObjectReceipts, objs_root: str, scope: 
     defer std.os.DirFd.close_quiet(move receipt_fd)
     let out: Vec<Option<(ObjReceipt, str)>> = Vec.with_capacity(n)
     // Cache `(len, cas)` by `obj_name` within this call so asks sharing an object file hash it once.
-    let seen_objs: Map<str, (u64, blood.Hash)> = Map.new()
+    let seen_objs: Map<str, (u64, luce.Hash)> = Map.new()
     let lo: u64 = 0u64
     while lo < n {
         let hi = if lo + OBJ_RECEIPT_ASK_CHUNK < n { lo + OBJ_RECEIPT_ASK_CHUNK } else { n }
@@ -624,11 +624,11 @@ pub fn ObjectReceipts.ensure_dir(receipts: ObjectReceipts) -> bool needs { std.s
 /// Read and decode the `.k2g` bundle for `key` directly under pinned `receipt_fd`: a regular file
 /// (never a symlink) of at most `OBJ_RECEIPT_MAX_BYTES` whose head and body both name `key` and
 /// whose body decodes whole to an [[ObjShardGlue]] with one ref per body, in step by symbol.
-priv fn obj_receipt_glue_load_at(receipt_fd: std.os.DirFd, key: blood.Hash) -> Option<ObjShardGlue> needs { std.sys.LuceOs } {
+priv fn obj_receipt_glue_load_at(receipt_fd: std.os.DirFd, key: luce.Hash) -> Option<ObjShardGlue> needs { std.sys.LuceOs } {
     let raw = obj_receipt_read_bounded_at(receipt_fd, obj_receipt_glue_leaf(key), OBJ_RECEIPT_MAX_BYTES) ?? return .None
     let got = obj_receipt_unseal(OBJ_RECEIPT_SHARD_GLUE_DOMAIN, raw.view_of()) ?? return .None
     if !got.eq(key) { return .None }
-    let g = try { blood.codec.unpack_bytes<ObjShardGlue>(raw.items.slice_u8(OBJ_RECEIPT_HEAD_BYTES, raw.len()))? } catch {
+    let g = try { luce.codec.unpack_bytes<ObjShardGlue>(raw.items.slice_u8(OBJ_RECEIPT_HEAD_BYTES, raw.len()))? } catch {
         std.Malformed { .. } => return .None
     }
     if g.refs.len() != g.defs.len() { return .None }
@@ -639,7 +639,7 @@ priv fn obj_receipt_glue_load_at(receipt_fd: std.os.DirFd, key: blood.Hash) -> O
 }
 
 /// Opens the real receipt directory owning a canonical `<receipts>/<key hex>.k2g` `path`.
-priv fn obj_receipt_glue_open_dir(path: str, key: blood.Hash) -> Option<std.os.DirFd> needs { std.sys.LuceOs } {
+priv fn obj_receipt_glue_open_dir(path: str, key: luce.Hash) -> Option<std.os.DirFd> needs { std.sys.LuceOs } {
     let flavor = std.path.host_flavor()
     if path.ends_with("/") || ((flavor is .Windows) && path.ends_with("\\")) { return .None }
     let leaf = (try std.path.file_name_in(flavor, path)).ok() ?? return .None
@@ -652,26 +652,26 @@ priv fn obj_receipt_glue_open_dir(path: str, key: blood.Hash) -> Option<std.os.D
 /// Whether `path` (`<receipts>/<key hex>.k2g`) holds a `.k2g` bundle accepted by
 /// [[ObjectReceipts.read_shard_glue]] for `key`, delegating to [[obj_receipt_glue_load_at]] under
 /// the pinned real receipt directory.
-priv fn obj_receipt_glue_valid(path: str, key: blood.Hash) -> bool needs { std.sys.LuceOs } {
+priv fn obj_receipt_glue_valid(path: str, key: luce.Hash) -> bool needs { std.sys.LuceOs } {
     let receipt_fd = obj_receipt_glue_open_dir(path, key) ?? return false
     defer std.os.DirFd.close_quiet(move receipt_fd)
     obj_receipt_glue_load_at(receipt_fd, key) is .Some
 }
 
 /// Whether `key` at the exact `path` was already verified during this build.
-priv fn obj_receipt_glue_verified_hit(path: str, key: blood.Hash, verified: Map<blood.Hash, str>) -> bool {
+priv fn obj_receipt_glue_verified_hit(path: str, key: luce.Hash, verified: Map<luce.Hash, str>) -> bool {
     verified.get_view(key) is Option.Some { value: held } && held == path
 }
 
 /// Record `key` as verified at `receipts`'s `.k2g` path for the remainder of this build.
-priv fn obj_receipt_glue_mark_verified(receipts: ObjectReceipts, key: blood.Hash, mut verified: Map<blood.Hash, str>) {
+priv fn obj_receipt_glue_mark_verified(receipts: ObjectReceipts, key: luce.Hash, mut verified: Map<luce.Hash, str>) {
     let path = obj_receipt_glue_path(receipts, key)
     verified.insert(key, move path)
 }
 
 /// Verify `key`'s `.k2g` bundle under pinned `receipt_fd` and record `(key, path)` in `verified`
 /// on success. Callers check [[obj_receipt_glue_verified_hit]] before opening `receipt_fd`.
-priv fn obj_receipt_glue_valid_cached_at(receipt_fd: std.os.DirFd, path: str, key: blood.Hash, mut verified: Map<blood.Hash, str>) -> bool needs { std.sys.LuceOs } {
+priv fn obj_receipt_glue_valid_cached_at(receipt_fd: std.os.DirFd, path: str, key: luce.Hash, mut verified: Map<luce.Hash, str>) -> bool needs { std.sys.LuceOs } {
     if obj_receipt_glue_load_at(receipt_fd, key) is .None { return false }
     verified.insert(key, path.clone())
     true
@@ -680,7 +680,7 @@ priv fn obj_receipt_glue_valid_cached_at(receipt_fd: std.os.DirFd, path: str, ke
 /// Like [[obj_receipt_glue_valid]], skipping re-read and re-hash when `verified` already recorded
 /// `key` at the exact same `path` in this build. Failed, missing, corrupt or mismatched blobs are
 /// never inserted.
-priv fn obj_receipt_glue_valid_cached(path: str, key: blood.Hash, mut verified: Map<blood.Hash, str>) -> bool needs { std.sys.LuceOs } {
+priv fn obj_receipt_glue_valid_cached(path: str, key: luce.Hash, mut verified: Map<luce.Hash, str>) -> bool needs { std.sys.LuceOs } {
     if obj_receipt_glue_verified_hit(path, key, verified) { return true }
     let receipt_fd = obj_receipt_glue_open_dir(path, key) ?? return false
     defer std.os.DirFd.close_quiet(move receipt_fd)
@@ -689,7 +689,7 @@ priv fn obj_receipt_glue_valid_cached(path: str, key: blood.Hash, mut verified: 
 
 /// Write `frame` to `path` after verifying it seals to `key`; on a concurrent write error,
 /// succeed only if the surviving bundle under pinned `receipt_fd` verifies as `key`.
-priv fn obj_receipt_glue_write(receipt_fd: std.os.DirFd, path: str, key: blood.Hash, frame: [u8]) -> bool needs { std.sys.LuceOs } {
+priv fn obj_receipt_glue_write(receipt_fd: std.os.DirFd, path: str, key: luce.Hash, frame: [u8]) -> bool needs { std.sys.LuceOs } {
     let sealed = obj_receipt_unseal(OBJ_RECEIPT_SHARD_GLUE_DOMAIN, frame) ?? return false
     if !sealed.eq(key) { return false }
     try {
@@ -707,7 +707,7 @@ priv fn obj_receipt_glue_write(receipt_fd: std.os.DirFd, path: str, key: blood.H
 /// as `key`. Answers whether the verified bundle now stands, so the caller publishes no receipt
 /// naming glue that did not land. It holds no state beyond the bundle's own path, so calls for
 /// distinct keys run concurrently across `PoolTasks` (`emit_receipt_publish_glue`).
-pub fn ObjectReceipts.publish_shard_glue(receipts: ObjectReceipts, key: blood.Hash, frame: [u8]) -> bool needs { std.sys.LuceOs } {
+pub fn ObjectReceipts.publish_shard_glue(receipts: ObjectReceipts, key: luce.Hash, frame: [u8]) -> bool needs { std.sys.LuceOs } {
     let receipt_fd = obj_receipt_open_dir(receipts) ?? return false
     defer std.os.DirFd.close_quiet(move receipt_fd)
     if obj_receipt_glue_load_at(receipt_fd, key) is .Some { return true }
@@ -717,7 +717,7 @@ pub fn ObjectReceipts.publish_shard_glue(receipts: ObjectReceipts, key: blood.Ha
 /// [[ObjectReceipts.publish_shard_glue]] backed by a per-build `verified` map so a `.k2g` blob
 /// already verified at the same path is neither re-read nor re-hashed. Failed publishes (mismatched
 /// frame, symlinked receipt directory, or I/O error) are never inserted.
-priv fn obj_receipt_publish_shard_glue_cached(receipts: ObjectReceipts, key: blood.Hash, frame: [u8], mut verified: Map<blood.Hash, str>) -> bool needs { std.sys.LuceOs } {
+priv fn obj_receipt_publish_shard_glue_cached(receipts: ObjectReceipts, key: luce.Hash, frame: [u8], mut verified: Map<luce.Hash, str>) -> bool needs { std.sys.LuceOs } {
     let path = obj_receipt_glue_path(receipts, key)
     if obj_receipt_glue_verified_hit(path, key, verified) { return true }
     let receipt_fd = obj_receipt_open_dir(receipts) ?? return false
@@ -733,7 +733,7 @@ priv fn obj_receipt_publish_shard_glue_cached(receipts: ObjectReceipts, key: blo
 /// decodes to an [[ObjShardGlue]] with one ref per body, in step by symbol. Anything else answers
 /// `None` without unlinking (so a reader never races a concurrent publisher); the naming receipt
 /// becomes a miss and [[ObjectReceipts.publish_shard_glue]] replaces the bad bundle.
-pub fn ObjectReceipts.read_shard_glue(receipts: ObjectReceipts, key: blood.Hash) -> Option<ObjShardGlue> needs { std.sys.LuceOs } {
+pub fn ObjectReceipts.read_shard_glue(receipts: ObjectReceipts, key: luce.Hash) -> Option<ObjShardGlue> needs { std.sys.LuceOs } {
     let receipt_fd = obj_receipt_open_dir(receipts) ?? return .None
     defer std.os.DirFd.close_quiet(move receipt_fd)
     obj_receipt_glue_load_at(receipt_fd, key)
@@ -746,7 +746,7 @@ priv const OBJ_RECEIPT_GLUE_READ_PAR_MIN: u64 = 4u64
 /// From `OBJ_RECEIPT_GLUE_READ_PAR_MIN` keys and two workers the reads, unseals and unpacks run
 /// across `PoolTasks`; each bundle lives at its own content-addressed path and is never unlinked
 /// on failure.
-priv fn obj_receipt_read_shard_glue_many(receipts: ObjectReceipts, keys: [blood.Hash], workers: u64) -> Vec<Option<ObjShardGlue>> needs { std.sys.LuceOs } {
+priv fn obj_receipt_read_shard_glue_many(receipts: ObjectReceipts, keys: [luce.Hash], workers: u64) -> Vec<Option<ObjShardGlue>> needs { std.sys.LuceOs } {
     let n = keys.len()
     if workers <= 1u64 || n < OBJ_RECEIPT_GLUE_READ_PAR_MIN {
         let out: Vec<Option<ObjShardGlue>> = Vec.with_capacity(n)
@@ -754,7 +754,7 @@ priv fn obj_receipt_read_shard_glue_many(receipts: ObjectReceipts, keys: [blood.
         return out
     }
     provide { std.tasks.Tasks = std.tasks.PoolTasks } {
-        std.tasks.par_map(keys, |k: blood.Hash| -> Option<ObjShardGlue> { receipts.read_shard_glue(k) })
+        std.tasks.par_map(keys, |k: luce.Hash| -> Option<ObjShardGlue> { receipts.read_shard_glue(k) })
     }
 }
 
@@ -804,7 +804,7 @@ pub fn ObjectReceipts.publish_many(receipts: ObjectReceipts, rs: [ObjReceipt]) -
 
 /// Whether no two receipts of `rs` are stored under one key.
 priv fn obj_receipt_keys_distinct(rs: [ObjReceipt]) -> bool {
-    let seen = Set.with_capacity<blood.Hash>(rs.len())
+    let seen = Set.with_capacity<luce.Hash>(rs.len())
     for i: u64 in 0..rs.len() {
         let r = rs[i]
         let Option.Some(kind) = obj_receipt_shard_kind(r.kind, r.bucket) else { return false }

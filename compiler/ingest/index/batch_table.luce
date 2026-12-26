@@ -1,6 +1,6 @@
 /// Flat read-only `BatchNameTable` and `BatchNameLookup` batch lookup tables
 /// split verbatim from `index.luce`.
-namespace blood.ingest;
+namespace luce.ingest;
 
 /// Flat read-only lookup tables built once per M2 batch from `NameIndex`.
 /// Public entries hold joined `ns.name` for undotted leaves (`ix.entries` wins over
@@ -47,7 +47,7 @@ priv fn batch_str_write_ns_short(mut out: str, ns: str, short: str) {
 }
 
 @inline
-priv fn batch_str_write_priv(mut out: str, pkg: blood.PackageId, ns: str, short: str) {
+priv fn batch_str_write_priv(mut out: str, pkg: luce.PackageId, ns: str, short: str) {
     std.text.clear(mut out)
     std.text.push_hex_u64(mut out, pkg.hi, 16u64)
     std.text.push_hex_u64(mut out, pkg.lo, 16u64)
@@ -89,7 +89,7 @@ priv fn batch_key_write_ns_short(mut out: std.bytes.Bytes, ns: str, short: str) 
 
 /// Write injective `<32-hex pkg><ns.len>:<ns>:<short>` UTF-8 bytes into `out`.
 @inline
-priv fn batch_key_write_priv(mut out: std.bytes.Bytes, pkg: blood.PackageId, ns: str, short: str) {
+priv fn batch_key_write_priv(mut out: std.bytes.Bytes, pkg: luce.PackageId, ns: str, short: str) {
     out.clear()
     std.bytes.Bytes.push_hex(mut out, pkg.hi, 16u64, std.enc.Case.Lower)
     std.bytes.Bytes.push_hex(mut out, pkg.lo, 16u64, std.enc.Case.Lower)
@@ -144,7 +144,7 @@ priv fn batch_decode_frozen_entry<K: std.Hash + bind.Pack, V: bind.Pack>(
     let lo = entry.off.to_u64()
     let len = entry.len.to_u64()
     if lo + len > rows.len { return .Corrupt }
-    let (key, val) = blood_core.unpacked<(K, V)>(rows[lo..lo + len]) ?? return .Corrupt
+    let (key, val) = luce_core.unpacked<(K, V)>(rows[lo..lo + len]) ?? return .Corrupt
     if std.Hash.hash(key) != entry.hash || !batch_frozen_slot_reachable(slots, size, entry.hash, slot) { return .Corrupt }
     .Row { key: move key, val: move val }
 }
@@ -158,7 +158,7 @@ priv enum FrozenKeyMode {
 @inline
 priv fn batch_push_testing_alias(ns: str, name: str, key_buf: str, lineage: Lineage, mut aliases: Vec<(str, Lineage)>) {
     if ix_may_be_testing_alias(ns, name) {
-        if blood.testing_alias(key_buf) is Option.Some(alias) {
+        if luce.testing_alias(key_buf) is Option.Some(alias) {
             aliases.push((move alias, lineage))
         }
     }
@@ -376,11 +376,11 @@ priv fn batch_table_lookup_priv(
     tbl: BatchNameTable,
     ix: NameIndex,
     file: str,
-    pkg: blood.PackageId,
+    pkg: luce.PackageId,
     pkg_matches_file: bool,
     ns: str,
     short: str,
-    trust: Option<blood.PackageTrust>,
+    trust: Option<luce.PackageTrust>,
     mut scratch: std.bytes.Bytes,
 ) -> ProbeHit {
     let has_live = tbl.priv_by_key.len() > 0u64
@@ -438,10 +438,10 @@ impl NameLookup for BatchNameLookup {
         }
     }
     fn fast_miss(n: Self) -> bool { let _ = n; true }
-    fn lookup_priv_pkg(n: Self, file: str, pkg: blood.PackageId, ns: str, short: str, trust: Option<blood.PackageTrust>) -> ProbeHit {
+    fn lookup_priv_pkg(n: Self, file: str, pkg: luce.PackageId, ns: str, short: str, trust: Option<luce.PackageTrust>) -> ProbeHit {
         if !batch_table_has_privs(n.tbl) { return ProbeHit.Missing }
         let scratch = std.bytes.Bytes.with_capacity(64u64)
         batch_table_lookup_priv(n.tbl, n.ix, file, pkg, false, ns, short, trust, mut scratch)
     }
-    fn pkg_id(n: Self, file: str) -> blood.PackageId { pkg_id_of_path(n.ix.pkgs, file) }
+    fn pkg_id(n: Self, file: str) -> luce.PackageId { pkg_id_of_path(n.ix.pkgs, file) }
 }

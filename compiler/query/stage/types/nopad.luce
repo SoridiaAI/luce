@@ -3,9 +3,9 @@
 /// fields (or the full struct when every field is concrete, e.g. phantom type parameters).
 /// Concrete instantiations of generic `@repr(C, nopad)` structs are validated post-monomorphization
 /// via shared `compiler.layout_fault` (`stage_unit`, `link_bir_named`, and LLVM emission).
-namespace blood.query
+namespace luce.query
 
-priv fn nopad_hole_site(hole: compiler.NopadHole) -> blood.Site {
+priv fn nopad_hole_site(hole: compiler.NopadHole) -> luce.Site {
     match hole.before_field {
         .Some(_) => .Decl { part: .StructField { index: hole.hole_before } }
         .None => .Decl { part: .Header }
@@ -15,11 +15,11 @@ priv fn nopad_hole_site(hole: compiler.NopadHole) -> blood.Site {
 /// Marks every visited node in `seen`; `seen` stays reusable across calls only while every
 /// earlier call returned `true` (so each marked node's entire reachable subtree is concrete).
 priv fn nopad_ty_is_concrete(
-    types: blood.Types, root: blood.TyId, mut seen: Vec<bool>, mut stack: Vec<u64>,
+    types: luce.Types, root: luce.TyId, mut seen: Vec<bool>, mut stack: Vec<u64>,
 ) -> bool {
     let n = types.nodes.len()
     stack.clear()
-    stack.push(blood.Ordinal.index(root))
+    stack.push(luce.Ordinal.index(root))
     loop {
         let idx = stack.pop() ?? break true
         if idx >= n { break false }
@@ -29,14 +29,14 @@ priv fn nopad_ty_is_concrete(
         if node is .Param | .Infer | .Never | .Mut | .Variant { break false }
         if node is .Named { slot, .. } && (slot.forwarded || slot.slots.len() == 0) { break false }
         let ci: u64 = 0
-        while blood.ty_child_at(node, ci) is .Some(child) {
-            stack.push(blood.Ordinal.index(child))
+        while luce.ty_child_at(node, ci) is .Some(child) {
+            stack.push(luce.Ordinal.index(child))
             ci += 1
         }
     }
 }
 
-priv fn nopad_concrete_prefix(types: blood.Types, fields: Vec<blood.SigField>) -> u64 {
+priv fn nopad_concrete_prefix(types: luce.Types, fields: Vec<luce.SigField>) -> u64 {
     // Breaking on the first `false` keeps `seen` valid for subsequent fields.
     let seen = Vec.filled(types.nodes.len(), false)
     let stack: Vec<u64> = []
@@ -52,12 +52,12 @@ priv fn nopad_concrete_prefix(types: blood.Types, fields: Vec<blood.SigField>) -
 /// (derived from `close_target_key()`) only when the two disagree so pointer-width-independent
 /// structs stay free of target-input reads. When no target triple is pinned, returns `.None` so
 /// pointer-width-dependent checks wait for target-pinned post-monomorphization/link lowering.
-priv fn nopad_pick_hole<R: blood_core.Reads>(
+priv fn nopad_pick_hole<R: luce_core.Reads>(
     mut ctx: R,
     module: compiler.BirModule,
     def: u32,
     scope: compiler.NopadScope,
-) -> Option<compiler.NopadHole> fails { blood_core.ReadFault } {
+) -> Option<compiler.NopadHole> fails { luce_core.ReadFault } {
     let memo_wide = compiler.abi_memo_at(module, .B64)
     let memo_narrow = compiler.abi_memo_at(module, .B32)
     let hole_wide = compiler.nopad_hole(module, mut memo_wide, def, scope)
@@ -70,25 +70,25 @@ priv fn nopad_pick_hole<R: blood_core.Reads>(
     }
 }
 
-priv fn nopad_check_module<R: blood_core.Reads>(
+priv fn nopad_check_module<R: luce_core.Reads>(
     mut ctx: R,
     module: compiler.BirModule,
-    member_name: blood_core.DefName,
+    member_name: luce_core.DefName,
     scope: compiler.NopadScope,
-) fails { blood_core.ReadFault, blood.Rejected } {
+) fails { luce_core.ReadFault, luce.Rejected } {
     let .Some(hole) = nopad_pick_hole(mut ctx, module, 0, scope)? else { return }
-    let label = blood.declared_join(member_name.ns, blood.ingest.vis_label(member_name.label))
+    let label = luce.declared_join(member_name.ns, luce.ingest.vis_label(member_name.label))
     let text = compiler.nopad_hole_message(hole, .Some("`$label`"), scope)
-    fail blood.Rejected { diags: [blood.Diag { code: .InvalidRepr, site: nopad_hole_site(hole), args: [.Word { text }] }] }
+    fail luce.Rejected { diags: [luce.Diag { code: .InvalidRepr, site: nopad_hole_site(hole), args: [.Word { text }] }] }
 }
 
 /// Validates a member's own `@repr(C, nopad)` struct declaration when `own_row` declares one.
-priv fn check_nopad_declaration<R: blood_core.Reads>(
+priv fn check_nopad_declaration<R: luce_core.Reads>(
     mut ctx: R,
-    env: blood.Sigs,
+    env: luce.Sigs,
     own_row: u32,
-    member_name: blood_core.DefName,
-) fails { blood_core.ReadFault, blood.Rejected } {
+    member_name: luce_core.DefName,
+) fails { luce_core.ReadFault, luce.Rejected } {
     let n = env.sig_count()
     let row = own_row.to_u64()
     if row >= n || env.defs.len() != n || env.edges.len() != n || env.lineages.len() != n { return }
@@ -97,16 +97,16 @@ priv fn check_nopad_declaration<R: blood_core.Reads>(
     if fields.len() == 0 { return }
     if own_sig.generics.len() == 0 {
         let work = env.clone()
-        let rows = blood.link.hash_rows(work.defs)
-        let .Some(module) = blood.link.lower_nominal_struct_module(move work, move rows, env.defs[row], "query.nopad") else { return }
+        let rows = luce.link.hash_rows(work.defs)
+        let .Some(module) = luce.link.lower_nominal_struct_module(move work, move rows, env.defs[row], "query.nopad") else { return }
         nopad_check_module(mut ctx, module, member_name, .Exact)?
         return
     }
     let prefix_len = nopad_concrete_prefix(own_sig.types, fields)
     if prefix_len < 2 && prefix_len < fields.len() { return }
     let full = prefix_len == fields.len()
-    let synth_sig = blood.Sig {
-        hash: blood.zero_hash(),
+    let synth_sig = luce.Sig {
+        hash: luce.zero_hash(),
         generics: [],
         types: own_sig.types.clone(),
         node: .Struct {
@@ -120,7 +120,7 @@ priv fn check_nopad_declaration<R: blood_core.Reads>(
         },
         values: [],
     }
-    let .Some(module) = blood.link.lower_synthetic_struct_module(
+    let .Some(module) = luce.link.lower_synthetic_struct_module(
         env, synth_sig, env.edges[row].clone(), own_sig.hash, "b2.query.nopad_prefix.v1", "query.nopad",
     ) else { return }
     let scope: compiler.NopadScope = if full { .Exact } else { .LeadingPrefix }

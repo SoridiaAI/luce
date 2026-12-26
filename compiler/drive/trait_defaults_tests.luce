@@ -1,20 +1,20 @@
 /// End-to-end, refusal, codec, printer, cross-package, and native execution tests for default
 /// trait method bodies. All trait defaults live inside source strings
 /// so this file compiles independently of the bootstrap seed.
-namespace blood.drive;
+namespace luce.drive;
 
-priv fn td_run(source: str, entry: str) -> u64 fails { CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap, blood.eval.Trap } {
-    blood.check.check_k2_run([], source, entry, 200000)?
+priv fn td_run(source: str, entry: str) -> u64 fails { CloseFault, NotFound, luce.Unsupported, luce.Rejected, luce.eval.Gap, luce.eval.Trap } {
+    luce.check.check_k2_run([], source, entry, 200000)?
 }
 
-priv fn td_workspace_rejected(source: str) -> bool fails { std.sys.IoError, blood.store_v2.DiskFault, blood.query.QueryFault, NotFound, ImportFault } {
+priv fn td_workspace_rejected(source: str) -> bool fails { std.sys.IoError, luce.store_v2.DiskFault, luce.query.QueryFault, NotFound, ImportFault } {
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             try {
                 let _ = private_impl_init("/td-store", "/td-cache")?
                 let res = private_impl_check("/td-store", "/td-cache", [
-                    ("dep/d.blood", "namespace dep; pub fn d() -> u64 { 0u64 }\n"),
-                    ("src/a.blood", source.clone()),
+                    ("dep/d.luce", "namespace dep; pub fn d() -> u64 { 0u64 }\n"),
+                    ("src/a.luce", source.clone()),
                 ])?
                 let clean = res.session.is_clean()
                 res.session.close()
@@ -263,7 +263,7 @@ test "trait defaults: refusal matrix for unsupported forms and invalid impls" {
     ]
     let bad_rej: i64 = -1i64
     for i in 0..cases.len() {
-        let _ = blood.parse(cases[i])?
+        let _ = luce.parse(cases[i])?
         if !td_workspace_rejected(cases[i])? && bad_rej == -1i64 { bad_rej = i.to_i64() }
     }
     assert bad_rej == -1i64
@@ -310,34 +310,34 @@ pub fn run() -> u64 {
     lib.Greet.score(u) + lib.inner_val()
 }
 """
-    assert blood.check.check_k2_run([("lib.blood", lib_src)], app_src, "app.run", 200000)? == 162u64
+    assert luce.check.check_k2_run([("lib.luce", lib_src)], app_src, "app.run", 200000)? == 162u64
 }
 
 test "trait defaults: codec round-trip keeps bodyless bytes identical and preserves iface_stem on body edits" {
     // Known bodyless trait oracle from codec_tables_tests.
-    let oracle = blood.codec.proof_hex("081316210204acd81652bd6729bd0cd6cd00000000010000000700000064656661756c7400000000040100000000000000000100c0d7c6b7490bdc93d86c42cb7427cb195a33b1cdb90ccd1e80cbac0b023042c10000000000")?
-    let dec_oracle = blood.codec.decode(oracle.view_of())?
-    assert blood.codec.encode(dec_oracle)? == oracle
-    assert dec_oracle.kind is blood.DefKind.Trait { defaults: .None, .. }
+    let oracle = luce.codec.proof_hex("081316210204acd81652bd6729bd0cd6cd00000000010000000700000064656661756c7400000000040100000000000000000100c0d7c6b7490bdc93d86c42cb7427cb195a33b1cdb90ccd1e80cbac0b023042c10000000000")?
+    let dec_oracle = luce.codec.decode(oracle.view_of())?
+    assert luce.codec.encode(dec_oracle)? == oracle
+    assert dec_oracle.kind is luce.DefKind.Trait { defaults: .None, .. }
 
-    let names = blood.resolve.spec_names(["t.T", "t.helper"])
+    let names = luce.resolve.spec_names(["t.T", "t.helper"])
     let s1 = "namespace t;\ntrait T { fn req(x: Self) -> u64; fn d(x: Self) -> u64 { 1u64 } }\n"
     let s2 = "namespace t;\ntrait T { fn req(x: Self) -> u64; fn d(x: Self) -> u64 { helper(2u64) + 3u64 } }\n"
     let s3 = "namespace t;\ntrait T { fn req(x: Self) -> u64 { 0u64 } fn d(x: Self) -> u64 { 1u64 } }\n"
-    let p1 = blood.resolve.resolve_presented(blood.parse(s1)?, 0u32, names)?
+    let p1 = luce.resolve.resolve_presented(luce.parse(s1)?, 0u32, names)?
     let d1 = p1.draft.def
-    let d2 = blood.resolve.resolve(blood.parse(s2)?, 0u32, names)?.def
-    let d3 = blood.resolve.resolve(blood.parse(s3)?, 0u32, names)?.def
+    let d2 = luce.resolve.resolve(luce.parse(s2)?, 0u32, names)?.def
+    let d3 = luce.resolve.resolve(luce.parse(s3)?, 0u32, names)?.def
 
-    let b1 = blood.codec.encode(d1)?
-    let b2 = blood.codec.encode(d2)?
-    let b3 = blood.codec.encode(d3)?
-    let r1 = blood.codec.decode(b1.view_of())?
-    let r2 = blood.codec.decode(b2.view_of())?
-    let r3 = blood.codec.decode(b3.view_of())?
-    assert blood.codec.encode(r1)? == b1
-    assert blood.codec.encode(r2)? == b2
-    assert blood.codec.encode(r3)? == b3
+    let b1 = luce.codec.encode(d1)?
+    let b2 = luce.codec.encode(d2)?
+    let b3 = luce.codec.encode(d3)?
+    let r1 = luce.codec.decode(b1.view_of())?
+    let r2 = luce.codec.decode(b2.view_of())?
+    let r3 = luce.codec.decode(b3.view_of())?
+    assert luce.codec.encode(r1)? == b1
+    assert luce.codec.encode(r2)? == b2
+    assert luce.codec.encode(r3)? == b3
     // Editing default body or adding a body-only helper leaves iface_stem unchanged while moving stem.
     assert r1.iface_stem.eq(r2.iface_stem)
     assert !r1.stem.eq(r2.stem)
@@ -346,9 +346,9 @@ test "trait defaults: codec round-trip keeps bodyless bytes identical and preser
     assert !r1.iface_stem.eq(r3.iface_stem)
 
     // Printer renders the abstract op with `;` and the default op with a block, and reparses cleanly.
-    let printed = blood.print.print(d1, p1.presentation)?.text
+    let printed = luce.print.print(d1, p1.presentation)?.text
     assert printed.contains("fn req(") && printed.contains("fn d(") && printed.contains("1")
-    assert blood.parse(printed)?.items.len() == 1
+    assert luce.parse(printed)?.items.len() == 1
 }
 
 test "trait defaults native: binary dispatches inherited, overridden, generic, and empty impl methods" {
@@ -388,13 +388,13 @@ pub fn main() -> u8 {
     ans.to_u8()
 }
 """
-        let fx = blood.eval.vnt_k2_open_std()?
+        let fx = luce.eval.vnt_k2_open_std()?
         let fx_dir = fx.dir.clone()
-        defer { blood.eval.vnt_k2_close_std(fx_dir) }
-        let closed = blood.eval.vnt_k2_close(fx, src, "gen.main")?
-        let dir = blood.drive_core.scratch_work_dir("td-nat")?
+        defer { luce.eval.vnt_k2_close_std(fx_dir) }
+        let closed = luce.eval.vnt_k2_close(fx, src, "gen.main")?
+        let dir = luce.drive_core.scratch_work_dir("td-nat")?
         defer { let _ = (try std.os.remove_all(dir)).ok() }
-        blood.eval.vnt_k2_build(move closed, "$dir/td.bin", "$dir/objs", blood.drive_core.EmitPurpose.Dev, 701u64)?
+        luce.eval.vnt_k2_build(move closed, "$dir/td.bin", "$dir/objs", luce.drive_core.EmitPurpose.Dev, 701u64)?
         let cmd = std.sys.argv_command(["/usr/bin/env", "LUCE_RT_SCRUB=1", "LUCE_RT_NOCACHE=1", "$dir/td.bin"])
         let outs = provide { std.sys.SystemProcess } { std.sys.run_batch([cmd], 1)? }
         assert outs.len() == 1 && outs[0].status is std.sys.Exit.Code { code: 61 }
@@ -411,8 +411,8 @@ pub struct Pinned {}
 
 priv fn td_why_status(why: Why) -> str {
     match why {
-        Why.Rejected { diags } => if diags.len() != 0 { "rejected:${blood.code_name(diags[0].code)}" } else { "rejected:empty" }
-        Why.Unsupported { gap } => "unsupported:${blood.feature_name(gap.feature)}"
+        Why.Rejected { diags } => if diags.len() != 0 { "rejected:${luce.code_name(diags[0].code)}" } else { "rejected:empty" }
+        Why.Unsupported { gap } => "unsupported:${luce.feature_name(gap.feature)}"
         Why.UnknownIntrinsic { .. } => "unknown_intrinsic"
         Why.MissingDef { .. } => "missing_def"
         Why.NeedsCallee { .. } => "needs_callee"
@@ -421,26 +421,26 @@ priv fn td_why_status(why: Why) -> str {
     }
 }
 
-priv fn td_cross_status(source: str, entry: str) -> str fails { CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap, blood.eval.Trap } {
-    try { "ok:${blood.check.check_k2_run([("cross.blood", TD_CROSS_STD)], source, entry, 200000)?}" } catch {
+priv fn td_cross_status(source: str, entry: str) -> str fails { CloseFault, NotFound, luce.Unsupported, luce.Rejected, luce.eval.Gap, luce.eval.Trap } {
+    try { "ok:${luce.check.check_k2_run([("cross.luce", TD_CROSS_STD)], source, entry, 200000)?}" } catch {
         CloseFault.Check { fault } => td_why_status(fault.why)
         err => fail err
     }
 }
 
-priv fn td_workspace_status(dep_src: str, app_src: str) -> str fails { std.sys.IoError, blood.store_v2.DiskFault, blood.query.QueryFault, NotFound, ImportFault } {
+priv fn td_workspace_status(dep_src: str, app_src: str) -> str fails { std.sys.IoError, luce.store_v2.DiskFault, luce.query.QueryFault, NotFound, ImportFault } {
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             try {
                 let _ = private_impl_init("/td-priv-store", "/td-priv-cache")?
                 let res = private_impl_check("/td-priv-store", "/td-priv-cache", [
-                    ("dep/d.blood", dep_src.clone()),
-                    ("src/a.blood", app_src.clone()),
+                    ("dep/d.luce", dep_src.clone()),
+                    ("src/a.luce", app_src.clone()),
                 ])?
                 defer res.session.close()
                 if res.session.is_clean() { return "ok" }
-                for issue in blood.query.reported_issues(res.session.result.issues.view_of()) {
-                    if (try blood_core.unpacked<blood.drive_core.Fault>(issue.fault.view_of())).ok() is .Some(f) {
+                for issue in luce.query.reported_issues(res.session.result.issues.view_of()) {
+                    if (try luce_core.unpacked<luce.drive_core.Fault>(issue.fault.view_of())).ok() is .Some(f) {
                         return td_why_status(f.why)
                     }
                 }
@@ -527,7 +527,7 @@ impl dep.Gate for Ext {}
 pub fn run() -> u64 { dep.Gate.api(dep.Same {}) * 100u64 + dep.Gate.api(Ext {}) }
 """
     assert td_workspace_status(dep_src, ext_inherit)? == "ok"
-    assert blood.check.check_k2_run([("d.blood", dep_src.clone())], ext_inherit, "app.run", 200000)? == 2111u64
+    assert luce.check.check_k2_run([("d.luce", dep_src.clone())], ext_inherit, "app.run", 200000)? == 2111u64
 
     // External package attempting to override a priv default is rejected with SealedFieldWrite.
     let ext_override = """
@@ -761,15 +761,15 @@ pub fn main() -> u8 {
     sum.to_u8()
 }
 """
-        let fx = blood.eval.vnt_k2_open_std()?
+        let fx = luce.eval.vnt_k2_open_std()?
         let fx_dir = fx.dir.clone()
-        defer { blood.eval.vnt_k2_close_std(fx_dir) }
-        let dir = blood.drive_core.scratch_work_dir("td-drv-def")?
+        defer { luce.eval.vnt_k2_close_std(fx_dir) }
+        let dir = luce.drive_core.scratch_work_dir("td-drv-def")?
         defer { let _ = (try std.os.remove_all(dir)).ok() }
-        let closed_dev = blood.eval.vnt_k2_close(fx, src, "td_drv.main")?
-        blood.eval.vnt_k2_build(move closed_dev, "$dir/td_dev.bin", "$dir/objs_dev", .Dev, 709)?
-        let closed_rel = blood.eval.vnt_k2_close(fx, src, "td_drv.main")?
-        blood.eval.vnt_k2_build(move closed_rel, "$dir/td_rel.bin", "$dir/objs_rel", .Release, 710)?
+        let closed_dev = luce.eval.vnt_k2_close(fx, src, "td_drv.main")?
+        luce.eval.vnt_k2_build(move closed_dev, "$dir/td_dev.bin", "$dir/objs_dev", .Dev, 709)?
+        let closed_rel = luce.eval.vnt_k2_close(fx, src, "td_drv.main")?
+        luce.eval.vnt_k2_build(move closed_rel, "$dir/td_rel.bin", "$dir/objs_rel", .Release, 710)?
         let cmds: Vec<std.sys.Command> = [
             std.sys.argv_command(["/usr/bin/env", "LUCE_RT_SCRUB=1", "LUCE_RT_NOCACHE=1", "$dir/td_dev.bin"]),
             std.sys.argv_command(["/usr/bin/env", "LUCE_RT_SCRUB=1", "LUCE_RT_NOCACHE=1", "$dir/td_rel.bin"]),
@@ -804,16 +804,16 @@ test "trait defaults with @deriver: missing required method, requires on omitted
         // 2. Caller `requires` (both concrete and generic `T: LawT` specialized at Instance)
         //    targeting a written op succeeds, while targeting an omitted default (op 0) fails
         //    closed and cannot borrow op 1's certificate.
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 0x51, b: 0x52, c: 0x53, d: 0x54 }, "")?
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 0x51, b: 0x52, c: 0x53, d: 0x54 }, "")?
         let req_ok_src = mini_deriver_fixture(
             "d", "law_drv",
             [("req_b", ".U64 { value: 5 }")],
             "@deriver(law_drv)\npub trait LawT {\n    fn opt_a(x: Self) -> u64 { 10 }\n    fn req_b(x: Self) -> u64;\n}\n@derive(LawT)\npub struct S { pub v: u64 }\npub fn good_req(x: S) -> u64 requires x.req_b() > 0 { x.req_b() }\npub fn good_gen<T: LawT>(x: T) -> u64 requires x.req_b() > 0 { x.req_b() }\npub fn main() -> u8 { if good_req(S { v: 0 }) + good_gen(S { v: 0 }) == 10 { 0 } else { 1 } }\n",
         )
-        ddt_put(root, "src/derive.blood", req_ok_src)?
+        ddt_put(root, "src/derive.luce", req_ok_src)?
         let req_ok_bin = "$dir/req_ok.bin"
         let lib_rok = QueryStd {}
-        let p_rok = blood.drive_core.RunProfile.off()
+        let p_rok = luce.drive_core.RunProfile.off()
         let r_rok = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Build { entry: "d.main", out: req_ok_bin.clone() } }, root, mut lib_rok, id, mut p_rok)?
         assert r_rok.code == 0
         assert std.sys.Process.run_status(std.sys.argv_command([req_ok_bin]))?.status is .Code { code: 0 }
@@ -823,7 +823,7 @@ test "trait defaults with @deriver: missing required method, requires on omitted
             [("req_b", ".U64 { value: 5 }")],
             "@deriver(law_drv)\npub trait LawT {\n    fn opt_a(x: Self) -> u64 { 10 }\n    fn req_b(x: Self) -> u64;\n}\n@derive(LawT)\npub struct S { pub v: u64 }\npub fn bad_req(x: S) -> u64 requires x.opt_a() > 0 { x.req_b() }\n",
         )
-        ddt_put(root, "src/derive.blood", req_omitted_src)?
+        ddt_put(root, "src/derive.luce", req_omitted_src)?
         let req_out = ddt_run(db, root, .Tty)?
         assert req_out.code == 1
         assert req_out.text.contains("totality_violation") && req_out.text.contains("d.bad_req")
@@ -834,9 +834,9 @@ test "trait defaults with @deriver: missing required method, requires on omitted
             [("req_b", ".U64 { value: 5 }")],
             "@deriver(law_drv)\npub trait LawT {\n    fn opt_a(x: Self) -> u64 { 10 }\n    fn req_b(x: Self) -> u64;\n}\n@derive(LawT)\npub struct S { pub v: u64 }\npub fn bad_gen<T: LawT>(x: T) -> u64 requires x.opt_a() > 0 { x.req_b() }\npub fn main() -> u8 { if bad_gen(S { v: 0 }) == 5 { 0 } else { 1 } }\n",
         )
-        ddt_put(root, "src/derive.blood", req_gen_bad_src)?
+        ddt_put(root, "src/derive.luce", req_gen_bad_src)?
         let lib_rgb = QueryStd {}
-        let p_rgb = blood.drive_core.RunProfile.off()
+        let p_rgb = luce.drive_core.RunProfile.off()
         let r_rgb = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Build { entry: "d.main", out: "$dir/req_bad.bin" } }, root, mut lib_rgb, id, mut p_rgb)?
         assert r_rgb.code == 1
         assert r_rgb.text.contains("totality_violation")
@@ -855,9 +855,9 @@ test "trait defaults with @deriver: missing required method, requires on omitted
             "@deriver(drv_named)\npub trait Named {\n    fn extra(x: Self) -> u8 { 5 }\n    fn id(x: Self) -> u8;\n    fn loud(x: Self) -> u8 { 20 }\n}\n@derive(Named)\npub struct A { pub v: u64 }\npub fn main() -> u8 { Named.id(A { v: 0 }) + Named.loud(A { v: 0 }) + Named.extra(A { v: 0 }) }\n",
         )
 
-        ddt_put(root, "src/derive.blood", v1_src)?
+        ddt_put(root, "src/derive.luce", v1_src)?
         let lib1 = QueryStd {}
-        let p1 = blood.drive_core.RunProfile.on(0)
+        let p1 = luce.drive_core.RunProfile.on(0)
         let r1 = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Build { entry: "d.main", out: bin.clone() } }, root, mut lib1, id, mut p1)?
         assert r1.code == 0
         assert p1.query is .Some(q1) && q1.producers > 0
@@ -865,38 +865,38 @@ test "trait defaults with @deriver: missing required method, requires on omitted
 
         // Unchanged rerun on the same K2 store reuses every memo (0 producers, 0 rebuilds).
         let lib1w = QueryStd {}
-        let p1w = blood.drive_core.RunProfile.on(0)
+        let p1w = luce.drive_core.RunProfile.on(0)
         let r1w = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Build { entry: "d.main", out: bin.clone() } }, root, mut lib1w, id, mut p1w)?
         assert r1w.code == 0
         assert p1w.query is .Some(q1w) && q1w.rebuilds == 0 && q1w.producers == 0
 
-        ddt_put(root, "src/derive.blood", v2_src)?
+        ddt_put(root, "src/derive.luce", v2_src)?
         let lib2 = QueryStd {}
-        let p2 = blood.drive_core.RunProfile.on(0)
+        let p2 = luce.drive_core.RunProfile.on(0)
         let r2 = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Build { entry: "d.main", out: bin.clone() } }, root, mut lib2, id, mut p2)?
         assert r2.code == 0
         assert p2.query is .Some(q2) && q2.rebuilds == 0
         assert std.sys.Process.run_status(std.sys.argv_command([bin.clone()]))?.status is .Code { code: 21 }
 
-        ddt_put(root, "src/derive.blood", v3_src)?
+        ddt_put(root, "src/derive.luce", v3_src)?
         let lib3 = QueryStd {}
-        let p3 = blood.drive_core.RunProfile.on(0)
+        let p3 = luce.drive_core.RunProfile.on(0)
         let r3 = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Build { entry: "d.main", out: bin.clone() } }, root, mut lib3, id, mut p3)?
         assert r3.code == 0
         assert p3.query is .Some(q3) && q3.rebuilds == 0
         assert std.sys.Process.run_status(std.sys.argv_command([bin.clone()]))?.status is .Code { code: 31 }
 
-        ddt_put(root, "src/derive.blood", v2_src)?
+        ddt_put(root, "src/derive.luce", v2_src)?
         let lib4 = QueryStd {}
-        let p4 = blood.drive_core.RunProfile.on(0)
+        let p4 = luce.drive_core.RunProfile.on(0)
         let r4 = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Build { entry: "d.main", out: bin.clone() } }, root, mut lib4, id, mut p4)?
         assert r4.code == 0
         assert p4.query is .Some(q4) && q4.rebuilds == 0
         assert std.sys.Process.run_status(std.sys.argv_command([bin.clone()]))?.status is .Code { code: 21 }
 
-        ddt_put(root, "src/derive.blood", v4_src)?
+        ddt_put(root, "src/derive.luce", v4_src)?
         let lib5 = QueryStd {}
-        let p5 = blood.drive_core.RunProfile.on(0)
+        let p5 = luce.drive_core.RunProfile.on(0)
         let r5 = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Build { entry: "d.main", out: bin.clone() } }, root, mut lib5, id, mut p5)?
         assert r5.code == 0
         assert p5.query is .Some(q5) && q5.rebuilds == 0
@@ -904,17 +904,17 @@ test "trait defaults with @deriver: missing required method, requires on omitted
 
         // 4. Warm Dev build + incremental edit on inherited default body (verifying warm Dev rebuild with `rebuilds == 0`).
         let dev_bin = "$dir/warm_dev.bin"
-        ddt_put(root, "src/derive.blood", v1_src)?
+        ddt_put(root, "src/derive.luce", v1_src)?
         let lib_d1 = QueryStd {}
-        let p_d1 = blood.drive_core.RunProfile.on(0)
+        let p_d1 = luce.drive_core.RunProfile.on(0)
         let r_d1 = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Build { entry: "d.main", out: dev_bin.clone(), dev: true } }, root, mut lib_d1, id, mut p_d1)?
         assert r_d1.code == 0
         assert p_d1.query is .Some(qd1) && qd1.rebuilds == 0
         assert std.sys.Process.run_status(std.sys.argv_command([dev_bin.clone()]))?.status is .Code { code: 11 }
 
-        ddt_put(root, "src/derive.blood", v2_src)?
+        ddt_put(root, "src/derive.luce", v2_src)?
         let lib_d2 = QueryStd {}
-        let p_d2 = blood.drive_core.RunProfile.on(0)
+        let p_d2 = luce.drive_core.RunProfile.on(0)
         let r_d2 = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Build { entry: "d.main", out: dev_bin.clone(), dev: true } }, root, mut lib_d2, id, mut p_d2)?
         assert r_d2.code == 0
         assert p_d2.query is .Some(qd2) && qd2.rebuilds == 0
@@ -931,12 +931,12 @@ test "trait defaults with @deriver: cross-package inherited trap, lifted closure
         std.sys.Fs.make_dir_all("$root/std")?
         std.sys.Fs.make_dir_all("$root/dep/src")?
         std.sys.Fs.make_dir_all("$root/app/src")?
-        ddt_put(root, "workspace.blood", "Workspace { members: [\"std\", \"dep\", \"app\"] }\n")?
-        ddt_put(root, "std/package.blood", "Package { name: \"std\", trust: .Std }\n")?
-        ddt_put(root, "std/probe.blood", blood.query.LIVE_DERIVER_STD_SRC)?
-        ddt_put(root, "dep/package.blood", "Package { name: \"dep\" }\n")?
+        ddt_put(root, "workspace.luce", "Workspace { members: [\"std\", \"dep\", \"app\"] }\n")?
+        ddt_put(root, "std/package.luce", "Package { name: \"std\", trust: .Std }\n")?
+        ddt_put(root, "std/probe.luce", luce.query.LIVE_DERIVER_STD_SRC)?
+        ddt_put(root, "dep/package.luce", "Package { name: \"dep\" }\n")?
         let dep_schema = "namespace dep;${std.text.strip_prefix(DDT_SCHEMA, "namespace d;") ?? DDT_SCHEMA}"
-        ddt_put(root, "dep/src/schema.blood", dep_schema)?
+        ddt_put(root, "dep/src/schema.luce", dep_schema)?
         let dep_src = mini_deriver_fixture(
             "dep", "drv_trap",
             [("ok_req", ".U64 { value: 1 }")],
@@ -967,13 +967,13 @@ pub trait TrapTrait {
 }
 """,
         )
-        ddt_put(root, "dep/src/trap_trait.blood", dep_src)?
-        ddt_put(root, "app/package.blood", "Package { name: \"app\", deps: [Dep { name: \"dep\" }] }\n")?
+        ddt_put(root, "dep/src/trap_trait.luce", dep_src)?
+        ddt_put(root, "app/package.luce", "Package { name: \"app\", deps: [Dep { name: \"dep\" }] }\n")?
         // Separate files for struct vs `@derive impl` so `app/src/impl_only.luce` holds ONLY
         // the derived impl; closure tracking must resolve the impl's true binding rather than
         // inheriting `dep.TrapTrait` from `DevRow.name`.
-        ddt_put(root, "app/src/types.blood", "namespace app;\npub struct ImplOnly { pub v: u64 }\n")?
-        ddt_put(root, "app/src/impl_only.blood", "namespace app;\n@derive impl dep.TrapTrait for ImplOnly;\n")?
+        ddt_put(root, "app/src/types.luce", "namespace app;\npub struct ImplOnly { pub v: u64 }\n")?
+        ddt_put(root, "app/src/impl_only.luce", "namespace app;\n@derive impl dep.TrapTrait for ImplOnly;\n")?
         let app_src = """
 namespace app;
 @derive(dep.TrapTrait)
@@ -996,9 +996,9 @@ pub fn main_closure_files() -> u8 {
     if dep.TrapTrait.ok_req(b) == 1 { dep.TrapTrait.pure_def(a) + 1 } else { 0 }
 }
 """
-        ddt_put(root, "app/src/main.blood", app_src)?
+        ddt_put(root, "app/src/main.luce", app_src)?
 
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 0x61, b: 0x62, c: 0x63, d: 0x64 }, "")?
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 0x61, b: 0x62, c: 0x63, d: 0x64 }, "")?
         verify_xpkg_trap_case(db, root, id, "app.main_direct", "$dir/direct_dev.bin", .Dev)?
         verify_xpkg_trap_case(db, root, id, "app.main_closure", "$dir/closure_dev.bin", .Dev)?
         verify_xpkg_trap_case(db, root, id, "app.main_nested", "$dir/nested_dev.bin", .Dev)?
@@ -1012,7 +1012,7 @@ pub fn main_closure_files() -> u8 {
         let db_clos = "$dir/db-clos"
         let bin_clos = "$dir/clos.bin"
         let lib_c = QueryStd {}
-        let prof_c = blood.drive_core.RunProfile.off()
+        let prof_c = luce.drive_core.RunProfile.off()
         let r_c = qv2_run(CliInvocation { db: db_clos.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Build { entry: "app.main_closure_files", out: bin_clos.clone() } }, root, mut lib_c, id, mut prof_c)?
         assert r_c.code == 0
         assert std.sys.Process.run_status(std.sys.argv_command([bin_clos]))?.status is .Code { code: 43 }
@@ -1022,8 +1022,8 @@ pub fn main_closure_files() -> u8 {
         let saw_impl_file = false
         let saw_trait_file = false
         for f in clos_files {
-            if f.path == "app/src/impl_only.blood" { saw_impl_file = true }
-            if f.path == "dep/src/trap_trait.blood" { saw_trait_file = true }
+            if f.path == "app/src/impl_only.luce" { saw_impl_file = true }
+            if f.path == "dep/src/trap_trait.luce" { saw_trait_file = true }
         }
         assert saw_impl_file && saw_trait_file
     }
@@ -1032,13 +1032,13 @@ pub fn main_closure_files() -> u8 {
 priv fn verify_xpkg_trap_case(
     db: str,
     root: str,
-    id: blood.emit.BinaryIdentity,
+    id: luce.emit.BinaryIdentity,
     entry: str,
     bin: str,
-    purpose: blood.drive_core.EmitPurpose,
-) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { std.sys.IoError, blood.drive_core.IoFailed, blood.drive_core.BackingRefused } {
+    purpose: luce.drive_core.EmitPurpose,
+) needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } fails { std.sys.IoError, luce.drive_core.IoFailed, luce.drive_core.BackingRefused } {
     let lib = QueryStd {}
-    let prof = blood.drive_core.RunProfile.off()
+    let prof = luce.drive_core.RunProfile.off()
     let cmd: Command = match purpose {
         .Dev | .Test => .Build { entry: entry.clone(), out: bin.clone(), dev: true }
         .Release => .Build { entry: entry.clone(), out: bin.clone(), symbols: true }
@@ -1047,8 +1047,8 @@ priv fn verify_xpkg_trap_case(
     assert r.code == 0
     let out = std.sys.Process.run_status(std.sys.argv_command([bin.clone()]))?
     assert out.status is .Code { code: 101 }
-    assert out.stderr.contains("dep/src/trap_trait.blood")
-    assert !out.stderr.contains("app/src/main.blood")
+    assert out.stderr.contains("dep/src/trap_trait.luce")
+    assert !out.stderr.contains("app/src/main.luce")
 }
 
 test "trait defaults with @deriver: 3-package trait/deriver/consumer split with private-override and host-capability refusals" {
@@ -1061,26 +1061,26 @@ test "trait defaults with @deriver: 3-package trait/deriver/consumer split with 
         std.sys.Fs.make_dir_all("$root/drvpkg/src")?
         std.sys.Fs.make_dir_all("$root/traitpkg/src")?
         std.sys.Fs.make_dir_all("$root/app/src")?
-        ddt_put(root, "workspace.blood", "Workspace { members: [\"std\", \"drvpkg\", \"traitpkg\", \"app\"] }\n")?
-        ddt_put(root, "std/package.blood", "Package { name: \"std\", trust: .Std }\n")?
-        let std_probe = "${blood.query.LIVE_DERIVER_STD_SRC}namespace std.sys;\npub service Clock { fn now() -> u64; }\npub layer std.sys.Clock.Live: Clock { fn now() -> u64 = @intrinsic(\"monotonic_ns\"); }\npub fn read_clock() -> u64 { provide { std.sys.Clock.Live } { Clock.now() } }\n"
-        ddt_put(root, "std/probe.blood", std_probe)?
+        ddt_put(root, "workspace.luce", "Workspace { members: [\"std\", \"drvpkg\", \"traitpkg\", \"app\"] }\n")?
+        ddt_put(root, "std/package.luce", "Package { name: \"std\", trust: .Std }\n")?
+        let std_probe = "${luce.query.LIVE_DERIVER_STD_SRC}namespace std.sys;\npub service Clock { fn now() -> u64; }\npub layer std.sys.Clock.Live: Clock { fn now() -> u64 = @intrinsic(\"monotonic_ns\"); }\npub fn read_clock() -> u64 { provide { std.sys.Clock.Live } { Clock.now() } }\n"
+        ddt_put(root, "std/probe.luce", std_probe)?
 
         // Package 1 (`drvpkg`): hosts the `@deriver` functions, separate from both trait and consumer.
-        ddt_put(root, "drvpkg/package.blood", "Package { name: \"drvpkg\" }\n")?
+        ddt_put(root, "drvpkg/package.luce", "Package { name: \"drvpkg\" }\n")?
         let drv_schema = "namespace drvpkg;${std.text.strip_prefix(DDT_SCHEMA, "namespace d;") ?? DDT_SCHEMA}"
-        ddt_put(root, "drvpkg/src/schema.blood", drv_schema)?
+        ddt_put(root, "drvpkg/src/schema.luce", drv_schema)?
         let drv_good = mini_deriver_fixture("drvpkg", "derive_tri", [("req", ".U8 { value: 1 }")], "")
         let drv_steal = mini_deriver_fixture(
             "drvpkg", "derive_steal",
             [("req", ".U8 { value: 1 }"), ("secret_def", ".U8 { value: 99 }")],
             "",
         )
-        ddt_put(root, "drvpkg/src/good.blood", drv_good)?
-        ddt_put(root, "drvpkg/src/steal.blood", drv_steal)?
+        ddt_put(root, "drvpkg/src/good.luce", drv_good)?
+        ddt_put(root, "drvpkg/src/steal.luce", drv_steal)?
 
         // Package 2 (`traitpkg`): declares `@deriver(drvpkg.*)` traits with priv default + Clock-reaching default.
-        ddt_put(root, "traitpkg/package.blood", "Package { name: \"traitpkg\", deps: [Dep { name: \"drvpkg\" }] }\n")?
+        ddt_put(root, "traitpkg/package.luce", "Package { name: \"traitpkg\", deps: [Dep { name: \"drvpkg\" }] }\n")?
         let trait_src = """
 namespace traitpkg;
 @deriver(drvpkg.derive_tri)
@@ -1100,10 +1100,10 @@ pub trait ClockTri {
     fn tick(x: Self) -> u64 { std.sys.read_clock() }
 }
 """
-        ddt_put(root, "traitpkg/src/traits.blood", trait_src)?
+        ddt_put(root, "traitpkg/src/traits.luce", trait_src)?
 
         // Package 3 (`app`): depends only on `traitpkg` with `caps: []`.
-        ddt_put(root, "app/package.blood", "Package { name: \"app\", deps: [Dep { name: \"traitpkg\" }], caps: [] }\n")?
+        ddt_put(root, "app/package.luce", "Package { name: \"app\", deps: [Dep { name: \"traitpkg\" }], caps: [] }\n")?
 
         // (a) Positive: `app` derives `traitpkg.Tri` (expanded by `drvpkg.derive_tri`), inherits
         //     `priv fn secret_def` and `pub_def` cleanly, and builds/runs to exit 11.
@@ -1113,11 +1113,11 @@ namespace app;
 pub struct AppItem { pub v: u64 }
 pub fn main() -> u8 { traitpkg.Tri.pub_def(AppItem { v: 1 }) }
 """
-        ddt_put(root, "app/src/main.blood", app_ok)?
-        let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 0x71, b: 0x72, c: 0x73, d: 0x74 }, "")?
+        ddt_put(root, "app/src/main.luce", app_ok)?
+        let id = luce.emit.BinaryIdentity.from_hash(luce.Hash { a: 0x71, b: 0x72, c: 0x73, d: 0x74 }, "")?
         let bin = "$dir/tri.bin"
         let lib_ok = QueryStd {}
-        let prof_ok = blood.drive_core.RunProfile.off()
+        let prof_ok = luce.drive_core.RunProfile.off()
         let r_ok = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Build { entry: "app.main", out: bin.clone() } }, root, mut lib_ok, id, mut prof_ok)?
         assert r_ok.code == 0
         assert std.sys.Process.run_status(std.sys.argv_command([bin]))?.status is .Code { code: 11 }
@@ -1130,10 +1130,10 @@ namespace app;
 pub struct StealItem { pub v: u64 }
 pub fn main() -> u8 { traitpkg.StealTri.req(StealItem { v: 1 }) }
 """
-        ddt_put(root, "app/src/main.blood", app_steal)?
+        ddt_put(root, "app/src/main.luce", app_steal)?
         let lib_st = QueryStd {}
-        let prof_st = blood.drive_core.RunProfile.off()
-        let r_st = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Check { names: ["app/src/main.blood"] } }, root, mut lib_st, id, mut prof_st)?
+        let prof_st = luce.drive_core.RunProfile.off()
+        let r_st = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Check { names: ["app/src/main.luce"] } }, root, mut lib_st, id, mut prof_st)?
         assert r_st.code == 1
         assert r_st.text.contains("sealed_field_write")
         assert !r_st.text.contains("inconsistent check input")
@@ -1154,10 +1154,10 @@ pub fn main() -> u8 {
     if v == 0 { 0 } else { 1 }
 }
 """
-        ddt_put(root, "app/src/main.blood", app_cap)?
+        ddt_put(root, "app/src/main.luce", app_cap)?
         let lib_cap = QueryStd {}
-        let prof_cap = blood.drive_core.RunProfile.off()
-        let r_cap = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Check { names: ["app/src/main.blood"] } }, root, mut lib_cap, id, mut prof_cap)?
+        let prof_cap = luce.drive_core.RunProfile.off()
+        let r_cap = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Tty, frozen: false, cmd: .Check { names: ["app/src/main.luce"] } }, root, mut lib_cap, id, mut prof_cap)?
         assert r_cap.code == 1
         assert r_cap.text.contains("service_wiring") && r_cap.text.contains("package does not declare capability `.Clock`")
         assert !r_cap.text.contains("inconsistent check input")

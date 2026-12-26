@@ -3,7 +3,7 @@
 /// Kept under `compiler/drive/cache/` so both `cli/run.luce` (`<db>/run`) and
 /// `session/execute.luce` (`k2-cache/targets/<digest>/<leaf>`) share the same `<db>` open/create
 /// validation and POSIX write-bit rules without `session/` reaching into `cli/`.
-namespace blood.drive
+namespace luce.drive
 
 /// POSIX owner-only `0o700` permission mode.
 priv const RUN_POSIX_MODE_0700: u32 = 0o700
@@ -47,8 +47,8 @@ priv fn run_split_dir_parent_leaf_in(
         || clean == "/"
         || (is_win && (
             clean == "\\"
-                || blood.drive_core.path_is_drive_root(clean)
-                || blood.drive_core.path_is_unc_root(clean)
+                || luce.drive_core.path_is_drive_root(clean)
+                || luce.drive_core.path_is_unc_root(clean)
         ))
     if is_root { return .None }
     let cut: Option<u64> = .None
@@ -148,7 +148,7 @@ priv fn run_open_or_create_db_dir(
             let leaf = leaves[i]
             cur_path = std.path.join_in(flavor, cur_path, leaf)
             let made: bool = try {
-                cur.mkdir_at_bytes(leaf, blood.host.STORE_DIR_MODE)?
+                cur.mkdir_at_bytes(leaf, luce.host.STORE_DIR_MODE)?
                 true
             } catch {
                 std.os.Errno { code } => if code == std.os.EEXIST { false } else {
@@ -168,7 +168,7 @@ priv fn run_open_or_create_db_dir(
                 if made {
                     if std.sys.stat_uid(st) != uid { fail run_refuse_db_dir(cur_path) }
                     let raw = std.sys.stat_mode(st).to_u32() & 0o777
-                    let want = (raw & blood.host.STORE_DIR_MODE) | RUN_POSIX_MODE_0700
+                    let want = (raw & luce.host.STORE_DIR_MODE) | RUN_POSIX_MODE_0700
                     if want != raw {
                         let ok: bool = try {
                             std.os.fchmod(next.raw_fd(), want)?
@@ -202,7 +202,7 @@ priv fn qv2_target_dir_err(path: str, code: i32) -> HostRefusal {
     if code == std.os.ENOTDIR {
         return HostRefusal { text: "refusing non-directory in target cache path '$path'" }
     }
-    HostRefusal { text: blood.drive_core.io_code_text(path, code) }
+    HostRefusal { text: luce.drive_core.io_code_text(path, code) }
 }
 
 priv fn qv2_check_target_dir_fd(
@@ -237,7 +237,7 @@ priv fn qv2_ensure_child_dir(
         .Err(std.os.Errno { code }) => {
             if code != std.os.ENOENT { fail qv2_target_dir_err(path, code) }
             let mk_code: i32 = try {
-                parent.mkdir_at_bytes(seg, blood.host.STORE_DIR_MODE)?
+                parent.mkdir_at_bytes(seg, luce.host.STORE_DIR_MODE)?
                 0
             } catch {
                 std.os.Errno { code: mc } => mc
@@ -373,7 +373,7 @@ priv fn qv2_check_target_cache_dir(
     leaf: str,
     mode: TargetDirMode,
 ) needs { std.sys.LuceOs } fails { HostRefusal } {
-    let euid = blood.drive_core.dir_cache_euid()
+    let euid = luce.drive_core.dir_cache_euid()
     if move qv2_open_target_cache_dir_for(db, digest_hex, leaf, mode, euid)? is .Some(pin) {
         qv2_close_target_dir_pin(move pin)
     }

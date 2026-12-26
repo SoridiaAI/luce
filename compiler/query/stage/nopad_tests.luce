@@ -3,14 +3,14 @@
 /// concrete prefixes, cyclic and pointer-recursive structs, 64-bit vs 32-bit pointer width via
 /// `close_target_key()` (including absent-target deferral and consecutive target-switch
 /// invalidation), and incremental invalidation on nested edits.
-namespace blood.query
+namespace luce.query
 
 priv const NOPAD_PTR_DECL: str = "@derive(Copy) @repr(transparent) pub struct Ptr<T> { priv addr: u64 }\n"
 
 priv struct NopadDiag {
     priv item: str
-    priv code: blood.Code
-    priv site: blood.Site
+    priv code: luce.Code
+    priv site: luce.Site
     priv text: str
 }
 
@@ -18,25 +18,25 @@ priv fn nopad_request_for(cache_dir: str, triple: str) -> QueryRequest {
     let req = cutoff_request()
     req.cache_dir = cache_dir.clone()
     if triple != "" {
-        req.parameters.insert(close_target_key(), blood_core.packed(CloseTarget { triple: triple.clone() }))
+        req.parameters.insert(close_target_key(), luce_core.packed(CloseTarget { triple: triple.clone() }))
     }
     req
 }
 
-priv fn nopad_init_store(cache_dir: str) needs { std.sys.Fs, std.sys.Process } fails { blood.store_v2.DiskFault, std.sys.IoError } {
+priv fn nopad_init_store(cache_dir: str) needs { std.sys.Fs, std.sys.Process } fails { luce.store_v2.DiskFault, std.sys.IoError } {
     std.sys.Fs.make_dir_all(cache_dir)?
-    let cuts = blood.store_v2.Cuts {}
-    blood.store_v2.initialize("/store", 7, "app", mut cuts)?
+    let cuts = luce.store_v2.Cuts {}
+    luce.store_v2.initialize("/store", 7, "app", mut cuts)?
 }
 
-priv fn NopadDiag.from_session(cs: QuerySession) -> Vec<NopadDiag> fails { blood_core.ReadFault } {
+priv fn NopadDiag.from_session(cs: QuerySession) -> Vec<NopadDiag> fails { luce_core.ReadFault } {
     NopadDiag.from_issues(cs.result.issues)?
 }
 
-priv fn NopadDiag.from_issues(issues: Vec<QueryIssue>) -> Vec<NopadDiag> fails { blood_core.ReadFault } {
+priv fn NopadDiag.from_issues(issues: Vec<QueryIssue>) -> Vec<NopadDiag> fails { luce_core.ReadFault } {
     let out: Vec<NopadDiag> = []
     for issue in issues {
-        let fault = decode_answer<blood.drive_core.Fault>(issue.fault)?
+        let fault = decode_answer<luce.drive_core.Fault>(issue.fault)?
         if fault.why is .Rejected { diags } && diags.len() != 0 {
             let d = diags[0].clone()
             let text = if d.args.len() != 0 {
@@ -51,18 +51,18 @@ priv fn NopadDiag.from_issues(issues: Vec<QueryIssue>) -> Vec<NopadDiag> fails {
     out
 }
 
-priv fn NopadDiag.first_of(cs: QuerySession) -> NopadDiag fails { blood_core.ReadFault, NotFound } {
+priv fn NopadDiag.first_of(cs: QuerySession) -> NopadDiag fails { luce_core.ReadFault, NotFound } {
     NopadDiag.first_issue(cs.result.issues)?
 }
 
-priv fn NopadDiag.first_issue(issues: Vec<QueryIssue>) -> NopadDiag fails { blood_core.ReadFault, NotFound } {
+priv fn NopadDiag.first_issue(issues: Vec<QueryIssue>) -> NopadDiag fails { luce_core.ReadFault, NotFound } {
     let fs = NopadDiag.from_issues(issues)?
     if fs.len() == 0 { fail NotFound {} }
     fs[0].clone()
 }
 
-priv fn nopad_reads_host_triple(mut cs: QuerySession, req: QueryRequest, reader: blood_core.DefId) -> bool needs { std.sys.Fs } fails { CacheFault, NotFound } {
-    let probe = blood_core.Probe { domain: req.domains.at(.Check), product: member_product(reader, .Check) }
+priv fn nopad_reads_host_triple(mut cs: QuerySession, req: QueryRequest, reader: luce_core.DefId) -> bool needs { std.sys.Fs } fails { CacheFault, NotFound } {
+    let probe = luce_core.Probe { domain: req.domains.at(.Check), product: member_product(reader, .Check) }
     let memo = read_memo(mut cs.reader.cache, probe)? ?? fail NotFound {}
     let want = host_triple_key()
     for ordinal in memo.reads {
@@ -78,14 +78,14 @@ priv fn nopad_reads_host_triple(mut cs: QuerySession, req: QueryRequest, reader:
 @derive(Copy)
 priv struct NopadForbidHostTripleStage {}
 
-impl blood_core.Stage<WaveRecorder> for NopadForbidHostTripleStage {
-    fn produce(stage: Self, mut ctx: WaveRecorder, product: blood_core.Product) -> Vec<blood_core.Output> fails { blood_core.ReadFault } {
+impl luce_core.Stage<WaveRecorder> for NopadForbidHostTripleStage {
+    fn produce(stage: Self, mut ctx: WaveRecorder, product: luce_core.Product) -> Vec<luce_core.Output> fails { luce_core.ReadFault } {
         let _ = stage
-        let out = blood_core.Stage.produce(QueryStage<WaveRecorder> {}, mut ctx, product)?
+        let out = luce_core.Stage.produce(QueryStage<WaveRecorder> {}, mut ctx, product)?
         if product.phase is .Check {
             let want = host_triple_key()
             for r in ctx.reads {
-                if r.selector == .Input(want) { fail blood_core.ReadFault.Inconsistent }
+                if r.selector == .Input(want) { fail luce_core.ReadFault.Inconsistent }
             }
         }
         out
@@ -157,7 +157,7 @@ test "k2 check accepts valid @repr(C, nopad) structs and rejects internal, tail,
             assert !priv_bad.is_clean()
             let fp = NopadDiag.first_of(priv_bad)?
             assert fp.code is .InvalidRepr && fp.text.contains("`app.Secret`")
-            assert !fp.text.contains("main.blood")
+            assert !fp.text.contains("main.luce")
         }
     }
 }

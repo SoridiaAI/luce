@@ -3,7 +3,7 @@
 /// `hole:` or `guard:` frees twice or reads freed memory without run-time counts and must be
 /// refused; a `safe:` must stay accepted. Each case is judged in isolation with the file's
 /// declarations (and any marked helper case it directly or transitively calls), after `CH_STD`.
-namespace blood.own;
+namespace luce.own;
 
 /// The `std` a case calls, as shallow as std writes it: a store takes its value by `move`
 /// (`buf.push`, `Vec.push`, `Map.insert`). `text.split` alone is written wrong on purpose: it
@@ -191,19 +191,19 @@ priv fn ch_snippet(text: str, cases: Vec<ChCase>, keep: u64) -> std.bytes.Bytes 
     out
 }
 
-priv fn ch_name_of(source: blood.Surface, i: u64) -> str {
+priv fn ch_name_of(source: luce.Surface, i: u64) -> str {
     let item = source.items[i]
     let space = if item.ns != "" { item.ns.clone() } else { source.ns.clone() }
-    if item.name == "" { "" } else { blood.declared_full(item, space, item.name) }
+    if item.name == "" { "" } else { luce.declared_full(item, space, item.name) }
 }
 
-priv fn ch_deps(d: blood.Def, deps: blood.Sigs) -> blood.Sigs {
+priv fn ch_deps(d: luce.Def, deps: luce.Sigs) -> luce.Sigs {
     ch_deps_closing(d, [], [], deps)
 }
 
 /// Maps `d.slots`, then `closing` through `env0_slot` (matching `checked_instance_slots`,
 /// `ProbeSlots.Closed`, and `scope_escape_tests.luce`), then remaining rows in `deps.defs`.
-priv fn ch_deps_closing(d: blood.Def, closing: Vec<u16>, env0_slot: Vec<u32>, deps: blood.Sigs) -> blood.Sigs {
+priv fn ch_deps_closing(d: luce.Def, closing: Vec<u16>, env0_slot: Vec<u32>, deps: luce.Sigs) -> luce.Sigs {
     let env = deps.clone()
     env.slot = []
     for slot in d.slots {
@@ -217,11 +217,11 @@ priv fn ch_deps_closing(d: blood.Def, closing: Vec<u16>, env0_slot: Vec<u32>, de
     env
 }
 
-priv fn ch_item_hash(source: blood.Surface, i: u64, draft: blood.Draft) -> blood.Hash fails { blood.Rejected } {
+priv fn ch_item_hash(source: luce.Surface, i: u64, draft: luce.Draft) -> luce.Hash fails { luce.Rejected } {
     if draft.def.group is .Some(gm) {
-        blood.member_hash(gm.group_hash, gm.index.to_u64())
+        luce.member_hash(gm.group_hash, gm.index.to_u64())
     } else {
-        blood.resolve.draft_key(blood.resolve.group_plain_hash(draft.def, source.items[i].span)?, draft.open)
+        luce.resolve.draft_key(luce.resolve.group_plain_hash(draft.def, source.items[i].span)?, draft.open)
     }
 }
 
@@ -229,12 +229,12 @@ priv fn ch_postorder(n: u64, adj: Vec<Vec<u64>>) -> Vec<u64> {
     let seen: Vec<bool> = Vec.filled(n, false)
     let order: Vec<u64> = []
     for i in 0..n {
-        if !seen[i] { blood.resolve.group_dfs(adj, i, mut seen, mut order) }
+        if !seen[i] { luce.resolve.group_dfs(adj, i, mut seen, mut order) }
     }
     order
 }
 
-priv fn ch_impl_targets(sig: blood.Sig) -> Vec<blood.SlotPath> {
+priv fn ch_impl_targets(sig: luce.Sig) -> Vec<luce.SlotPath> {
     match sig.node {
         .Impl { target, .. } => [target.clone()]
         .Layer { services, .. } => services.clone()
@@ -242,25 +242,25 @@ priv fn ch_impl_targets(sig: blood.Sig) -> Vec<blood.SlotPath> {
     }
 }
 
-priv fn ch_unsupported_verdict(feature: blood.Feature, rule: u32) -> str {
+priv fn ch_unsupported_verdict(feature: luce.Feature, rule: u32) -> str {
     if feature is .Ownership && rule == MODE_CONFLICT_RULE { CH_MODE_CONFLICT_VERDICT }
-    else if rule == 0 { "unsupported:${blood.feature_name(feature)}" }
-    else { "unsupported:${blood.feature_name(feature)}:${rule}" }
+    else if rule == 0 { "unsupported:${luce.feature_name(feature)}" }
+    else { "unsupported:${luce.feature_name(feature)}:${rule}" }
 }
 
 /// Runs `luce.own.check_body` across all definitions in `text`, returning the verdict on `want`.
 /// Pass 1 computes signatures for ALL definitions in dependency post-order before Pass 2 checks any
 /// body, and Pass 2 checks bodies in dependency post-order so forward calls (`move_elem_field ->
 /// take_str`) have both callee signatures and callee ownership summaries.
-priv fn own_snippet_verdict(text: str, want: str) -> str fails { std.Malformed, blood.Rejected, blood.Unsupported } {
-    let source = blood.parse(text)?
+priv fn own_snippet_verdict(text: str, want: str) -> str fails { std.Malformed, luce.Rejected, luce.Unsupported } {
+    let source = luce.parse(text)?
     let n = source.items.len()
     if n == 0 { return "" }
-    let base = blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: blood.resolve.std_prelude() }
+    let base = luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: luce.resolve.std_prelude() }
     let ids: Vec<u32> = [i.to_u32() for i in 0..n]
-    let rows = blood.resolve.resolve_items_at(source, ids, base, "std/cg_std.blood")?
-    let hashes: Vec<blood.Hash> = []
-    let by_hash: Map<blood.Hash, u64> = Map.new()
+    let rows = luce.resolve.resolve_items_at(source, ids, base, "std/cg_std.luce")?
+    let hashes: Vec<luce.Hash> = []
+    let by_hash: Map<luce.Hash, u64> = Map.new()
     for i in 0..n {
         let h = ch_item_hash(source, i, rows[i].draft)?
         hashes.push(h)
@@ -276,12 +276,12 @@ priv fn own_snippet_verdict(text: str, want: str) -> str fails { std.Malformed, 
         }
         sig_adj.push(edges)
     }
-    let deps = blood.Sigs { slot: [], defs: [], sigs: [], edges: [] }
+    let deps = luce.Sigs { slot: [], defs: [], sigs: [], edges: [] }
     let item_row: Vec<u32> = Vec.filled(n, std.u32.MAX)
     for i in ch_postorder(n, sig_adj) {
         let draft = rows[i].draft
         let env0 = ch_deps(draft.def, deps)
-        let sig = blood.check.sig_of(draft.def, env0)?
+        let sig = luce.check.sig_of(draft.def, env0)?
         item_row[i] = deps.defs.len().to_u32()
         deps.defs.push(hashes[i])
         deps.sigs.push(sig)
@@ -290,22 +290,22 @@ priv fn own_snippet_verdict(text: str, want: str) -> str fails { std.Malformed, 
 
     // Pass 2a: type-check every body against the complete signature environment.
     let std_rows = [item_row[i].to_u64() for i in 0..n if ch_name_of(source, i).starts_with("std.")]
-    let rejected: Map<blood.Hash, str> = Map.new()
-    let checked_items: Vec<Option<blood.Checked>> = Vec.filled(n, .None)
+    let rejected: Map<luce.Hash, str> = Map.new()
+    let checked_items: Vec<Option<luce.Checked>> = Vec.filled(n, .None)
     let out = ""
     for i in 0..n {
         let draft = rows[i].draft
         let env0 = ch_deps(draft.def, deps)
         let name = ch_name_of(source, i)
         let wanted = want != "" && name.ends_with(want)
-        let checked = try { blood.check.check_draft(draft, env0, std_rows)? } catch {
-            blood.Rejected { diags } => {
-                let refused = "check:${blood.code_name(diags[0].code)}"
+        let checked = try { luce.check.check_draft(draft, env0, std_rows)? } catch {
+            luce.Rejected { diags } => {
+                let refused = "check:${luce.code_name(diags[0].code)}"
                 if wanted { out = refused.clone() }
                 rejected.insert(hashes[i], refused)
                 continue
             }
-            blood.Unsupported { feature, site, rule } => fail blood.Unsupported { feature, site, rule }
+            luce.Unsupported { feature, site, rule } => fail luce.Unsupported { feature, site, rule }
         }
         checked_items[i] = .Some(checked)
     }
@@ -329,7 +329,7 @@ priv fn own_snippet_verdict(text: str, want: str) -> str fails { std.Malformed, 
             if checked.ops.len() != 0 {
                 let sig = deps.sigs[item_row[i].to_u64()]
                 for t in ch_impl_targets(sig) {
-                    if blood.row_from(sig_env, std.u32.MAX, t) is .Some(trow) && trow.to_u64() < deps.defs.len() {
+                    if luce.row_from(sig_env, std.u32.MAX, t) is .Some(trow) && trow.to_u64() < deps.defs.len() {
                         if by_hash.get_cloned(deps.defs[trow.to_u64()]) is .Some(t_idx) && t_idx != i {
                             body_adj[t_idx].push(i)
                         }
@@ -338,7 +338,7 @@ priv fn own_snippet_verdict(text: str, want: str) -> str fails { std.Malformed, 
             }
         }
     }
-    let summaries: Vec<Option<blood.FactsSig>> = Vec.filled(deps.defs.len(), .None)
+    let summaries: Vec<Option<luce.FactsSig>> = Vec.filled(deps.defs.len(), .None)
     for i in ch_postorder(n, body_adj) {
         let .Some(checked) = checked_items[i].clone() else { continue }
         let self_row = item_row[i].to_u64()
@@ -347,24 +347,24 @@ priv fn own_snippet_verdict(text: str, want: str) -> str fails { std.Malformed, 
         let name = ch_name_of(source, i)
         let wanted = want != "" && name.ends_with(want)
         let env = ch_deps_closing(checked.def, checked.closing, sig_env.slot, deps)
-        let callees: Vec<Option<blood.FactsSig>> = [if row.to_u64() < summaries.len() { summaries[row.to_u64()].clone() } else { .None } for row in env.slot]
-        let summary = Option<blood.FactsSig>.None
+        let callees: Vec<Option<luce.FactsSig>> = [if row.to_u64() < summaries.len() { summaries[row.to_u64()].clone() } else { .None } for row in env.slot]
+        let summary = Option<luce.FactsSig>.None
         let v = if checked.ops.len() != 0 {
             let op_v = "accepted"
             // The driver's `body_verify_impl_ops`: an impl op's result borrows only what
             // its trait op's `from` rows name (`trait_view_then_change`'s `Sub.run`).
-            let trait_row: u32 = if sig.node is .Impl { target, .. } && blood.row_from(sig_env, std.u32.MAX, target) is .Some(row) { row } else { std.u32.MAX }
-            let trait_ops: Vec<blood.SigOp> = if trait_row.to_u64() < sig_env.sigs.len() && sig_env.sigs[trait_row.to_u64()].node is .Trait { ops, .. } { ops.clone() } else { [] }
+            let trait_row: u32 = if sig.node is .Impl { target, .. } && luce.row_from(sig_env, std.u32.MAX, target) is .Some(row) { row } else { std.u32.MAX }
+            let trait_ops: Vec<luce.SigOp> = if trait_row.to_u64() < sig_env.sigs.len() && sig_env.sigs[trait_row.to_u64()].node is .Trait { ops, .. } { ops.clone() } else { [] }
             let oi: u64 = 0
             for op_cfg in checked.ops {
                 if op_v == "accepted" {
                     op_v = try {
                         let facts = check_body(op_cfg, env, callees)?
-                        let eff_rows = if oi < trait_ops.len() { match effective_op_from(sig_env, trait_row, trait_ops[oi]) { EffectiveFrom.Rows { rows } => rows, EffectiveFrom.Ambiguous { .. } => Vec.new<blood.SigFromRow>() } } else { Vec.new<blood.SigFromRow>() }
+                        let eff_rows = if oi < trait_ops.len() { match effective_op_from(sig_env, trait_row, trait_ops[oi]) { EffectiveFrom.Rows { rows } => rows, EffectiveFrom.Ambiguous { .. } => Vec.new<luce.SigFromRow>() } } else { Vec.new<luce.SigFromRow>() }
                         if oi < trait_ops.len() && (impl_op_unlisted_borrow_rows(eff_rows, facts.sig) is .Some || impl_op_unlisted_escape(trait_ops[oi], facts.sig) is .Some) { "view_escapes" } else { "accepted" }
                     } catch {
-                        blood.Rejected { diags } => blood.code_name(diags[0].code)
-                        blood.Unsupported { feature, rule, .. } => ch_unsupported_verdict(feature, rule)
+                        luce.Rejected { diags } => luce.code_name(diags[0].code)
+                        luce.Unsupported { feature, rule, .. } => ch_unsupported_verdict(feature, rule)
                     }
                 }
                 oi += 1
@@ -376,8 +376,8 @@ priv fn own_snippet_verdict(text: str, want: str) -> str fails { std.Malformed, 
                 summary = .Some(facts.sig)
                 "accepted"
             } catch {
-                blood.Rejected { diags } => blood.code_name(diags[0].code)
-                blood.Unsupported { feature, rule, .. } => ch_unsupported_verdict(feature, rule)
+                luce.Rejected { diags } => luce.code_name(diags[0].code)
+                luce.Unsupported { feature, rule, .. } => ch_unsupported_verdict(feature, rule)
             }
         } else { "accepted" }
         let dep_rej: Option<str> = for slot in checked.def.slots {
@@ -392,7 +392,7 @@ priv fn own_snippet_verdict(text: str, want: str) -> str fails { std.Malformed, 
         // as the driver's `body_verify_impl_ops` refuses it (`trait_keeps_elem`).
         if is_rej && checked.ops.len() != 0 {
             for t in ch_impl_targets(sig) {
-                if blood.row_from(sig_env, std.u32.MAX, t) is .Some(row) && row.to_u64() < deps.defs.len() {
+                if luce.row_from(sig_env, std.u32.MAX, t) is .Some(row) && row.to_u64() < deps.defs.len() {
                     rejected.insert(deps.defs[row.to_u64()], final_v.clone())
                 }
             }
@@ -415,7 +415,7 @@ test "own judge 1: count-holes 70 cases, no hole or guard accepted, no safe refu
         let unjudged: u64 = 0
         let seen_conflicts: Vec<str> = []
         for file in CH_FILES {
-            let path = "docs/features/count-holes/${file}.blood"
+            let path = "docs/features/count-holes/${file}.luce"
             let raw_b = std.bytes.Bytes.new(); std.os.read_file(path, mut raw_b)?; let raw = std.bytes.to_str(raw_b.view_of())?
             let cases = ch_cases(raw)
             for k in 0..cases.len() {
@@ -468,13 +468,13 @@ test "own judge 1: count-holes 70 cases, no hole or guard accepted, no safe refu
 /// verdict namespace.
 priv fn ch_snippet_outcome(snip: str, want: str) -> str {
     try { own_snippet_verdict(snip, want)? } catch {
-        blood.Rejected { diags } => "rej:${blood.code_name(diags[0].code)}"
-        blood.Unsupported { feature, rule, .. } => "front:${ch_unsupported_verdict(feature, rule)}"
+        luce.Rejected { diags } => "rej:${luce.code_name(diags[0].code)}"
+        luce.Unsupported { feature, rule, .. } => "front:${ch_unsupported_verdict(feature, rule)}"
         std.Malformed { .. } => "err"
     }
 }
 
-priv fn ch_model_verdict(source: str, want: str) -> str fails { std.Malformed, blood.Rejected, blood.Unsupported } {
+priv fn ch_model_verdict(source: str, want: str) -> str fails { std.Malformed, luce.Rejected, luce.Unsupported } {
     own_snippet_verdict(std.text.concat(CH_STD, source), want)?
 }
 
@@ -541,12 +541,12 @@ test "own count-holes discriminator keeps rule-0 ownership gaps unjudged even on
 
     // Unrelated rule-0 `Unsupported { feature: .Ownership }` from `types.luce:271` (`tm_row`
     // missing sig row, directly and through `check_body` -> `mode_admit_fails`) stays `Unjudged`.
-    let empty_sigs = blood.Sigs { slot: [], defs: [], sigs: [], edges: [] }
+    let empty_sigs = luce.Sigs { slot: [], defs: [], sigs: [], edges: [] }
     let missing_row_v = try {
-        let _ = tm_row(blood.zero_hash(), empty_sigs, 0, .Body, blood.SlotPath { slots: [0] })?
+        let _ = tm_row(luce.zero_hash(), empty_sigs, 0, .Body, luce.SlotPath { slots: [0] })?
         "accepted"
     } catch {
-        blood.Unsupported { feature, rule, .. } => ch_unsupported_verdict(feature, rule)
+        luce.Unsupported { feature, rule, .. } => ch_unsupported_verdict(feature, rule)
     }
     assert missing_row_v == "unsupported:ownership"
     assert ch_classify("index.loop_keep", "hole", missing_row_v) == .Unjudged
@@ -562,8 +562,8 @@ test "own count-holes discriminator keeps rule-0 ownership gaps unjudged even on
         let _ = check_body(probe.cfg, probe.env, [])?
         "accepted"
     } catch {
-        blood.Rejected { diags } => blood.code_name(diags[0].code)
-        blood.Unsupported { feature, rule, .. } => ch_unsupported_verdict(feature, rule)
+        luce.Rejected { diags } => luce.code_name(diags[0].code)
+        luce.Unsupported { feature, rule, .. } => ch_unsupported_verdict(feature, rule)
     }
     assert body_missing_sig_v == "unsupported:ownership"
     assert ch_classify("index.loop_keep", "hole", body_missing_sig_v) == .Unjudged

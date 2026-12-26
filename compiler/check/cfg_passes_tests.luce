@@ -1,21 +1,21 @@
-namespace blood.check;
+namespace luce.check;
 
-pub struct CpFixture { env: Env, cfg: blood.cfg.Cfg, defs: Vec<blood.Def>, ops: Vec<blood.cfg.Cfg> = [], clauses: Vec<blood.cfg.OpId> = [] }
+pub struct CpFixture { env: Env, cfg: luce.cfg.Cfg, defs: Vec<luce.Def>, ops: Vec<luce.cfg.Cfg> = [], clauses: Vec<luce.cfg.OpId> = [] }
 
 /// Resolve real source and check the last function against all preceding signatures.
 /// Keep its draft inference metadata so cp_open can check the same body before sealing.
-pub fn cp_source(source: str) -> CpFixture fails { blood.Rejected, blood.Unsupported } {
-    let tree = blood.parse(source)?
-    let names = blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: [] }
-    let sigs = blood.Sigs.empty()
-    let defs: Vec<blood.Def> = []
+pub fn cp_source(source: str) -> CpFixture fails { luce.Rejected, luce.Unsupported } {
+    let tree = luce.parse(source)?
+    let names = luce.Names { bindings: Map.new(), by_hash: Map.new(), prelude: [] }
+    let sigs = luce.Sigs.empty()
+    let defs: Vec<luce.Def> = []
     for i in 0..tree.items.len() {
-        let draft = blood.resolve.resolve_at(tree, i.to_u32(), names, "compiler/check/cfg_passes_tests.blood")?
+        let draft = luce.resolve.resolve_at(tree, i.to_u32(), names, "compiler/check/cfg_passes_tests.luce")?
         let d = draft.def
         sigs.slot = []
         let edges: Vec<Option<u32>> = []
         for slot in d.slots {
-            let row = sigs.defs.index_of(slot.target) ?? fail missing(blood.Site.Whole, blood.Construct.Malformed)
+            let row = sigs.defs.index_of(slot.target) ?? fail missing(luce.Site.Whole, luce.Construct.Malformed)
             sigs.slot.push(row.to_u32())
             edges.push(Option.Some(row.to_u32()))
         }
@@ -23,7 +23,7 @@ pub fn cp_source(source: str) -> CpFixture fails { blood.Rejected, blood.Unsuppo
         if i + 1 == tree.items.len() {
             let base = sigs.slot.len()
             for row in 0..sigs.sigs.len() {
-                if sigs.sigs[row].node is blood.SigNode.Impl && !sigs.slot.contains(row.to_u32()) { sigs.slot.push(row.to_u32()) }
+                if sigs.sigs[row].node is luce.SigNode.Impl && !sigs.slot.contains(row.to_u32()) { sigs.slot.push(row.to_u32()) }
             }
             let checked = check(draft, sigs)?
             let closed: Vec<u32> = [sigs.slot[k] for k in 0..base]
@@ -35,10 +35,10 @@ pub fn cp_source(source: str) -> CpFixture fails { blood.Rejected, blood.Unsuppo
         let name = if tree.ns == "" { tree.items[i].name.clone() } else { "${tree.ns}.${tree.items[i].name}" }
         names.bindings.insert(name.clone(), hash)
         names.by_hash.insert(hash, [name])
-        blood.Sigs.push_instance(mut sigs, hash, own, edges)
+        luce.Sigs.push_instance(mut sigs, hash, own, edges)
         defs.push(d.clone())
     }
-    fail missing(blood.Site.Whole, blood.Construct.Malformed)
+    fail missing(luce.Site.Whole, luce.Construct.Malformed)
 }
 pub fn cp_bytes<T: bind.Pack>(x: T) -> Vec<u8> {
     let bytes: Vec<u8> = []
@@ -46,19 +46,19 @@ pub fn cp_bytes<T: bind.Pack>(x: T) -> Vec<u8> {
     bytes
 }
 
-priv fn collect_closing_cfg(env: Env, g: blood.cfg.Cfg, impl_lookups: Vec<blood.ImplLookup>, mut used: Vec<u16>) fails { blood.Unsupported } {
+priv fn collect_closing_cfg(env: Env, g: luce.cfg.Cfg, impl_lookups: Vec<luce.ImplLookup>, mut used: Vec<u16>) fails { luce.Unsupported } {
     let used_set: Set<u16> = Set.new()
     collect_closing_cfg_in(env, g, impl_lookups, mut used, mut used_set)?
 }
 
-pub fn cp_pre(f: CpFixture) -> bool fails { blood.Unsupported } {
-    let rows: Vec<blood.ingest.Lineage> = [blood.ingest.Lineage { hi: 0, lo: i + 1 } for i in 0..f.defs.len()]
-    let defs: Map<blood.ingest.Lineage, blood.Def> = []
+pub fn cp_pre(f: CpFixture) -> bool fails { luce.Unsupported } {
+    let rows: Vec<luce.ingest.Lineage> = [luce.ingest.Lineage { hi: 0, lo: i + 1 } for i in 0..f.defs.len()]
+    let defs: Map<luce.ingest.Lineage, luce.Def> = []
     for i in 0..rows.len() { defs.insert(rows[i], f.defs[i].clone()) }
     try {
         check_call_preconditions_cfg(f.cfg, f.env.sigs, rows, defs)?
         true
-    } catch { blood.Rejected {} => false }
+    } catch { luce.Rejected {} => false }
 }
 
 test "CFG preconditions classify accepted rejected and unknown checked calls" {
@@ -73,8 +73,8 @@ test "CFG preconditions preserve argument widths and multiple contract clauses" 
 }
 
 /// Clause membership comes directly from the checker, including remapped ops after sealing.
-pub fn cp_clause_ops(f: CpFixture) -> Set<blood.cfg.OpId> {
-    let ops: Set<blood.cfg.OpId> = []
+pub fn cp_clause_ops(f: CpFixture) -> Set<luce.cfg.OpId> {
+    let ops: Set<luce.cfg.OpId> = []
     for id in f.clauses { let _ = ops.insert(id) }
     ops
 }
@@ -82,7 +82,7 @@ pub fn cp_clause_ops(f: CpFixture) -> Set<blood.cfg.OpId> {
 @derive(Eq)
 pub enum CpVerdict { Accepted, Rejected { bytes: Vec<u8> }, Unsupported { bytes: Vec<u8> } }
 
-pub fn cp_contract(f: CpFixture, grant: bool) -> CpVerdict fails { blood.Unsupported } {
+pub fn cp_contract(f: CpFixture, grant: bool) -> CpVerdict fails { luce.Unsupported } {
     let ranges = cp_clause_ops(f)
     let targets = contract_clause_targets_cfg(f.cfg, f.env.sigs, [], ranges)?
     let certs: Vec<LawCert> = if grant { [LawCert { edge: edge.clone() } for edge in targets] } else { [] }
@@ -90,8 +90,8 @@ pub fn cp_contract(f: CpFixture, grant: bool) -> CpVerdict fails { blood.Unsuppo
         check_contract_totality_cfg(f.cfg, f.env.sigs, certs, [], ranges)?
         CpVerdict.Accepted
     } catch {
-        blood.Rejected { diags } => CpVerdict.Rejected { bytes: cp_bytes(diags) }
-        blood.Unsupported { site, feature } => CpVerdict.Unsupported { bytes: cp_bytes(blood.Unsupported { site, feature }) }
+        luce.Rejected { diags } => CpVerdict.Rejected { bytes: cp_bytes(diags) }
+        luce.Unsupported { site, feature } => CpVerdict.Unsupported { bytes: cp_bytes(luce.Unsupported { site, feature }) }
     }
 }
 
@@ -106,16 +106,16 @@ test "CFG contract totality leaves body calls and scalar traps unchanged" {
     assert cp_contract(f, false)? is CpVerdict.Accepted
 }
 
-pub fn cp_compact(env: Env, graph: blood.cfg.Cfg) needs { std.test.Asserts } fails { blood.Unsupported } {
+pub fn cp_compact(env: Env, graph: luce.cfg.Cfg) needs { std.test.Asserts } fails { luce.Unsupported } {
     let g = graph.clone()
     let before: Vec<u16> = []
     collect_closing_cfg(env, g, [], mut before)?
-    let lookups: Vec<blood.ImplLookup> = []
-    let ops: Vec<blood.cfg.Cfg> = []
-    let op_lookups: Vec<Vec<blood.ImplLookup>> = []
-    let provides: Vec<blood.ProvideCheck> = []
-    let step_cfg: Option<blood.cfg.Cfg> = Option.None
-    let step_lookups: Vec<blood.ImplLookup> = []
+    let lookups: Vec<luce.ImplLookup> = []
+    let ops: Vec<luce.cfg.Cfg> = []
+    let op_lookups: Vec<Vec<luce.ImplLookup>> = []
+    let provides: Vec<luce.ProvideCheck> = []
+    let step_cfg: Option<luce.cfg.Cfg> = Option.None
+    let step_lookups: Vec<luce.ImplLookup> = []
     let used = compact_closing_cfg(env, mut g, mut lookups, mut ops, mut op_lookups, mut provides, mut step_cfg, mut step_lookups)?
     assert used == before
     let closed = env.clone()
@@ -154,36 +154,36 @@ test "CFG closing leaves forwarded Named and Variant type slots untouched" {
     let old = 500u16
     let remap: Vec<u32> = Vec.filled(600, 0u32)
     remap[old.to_u64()] = 2u32
-    let fwd_named: blood.TyId = blood.Ordinal.of(f.cfg.types.nodes.len())
-    f.cfg.types.nodes.push(blood.TyNode.Named { slot: blood.SlotPath { slots: [old], forwarded: true }, args: [] })
-    let fwd_variant: blood.TyId = blood.Ordinal.of(f.cfg.types.nodes.len())
-    f.cfg.types.nodes.push(blood.TyNode.Variant { slot: blood.SlotPath { slots: [old], forwarded: true }, variant: 0u32 })
-    let plain_named: blood.TyId = blood.Ordinal.of(f.cfg.types.nodes.len())
-    f.cfg.types.nodes.push(blood.TyNode.Named { slot: blood.SlotPath { slots: [old] }, args: [] })
-    let plain_variant: blood.TyId = blood.Ordinal.of(f.cfg.types.nodes.len())
-    f.cfg.types.nodes.push(blood.TyNode.Variant { slot: blood.SlotPath { slots: [old, 7u16] }, variant: 0u32 })
-    let unmapped_fwd: blood.TyId = blood.Ordinal.of(f.cfg.types.nodes.len())
-    f.cfg.types.nodes.push(blood.TyNode.Named { slot: blood.SlotPath { slots: [501u16], forwarded: true }, args: [] })
-    let lookups: Vec<blood.ImplLookup> = []
+    let fwd_named: luce.TyId = luce.Ordinal.of(f.cfg.types.nodes.len())
+    f.cfg.types.nodes.push(luce.TyNode.Named { slot: luce.SlotPath { slots: [old], forwarded: true }, args: [] })
+    let fwd_variant: luce.TyId = luce.Ordinal.of(f.cfg.types.nodes.len())
+    f.cfg.types.nodes.push(luce.TyNode.Variant { slot: luce.SlotPath { slots: [old], forwarded: true }, variant: 0u32 })
+    let plain_named: luce.TyId = luce.Ordinal.of(f.cfg.types.nodes.len())
+    f.cfg.types.nodes.push(luce.TyNode.Named { slot: luce.SlotPath { slots: [old] }, args: [] })
+    let plain_variant: luce.TyId = luce.Ordinal.of(f.cfg.types.nodes.len())
+    f.cfg.types.nodes.push(luce.TyNode.Variant { slot: luce.SlotPath { slots: [old, 7u16] }, variant: 0u32 })
+    let unmapped_fwd: luce.TyId = luce.Ordinal.of(f.cfg.types.nodes.len())
+    f.cfg.types.nodes.push(luce.TyNode.Named { slot: luce.SlotPath { slots: [501u16], forwarded: true }, args: [] })
+    let lookups: Vec<luce.ImplLookup> = []
     rewrite_closing_cfg_in(base, remap, mut f.cfg, mut lookups)?
-    assert match f.cfg.types.nodes[blood.Ordinal.index(fwd_named)] {
-        blood.TyNode.Named { slot, .. } => slot.forwarded && slot.slots.len() == 1 && slot.slots[0] == old,
+    assert match f.cfg.types.nodes[luce.Ordinal.index(fwd_named)] {
+        luce.TyNode.Named { slot, .. } => slot.forwarded && slot.slots.len() == 1 && slot.slots[0] == old,
         _ => false
     }
-    assert match f.cfg.types.nodes[blood.Ordinal.index(fwd_variant)] {
-        blood.TyNode.Variant { slot, .. } => slot.forwarded && slot.slots.len() == 1 && slot.slots[0] == old,
+    assert match f.cfg.types.nodes[luce.Ordinal.index(fwd_variant)] {
+        luce.TyNode.Variant { slot, .. } => slot.forwarded && slot.slots.len() == 1 && slot.slots[0] == old,
         _ => false
     }
-    assert match f.cfg.types.nodes[blood.Ordinal.index(plain_named)] {
-        blood.TyNode.Named { slot, .. } => !slot.forwarded && slot.slots.len() == 1 && slot.slots[0] == 101u16,
+    assert match f.cfg.types.nodes[luce.Ordinal.index(plain_named)] {
+        luce.TyNode.Named { slot, .. } => !slot.forwarded && slot.slots.len() == 1 && slot.slots[0] == 101u16,
         _ => false
     }
-    assert match f.cfg.types.nodes[blood.Ordinal.index(plain_variant)] {
-        blood.TyNode.Variant { slot, .. } => !slot.forwarded && slot.slots.len() == 2 && slot.slots[0] == 101u16 && slot.slots[1] == 7u16,
+    assert match f.cfg.types.nodes[luce.Ordinal.index(plain_variant)] {
+        luce.TyNode.Variant { slot, .. } => !slot.forwarded && slot.slots.len() == 2 && slot.slots[0] == 101u16 && slot.slots[1] == 7u16,
         _ => false
     }
-    assert match f.cfg.types.nodes[blood.Ordinal.index(unmapped_fwd)] {
-        blood.TyNode.Named { slot, .. } => slot.forwarded && slot.slots.len() == 1 && slot.slots[0] == 501u16,
+    assert match f.cfg.types.nodes[luce.Ordinal.index(unmapped_fwd)] {
+        luce.TyNode.Named { slot, .. } => slot.forwarded && slot.slots.len() == 1 && slot.slots[0] == 501u16,
         _ => false
     }
 }
@@ -198,24 +198,24 @@ test "CFG closing preserves malformed environment refusal" {
     let g = f.cfg.clone()
     let env = f.env.clone()
     env.sigs.slot = []
-    let ops: Vec<blood.cfg.Cfg> = []
-    let lookups: Vec<blood.ImplLookup> = []
-    let op_lookups: Vec<Vec<blood.ImplLookup>> = []
-    let provides: Vec<blood.ProvideCheck> = []
-    let step_cfg: Option<blood.cfg.Cfg> = Option.None
-    let step_lookups: Vec<blood.ImplLookup> = []
+    let ops: Vec<luce.cfg.Cfg> = []
+    let lookups: Vec<luce.ImplLookup> = []
+    let op_lookups: Vec<Vec<luce.ImplLookup>> = []
+    let provides: Vec<luce.ProvideCheck> = []
+    let step_cfg: Option<luce.cfg.Cfg> = Option.None
+    let step_lookups: Vec<luce.ImplLookup> = []
     assert try { compact_closing_cfg(env, mut g, mut lookups, mut ops, mut op_lookups, mut provides, mut step_cfg, mut step_lookups)?; false }
-        catch { blood.Unsupported {} => true }
+        catch { luce.Unsupported {} => true }
 }
 
-priv fn law_edges_cfg(d: blood.Def, g: blood.cfg.Cfg, env: blood.Sigs) -> Vec<LawEdge> fails { blood.Unsupported } {
+priv fn law_edges_cfg(d: luce.Def, g: luce.cfg.Cfg, env: luce.Sigs) -> Vec<LawEdge> fails { luce.Unsupported } {
     let bounds: Vec<ContractBound> = []
     law_walk(d, g, env, [], mut bounds)?
 }
 
-pub fn cp_law(f: CpFixture) -> bool fails { blood.Unsupported } {
+pub fn cp_law(f: CpFixture) -> bool fails { luce.Unsupported } {
     try { let _ = law_edges_cfg(f.env.d, f.cfg, f.env.sigs)?; true }
-    catch { blood.Unsupported {} => false }
+    catch { luce.Unsupported {} => false }
 }
 
 test "CFG law edges classify checked scalar calls and recursive refusal" {
@@ -235,10 +235,10 @@ test "CFG refined law needs identify real checked clause calls" {
     assert needs.len() == 1
     assert needs[0].edge.def == fx_hash(1)
     assert needs[0].edge.op is Option.None
-    assert needs[0].at is blood.Site.Expr
+    assert needs[0].at is luce.Site.Expr
 }
 
-pub fn cp_range(source: str) -> Option<IntSpan> fails { blood.Rejected, blood.Unsupported } {
+pub fn cp_range(source: str) -> Option<IntSpan> fails { luce.Rejected, luce.Unsupported } {
     let f = cp_source(source)?
     let ix = cfg_pass_index(f.cfg, Option.Some(f.env.d.clone()))
     range_of_cfg(f.env, f.cfg, ix, cp_return_temp(f.cfg)?, [])?
@@ -289,11 +289,11 @@ test "CFG law rejects a changed counted step" {
     let ix = cfg_pass_index(f.cfg, Option.None)
     let changed = false
     for op in f.cfg.ops.rows {
-        if op is blood.cfg.Op.Pure { scalar: blood.cfg.Scalar.Binary { op: std.meta.BinOp.Add }, args } &&
-            args[1] is blood.cfg.Arg.Temp { temp } {
-            let id = ix.defs[blood.Ordinal.index(temp)] ?? fail emit_malformed()
-            let blood.cfg.Op.Pure { dst } = f.cfg.op(id) else { fail emit_malformed() }
-            blood.put(mut f.cfg.ops, id, blood.cfg.Op.Pure { dst, scalar: blood.cfg.Scalar.Lit { bits: 2 }, args: [], traps: false }) ?? fail emit_malformed()
+        if op is luce.cfg.Op.Pure { scalar: luce.cfg.Scalar.Binary { op: std.meta.BinOp.Add }, args } &&
+            args[1] is luce.cfg.Arg.Temp { temp } {
+            let id = ix.defs[luce.Ordinal.index(temp)] ?? fail emit_malformed()
+            let luce.cfg.Op.Pure { dst } = f.cfg.op(id) else { fail emit_malformed() }
+            luce.put(mut f.cfg.ops, id, luce.cfg.Op.Pure { dst, scalar: luce.cfg.Scalar.Lit { bits: 2 }, args: [], traps: false }) ?? fail emit_malformed()
             changed = true
             break
         }
@@ -313,21 +313,21 @@ test "CFG ranges preserve short circuit facts and unsigned arithmetic limits" {
     assert d.lo == 0 && d.hi == 3
 }
 
-pub fn cp_refine(source: str) -> CpVerdict fails { blood.Rejected, blood.Unsupported } {
+pub fn cp_refine(source: str) -> CpVerdict fails { luce.Rejected, luce.Unsupported } {
     let f = cp_source(source)?
     let slot = f.env.sigs.slot.len().to_u16()
     f.env.sigs.slot.push(0)
-    let expected: blood.TyId = blood.Ordinal.of(f.cfg.types.nodes.len())
-    f.cfg.types.nodes.push(blood.TyNode.Named { slot: blood.SlotPath { slots: [slot] }, args: [] })
+    let expected: luce.TyId = luce.Ordinal.of(f.cfg.types.nodes.len())
+    f.cfg.types.nodes.push(luce.TyNode.Named { slot: luce.SlotPath { slots: [slot] }, args: [] })
     let ix = cfg_pass_index(f.cfg, Option.Some(f.env.d.clone()))
     let value = cp_return_temp(f.cfg)?
-    let at = if ix.defs[blood.Ordinal.index(value)] is Option.Some(op) { f.cfg.op_site(op) } else { blood.Site.Whole }
+    let at = if ix.defs[luce.Ordinal.index(value)] is Option.Some(op) { f.cfg.op_site(op) } else { luce.Site.Whole }
     try {
         if refine_range_cfg(f.env, f.cfg, ix, value, expected, [], at)? { CpVerdict.Accepted }
         else { CpVerdict.Unsupported { bytes: [] } }
     } catch {
-        blood.Rejected { diags } => CpVerdict.Rejected { bytes: cp_bytes(diags) }
-        blood.Unsupported { site, feature } => CpVerdict.Unsupported { bytes: cp_bytes(blood.Unsupported { site, feature }) }
+        luce.Rejected { diags } => CpVerdict.Rejected { bytes: cp_bytes(diags) }
+        luce.Unsupported { site, feature } => CpVerdict.Unsupported { bytes: cp_bytes(luce.Unsupported { site, feature }) }
     }
 }
 
@@ -357,24 +357,24 @@ pub fn cp_decision_code(d: PreDecision) -> u8 {
     match d { PreDecision.Proven => 0u8, PreDecision.Violated => 1u8, PreDecision.Unknown => 2u8 }
 }
 
-pub fn cp_decisions(f: CpFixture) -> Vec<u8> fails { blood.Unsupported } {
-    let rows: Vec<blood.ingest.Lineage> = [blood.ingest.Lineage { hi: 0, lo: i + 1 } for i in 0..f.defs.len()]
-    let defs: Map<blood.ingest.Lineage, blood.Def> = []
+pub fn cp_decisions(f: CpFixture) -> Vec<u8> fails { luce.Unsupported } {
+    let rows: Vec<luce.ingest.Lineage> = [luce.ingest.Lineage { hi: 0, lo: i + 1 } for i in 0..f.defs.len()]
+    let defs: Map<luce.ingest.Lineage, luce.Def> = []
     for i in 0..rows.len() { defs.insert(rows[i], f.defs[i].clone()) }
     let ix = cfg_pass_index(f.cfg, Option.None)
     let out: Vec<u8> = []
     for i in 0..f.cfg.ops.rows.len() {
-        if f.cfg.ops.rows[i] is blood.cfg.Op.Call {
-            out.push(cp_decision_code(pre_direct_call_cfg(f.cfg, ix, blood.Ordinal.of(i), f.env.sigs, rows, defs)))
+        if f.cfg.ops.rows[i] is luce.cfg.Op.Call {
+            out.push(cp_decision_code(pre_direct_call_cfg(f.cfg, ix, luce.Ordinal.of(i), f.env.sigs, rows, defs)))
         }
     }
     out
 }
 
 test "CFG preconditions preserve widening casts and all three proof decisions" {
-    let good = cp_source("namespace blood.cfg_fixture; fn widen(x: u32) -> u64 = @intrinsic(\"cast\");\nfn bounded(x: u64) -> u64 requires x <= 4294967295 { x }\nfn f(x: u32) -> u64 { bounded(widen(x)) }")?
+    let good = cp_source("namespace luce.cfg_fixture; fn widen(x: u32) -> u64 = @intrinsic(\"cast\");\nfn bounded(x: u64) -> u64 requires x <= 4294967295 { x }\nfn f(x: u32) -> u64 { bounded(widen(x)) }")?
     assert cp_decisions(good)? == [0u8]
-    let unknown = cp_source("namespace blood.cfg_fixture; fn widen(x: i32) -> u64 = @intrinsic(\"cast\");\nfn bounded(x: u64) -> u64 requires x <= 4294967295 { x }\nfn f(x: i32) -> u64 { bounded(widen(x)) }")?
+    let unknown = cp_source("namespace luce.cfg_fixture; fn widen(x: i32) -> u64 = @intrinsic(\"cast\");\nfn bounded(x: u64) -> u64 requires x <= 4294967295 { x }\nfn f(x: i32) -> u64 { bounded(widen(x)) }")?
     assert cp_decisions(unknown)? == [2u8]
     assert cp_decisions(cp_source("fn bounded(x: u64) -> u64 requires x <= 7 { x }\nfn f() -> u64 { bounded(8) }")?)? == [1u8]
 }
@@ -388,24 +388,24 @@ test "CFG law edges resolve checked trait evidence to its impl operation" {
     assert edges[0].def == fx_hash(3)
     assert (edges[0].op == Option<u32>.Some(0))
     assert edges[0] == needs[0].edge
-    assert needs[0].at is blood.Site.Expr
+    assert needs[0].at is luce.Site.Expr
 }
-pub fn cp_return_temp(g: blood.cfg.Cfg) -> blood.cfg.TempId fails { blood.Unsupported } {
+pub fn cp_return_temp(g: luce.cfg.Cfg) -> luce.cfg.TempId fails { luce.Unsupported } {
     for block in g.blocks.rows {
-        if block.term is blood.cfg.Term.Return { value } { return value }
+        if block.term is luce.cfg.Term.Return { value } { return value }
     }
-    fail missing(blood.Site.Whole, blood.Construct.Malformed)
+    fail missing(luce.Site.Whole, luce.Construct.Malformed)
 }
 
-priv fn cp_body(f: CpFixture) -> State fails { blood.Rejected, blood.Unsupported } {
-    let blood.DefKind.Fn { func } = f.env.d.kind else { fail emit_malformed() }
-    let blood.SigNode.Fn { params, ret } = f.env.own.node else { fail emit_malformed() }
+priv fn cp_body(f: CpFixture) -> State fails { luce.Rejected, luce.Unsupported } {
+    let luce.DefKind.Fn { func } = f.env.d.kind else { fail emit_malformed() }
+    let luce.SigNode.Fn { params, ret } = f.env.own.node else { fail emit_malformed() }
     let s = fx_state(f.env)
     for p in params {
         let t = callback_param_type(f.env, mut s, p)?
         let _ = new_local(mut s, t, p.binder)
     }
-    s.ret = import_ty(f.env, mut s, f.env.own.types, blood.SlotPath { slots: [] }, ret, blood.Site.Whole)?
+    s.ret = import_ty(f.env, mut s, f.env.own.types, luce.SlotPath { slots: [] }, ret, luce.Site.Whole)?
     stage_params(mut s, params.len())
     s.b.g.header.overflow = func.overflow
     requires_body(f.env, mut s, func)?
@@ -414,7 +414,7 @@ priv fn cp_body(f: CpFixture) -> State fails { blood.Rejected, blood.Unsupported
 
 /// Both the parser and the wire codec require an arm. Replace the final true
 /// with an empty match on v in the checked fixture and lower the clause again.
-pub fn cp_diverging_ensures() -> CpFixture fails { blood.Rejected, blood.Unsupported } {
+pub fn cp_diverging_ensures() -> CpFixture fails { luce.Rejected, luce.Unsupported } {
     let f = cp_source("""
         type Empty = u8 where self >= 10 && self <= 5
         enum Void { Dead { n: Empty } }
@@ -433,17 +433,17 @@ pub fn cp_diverging_ensures() -> CpFixture fails { blood.Rejected, blood.Unsuppo
 }
 
 /// Stop the real builder before lower_joins, as the live checker does.
-pub fn cp_open(f: CpFixture) -> blood.cfg.Cfg fails { blood.Rejected, blood.Unsupported } {
+pub fn cp_open(f: CpFixture) -> luce.cfg.Cfg fails { luce.Rejected, luce.Unsupported } {
     let s = cp_body(f)?
     v_close_bodies(f.env, mut s)?
     s.b.g.header.ret = s.ret
-    blood.cfg.seal(mut s.b.g, s.b.blocks, s.b.uses)
+    luce.cfg.seal(mut s.b.g, s.b.blocks, s.b.uses)
     s.b.g
 }
 
-pub fn cp_cfg_range(f: CpFixture, g: blood.cfg.Cfg) -> IntSpan fails { blood.Unsupported } {
+pub fn cp_cfg_range(f: CpFixture, g: luce.cfg.Cfg) -> IntSpan fails { luce.Unsupported } {
     let ix = cfg_pass_index(g, Option.Some(f.env.d.clone()))
-    range_of_cfg(f.env, g, ix, cp_return_temp(g)?, [])? ?? fail missing(blood.Site.Whole, blood.Construct.Refinement)
+    range_of_cfg(f.env, g, ix, cp_return_temp(g)?, [])? ?? fail missing(luce.Site.Whole, luce.Construct.Refinement)
 }
 
 test "CFG CP1 bound match local loses stale facts after reassignment" {
@@ -452,7 +452,7 @@ test "CFG CP1 bound match local loses stale facts after reassignment" {
     let ix = cfg_pass_index(g, Option.None)
     let binds = 0u64
     for op in g.ops.rows {
-        if op is blood.cfg.Op.Bind { local } {
+        if op is luce.cfg.Op.Bind { local } {
             binds += 1
             assert ix.written_locals.contains(local)
         }
@@ -465,10 +465,10 @@ test "CFG CP1 bound match local loses stale facts after reassignment" {
 test "CFG CP1 repeated Bind targets and supplied stale facts are invalidated" {
     let f = cp_source("fn f() -> u64 { let x = 7u64; x }")?
     let g = f.cfg.clone()
-    let local: blood.LocalId = blood.Ordinal.of(0)
-    let site: blood.cfg.UseId = blood.Ordinal.of(0)
-    let _ = blood.push_id(mut g.ops, blood.cfg.Op.Bind { local, site })
-    let _ = blood.push_id(mut g.spans, Option<u32>.None)
+    let local: luce.LocalId = luce.Ordinal.of(0)
+    let site: luce.cfg.UseId = luce.Ordinal.of(0)
+    let _ = luce.push_id(mut g.ops, luce.cfg.Op.Bind { local, site })
+    let _ = luce.push_id(mut g.spans, Option<u32>.None)
     let ix = cfg_pass_index(g, Option.None)
     assert ix.written_locals.contains(local)
     let span = range_of_cfg(f.env, g, ix, cp_return_temp(g)?, [Fact { local: 0, span: IntSpan { lo: 0, hi: 7 } }])? ?? IntSpan { lo: 0, hi: 0 }
@@ -509,22 +509,22 @@ test "CFG CP1 preconditions reject violations in closures and nested closures" {
 test "CFG CP1 clause blocks include late spliced calls but shared blocks use op sets" {
     let f = cp_source("fn pred(x: u64) -> bool { x < 9 }\nfn f(x: u64) -> bool { pred(x) }")?
     let g = f.cfg.clone()
-    let call: blood.cfg.OpId = for i in 0..g.ops.rows.len() {
-        if g.ops.rows[i] is blood.cfg.Op.Call { break blood.Ordinal.of(i) }
-    } else { fail missing(blood.Site.Whole, blood.Construct.Malformed) }
-    let late = blood.push_id(mut g.ops, g.op(call).clone())
-    let _ = blood.push_id(mut g.spans, g.op_span(call))
-    let clause = blood.push_id(mut g.blocks, blood.cfg.Block { ops: [late], term: blood.cfg.Term.Unreachable, loop_head: Option.None })
-    let blocks: Set<blood.cfg.BlockId> = []
+    let call: luce.cfg.OpId = for i in 0..g.ops.rows.len() {
+        if g.ops.rows[i] is luce.cfg.Op.Call { break luce.Ordinal.of(i) }
+    } else { fail missing(luce.Site.Whole, luce.Construct.Malformed) }
+    let late = luce.push_id(mut g.ops, g.op(call).clone())
+    let _ = luce.push_id(mut g.spans, g.op_span(call))
+    let clause = luce.push_id(mut g.blocks, luce.cfg.Block { ops: [late], term: luce.cfg.Term.Unreachable, loop_head: Option.None })
+    let blocks: Set<luce.cfg.BlockId> = []
     let _ = blocks.insert(clause)
     let targets = contract_clause_targets_cfg(g, f.env.sigs, blocks, [])?
     assert targets.len() == 1
     let rejected = try {
         check_contract_totality_cfg(g, f.env.sigs, [], blocks, [])?
         false
-    } catch { blood.Rejected {} => true, blood.Unsupported { site, feature } => fail blood.Unsupported { site, feature } }
+    } catch { luce.Rejected {} => true, luce.Unsupported { site, feature } => fail luce.Unsupported { site, feature } }
     assert rejected
-    let ops: Set<blood.cfg.OpId> = []
+    let ops: Set<luce.cfg.OpId> = []
     let _ = ops.insert(late)
     let from_ops = contract_clause_targets_cfg(g, f.env.sigs, [], ops)?
     assert from_ops.len() == targets.len() && from_ops[0] == targets[0]
@@ -541,10 +541,10 @@ test "CFG CP1 law step rejects changed lhs and argument origins" {
     let ix = cfg_pass_index(f.cfg, Option.None)
     let changed = false
     for op in f.cfg.ops.rows {
-        if op is blood.cfg.Op.Pure { scalar: blood.cfg.Scalar.Binary { op: std.meta.BinOp.Add }, args } &&
-            args[0] is blood.cfg.Arg.Temp { temp } {
-            let id = ix.defs[blood.Ordinal.index(temp)] ?? fail emit_malformed()
-            blood.put(mut f.cfg.spans, id, Option.Some(std.u32.MAX)) ?? fail emit_malformed()
+        if op is luce.cfg.Op.Pure { scalar: luce.cfg.Scalar.Binary { op: std.meta.BinOp.Add }, args } &&
+            args[0] is luce.cfg.Arg.Temp { temp } {
+            let id = ix.defs[luce.Ordinal.index(temp)] ?? fail emit_malformed()
+            luce.put(mut f.cfg.spans, id, Option.Some(std.u32.MAX)) ?? fail emit_malformed()
             changed = true
             break
         }
@@ -553,29 +553,29 @@ test "CFG CP1 law step rejects changed lhs and argument origins" {
     assert !cp_law(f)?
 }
 
-pub fn cp_extra_loop_state(mut f: CpFixture) needs { std.test.Asserts } fails { blood.Unsupported } {
-    let head: blood.cfg.BlockId = for i in 0..f.cfg.blocks.rows.len() {
-        if f.cfg.blocks.rows[i].loop_head is Option.Some { break blood.Ordinal.of(i) }
+pub fn cp_extra_loop_state(mut f: CpFixture) needs { std.test.Asserts } fails { luce.Unsupported } {
+    let head: luce.cfg.BlockId = for i in 0..f.cfg.blocks.rows.len() {
+        if f.cfg.blocks.rows[i].loop_head is Option.Some { break luce.Ordinal.of(i) }
     } else { fail emit_malformed() }
-    let ix = blood.cfg.PlaceIndex.of(f.cfg)
-    let extra: Option<blood.cfg.PlaceId> = Option.None
+    let ix = luce.cfg.PlaceIndex.of(f.cfg)
+    let extra: Option<luce.cfg.PlaceId> = Option.None
     let changed = false
     for bi in 0..f.cfg.blocks.rows.len() {
         let block = f.cfg.blocks.rows[bi].clone()
-        if !blood.cfg.term_targets(block.term).contains(head) { continue }
+        if !luce.cfg.term_targets(block.term).contains(head) { continue }
         let last = block.ops.get(block.ops.len() - 1) ?? fail emit_malformed()
-        let blood.cfg.Op.Fill { dst, src } = f.cfg.op(last) else { fail emit_malformed() }
+        let luce.cfg.Op.Fill { dst, src } = f.cfg.op(last) else { fail emit_malformed() }
         let place = extra ?? {
             let ty = f.cfg.place(dst).ty
-            let local = blood.push_id(mut f.cfg.locals, blood.cfg.CfgLocal { ty, binder: blood.Binder.Move })
-            let p = ix.root(mut f.cfg, blood.cfg.Root.Local { local }, ty)
+            let local = luce.push_id(mut f.cfg.locals, luce.cfg.CfgLocal { ty, binder: luce.Binder.Move })
+            let p = ix.root(mut f.cfg, luce.cfg.Root.Local { local }, ty)
             extra = Option.Some(p)
             p
         }
-        let fill = blood.push_id(mut f.cfg.ops, blood.cfg.Op.Fill { dst: place, src })
-        blood.Column.append(mut f.cfg.spans, f.cfg.op_span(last))
+        let fill = luce.push_id(mut f.cfg.ops, luce.cfg.Op.Fill { dst: place, src })
+        luce.Column.append(mut f.cfg.spans, f.cfg.op_span(last))
         block.ops.push(fill)
-        blood.put(mut f.cfg.blocks, blood.Ordinal.of(bi), move block) ?? fail emit_malformed()
+        luce.put(mut f.cfg.blocks, luce.Ordinal.of(bi), move block) ?? fail emit_malformed()
         changed = true
     }
     assert changed
@@ -590,23 +590,23 @@ test "CFG CP1 law rejects additional loop state" {
 test "CFG CP1 open graph invalidates a local before its future write is emitted" {
     let f = cp_source("fn f(x: u64) -> u64 { let y = x; if y < 8 { y = 100; y } else { 9u64 } }")?
     let g = cp_open(f)?
-    let local: blood.LocalId = blood.Ordinal.of(1)
-    let read: Option<blood.cfg.TempId> = Option.None
+    let local: luce.LocalId = luce.Ordinal.of(1)
+    let read: Option<luce.cfg.TempId> = Option.None
     let initialized = false
     for i in 0..g.ops.rows.len() {
-        let id: blood.cfg.OpId = blood.Ordinal.of(i)
-        if g.op(id) is blood.cfg.Op.Read { dst, site } && g.place(g.use_site(site).place).root is blood.cfg.Root.Local { local: l } && l == local {
+        let id: luce.cfg.OpId = luce.Ordinal.of(i)
+        if g.op(id) is luce.cfg.Op.Read { dst, site } && g.place(g.use_site(site).place).root is luce.cfg.Root.Local { local: l } && l == local {
             read = Option.Some(dst)
         }
-        if g.op(id) is blood.cfg.Op.Fill { dst, src } && g.place(dst).root is blood.cfg.Root.Local { local: l } && l == local {
+        if g.op(id) is luce.cfg.Op.Fill { dst, src } && g.place(dst).root is luce.cfg.Root.Local { local: l } && l == local {
             if initialized {
-                blood.put(mut g.ops, id, blood.cfg.Op.Pure { dst: src, scalar: blood.cfg.Scalar.Lit { bits: 100 }, args: [], traps: false }) ?? fail missing(blood.Site.Whole, blood.Construct.Malformed)
+                luce.put(mut g.ops, id, luce.cfg.Op.Pure { dst: src, scalar: luce.cfg.Scalar.Lit { bits: 100 }, args: [], traps: false }) ?? fail missing(luce.Site.Whole, luce.Construct.Malformed)
             }
             initialized = true
         }
     }
     assert read is Option.Some
-    let temp = read ?? fail missing(blood.Site.Whole, blood.Construct.Malformed)
+    let temp = read ?? fail missing(luce.Site.Whole, luce.Construct.Malformed)
     let ix = cfg_pass_index(g, Option.Some(f.env.d.clone()))
     assert ix.written_locals.contains(local)
     let span = range_of_cfg(f.env, g, ix, temp, [])? ?? IntSpan { lo: 0, hi: 0 }
@@ -621,13 +621,13 @@ test "CFG CP1 law exhaustion requires the loop exit origin" {
         if block.loop_head is Option.Some { continue }
         let exit = false
         for id in block.ops {
-            if f.cfg.op(id) is blood.cfg.Op.Fill { dst } && f.cfg.place(dst).root is blood.cfg.Root.Temp {
+            if f.cfg.op(id) is luce.cfg.Op.Fill { dst } && f.cfg.place(dst).root is luce.cfg.Root.Temp {
                 exit = true
             }
         }
         if exit {
             block.term_span = Option.Some(std.u32.MAX)
-            blood.put(mut f.cfg.blocks, blood.Ordinal.of(bi), move block) ?? fail emit_malformed()
+            luce.put(mut f.cfg.blocks, luce.Ordinal.of(bi), move block) ?? fail emit_malformed()
             changed = true
         }
     }
@@ -640,10 +640,10 @@ test "CFG CP1 law successor argument requires its recur origin" {
     let ix = cfg_pass_index(f.cfg, Option.None)
     let changed = false
     for op in f.cfg.ops.rows {
-        if op is blood.cfg.Op.Fill { src } {
-            let id = ix.defs[blood.Ordinal.index(src)] ?? continue
-            if f.cfg.op(id) is blood.cfg.Op.Pure { scalar: blood.cfg.Scalar.Binary { op: std.meta.BinOp.Add } } {
-                blood.put(mut f.cfg.spans, id, Option.Some(std.u32.MAX)) ?? fail emit_malformed()
+        if op is luce.cfg.Op.Fill { src } {
+            let id = ix.defs[luce.Ordinal.index(src)] ?? continue
+            if f.cfg.op(id) is luce.cfg.Op.Pure { scalar: luce.cfg.Scalar.Binary { op: std.meta.BinOp.Add } } {
+                luce.put(mut f.cfg.spans, id, Option.Some(std.u32.MAX)) ?? fail emit_malformed()
                 changed = true
                 break
             }
@@ -655,7 +655,7 @@ test "CFG CP1 law successor argument requires its recur origin" {
 
 test "CFG CP1 laws reject caught PassOn" {
     let f = cp_source("struct Err {}\nfn raise() -> u64 fails { Err } { fail Err {} }\nfn f() -> u64 { try { raise()? } catch { Err {} => 1u64 } }")?
-    assert f.cfg.blocks.rows.any(|block| block.term is blood.cfg.Term.Fallible)
+    assert f.cfg.blocks.rows.any(|block| block.term is luce.cfg.Term.Fallible)
     assert !cp_law(f)?
 }
 
@@ -664,10 +664,10 @@ test "CFG CP1 closing scans metadata without indexing value definitions" {
     let g = f.cfg.clone()
     let before: Vec<u16> = []
     collect_closing_cfg(f.env, g, [], mut before)?
-    let _ = blood.push_id(mut g.ops, blood.cfg.Op.Pure {
-        dst: blood.Ordinal.of(std.u32.MAX.to_u64()), scalar: blood.cfg.Scalar.Lit { bits: 0 }, args: [], traps: false
+    let _ = luce.push_id(mut g.ops, luce.cfg.Op.Pure {
+        dst: luce.Ordinal.of(std.u32.MAX.to_u64()), scalar: luce.cfg.Scalar.Lit { bits: 0 }, args: [], traps: false
     })
-    let _ = blood.push_id(mut g.spans, Option<u32>.None)
+    let _ = luce.push_id(mut g.spans, Option<u32>.None)
     let after: Vec<u16> = []
     collect_closing_cfg(f.env, g, [], mut after)?
     assert before == after
@@ -701,16 +701,16 @@ test "CFG CP1 law rejects additional state even without a backedge" {
 
 test "CFG CP1 law requires one initialized counter even without a backedge" {
     let f = cp_source("fn f(n: u64) -> u64 { for i: u64 in 0u64..n { break }; n }")?
-    let head: blood.cfg.BlockId = for i in 0..f.cfg.blocks.rows.len() {
-        if f.cfg.blocks.rows[i].loop_head is Option.Some { break blood.Ordinal.of(i) }
+    let head: luce.cfg.BlockId = for i in 0..f.cfg.blocks.rows.len() {
+        if f.cfg.blocks.rows[i].loop_head is Option.Some { break luce.Ordinal.of(i) }
     } else { fail emit_malformed() }
     let changed = false
     for bi in 0..f.cfg.blocks.rows.len() {
-        if blood.cfg.term_targets(f.cfg.blocks.rows[bi].term).contains(head) {
+        if luce.cfg.term_targets(f.cfg.blocks.rows[bi].term).contains(head) {
             let block = f.cfg.blocks.rows[bi].clone()
             let last = block.ops.pop() ?? fail emit_malformed()
-            assert f.cfg.op(last) is blood.cfg.Op.Fill
-            blood.put(mut f.cfg.blocks, blood.Ordinal.of(bi), move block) ?? fail emit_malformed()
+            assert f.cfg.op(last) is luce.cfg.Op.Fill
+            luce.put(mut f.cfg.blocks, luce.Ordinal.of(bi), move block) ?? fail emit_malformed()
             changed = true
         }
     }
@@ -720,19 +720,19 @@ test "CFG CP1 law requires one initialized counter even without a backedge" {
 
 test "CFG CP1 preconditions descend through nested closure pools" {
     let f = cp_source("fn bounded(x: u64) -> u64 requires x <= 7 { x }\nfn f() -> u64 { bounded(8) }")?
-    let rows: Vec<blood.ingest.Lineage> = [blood.ingest.Lineage { hi: 0, lo: i + 1 } for i in 0..f.defs.len()]
-    let defs: Map<blood.ingest.Lineage, blood.Def> = []
+    let rows: Vec<luce.ingest.Lineage> = [luce.ingest.Lineage { hi: 0, lo: i + 1 } for i in 0..f.defs.len()]
+    let defs: Map<luce.ingest.Lineage, luce.Def> = []
     for i in 0..rows.len() { defs.insert(rows[i], f.defs[i].clone()) }
     let nested = f.cfg.clone()
     let empty = cp_source("fn empty() -> u64 { 0u64 }")?
     let middle = empty.cfg.clone()
     let outer = middle.clone()
-    let _ = blood.push_id(mut middle.closures, blood.cfg.CfgClosure { params: [], captures: [], ret: nested.header.ret, body: nested })
-    let _ = blood.push_id(mut outer.closures, blood.cfg.CfgClosure { params: [], captures: [], ret: middle.header.ret, body: middle })
+    let _ = luce.push_id(mut middle.closures, luce.cfg.CfgClosure { params: [], captures: [], ret: nested.header.ret, body: nested })
+    let _ = luce.push_id(mut outer.closures, luce.cfg.CfgClosure { params: [], captures: [], ret: middle.header.ret, body: middle })
     let rejected = try {
         check_call_preconditions_cfg(outer, f.env.sigs, rows, defs)?
         false
-    } catch { blood.Rejected { diags } => diags.len() == 1 && diags[0].code is blood.Code.ContractViolationStatic }
+    } catch { luce.Rejected { diags } => diags.len() == 1 && diags[0].code is luce.Code.ContractViolationStatic }
     assert rejected
 }
 
@@ -754,11 +754,11 @@ test "CFG CP2 laws isolate pure impl methods from fallible and mutating siblings
     assert law_edges_cfg(f.env.d, pure, f.env.sigs)?.len() == 0
     let bad = f.ops[0].clone()
     let rejected = try { let _ = law_edges_cfg(f.env.d, bad, f.env.sigs)?; false }
-        catch { blood.Unsupported {} => true }
+        catch { luce.Unsupported {} => true }
     assert rejected
     let change = f.ops[1].clone()
     let mutated = try { let _ = law_edges_cfg(f.env.d, change, f.env.sigs)?; false }
-        catch { blood.Unsupported {} => true }
+        catch { luce.Unsupported {} => true }
     assert mutated
 }
 
@@ -773,7 +773,7 @@ pub fn cp_live_builder(f: CpFixture) -> CfgBuilder {
 @derive(Copy)
 pub enum CpExprKind { Local, Call, Loop, Recur }
 
-pub fn cp_expr(d: blood.Def, kind: CpExprKind) -> u32 fails { blood.Unsupported } {
+pub fn cp_expr(d: luce.Def, kind: CpExprKind) -> u32 fails { luce.Unsupported } {
     for i in 0..d.exprs.len() {
         let e = d.exprs[i]
         if (kind is CpExprKind.Local && e is std.meta.ExprNode.Local) ||
@@ -781,28 +781,28 @@ pub fn cp_expr(d: blood.Def, kind: CpExprKind) -> u32 fails { blood.Unsupported 
             (kind is CpExprKind.Loop && e is std.meta.ExprNode.TailLoop) ||
             (kind is CpExprKind.Recur && e is std.meta.ExprNode.Recur) { return i.to_u32() }
     }
-    fail missing(blood.Site.Whole, blood.Construct.Malformed)
+    fail missing(luce.Site.Whole, luce.Construct.Malformed)
 }
 
 test "CFG CP2 live copy and site reads invalidate facts before a future assignment" {
     let f = cp_source("fn f() -> u64 { let y = 1u64; let z = y.clone(); y = 100; z }")?
     for direct_site in [false, true] {
         let b = cp_live_builder(f)
-        let place = b.local(blood.Ordinal.of(0))?
+        let place = b.local(luce.Ordinal.of(0))?
         let ty = b.g.place(place).ty
-        let one = b.pure(ty, blood.cfg.Scalar.Lit { bits: 1 }, [])?
-        let _ = b.emit(blood.cfg.Op.Fill { dst: place, src: one })?
+        let one = b.pure(ty, luce.cfg.Scalar.Lit { bits: 1 }, [])?
+        let _ = b.emit(luce.cfg.Op.Fill { dst: place, src: one })?
         b.span = Option.Some(cp_expr(f.env.d, CpExprKind.Call)?)
         let value = if direct_site {
-            let zero = b.pure(ty, blood.cfg.Scalar.Lit { bits: 0 }, [])?
-            let site = b.next_use(place, blood.cfg.Use.Value)
-            b.pure(ty, blood.cfg.Scalar.Binary { op: std.meta.BinOp.Add },
-                [blood.cfg.Arg.Site { site }, blood.cfg.Arg.Temp { temp: zero }])?
-        } else { b.read(place, blood.cfg.Use.Copy)? }
+            let zero = b.pure(ty, luce.cfg.Scalar.Lit { bits: 0 }, [])?
+            let site = b.next_use(place, luce.cfg.Use.Value)
+            b.pure(ty, luce.cfg.Scalar.Binary { op: std.meta.BinOp.Add },
+                [luce.cfg.Arg.Site { site }, luce.cfg.Arg.Temp { temp: zero }])?
+        } else { b.read(place, luce.cfg.Use.Copy)? }
         let span = cfg_builder_range_of_cfg(b, f.env, value, [Fact { local: 0, span: IntSpan { lo: 1, hi: 1 } }])? ?? fail emit_malformed()
         assert span.lo == 0
         assert span.hi == std.u64.MAX
-        assert b.blocks[0].term is blood.cfg.Term.Open
+        assert b.blocks[0].term is luce.cfg.Term.Open
         assert b.g.blocks.rows.len() == 0
         assert b.g.uses.rows.len() == 0
     }
@@ -811,22 +811,22 @@ test "CFG CP2 live copy and site reads invalidate facts before a future assignme
 test "CFG CP2 live loop state loses initialization and seed facts before recur" {
     let f = cp_source("fn f() -> u64 { loop (x: u64 = 0u64) { if x < 5 { continue(100u64) } else { break x } } }")?
     let b = cp_live_builder(f)
-    let local: blood.LocalId = blood.Ordinal.of(0)
+    let local: luce.LocalId = luce.Ordinal.of(0)
     let place = b.local(local)?
     let ty = b.g.place(place).ty
-    let zero = b.pure(ty, blood.cfg.Scalar.Lit { bits: 0 }, [])?
+    let zero = b.pure(ty, luce.cfg.Scalar.Lit { bits: 0 }, [])?
     let frame = b.loop_start(cp_expr(f.env.d, CpExprKind.Loop)?, [local], [zero], ty)?
     b.span = Option.Some(cp_expr(f.env.d, CpExprKind.Local)?)
-    let read = b.read(place, blood.cfg.Use.Value)?
+    let read = b.read(place, luce.cfg.Use.Value)?
     let facts: Vec<Fact> = [Fact { local: 0, span: IntSpan { lo: 0, hi: 4 } }]
     let before = cfg_builder_range_of_cfg(b, f.env, read, facts)? ?? fail emit_malformed()
     assert before.hi == std.u64.MAX
-    let next = b.pure(ty, blood.cfg.Scalar.Lit { bits: 100 }, [])?
+    let next = b.pure(ty, luce.cfg.Scalar.Lit { bits: 100 }, [])?
     b.span = Option.Some(cp_expr(f.env.d, CpExprKind.Recur)?)
     b.loop_recur(frame, [next])?
     let g = b.g.clone()
-    for block in b.blocks { blood.Column.append(mut g.blocks, block.clone()) }
-    for site in b.uses { blood.Column.append(mut g.uses, site) }
+    for block in b.blocks { luce.Column.append(mut g.blocks, block.clone()) }
+    for site in b.uses { luce.Column.append(mut g.uses, site) }
     let emitted = f.env.d.clone()
     emitted.exprs[cp_expr(emitted, CpExprKind.Loop)?.to_u64()] = std.meta.ExprNode.Unit
     let ix = cfg_pass_index(g, Option.Some(emitted))
@@ -838,15 +838,15 @@ test "CFG CP2 live loop state loses initialization and seed facts before recur" 
 test "CFG CP2 a live open snapshot still proves an immutable initialized local" {
     let f = cp_source("fn f() -> u64 { let y = 1u64; y }")?
     let b = cp_live_builder(f)
-    let place = b.local(blood.Ordinal.of(0))?
-    let one = b.pure(b.g.place(place).ty, blood.cfg.Scalar.Lit { bits: 1 }, [])?
-    let _ = b.emit(blood.cfg.Op.Fill { dst: place, src: one })?
+    let place = b.local(luce.Ordinal.of(0))?
+    let one = b.pure(b.g.place(place).ty, luce.cfg.Scalar.Lit { bits: 1 }, [])?
+    let _ = b.emit(luce.cfg.Op.Fill { dst: place, src: one })?
     b.span = Option.Some(cp_expr(f.env.d, CpExprKind.Local)?)
-    let read = b.read(place, blood.cfg.Use.Value)?
+    let read = b.read(place, luce.cfg.Use.Value)?
     let span = cfg_builder_range_of_cfg(b, f.env, read, [])? ?? fail emit_malformed()
     assert span.lo == 1
     assert span.hi == 1
-    assert b.blocks[0].term is blood.cfg.Term.Open
+    assert b.blocks[0].term is luce.cfg.Term.Open
 }
 
 /// How the unguarded side of cp_side_join reaches the join: not at all, or only by an edge no
@@ -858,39 +858,39 @@ pub enum CpSide { None, BlockStep, GapStub }
 /// the ranges of that read and of the join's param. The guarded side feeds the join; the other
 /// ends in a return, reaching the join only through `side`: a block formal call whose loop step
 /// breaks to it, or a gap whose block literal stub lands on it.
-pub fn cp_side_join(f: CpFixture, side: CpSide) -> (IntSpan, IntSpan) fails { blood.Unsupported } {
+pub fn cp_side_join(f: CpFixture, side: CpSide) -> (IntSpan, IntSpan) fails { luce.Unsupported } {
     let b = cp_live_builder(f)
-    let place = b.local(blood.Ordinal.of(0))?
+    let place = b.local(luce.Ordinal.of(0))?
     let ty = b.g.place(place).ty
-    let boolean: blood.TyId = for i in 0..b.g.types.nodes.len() { if b.g.types.nodes[i] is blood.TyNode.Bool { break blood.Ordinal.of(i) } } else { fail emit_malformed() }
-    let x = b.read(place, blood.cfg.Use.Value)?
-    let bound = b.pure(ty, blood.cfg.Scalar.Lit { bits: 32 }, [])?
-    let cond = b.pure(boolean, blood.cfg.Scalar.Binary { op: std.meta.BinOp.Lt }, [blood.cfg.Arg.Temp { temp: x }, blood.cfg.Arg.Temp { temp: bound }])?
+    let boolean: luce.TyId = for i in 0..b.g.types.nodes.len() { if b.g.types.nodes[i] is luce.TyNode.Bool { break luce.Ordinal.of(i) } } else { fail emit_malformed() }
+    let x = b.read(place, luce.cfg.Use.Value)?
+    let bound = b.pure(ty, luce.cfg.Scalar.Lit { bits: 32 }, [])?
+    let cond = b.pure(boolean, luce.cfg.Scalar.Binary { op: std.meta.BinOp.Lt }, [luce.cfg.Arg.Temp { temp: x }, luce.cfg.Arg.Temp { temp: bound }])?
     let yes = b.new_block()
     let no = b.new_block()
-    b.end(blood.cfg.Term.Branch { cond, yes, no })?
+    b.end(luce.cfg.Term.Branch { cond, yes, no })?
     let join = b.new_join(ty)
     b.enter(yes)?
-    let five = b.pure(ty, blood.cfg.Scalar.Lit { bits: 5 }, [])?
+    let five = b.pure(ty, luce.cfg.Scalar.Lit { bits: 5 }, [])?
     b.feed_join(f.env.sigs, join, ExprVal.Temp { temp: five })?
     let (join_bb, _) = b.joins[join.raw.to_u64()].edge ?? fail emit_malformed()
     b.enter(no)?
-    let zero = b.pure(ty, blood.cfg.Scalar.Lit { bits: 0 }, [])?
+    let zero = b.pure(ty, luce.cfg.Scalar.Lit { bits: 0 }, [])?
     match side {
         CpSide.None => ()
         CpSide.BlockStep => {
-            let _ = b.call(ty, blood.Callee.Local { local: 0 }, [], [], [], [])?
-            let op: blood.cfg.OpId = blood.Ordinal.of(b.g.ops.rows.len() - 1)
-            b.block_call(op, .None, .Some(blood.cfg.LoopStep { brk: .Some(join_bb), cont: .None }))?
+            let _ = b.call(ty, luce.Callee.Local { local: 0 }, [], [], [], [])?
+            let op: luce.cfg.OpId = luce.Ordinal.of(b.g.ops.rows.len() - 1)
+            b.block_call(op, .None, .Some(luce.cfg.LoopStep { brk: .Some(join_bb), cont: .None }))?
         }
         CpSide.GapStub => {
             let gap = b.pending_gap(ty)?
             b.gap_stubs.push((gap.entry_bb, join_bb))
         }
     }
-    b.end(blood.cfg.Term.Return { value: zero })?
+    b.end(luce.cfg.Term.Return { value: zero })?
     let ExprVal.Temp { temp: param } = b.seal_join(join)? else { fail emit_malformed() }
-    let read = b.read(place, blood.cfg.Use.Value)?
+    let read = b.read(place, luce.cfg.Use.Value)?
     let at_read = cfg_builder_range_of_cfg(b, f.env, read, [])? ?? fail emit_malformed()
     let at_param = cfg_builder_range_of_cfg(b, f.env, param, [])? ?? fail emit_malformed()
     (at_read, at_param)
@@ -908,25 +908,25 @@ test "CFG CP2 a live join reached by a side edge keeps neither the guard nor the
     }
 }
 
-priv fn cp_run_contract_eval(std_source: str, source: str, _seed: u64) -> str fails { blood.drive.CloseFault, blood.drive.ManifestRefusal, NotFound, blood.drive_core.IoFailed, blood.drive_core.Corrupt, blood.Unsupported, blood.Rejected, std.Malformed, blood.eval.Gap } {
+priv fn cp_run_contract_eval(std_source: str, source: str, _seed: u64) -> str fails { luce.drive.CloseFault, luce.drive.ManifestRefusal, NotFound, luce.drive_core.IoFailed, luce.drive_core.Corrupt, luce.Unsupported, luce.Rejected, std.Malformed, luce.eval.Gap } {
     try {
-        "ok ${check_k2_run([("probe.blood", std_source.clone())], "namespace ro;\n$source", "ro.entry", 200000)?}"
+        "ok ${check_k2_run([("probe.luce", std_source.clone())], "namespace ro;\n$source", "ro.entry", 200000)?}"
     } catch {
-        blood.eval.Trap { .. } => "trap"
-        blood.eval.Gap { what } => fail blood.eval.Gap { what }
-        blood.drive.CloseFault.Check { fault } => fail blood.drive.CloseFault.Check { fault }
-        blood.drive.CloseFault.Unsupported { item, gap } => fail blood.drive.CloseFault.Unsupported { item, gap }
-        blood.drive.CloseFault.Malformed { item, at } => fail blood.drive.CloseFault.Malformed { item, at }
-        blood.drive.CloseFault.InvalidBir { item, reason } => fail blood.drive.CloseFault.InvalidBir { item, reason }
-        blood.drive.CloseFault.ConstEval { item, what } => fail blood.drive.CloseFault.ConstEval { item, what }
-        blood.drive.CloseFault.SymbolCollision { symbol } => fail blood.drive.CloseFault.SymbolCollision { symbol }
-        blood.drive.CloseFault.MissingRuntime { missing } => fail blood.drive.CloseFault.MissingRuntime { missing }
-        blood.drive.CloseFault.InvalidTarget { target } => fail blood.drive.CloseFault.InvalidTarget { target }
-        blood.drive.CloseFault.EmptyTests => fail blood.drive.CloseFault.EmptyTests
-        blood.drive.CloseFault.BodyGap { item, reason } => fail blood.drive.CloseFault.BodyGap { item, reason }
+        luce.eval.Trap { .. } => "trap"
+        luce.eval.Gap { what } => fail luce.eval.Gap { what }
+        luce.drive.CloseFault.Check { fault } => fail luce.drive.CloseFault.Check { fault }
+        luce.drive.CloseFault.Unsupported { item, gap } => fail luce.drive.CloseFault.Unsupported { item, gap }
+        luce.drive.CloseFault.Malformed { item, at } => fail luce.drive.CloseFault.Malformed { item, at }
+        luce.drive.CloseFault.InvalidBir { item, reason } => fail luce.drive.CloseFault.InvalidBir { item, reason }
+        luce.drive.CloseFault.ConstEval { item, what } => fail luce.drive.CloseFault.ConstEval { item, what }
+        luce.drive.CloseFault.SymbolCollision { symbol } => fail luce.drive.CloseFault.SymbolCollision { symbol }
+        luce.drive.CloseFault.MissingRuntime { missing } => fail luce.drive.CloseFault.MissingRuntime { missing }
+        luce.drive.CloseFault.InvalidTarget { target } => fail luce.drive.CloseFault.InvalidTarget { target }
+        luce.drive.CloseFault.EmptyTests => fail luce.drive.CloseFault.EmptyTests
+        luce.drive.CloseFault.BodyGap { item, reason } => fail luce.drive.CloseFault.BodyGap { item, reason }
         NotFound { .. } => fail NotFound {}
-        blood.Unsupported { site, feature, rule } => fail blood.Unsupported { site, feature, rule }
-        blood.Rejected { diags } => fail blood.Rejected { diags }
+        luce.Unsupported { site, feature, rule } => fail luce.Unsupported { site, feature, rule }
+        luce.Rejected { diags } => fail luce.Rejected { diags }
     }
 }
 
@@ -961,7 +961,7 @@ test "CFG contract totality handles Callee.Op edges for Gate, Eq, and multi-op O
     let partial_rejected = try {
         check_contract_totality_cfg(ord_f.cfg, ord_f.env.sigs, [LawCert { edge: ord_edges[0].clone() }], [], ord_ops)?
         false
-    } catch { blood.Rejected {} => true, blood.Unsupported { site, feature } => fail blood.Unsupported { site, feature } }
+    } catch { luce.Rejected {} => true, luce.Unsupported { site, feature } => fail luce.Unsupported { site, feature } }
     assert partial_rejected
     assert cp_contract(ord_f, true)? is CpVerdict.Accepted
 
@@ -1051,35 +1051,35 @@ test "generic contracts follow the inner evidence of a generic impl" {
 
 priv fn cp_contract_status(std_source: str, source: str, seed: u64) -> str {
     try { cp_run_contract_eval(std_source, source, seed)? } catch {
-        blood.drive.CloseFault.Check { fault } => match fault.why {
-            blood.drive.Why.Unsupported { gap } => "unsupported ${blood.feature_name(gap.feature)} in ${fault.item}"
-            blood.drive.Why.Rejected { diags } => "rejected ${if diags.len() != 0 { blood.code_name(diags[0].code) } else { "" }} in ${fault.item}"
+        luce.drive.CloseFault.Check { fault } => match fault.why {
+            luce.drive.Why.Unsupported { gap } => "unsupported ${luce.feature_name(gap.feature)} in ${fault.item}"
+            luce.drive.Why.Rejected { diags } => "rejected ${if diags.len() != 0 { luce.code_name(diags[0].code) } else { "" }} in ${fault.item}"
             _ => "check fault in ${fault.item}"
         }
-        blood.drive.CloseFault.Unsupported { item, gap } => "unsupported ${blood.feature_name(gap.feature)} in $item"
-        blood.Unsupported { feature, .. } => "unsupported ${blood.feature_name(feature)}"
-        blood.Rejected { diags } => "rejected ${if diags.len() != 0 { blood.code_name(diags[0].code) } else { "" }}"
-        blood.drive.CloseFault.Malformed { item, at } => "close malformed $at in $item"
-        blood.drive.CloseFault.InvalidBir { item, reason } => "invalid bir $reason in $item"
-        blood.drive.CloseFault.ConstEval { item, what } => "const eval $what in $item"
-        blood.drive.CloseFault.SymbolCollision { symbol } => "symbol collision $symbol"
-        blood.drive.CloseFault.MissingRuntime { missing } => "missing runtime ${missing.len()}"
-        blood.drive.CloseFault.InvalidTarget { target } => "invalid target $target"
-        blood.drive.CloseFault.EmptyTests => "empty tests"
-        blood.drive.CloseFault.BodyGap { item, reason } => "body gap $reason in $item"
-        blood.drive.ManifestRefusal.NamesNothing { .. }
-        | blood.drive.ManifestRefusal.ClaimedTwice { .. }
-        | blood.drive.ManifestRefusal.ManifestMissing { .. }
-        | blood.drive.ManifestRefusal.ManifestIo { .. }
-        | blood.drive.ManifestRefusal.NamesOutsidePackage { .. }
-        | blood.drive.ManifestRefusal.DuplicatePackage { .. }
-        | blood.drive.ManifestRefusal.CapEscalation { .. }
-        | blood.drive.ManifestRefusal.StoreAhead { .. } => "manifest refusal"
+        luce.drive.CloseFault.Unsupported { item, gap } => "unsupported ${luce.feature_name(gap.feature)} in $item"
+        luce.Unsupported { feature, .. } => "unsupported ${luce.feature_name(feature)}"
+        luce.Rejected { diags } => "rejected ${if diags.len() != 0 { luce.code_name(diags[0].code) } else { "" }}"
+        luce.drive.CloseFault.Malformed { item, at } => "close malformed $at in $item"
+        luce.drive.CloseFault.InvalidBir { item, reason } => "invalid bir $reason in $item"
+        luce.drive.CloseFault.ConstEval { item, what } => "const eval $what in $item"
+        luce.drive.CloseFault.SymbolCollision { symbol } => "symbol collision $symbol"
+        luce.drive.CloseFault.MissingRuntime { missing } => "missing runtime ${missing.len()}"
+        luce.drive.CloseFault.InvalidTarget { target } => "invalid target $target"
+        luce.drive.CloseFault.EmptyTests => "empty tests"
+        luce.drive.CloseFault.BodyGap { item, reason } => "body gap $reason in $item"
+        luce.drive.ManifestRefusal.NamesNothing { .. }
+        | luce.drive.ManifestRefusal.ClaimedTwice { .. }
+        | luce.drive.ManifestRefusal.ManifestMissing { .. }
+        | luce.drive.ManifestRefusal.ManifestIo { .. }
+        | luce.drive.ManifestRefusal.NamesOutsidePackage { .. }
+        | luce.drive.ManifestRefusal.DuplicatePackage { .. }
+        | luce.drive.ManifestRefusal.CapEscalation { .. }
+        | luce.drive.ManifestRefusal.StoreAhead { .. } => "manifest refusal"
         NotFound { .. } => "not found"
-        blood.drive_core.IoFailed { .. } => "io failed"
-        blood.drive_core.Corrupt { .. } => "corrupt"
+        luce.drive_core.IoFailed { .. } => "io failed"
+        luce.drive_core.Corrupt { .. } => "corrupt"
         std.Malformed { at } => "malformed $at"
-        blood.eval.Gap { what } => "eval gap $what"
+        luce.eval.Gap { what } => "eval gap $what"
     }
 }
 
@@ -1106,22 +1106,22 @@ test "CFG ranges evaluate Scalar.Const so if x < MAX narrows x to NonMaxU32 with
     let span = cp_range("const MAX: u32 = 4294967295\nfn f(x: u32) -> u32 { if x < MAX { x } else { 0u32 } }")? ?? IntSpan { lo: 1, hi: 1 }
     assert span.lo == 0 && span.hi == 4294967294
     let ok = cp_source("const MAX: u32 = 4294967295\ntype NonMaxU32 = u32 where self < MAX\nfn f(x: u32) -> NonMaxU32 { if x < MAX { x } else { 0u32 } }")?
-    for b in ok.cfg.blocks.rows { assert !(b.term is blood.cfg.Term.Unreachable) }
+    for b in ok.cfg.blocks.rows { assert !(b.term is luce.cfg.Term.Unreachable) }
     assert try {
         let _ = cp_source("const MAX: u32 = 4294967295\ntype NonMaxU32 = u32 where self < MAX\nfn f() -> NonMaxU32 { MAX }")?
         false
     } catch {
-        blood.Rejected { diags } => diags[0].code is blood.Code.ContractViolationStatic
-        blood.Unsupported {} => false
+        luce.Rejected { diags } => diags[0].code is luce.Code.ContractViolationStatic
+        luce.Unsupported {} => false
     }
 }
 
-priv fn cp_with_call_convs(g: blood.cfg.Cfg, convs: Vec<blood.Binder>) -> Option<blood.cfg.Cfg> {
+priv fn cp_with_call_convs(g: luce.cfg.Cfg, convs: Vec<luce.Binder>) -> Option<luce.cfg.Cfg> {
     let out = g.clone()
     for i in 0..out.ops.rows.len() {
-        if out.ops.rows[i].clone() is blood.cfg.Op.Call { dst, callee, args, type_args, evidence, .. } && args.len() == 1 {
-            let id: blood.cfg.OpId = blood.Ordinal.of(i)
-            let _ = blood.put(mut out.ops, id, blood.cfg.Op.Call { dst, callee, args, type_args, evidence, conventions: convs.clone() }) ?? return Option.None
+        if out.ops.rows[i].clone() is luce.cfg.Op.Call { dst, callee, args, type_args, evidence, .. } && args.len() == 1 {
+            let id: luce.cfg.OpId = luce.Ordinal.of(i)
+            let _ = luce.put(mut out.ops, id, luce.cfg.Op.Call { dst, callee, args, type_args, evidence, conventions: convs.clone() }) ?? return Option.None
             return Option.Some(out)
         }
     }
@@ -1132,11 +1132,11 @@ test "law_edges_cfg rejects Op.Call whose args and conventions lengths differ" {
     let f = cp_source("fn helper(x: u64) -> u64 { x }\nfn f(x: u64) -> u64 { helper(x) }")?
     assert law_edges_cfg(f.env.d, f.cfg, f.env.sigs)?.len() == 1
     let .Some(short) = cp_with_call_convs(f.cfg, []) else { assert false; return }
-    let .Some(long) = cp_with_call_convs(f.cfg, [blood.Binder.View, blood.Binder.View]) else { assert false; return }
+    let .Some(long) = cp_with_call_convs(f.cfg, [luce.Binder.View, luce.Binder.View]) else { assert false; return }
     for g in [short, long] {
         let rejected = try { let _ = law_edges_cfg(f.env.d, g, f.env.sigs)?; false } catch {
-            blood.Unsupported { feature: blood.Feature.Construct { what: blood.Construct.Malformed }, .. } => true
-            blood.Unsupported { .. } => false
+            luce.Unsupported { feature: luce.Feature.Construct { what: luce.Construct.Malformed }, .. } => true
+            luce.Unsupported { .. } => false
         }
         assert rejected
     }
@@ -1150,19 +1150,19 @@ test "CFG closing rejects compact slot overflow past u16 MAX" {
         let _ = compact_slot_u16(std.u16.MAX.to_u64(), remap, std.u16.MAX)?
         false
     } catch {
-        blood.Unsupported { feature: blood.Feature.Construct { what: blood.Construct.Malformed }, .. } => true
-        blood.Unsupported { .. } => false
+        luce.Unsupported { feature: luce.Feature.Construct { what: luce.Construct.Malformed }, .. } => true
+        luce.Unsupported { .. } => false
     }
     assert over
     let f = cp_source("fn f(x: u64) -> u64 { x }")?
     let g = f.cfg
-    let lookups: Vec<blood.ImplLookup> = []
+    let lookups: Vec<luce.ImplLookup> = []
     let huge = try {
         let _ = rewrite_closing_cfg(std.u64.MAX, [0u16], mut g, mut lookups)?
         false
     } catch {
-        blood.Unsupported { feature: blood.Feature.Construct { what: blood.Construct.Malformed }, .. } => true
-        blood.Unsupported { .. } => false
+        luce.Unsupported { feature: luce.Feature.Construct { what: luce.Construct.Malformed }, .. } => true
+        luce.Unsupported { .. } => false
     }
     assert huge
 }
@@ -1170,12 +1170,12 @@ test "CFG closing rejects compact slot overflow past u16 MAX" {
 test "CFG builder snapshot preserves suppressed calls" {
     let f = cp_source("fn f(x: u64) -> u64 { x }")?
     let b = cp_live_builder(f)
-    let place = b.local(blood.Ordinal.of(0))?
+    let place = b.local(luce.Ordinal.of(0))?
     let ty = b.g.place(place).ty
-    let site = b.next_use(place, blood.cfg.Use.Value)
+    let site = b.next_use(place, luce.cfg.Use.Value)
     let dst = b.temp(ty)
-    let _ = b.emit(blood.cfg.Op.Call { dst, callee: blood.Callee.Local { local: 0 }, args: [blood.cfg.Arg.Site { site }], type_args: [], evidence: [], conventions: [blood.Binder.View] })?
-    let id: blood.cfg.OpId = blood.Ordinal.of(b.g.ops.rows.len() - 1)
+    let _ = b.emit(luce.cfg.Op.Call { dst, callee: luce.Callee.Local { local: 0 }, args: [luce.cfg.Arg.Site { site }], type_args: [], evidence: [], conventions: [luce.Binder.View] })?
+    let id: luce.cfg.OpId = luce.Ordinal.of(b.g.ops.rows.len() - 1)
     b.g.suppressed_calls.push(id)
     let snap = cfg_builder_snapshot(b)
     assert snap.suppressed_calls == [id]
@@ -1184,23 +1184,23 @@ test "CFG builder snapshot preserves suppressed calls" {
 test "CFG closure write collection records Op.Call mut arguments" {
     let f = cp_source("fn f(x: u64, y: u64) -> u64 { x }")?
     let b = cp_live_builder(f)
-    let lx: blood.LocalId = blood.Ordinal.of(0)
-    let ly: blood.LocalId = blood.Ordinal.of(1)
+    let lx: luce.LocalId = luce.Ordinal.of(0)
+    let ly: luce.LocalId = luce.Ordinal.of(1)
     let px = b.local(lx)?
     let py = b.local(ly)?
     let ty = b.g.place(px).ty
-    let site = b.next_use(px, blood.cfg.Use.Value)
+    let site = b.next_use(px, luce.cfg.Use.Value)
     let dst = b.temp(ty)
-    let _ = b.emit(blood.cfg.Op.Call { dst, callee: blood.Callee.Local { local: 0 }, args: [blood.cfg.Arg.Site { site }], type_args: [], evidence: [], conventions: [blood.Binder.Mut] })?
-    let read = b.read(py, blood.cfg.Use.Value)?
+    let _ = b.emit(luce.cfg.Op.Call { dst, callee: luce.Callee.Local { local: 0 }, args: [luce.cfg.Arg.Site { site }], type_args: [], evidence: [], conventions: [luce.Binder.Mut] })?
+    let read = b.read(py, luce.cfg.Use.Value)?
     let dst2 = b.temp(ty)
-    let _ = b.emit(blood.cfg.Op.Call { dst: dst2, callee: blood.Callee.Local { local: 0 }, args: [blood.cfg.Arg.Temp { temp: read }], type_args: [], evidence: [], conventions: [blood.Binder.Mut] })?
+    let _ = b.emit(luce.cfg.Op.Call { dst: dst2, callee: luce.Callee.Local { local: 0 }, args: [luce.cfg.Arg.Temp { temp: read }], type_args: [], evidence: [], conventions: [luce.Binder.Mut] })?
     let g = cfg_builder_snapshot(b)
-    let outer = blood.cfg.Cfg { entry: blood.Ordinal.of(0) }
-    blood.Column.append(mut outer.closures, blood.cfg.CfgClosure { params: [], captures: [], ret: ty, body: g })
-    let parent: Set<blood.LocalId> = []
-    let written: Set<blood.LocalId> = []
-    blood.cfg.collect_closures_writes(outer, parent, mut written)
+    let outer = luce.cfg.Cfg { entry: luce.Ordinal.of(0) }
+    luce.Column.append(mut outer.closures, luce.cfg.CfgClosure { params: [], captures: [], ret: ty, body: g })
+    let parent: Set<luce.LocalId> = []
+    let written: Set<luce.LocalId> = []
+    luce.cfg.collect_closures_writes(outer, parent, mut written)
     assert written.contains(lx)
     assert written.contains(ly)
 }
@@ -1209,23 +1209,23 @@ test "CFG refinement snapshot records parked body call and closure mutations" {
     let f = cp_source("fn f(x: u64) -> u64 { x }")?
     let s = fx_state(f.env.clone())
     let ob = cp_live_builder(f)
-    let lx: blood.LocalId = blood.Ordinal.of(0)
+    let lx: luce.LocalId = luce.Ordinal.of(0)
     let px = ob.local(lx)?
     let ty = ob.g.place(px).ty
-    let site = ob.next_use(px, blood.cfg.Use.Value)
+    let site = ob.next_use(px, luce.cfg.Use.Value)
     let dst = ob.temp(ty)
-    let _ = ob.emit(blood.cfg.Op.Call { dst, callee: blood.Callee.Local { local: 0 }, args: [blood.cfg.Arg.Site { site }], type_args: [], evidence: [], conventions: [blood.Binder.Mut] })?
-    let cap_loc = ob.add_local(blood.cfg.CfgLocal { ty, binder: blood.Binder.Mut })
+    let _ = ob.emit(luce.cfg.Op.Call { dst, callee: luce.Callee.Local { local: 0 }, args: [luce.cfg.Arg.Site { site }], type_args: [], evidence: [], conventions: [luce.Binder.Mut] })?
+    let cap_loc = ob.add_local(luce.cfg.CfgLocal { ty, binder: luce.Binder.Mut })
     let cb = cp_live_builder(f)
-    let _ = cb.add_local(blood.cfg.CfgLocal { ty, binder: blood.Binder.Mut })
-    let nested_loc = cb.add_local(blood.cfg.CfgLocal { ty, binder: blood.Binder.Mut })
+    let _ = cb.add_local(luce.cfg.CfgLocal { ty, binder: luce.Binder.Mut })
+    let nested_loc = cb.add_local(luce.cfg.CfgLocal { ty, binder: luce.Binder.Mut })
     let pn = cb.local(nested_loc)?
-    let sn = cb.next_use(pn, blood.cfg.Use.Value)
+    let sn = cb.next_use(pn, luce.cfg.Use.Value)
     let dn = cb.temp(ty)
-    let _ = cb.emit(blood.cfg.Op.Call { dst: dn, callee: blood.Callee.Local { local: 0 }, args: [blood.cfg.Arg.Site { site: sn }], type_args: [], evidence: [], conventions: [blood.Binder.Mut] })?
+    let _ = cb.emit(luce.cfg.Op.Call { dst: dn, callee: luce.Callee.Local { local: 0 }, args: [luce.cfg.Arg.Site { site: sn }], type_args: [], evidence: [], conventions: [luce.Binder.Mut] })?
     let nested_body = cfg_builder_snapshot(cb)
-    let _ = blood.push_id(mut ob.g.closures, blood.cfg.CfgClosure {
-        params: [], captures: [cap_loc], capture_modes: [blood.Binder.Mut], ret: ty, body: nested_body
+    let _ = luce.push_id(mut ob.g.closures, luce.cfg.CfgClosure {
+        params: [], captures: [cap_loc], capture_modes: [luce.Binder.Mut], ret: ty, body: nested_body
     })
     s.bodies.push(OpenBody { b: Option.Some(ob), boundary: 0, outer: [] })
     let cache = refine_snapshot(s, f.env, RefineKey { epoch: 0, patches: 0, types: 0, cur: 0 })
@@ -1246,9 +1246,9 @@ priv fn cp_call_on(value: u64, convention: std.meta.Convention) -> std.meta.Expr
 priv fn cp_written_params(f: CpFixture, nodes: Vec<std.meta.ExprNode>) -> Vec<u64> {
     let d = f.env.d.clone()
     d.exprs = nodes.clone()
-    d.refs = [blood.DefRef.Open]
+    d.refs = [luce.DefRef.Open]
     let ix = cfg_pass_index(f.cfg, Option.Some(d))
-    [i for i in 0u64..2u64 if ix.written_locals.contains(blood.Ordinal.of(i))]
+    [i for i in 0u64..2u64 if ix.written_locals.contains(luce.Ordinal.of(i))]
 }
 
 test "cfg_pass_index bounds cyclic Field and Index place walks and marks locals unknown" {
@@ -1298,12 +1298,12 @@ test "cfg_pass_index bounds cyclic Field and Index place walks and marks locals 
     }
 }
 
-priv fn pv_fn_env(move from: Vec<blood.SigFromRow>) -> Env {
+priv fn pv_fn_env(move from: Vec<luce.SigFromRow>) -> Env {
     let sig = fx_sig(
         [.Unit],
         .Fn {
             params: [],
-            ret: blood.Ordinal.of(0),
+            ret: luce.Ordinal.of(0),
             needs: [],
             fails: [],
             has_requires: false,
@@ -1317,24 +1317,24 @@ priv fn pv_fn_env(move from: Vec<blood.SigFromRow>) -> Env {
 }
 
 test "pat_view_call_lends unions Result rows and pat_root_source guards bounds" {
-    let callee = blood.Callee.Slot { slot: 0 }
-    let src0 = blood.SigSource { selection: .Value, param: 0, steps: [] }
-    let src1 = blood.SigSource { selection: .Value, param: 1, steps: [] }
+    let callee = luce.Callee.Slot { slot: 0 }
+    let src0 = luce.SigSource { selection: .Value, param: 0, steps: [] }
+    let src1 = luce.SigSource { selection: .Value, param: 1, steps: [] }
     let open_env = pv_fn_env(move [])
     assert pat_view_call_lends(open_env, callee, 0)
     assert pat_view_call_lends(open_env, callee, 2)
 
-    let cb_row = blood.SigFromRow { root: .Callback { index: 0 }, origins: [src0.clone()] }
+    let cb_row = luce.SigFromRow { root: .Callback { index: 0 }, origins: [src0.clone()] }
     let cb_only = pv_fn_env(move [cb_row])
     assert pat_view_call_lends(cb_only, callee, 1)
 
-    let empty_res = pv_fn_env(move [blood.SigFromRow { root: .Result, origins: [] }])
+    let empty_res = pv_fn_env(move [luce.SigFromRow { root: .Result, origins: [] }])
     assert !pat_view_call_lends(empty_res, callee, 0)
 
     let multi = pv_fn_env(move [
-        blood.SigFromRow { root: .Callback { index: 2 }, origins: [] },
-        blood.SigFromRow { root: .Result, origins: [move src0] },
-        blood.SigFromRow { root: .Result, origins: [move src1] },
+        luce.SigFromRow { root: .Callback { index: 2 }, origins: [] },
+        luce.SigFromRow { root: .Result, origins: [move src0] },
+        luce.SigFromRow { root: .Result, origins: [move src1] },
     ])
     assert pat_view_call_lends(multi, callee, 0)
     assert pat_view_call_lends(multi, callee, 1)

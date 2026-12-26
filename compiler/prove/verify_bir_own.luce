@@ -2,9 +2,9 @@
 /// and all 14 `OwnRule` checks. Shares `BirCfg` (zero duplicate CFG/succs), runs one unmasked
 /// register bitset liveness solve (gated by `tracked[r]` for trailer checks), and tracks
 /// loans via interned `LoanArena` bitsets (zero `BirPlace` clones inside fixpoint loops).
-namespace blood.prove;
+namespace luce.prove;
 
-@derive(std.Eq, blood.Name, Copy)
+@derive(std.Eq, luce.Name, Copy)
 pub enum OwnRule { Missing, Dimensions, BorrowedDef, BorrowedReturn, HoleAtDrop, HoleAtReturn, FillOccupied, LivenessMismatch, SlotMismatch, UseUninit, BorrowedWrite, LenderKilled, BorrowWithoutLoan, LinearAtExit }
 @derive(Copy)
 pub struct OwnInvalid { block: u32, inst: u32, rule: OwnRule, origin: Option<u32> = Option<u32>.None }
@@ -28,7 +28,7 @@ pub fn own_rule_code(rule: OwnRule) -> u32 {
         OwnRule.BorrowWithoutLoan => 13u32
         OwnRule.LinearAtExit => 14u32
     }
-    blood.BIR_OWN_RULE_BASE + offset
+    luce.BIR_OWN_RULE_BASE + offset
 }
 
 /// Per-module cached leaf-split tables for borrow-bearing `Struct`/`Tuple` and slice types
@@ -177,18 +177,18 @@ priv fn own_repoints_view(m: compiler.BirModule, f: compiler.BirFunction, at: co
     }
     if !ok { return false }
     for k: u64 in 0..at.projections.len() {
-        if blood.place.bir_step(at.projections[k]) != blood.place.bir_step(lender.projections[k]) { return false }
+        if luce.place.bir_step(at.projections[k]) != luce.place.bir_step(lender.projections[k]) { return false }
     }
     true
 }
 priv fn own_use_kills(m: compiler.BirModule, f: compiler.BirFunction, u: OwnPlaceUse, lender: compiler.BirPlace, lazy: bool) -> bool {
-    if !blood.place.bir_places_alias(u.place, lender) || (!lazy && own_repoints_view(m, f, u.place, lender, u.kind is OwnPlaceKind.Write)) { return false }
+    if !luce.place.bir_places_alias(u.place, lender) || (!lazy && own_repoints_view(m, f, u.place, lender, u.kind is OwnPlaceKind.Write)) { return false }
     if u.mut_idx == std.u32.MAX { return true }
     let changes = f.call_muts[u.mut_idx.to_u64()].args[u.arg_idx.to_u64()]
     let n = u.place.projections.len()
     if lender.projections.len() <= n { return changes.len() != 0 }
     for k: u64 in 0..n {
-        if blood.place.bir_step(u.place.projections[k]) != blood.place.bir_step(lender.projections[k]) { return changes.len() != 0 }
+        if luce.place.bir_step(u.place.projections[k]) != luce.place.bir_step(lender.projections[k]) { return changes.len() != 0 }
     }
     for path in changes {
         let hit = for k: u64 in 0..path.len() {
@@ -3525,7 +3525,7 @@ priv fn own_bir_path_eq(a: [compiler.BirProj], b: [compiler.BirProj]) -> bool {
 priv fn own_bir_hole_prefix(a: [compiler.BirProj], b: [compiler.BirProj]) -> bool {
     if a.len > b.len { return false }
     for i in 0..a.len {
-        if !blood.place.hole_step_eq(blood.place.bir_hole_step(a[i]), blood.place.bir_hole_step(b[i])) { break false }
+        if !luce.place.hole_step_eq(luce.place.bir_hole_step(a[i]), luce.place.bir_hole_step(b[i])) { break false }
     } else { true }
 }
 
@@ -3709,7 +3709,7 @@ priv fn own_paths_hits_sorted(paths: [Vec<compiler.BirProj>], at: [compiler.BirP
         return pos < paths.len && own_field_idx_prefix(at, paths[pos].view_of())
     }
     for i in 0..paths.len {
-        if blood.place.bir_steps_alias(paths[i].view_of(), at) { return true }
+        if luce.place.bir_steps_alias(paths[i].view_of(), at) { return true }
     }
     false
 }
@@ -5091,7 +5091,7 @@ priv fn own_use_hits_hole_paths(m: compiler.BirModule, f: compiler.BirFunction, 
     }
     for i in 0..paths.len {
         let h = paths[i].view_of()
-        if !blood.place.bir_steps_alias(h, at) { continue }
+        if !luce.place.bir_steps_alias(h, at) { continue }
         let strict = own_bir_path_prefix(h, at) && at.len > h.len
         if compiler.owns_buf(m, own_path_leaf_ty(f, root, h), mut om.abi) {
             if !allow_widened || !strict || !own_moved_allows_widened(moved, it, root, h, at) { return true }

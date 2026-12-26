@@ -1,7 +1,7 @@
 /// `luce new [PATH] [--name PKG] [--lib | --workspace]`: scaffold a new standalone Luce package, library, or workspace with NTFS-safe path
 /// validation, strictly UTF-8 LF files, per-file exclusive file creation, and OS-aware next
 /// steps. Runs under `StorePolicy.NoStore` before any project store or `--db` gate.
-namespace blood.drive;
+namespace luce.drive;
 
 /// Structured refusal for `luce new`, rendered identically for human and `--json` output.
 pub enum NewError {
@@ -210,7 +210,7 @@ pub fn new_validate_pkg_name(raw: str) -> str fails { NewError } {
             if seg == "_" {
                 fail NewError.BadPackageName { raw: raw.clone(), why: "'_' is reserved as a wildcard" }
             }
-            if seg_idx == 0u64 && (seg == "std" || seg == "blood") {
+            if seg_idx == 0u64 && (seg == "std" || seg == "luce") {
                 fail NewError.BadPackageName { raw: raw.clone(), why: "is a reserved Luce root namespace" }
             }
             let b0 = bs[start]
@@ -223,8 +223,8 @@ pub fn new_validate_pkg_name(raw: str) -> str fails { NewError } {
                     fail NewError.BadPackageName { raw: raw.clone(), why: "must contain only ASCII letters, digits, '_', and '.'" }
                 }
             }
-            let kind = blood.token_word_kind(bs, start, i - start)
-            if !(kind is blood.Tok.Word) {
+            let kind = luce.token_word_kind(bs, start, i - start)
+            if !(kind is luce.Tok.Word) {
                 fail NewError.BadPackageName { raw: raw.clone(), why: "is a Luce reserved keyword" }
             }
             if new_reserved_win_device(seg) is .Some(stem) {
@@ -240,25 +240,25 @@ pub fn new_validate_pkg_name(raw: str) -> str fails { NewError } {
 
 /// Generated `package.luce` content (strictly UTF-8, LF). Model B: no `caps`/`test_caps` ceremony —
 /// the package derives its authority from the `needs {}` graph its code writes.
-pub fn new_package_blood(pkg: str) -> str {
+pub fn new_package_luce(pkg: str) -> str {
     "Package {\n    name: \"$pkg\"\n    version: \"0.1.0\"\n    entry: \"$pkg.main\"\n}\n"
 }
 
 /// Generated `package.luce` content for a library (`--lib`, strictly UTF-8, LF): omits `entry`
 /// and writes no `caps`/`test_caps` ceremony (Model B).
-pub fn new_lib_package_blood(pkg: str) -> str {
+pub fn new_lib_package_luce(pkg: str) -> str {
     "Package {\n    name: \"$pkg\"\n    version: \"0.1.0\"\n}\n"
 }
 
 /// Generated `workspace.luce` content (strictly UTF-8, LF).
-pub fn new_workspace_blood() -> str {
+pub fn new_workspace_luce() -> str {
     "Workspace {\n    members: []\n}\n"
 }
 
 /// Generated `lib.luce` content for a library (`--lib`, strictly UTF-8, LF): canonical
 /// semicolon-free `namespace` header (shared with `new_main_luce`), pure `pub fn` greeting
 /// (no `Stdio`, no `main`), and one passing `test` block.
-pub fn new_lib_blood(pkg: str) -> str {
+pub fn new_lib_luce(pkg: str) -> str {
     "namespace $pkg\n\npub fn greet() -> str {\n    \"hello from $pkg\\n\"\n}\n\ntest \"greets\" {\n    assert greet() == \"hello from $pkg\\n\"\n}\n"
 }
 
@@ -267,7 +267,7 @@ pub fn new_lib_blood(pkg: str) -> str {
 /// auto-wired `Stdio` greeting (`main` declares `needs`/`fails` directly, no `provide` or `run`)
 /// and one passing `test` block. Every public item says `pub`, and the package declares no
 /// `caps`/`test_caps` ceremony.
-pub fn new_main_blood(pkg: str) -> str {
+pub fn new_main_luce(pkg: str) -> str {
     "namespace $pkg\n\npub fn greet() -> str {\n    \"hello from $pkg\\n\"\n}\n\npub fn main() -> u8 needs { std.sys.Stdio } {\n    let _ = try std.sys.Stdio.write_out(greet())\n    0u8\n}\n\ntest \"greets\" {\n    assert greet() == \"hello from $pkg\\n\"\n}\n"
 }
 
@@ -355,26 +355,26 @@ priv fn new_cd_line(path: str, flavor: std.path.PathFlavor) -> Option<str> {
     }
 }
 
-priv fn new_step_rows(path: str, kind: NewKind, flavor: std.path.PathFlavor) -> Vec<blood.diag.NewStepRow> {
-    let steps: Vec<blood.diag.NewStepRow> = []
+priv fn new_step_rows(path: str, kind: NewKind, flavor: std.path.PathFlavor) -> Vec<luce.diag.NewStepRow> {
+    let steps: Vec<luce.diag.NewStepRow> = []
     if new_cd_line(path, flavor) is .Some(cd_line) {
-        steps.push(blood.diag.NewStepRow { text: cd_line })
+        steps.push(luce.diag.NewStepRow { text: cd_line })
     }
     match kind {
         .Bin => {
-            steps.push(blood.diag.NewStepRow { text: "luce check" })
-            steps.push(blood.diag.NewStepRow { text: "luce test" })
-            steps.push(blood.diag.NewStepRow { text: "luce run", note: "says hello" })
+            steps.push(luce.diag.NewStepRow { text: "luce check" })
+            steps.push(luce.diag.NewStepRow { text: "luce test" })
+            steps.push(luce.diag.NewStepRow { text: "luce run", note: "says hello" })
         }
         .Lib => {
-            steps.push(blood.diag.NewStepRow { text: "luce check" })
-            steps.push(blood.diag.NewStepRow { text: "luce test" })
+            steps.push(luce.diag.NewStepRow { text: "luce check" })
+            steps.push(luce.diag.NewStepRow { text: "luce test" })
         }
         .Workspace => {
-            steps.push(blood.diag.NewStepRow { text: "luce new app" })
-            steps.push(blood.diag.NewStepRow { text: "# add \"app\" to members in workspace.luce", kind: .Comment })
-            steps.push(blood.diag.NewStepRow { text: "luce check" })
-            steps.push(blood.diag.NewStepRow { text: "luce test" })
+            steps.push(luce.diag.NewStepRow { text: "luce new app" })
+            steps.push(luce.diag.NewStepRow { text: "# add \"app\" to members in workspace.luce", kind: .Comment })
+            steps.push(luce.diag.NewStepRow { text: "luce check" })
+            steps.push(luce.diag.NewStepRow { text: "luce test" })
         }
     }
     steps
@@ -488,7 +488,7 @@ priv fn new_resolve_pkg_name(flavor: std.path.PathFlavor, path: str, explicit_na
             new_validate_pkg_name(new_derive_pkg_name(leaf))?
         }
     }
-    if kind is .Bin && !blood.check.provide_entry_name("$pkg.main") {
+    if kind is .Bin && !luce.check.provide_entry_name("$pkg.main") {
         fail .BadPackageName {
             raw: pkg,
             why: "binary entry requires the final segment to start with a lowercase ASCII letter ('a'-'z')",
@@ -531,9 +531,9 @@ priv fn new_check_target(flavor: std.path.PathFlavor, path: str, kind: NewKind) 
                 fail NewError.NotADir { path: path.clone() }
             }
             new_check_absent(std.path.join_in(flavor, path, "package.luce"))?
-            new_check_absent(std.path.join_in(flavor, path, "package.blood"))?
+            new_check_absent(std.path.join_in(flavor, path, "package.luce"))?
             new_check_absent(std.path.join_in(flavor, path, "workspace.luce"))?
-            new_check_absent(std.path.join_in(flavor, path, "workspace.blood"))?
+            new_check_absent(std.path.join_in(flavor, path, "workspace.luce"))?
             match kind {
                 NewKind.Bin => new_check_absent(std.path.join_in(flavor, path, "main.luce"))?
                 NewKind.Lib => new_check_absent(std.path.join_in(flavor, path, "lib.luce"))?
@@ -1005,21 +1005,21 @@ priv fn new_prepare_target(flavor: std.path.PathFlavor, path: str, explicit_name
 
     let entries: Vec<(str, str)> = match kind {
         NewKind.Workspace => [
-            ("workspace.luce", new_workspace_blood()),
+            ("workspace.luce", new_workspace_luce()),
             (".gitignore", new_gitignore()),
             (".gitattributes", new_gitattributes()),
             ("AGENTS.md", new_workspace_agents_md()),
         ]
         NewKind.Bin => [
-            ("package.luce", new_package_blood(pkg)),
-            ("main.luce", new_main_blood(pkg)),
+            ("package.luce", new_package_luce(pkg)),
+            ("main.luce", new_main_luce(pkg)),
             (".gitignore", new_bin_gitignore(pkg)),
             (".gitattributes", new_gitattributes()),
             ("AGENTS.md", new_agents_md()),
         ]
         NewKind.Lib => [
-            ("package.luce", new_lib_package_blood(pkg)),
-            ("lib.luce", new_lib_blood(pkg)),
+            ("package.luce", new_lib_package_luce(pkg)),
+            ("lib.luce", new_lib_luce(pkg)),
             (".gitignore", new_gitignore()),
             (".gitattributes", new_gitattributes()),
             ("AGENTS.md", new_agents_md()),
@@ -1127,15 +1127,15 @@ priv fn scaffold_package_posix(flavor: std.path.PathFlavor, path: str, explicit_
     }
 }
 
-priv fn new_error_exit(err: NewError) -> blood.diag.ExitCode {
+priv fn new_error_exit(err: NewError) -> luce.diag.ExitCode {
     match err {
-        NewError.Io { .. } => blood.diag.ExitCode.Failed
-        NewError.BadPath { .. } | NewError.ReservedName { .. } | NewError.BadPackageName { .. } | NewError.AlreadyExists { .. } | NewError.NotADir { .. } => blood.diag.ExitCode.Usage
+        NewError.Io { .. } => luce.diag.ExitCode.Failed
+        NewError.BadPath { .. } | NewError.ReservedName { .. } | NewError.BadPackageName { .. } | NewError.AlreadyExists { .. } | NewError.NotADir { .. } => luce.diag.ExitCode.Usage
     }
 }
 
 priv fn new_error_exit_code(err: NewError) -> u8 {
-    blood.diag.ExitCode.code(new_error_exit(err))
+    luce.diag.ExitCode.code(new_error_exit(err))
 }
 
 priv fn new_error_parts(err: NewError) -> (str, str) {
@@ -1150,7 +1150,7 @@ priv fn new_error_parts(err: NewError) -> (str, str) {
 }
 
 /// Execute `luce new [PATH] [--name PKG] [--lib | --workspace]` (`StorePolicy.NoStore`).
-pub fn exec_new(path: str, name: Option<str>, kind: NewKind, fmt: blood.diag.RenderFormat) -> blood.diag.Rendered needs { std.sys.LuceOs } {
+pub fn exec_new(path: str, name: Option<str>, kind: NewKind, fmt: luce.diag.RenderFormat) -> luce.diag.Rendered needs { std.sys.LuceOs } {
     let flavor = std.path.host_flavor()
     let res: Result<NewPlan, NewError> = provide { std.sys.SystemFs } {
         try {
@@ -1172,26 +1172,26 @@ pub fn exec_new(path: str, name: Option<str>, kind: NewKind, fmt: blood.diag.Ren
                     .Lib => new_lib_next_steps(plan.dir, plan.name, flavor)
                     .Workspace => new_workspace_next_steps(plan.dir, flavor)
                 }
-                let doc: Option<blood.diag.HumanDoc> = if fmt is .Tty { .Some(build_new_doc(plan, kind, flavor)) } else { .None }
-                blood.diag.Rendered { text, code: blood.diag.ExitCode.code(.Ok), doc }
+                let doc: Option<luce.diag.HumanDoc> = if fmt is .Tty { .Some(build_new_doc(plan, kind, flavor)) } else { .None }
+                luce.diag.Rendered { text, code: luce.diag.ExitCode.code(.Ok), doc }
             }
-            blood.diag.RenderFormat.Json => blood.diag.Rendered.json(NewOkJson {
+            luce.diag.RenderFormat.Json => luce.diag.Rendered.json(NewOkJson {
                 ok: true,
                 name: plan.name,
                 dir: plan.dir,
                 files: plan.files,
-            }, blood.diag.ExitCode.code(blood.diag.ExitCode.Ok))
+            }, luce.diag.ExitCode.code(luce.diag.ExitCode.Ok))
         }
         .Err(error) => {
             let exit = new_error_exit(error)
             let (code_name, message) = new_error_parts(error)
             match fmt {
-                blood.diag.RenderFormat.Tty | blood.diag.RenderFormat.Compact => blood.diag.Rendered.with_code("error: $message\n", exit)
-                blood.diag.RenderFormat.Json => blood.diag.Rendered.json(NewErrJson {
+                luce.diag.RenderFormat.Tty | luce.diag.RenderFormat.Compact => luce.diag.Rendered.with_code("error: $message\n", exit)
+                luce.diag.RenderFormat.Json => luce.diag.Rendered.json(NewErrJson {
                     ok: false,
                     error: code_name,
                     message,
-                }, blood.diag.ExitCode.code(exit))
+                }, luce.diag.ExitCode.code(exit))
             }
         }
     }

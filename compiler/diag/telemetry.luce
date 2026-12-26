@@ -17,7 +17,7 @@
 /// record is never worth failing a command over. A usage refusal (parse error) writes none:
 /// nothing ran. Appended by `drive_run_parsed` once the command's verdict is rendered. Tested in
 /// telemetry_tests.luce.
-namespace blood.diag;
+namespace luce.diag;
 
 priv const CALLS_SCHEMA: u64 = 2
 priv const CALLS_DEFAULT_DIR: str = ".luce"
@@ -126,7 +126,7 @@ pub struct CallRecord {
     pub rebuilds: Option<u64> = .None
     pub seal_hit: Option<bool> = .None
     pub fallback_reason: Option<str> = .None
-    pub compiler_version: str = blood.LUCE_VERSION
+    pub compiler_version: str = luce.LUCE_VERSION
     /// Compiler build git commit SHA when embedded; omitted until build/release scripts stamp one.
     pub compiler_commit: Option<str> = .None
     /// Wall time minus the union of timed non-nested `RunProfile.intervals`, in whole ms (`None` when profiling was off).
@@ -198,12 +198,12 @@ priv fn call_begin_with(argv: Vec<str>, verb: str, db: str, branch: str, live: b
                 session: call_session(db, live)
                 host: call_host()
                 pid: call_pid()
-                cwd: blood.drive_core.call_cwd()
+                cwd: luce.drive_core.call_cwd()
                 argv: record_argv
                 verb: verb.clone()
                 db: db.clone()
                 branch: branch.clone()
-                start_ns: blood.drive_core.clock_now_ns()
+                start_ns: luce.drive_core.clock_now_ns()
                 env: call_active_env()
                 query_cold: query_cold
             } }
@@ -224,7 +224,7 @@ priv fn call_begin_with(argv: Vec<str>, verb: str, db: str, branch: str, live: b
                 verb: verb.clone()
                 db: db.clone()
                 branch: branch.clone()
-                start_ns: blood.drive_core.clock_now_ns()
+                start_ns: luce.drive_core.clock_now_ns()
                 env: call_active_env()
                 query_cold: query_cold
             } }
@@ -269,10 +269,10 @@ priv fn call_phase_put(mut xs: Vec<CallTally>, move row: CallTally) {
 
 /// `unsupported:<gap>`: a Construct names itself (`callee_facts`, `borrowed_view`), not the
 /// feature spelling's `construct: callee_facts`, so one dashboard row is one piece of work.
-priv fn call_unsupported_code(f: blood.Feature) -> str {
+priv fn call_unsupported_code(f: luce.Feature) -> str {
     match f {
-        blood.Feature.Construct { what } => "unsupported:${blood.Name.name(what)}"
-        _ => "unsupported:${blood.feature_name(f)}"
+        luce.Feature.Construct { what } => "unsupported:${luce.Name.name(what)}"
+        _ => "unsupported:${luce.feature_name(f)}"
     }
 }
 
@@ -286,8 +286,8 @@ priv fn call_tally(mut t: CallTelemetry, name: str) {
 
 /// `prof`'s stages that ran, in pipeline order, as whole milliseconds: the record's `phases`,
 /// taken from the same rows `--profile` prints.
-pub fn call_phases(prof: blood.drive_core.RunProfile) -> Vec<CallTally> {
-    let all = blood.drive_core.profile_stages()
+pub fn call_phases(prof: luce.drive_core.RunProfile) -> Vec<CallTally> {
+    let all = luce.drive_core.profile_stages()
     let out: Vec<CallTally> = []
     let limit = if prof.stats.len() < all.len() { prof.stats.len() } else { all.len() }
     for i in 0..limit {
@@ -298,12 +298,12 @@ pub fn call_phases(prof: blood.drive_core.RunProfile) -> Vec<CallTally> {
 
 /// Per-stage unexplained residual time (whole ms) for stages with an active breakdown and
 /// residual >= 1 ms, in pipeline order.
-pub fn call_residual_ms(prof: blood.drive_core.RunProfile) -> Vec<CallTally> {
-    let all = blood.drive_core.profile_stages()
+pub fn call_residual_ms(prof: luce.drive_core.RunProfile) -> Vec<CallTally> {
+    let all = luce.drive_core.profile_stages()
     let limit = if prof.stats.len() < all.len() { prof.stats.len() } else { all.len() }
     let out: Vec<CallTally> = []
     for i in 0..limit {
-        if blood.drive_core.profile_stage_residual_ns(prof, all[i]) is .Some(ns) {
+        if luce.drive_core.profile_stage_residual_ns(prof, all[i]) is .Some(ns) {
             let ms: u64 = ns / 1000000
             if ms > 0 { out.push(CallTally { name: all[i].name(), n: ms }) }
         }
@@ -312,8 +312,8 @@ pub fn call_residual_ms(prof: blood.drive_core.RunProfile) -> Vec<CallTally> {
 }
 
 /// Per-stage cache hit/miss counts for stages with non-zero hits or misses, in pipeline order.
-pub fn call_phase_cache(prof: blood.drive_core.RunProfile) -> Vec<CallPhaseCache> {
-    let all = blood.drive_core.profile_stages()
+pub fn call_phase_cache(prof: luce.drive_core.RunProfile) -> Vec<CallPhaseCache> {
+    let all = luce.drive_core.profile_stages()
     let limit = if prof.stats.len() < all.len() { prof.stats.len() } else { all.len() }
     let out: Vec<CallPhaseCache> = []
     for i in 0..limit {
@@ -327,7 +327,7 @@ pub fn call_phase_cache(prof: blood.drive_core.RunProfile) -> Vec<CallPhaseCache
 
 /// `finish` at an explicit clock reading: builds the finished record from `t`, `prof`, and
 /// `now`, or returns `None` when `t` never began.
-priv fn call_finish_at(mut t: CallTelemetry, exit: u8, now: u64, prof: blood.drive_core.RunProfile, compiler: blood.Hash) -> Option<CallRecord> {
+priv fn call_finish_at(mut t: CallTelemetry, exit: u8, now: u64, prof: luce.drive_core.RunProfile, compiler: luce.Hash) -> Option<CallRecord> {
     let .Some(b) = std.mem.take(mut t.begun) else { return Option<CallRecord>.None }
     let wall_ns: u64 = std.u64.saturating_sub(now, b.start_ns)
     let phases = call_phases(prof)
@@ -362,14 +362,14 @@ priv fn call_finish_at(mut t: CallTelemetry, exit: u8, now: u64, prof: blood.dri
         })
         .None => Option<CallObj>.None
     }
-    let unaccounted_ms: Option<u64> = if prof.mode is blood.drive_core.ProfileMode.On { .. } {
-        Option<u64>.Some(blood.drive_core.profile_unattributed_ns_for(prof, wall_ns) / 1000000)
+    let unaccounted_ms: Option<u64> = if prof.mode is luce.drive_core.ProfileMode.On { .. } {
+        Option<u64>.Some(luce.drive_core.profile_unattributed_ns_for(prof, wall_ns) / 1000000)
     } else {
         Option<u64>.None
     }
     let rec = CallRecord {
         begun: b
-        compiler: blood.drive_core.short_hash(compiler)
+        compiler: luce.drive_core.short_hash(compiler)
         mode: std.mem.take(mut t.mode)
         exit
         wall_ms: wall_ns / 1000000
@@ -383,7 +383,7 @@ priv fn call_finish_at(mut t: CallTelemetry, exit: u8, now: u64, prof: blood.dri
         rebuilds: rebuilds
         seal_hit: seal_hit
         fallback_reason: fallback_reason
-        compiler_version: blood.LUCE_VERSION
+        compiler_version: luce.LUCE_VERSION
         compiler_commit: Option<str>.None
         unaccounted_ms: unaccounted_ms
         residual_ms: call_residual_ms(prof)
@@ -399,16 +399,16 @@ priv fn call_finish_at(mut t: CallTelemetry, exit: u8, now: u64, prof: blood.dri
 /// Stamps the wall time, appends the one line, and prints at most one `perf warning:` line to
 /// stderr when `LUCE_PERF_WARN` is enabled and an alarm fired. Never fails the command: a
 /// record that cannot be written is dropped, and a `Mem`-store run that named no file writes nothing.
-pub fn CallTelemetry.finish(mut t: CallTelemetry, exit: u8, prof: blood.drive_core.RunProfile, compiler: blood.Hash) {
+pub fn CallTelemetry.finish(mut t: CallTelemetry, exit: u8, prof: luce.drive_core.RunProfile, compiler: luce.Hash) {
     if t.begun is .None { return }
     provide { std.sys.SystemStdio } {
-        call_finish_at_with_stdio(mut t, exit, blood.drive_core.clock_now_ns(), prof, compiler)
+        call_finish_at_with_stdio(mut t, exit, luce.drive_core.clock_now_ns(), prof, compiler)
     }
 }
 
 /// `finish` over the active `Stdio`: builds the record and warn line, appends the JSON line
 /// when a sink is set, then prints the single warn line when enabled.
-priv fn call_finish_at_with_stdio(mut t: CallTelemetry, exit: u8, now: u64, prof: blood.drive_core.RunProfile, compiler: blood.Hash) needs { std.sys.Stdio } {
+priv fn call_finish_at_with_stdio(mut t: CallTelemetry, exit: u8, now: u64, prof: luce.drive_core.RunProfile, compiler: luce.Hash) needs { std.sys.Stdio } {
     if t.begun is .None { return }
     let .Some(rec) = call_finish_at(mut t, exit, now, prof, compiler) else { return }
     let warn_line: Option<str> = if t.perf_warn && rec.alarms.len() > 0 {
@@ -428,7 +428,7 @@ priv fn call_finish_at_with_stdio(mut t: CallTelemetry, exit: u8, now: u64, prof
 
 /// `finish` for commands that never reach the dispatch table and so have no stage
 /// profile to state; hands `out` back so a caller can return it in one line.
-pub fn CallTelemetry.finish_and(mut t: CallTelemetry, move out: Rendered, prof: blood.drive_core.RunProfile, compiler: blood.Hash) -> Rendered {
+pub fn CallTelemetry.finish_and(mut t: CallTelemetry, move out: Rendered, prof: luce.drive_core.RunProfile, compiler: luce.Hash) -> Rendered {
     CallTelemetry.finish(mut t, out.code, prof, compiler)
     out
 }
@@ -514,21 +514,21 @@ priv enum CallsSinkChoice { Off, Default, Path { value: str } }
 priv fn calls_sink_choice(move env_val: Option<str>) -> CallsSinkChoice {
     let .Some(value) = env_val else { return CallsSinkChoice.Off }
     let trimmed = value.trim()
-    if trimmed.len() == 0u64 || value == blood.drive_core.CALLS_OFF || blood.drive_core.env_value_disabled(value) {
+    if trimmed.len() == 0u64 || value == luce.drive_core.CALLS_OFF || luce.drive_core.env_value_disabled(value) {
         return CallsSinkChoice.Off
     }
     let lower = std.text.lower(trimmed)
     if lower == "false" || lower == "no" || lower == "off" || lower == "none" {
         return CallsSinkChoice.Off
     }
-    if blood.drive_core.env_switch_on(value) {
+    if luce.drive_core.env_switch_on(value) {
         return CallsSinkChoice.Default
     }
     CallsSinkChoice.Path { value }
 }
 
 priv fn calls_sink(live: bool) -> Option<str> {
-    let raw = provide { std.sys.SystemEnv } { std.sys.Env.var(blood.drive_core.CALLS_ENV) }
+    let raw = provide { std.sys.SystemEnv } { std.sys.Env.var(luce.drive_core.CALLS_ENV) }
     match calls_sink_choice(move raw) {
         CallsSinkChoice.Off => Option<str>.None
         CallsSinkChoice.Default => if live { default_calls_path() } else { Option<str>.None }
@@ -537,7 +537,7 @@ priv fn calls_sink(live: bool) -> Option<str> {
 }
 
 priv fn calls_path_under(flavor: std.path.PathFlavor, raw: str, subdir: str) -> Option<str> {
-    let .Some(base) = blood.host.cache_override_dir(flavor, raw) else { return .None }
+    let .Some(base) = luce.host.cache_override_dir(flavor, raw) else { return .None }
     .Some(std.path.join_in(flavor, std.path.join_in(flavor, base, subdir), CALLS_DEFAULT_FILE))
 }
 
@@ -593,7 +593,7 @@ priv fn call_session(db: str, live: bool) -> Option<str> {
 /// Non-default verifier, cache, and runtime-sanitizer flags active for this process.
 priv fn call_active_env() -> Vec<str> {
     let out: Vec<str> = []
-    if provide { std.sys.LuceOs } { blood.drive_core.VerifyMode.from_env().telemetry_env() } is .Some(value) { out.push(value) }
+    if provide { std.sys.LuceOs } { luce.drive_core.VerifyMode.from_env().telemetry_env() } is .Some(value) { out.push(value) }
     if call_env_nonempty("LUCE_OBJ_CACHE") is .Some(value) { out.push("LUCE_OBJ_CACHE=$value") }
     if call_env_nonempty("LUCE_RT_SCRUB") is .Some("1") { out.push("LUCE_RT_SCRUB=1") }
     if call_env_nonempty("LUCE_RT_NOCACHE") is .Some("1") { out.push("LUCE_RT_NOCACHE=1") }
@@ -688,7 +688,7 @@ priv fn call_pid() -> u64 {
 /// leading `.luce` entry and no `--`) collapses all arguments after the script path to
 /// `"<redacted>"`. Idempotent.
 priv fn call_redact_argv_for(verb: str, move argv: Vec<str>) -> Vec<str> {
-    if verb == "run" && argv.len() > 1u64 && !argv[0u64].starts_with("-") && (argv[0u64].ends_with(".luce") || argv[0u64].ends_with(".blood")) {
+    if verb == "run" && argv.len() > 1u64 && !argv[0u64].starts_with("-") && (argv[0u64].ends_with(".luce") || argv[0u64].ends_with(".luce")) {
         return [argv[0u64].clone(), "<redacted>"]
     }
     let out: Vec<str> = []
@@ -1029,6 +1029,6 @@ priv fn call_parent_dir_in(flavor: std.path.PathFlavor, path: str) -> Option<str
 /// The directory `path` sits in, made when missing; a path with no separator keeps the cwd.
 priv fn call_make_parent(path: str) {
     if call_parent_dir_in(std.path.host_flavor(), path) is .Some(dir) {
-        provide { std.sys.SystemFs } { blood.host.make_cache_dir_all(dir) ?? () }
+        provide { std.sys.SystemFs } { luce.host.make_cache_dir_all(dir) ?? () }
     }
 }
