@@ -582,17 +582,22 @@ priv fn drive_run_parsed(mut disk: luce.drive_core.Disk, inv: CliInvocation, ide
         return luce.diag.CallTelemetry.finish_and(mut tel, move out, luce.drive_core.RunProfile.off(), identity.image)
     }
     let prof_out = inv.profile.clone()
+    let (want_stats, want_mem, want_explain) = match inv.cmd {
+        Command.Build { stats, memory_report, explain_rebuild, .. } => (stats, memory_report, explain_rebuild)
+        _ => (false, false, false)
+    }
+    let want_build_report = want_stats || want_mem || want_explain
     let t_start = luce.drive_core.clock_now_ns()
     let sink: luce.drive_core.ProfileSink = match prof_out {
         // Keep outer phase rows and query outcome facts for CallTelemetry without sampling top-k items or per-file sub-stages.
-        ProfileOutput.Off => luce.drive_core.ProfileSink.Telemetry
+        ProfileOutput.Off => if want_build_report { luce.drive_core.ProfileSink.Summary { top_k: 10u64, json: false } } else { luce.drive_core.ProfileSink.Telemetry }
         ProfileOutput.Text => luce.drive_core.ProfileSink.Summary { top_k: 10u64, json: false }
         ProfileOutput.Json => luce.drive_core.ProfileSink.Summary { top_k: 10u64, json: true }
         ProfileOutput.Trace { path } => luce.drive_core.ProfileSink.Timeline { path: path.clone(), top_k: 12u64 }
     }
     let prof = luce.drive_core.RunProfile.with_sink(sink)
     // Only an asked-for report pays for RSS probes at span boundaries.
-    if !(prof_out is ProfileOutput.Off) { luce.drive_core.RunProfile.sample_rss(mut prof) }
+    if !(prof_out is ProfileOutput.Off) || want_mem || want_stats { luce.drive_core.RunProfile.sample_rss(mut prof) }
     let total_start: Option<(u64, u64)> = if prof_out is ProfileOutput.Json && std.rt.rt_prof_enable_counters() {
         std.rt.rt_prof_snapshot_allocs()
     } else { Option<(u64, u64)>.None }
@@ -641,6 +646,13 @@ priv fn drive_run_parsed(mut disk: luce.drive_core.Disk, inv: CliInvocation, ide
     }
     let timed = attach_elapsed_and_stages(move result, prof, t_start)
     finish_drive_profile(mut tel, mut prof, prof_out, t_start, alloc_start, total_start, timed.code, identity.image)
+    if want_build_report {
+        let now = luce.drive_core.clock_now_ns()
+        prof.wall_ns = luce.drive_core.profile_since_ns(t_start, now)
+        if want_stats { let _ = (try std.os.eprint(luce.drive_core.render_build_stats(prof))).ok() }
+        if want_mem { let _ = (try std.os.eprint(luce.drive_core.render_memory_report(prof))).ok() }
+        if want_explain { let _ = (try std.os.eprint(luce.drive_core.render_explain_rebuild(prof))).ok() }
+    }
     timed
 }
 

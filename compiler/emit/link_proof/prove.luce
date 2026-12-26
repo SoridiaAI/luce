@@ -290,22 +290,34 @@ priv fn lp_hash_system_toolchain(
             target_triple: .Some(pf.eff_target.clone()),
         })
         native_field(mut m, lp_lld_tag(resolved.lld))
-        let .Some(lp) = resolved.program else { return .None }
-        let lane = match resolved.lld {
-            .At => "elf-lld-at"
-            .Versioned(ver) => "elf-lld-$ver"
-            .Lld => "elf-lld"
-            .Absent => return .None
+        if resolved.lld is .Absent {
+            // Native Linux hosts without LLVM/lld link with system GNU ld via cc/gcc: hash the
+            // canonical ld binary so warm no-op builds earn a sound, fail-closed artifact receipt.
+            let .Some(ld_prog) = np_resolve_cc_no_xcrun("ld") else { return .None }
+            let .Some(resolved_ld) = provide { std.sys.SystemFs } { (try std.sys.Fs.resolve(ld_prog)).ok() } else {
+                return .None
+            }
+            let .Some(ldh) = tool_content(cache_dir, resolved_ld, "elf-gnu-ld") else { return .None }
+            native_field(mut m, "gnu-ld:$ld_prog:${ldh.hex()}")
+            native_field(mut m, "gnu-ld-real:$resolved_ld")
+        } else {
+            let .Some(lp) = resolved.program else { return .None }
+            let lane = match resolved.lld {
+                .At => "elf-lld-at"
+                .Versioned(ver) => "elf-lld-$ver"
+                .Lld => "elf-lld"
+                .Absent => return .None
+            }
+            // Record both the selected path (argv[0] / directory) and its canonical target, and fail
+            // closed when canonicalization fails (for example, a non-UTF-8 symlink target), so symlink
+            // retargets, relative COMPILER_PATH entries, and pre-fix PATH-only receipts all miss.
+            let .Some(resolved_lp) = provide { std.sys.SystemFs } { (try std.sys.Fs.resolve(lp)).ok() } else {
+                return .None
+            }
+            let .Some(lh) = tool_content(cache_dir, resolved_lp, lane) else { return .None }
+            native_field(mut m, "lld:$lp:${lh.hex()}")
+            native_field(mut m, "lld-real:$resolved_lp")
         }
-        // Record both the selected path (argv[0] / directory) and its canonical target, and fail
-        // closed when canonicalization fails (for example, a non-UTF-8 symlink target), so symlink
-        // retargets, relative COMPILER_PATH entries, and pre-fix PATH-only receipts all miss.
-        let .Some(resolved_lp) = provide { std.sys.SystemFs } { (try std.sys.Fs.resolve(lp)).ok() } else {
-            return .None
-        }
-        let .Some(lh) = tool_content(cache_dir, resolved_lp, lane) else { return .None }
-        native_field(mut m, "lld:$lp:${lh.hex()}")
-        native_field(mut m, "lld-real:$resolved_lp")
         let mold_knobs = luce.drive_core.link_knobs_of_flags(pf.tcc.flags, luce.drive_core.link_emit_relocs())
         if std.os.linux() && luce.drive_core.direct_ld_enabled()
             && pf.parsed_target == luce.drive_core.physical_host_target()

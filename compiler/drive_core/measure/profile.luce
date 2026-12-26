@@ -1414,3 +1414,92 @@ pub fn render_profile_rss_summary(p: RunProfile) -> str {
     if !is_on(p) { return format_profile_text(p) }
     format_profile_rss_summary_with(p, std.perf.peak_rss_bytes())
 }
+
+/// Dedicated `luce build --stats` summary: wall time, per-phase timings, and units/shards
+/// compiled vs cached.
+pub fn render_build_stats(p: RunProfile) -> str {
+    let all = profile_stages()
+    let ranked = profile_ranked(p)
+    let base = profile_base_ns(p)
+    let out = "build stats: wall ${profile_ms(p.wall_ns)} ms (stages ${profile_ms(profile_stage_ns(p))} ms)\n"
+    if p.emit is .Some(e) {
+        let total_hits = e.obj_local_hits + e.obj_backing_hits + e.obj_host_hits
+        let total_misses = e.obj_host_misses
+        let total_shards = total_hits + total_misses
+        if e.artifact_hit {
+            out.push("  cache: artifact hit (0 shards recompiled, 0 units compiled)\n")
+        } else {
+            out.push("  shards: ${total_shards} total (${total_hits} cached: ${e.obj_local_hits} local, ${e.obj_host_hits} host; ${total_misses} compiled)\n")
+            out.push("  units: ${e.compiled} compiled (scan: ${e.scan_hits} cached / ${e.scan_misses} missed)\n")
+        }
+    }
+    out.push("  phases:\n")
+    for i in ranked {
+        let st = p.stats[i]
+        if st.total_ns == 0u64 { continue }
+        let name = profile_pad_end(all[i].name(), 18)
+        let ms = profile_pad_start(profile_ms(st.total_ns), 10)
+        let pct = profile_pad_start(profile_percent(st.total_ns, base), 6)
+        out.push("    ${name} ${ms} ms (${pct}%)\n")
+    }
+    out
+}
+
+/// Dedicated `luce build --memory-report` summary: peak RSS (VmHWM), current RSS (VmRSS), and
+/// per-phase memory growth and peak RSS.
+pub fn render_memory_report(p: RunProfile) -> str {
+    let out = "memory report:\n"
+    match std.perf.peak_rss_bytes() {
+        Option.Some(bytes) => out.push("  peak rss (VmHWM): ${profile_mib(bytes)} MiB (${bytes} B)\n")
+        Option.None => out.push("  peak rss (VmHWM): unavailable\n")
+    }
+    match std.perf.rss_bytes() {
+        Option.Some(bytes) => out.push("  current rss (VmRSS): ${profile_mib(bytes)} MiB (${bytes} B)\n")
+        Option.None => ()
+    }
+    let all = profile_stages()
+    let has_rows = false
+    for i in 0..p.stats.len() {
+        if p.stats[i].rss_calls > 0u64 { has_rows = true; break }
+    }
+    if has_rows {
+        out.push("  per-phase rss (delta / peak):\n")
+        for i in 0..p.stats.len() {
+            let st = p.stats[i]
+            if st.rss_calls == 0u64 { continue }
+            let name = profile_pad_end(all[i].name(), 18)
+            let delta = profile_pad_start(profile_size_signed(st.rss_delta_bytes), 9)
+            let peak = profile_pad_start(profile_size(st.rss_peak_bytes), 9)
+            out.push("    ${name} delta ${delta}  peak ${peak}\n")
+        }
+    }
+    out
+}
+
+/// Dedicated `luce build --explain-rebuild` summary: explains why each recompiled phase/shard
+/// missed cache (artifact cache, query fallback/rechecks, and per-shard miss causes).
+pub fn render_explain_rebuild(p: RunProfile) -> str {
+    let out = "explain rebuild:\n"
+    if p.emit is .Some(e) && e.artifact_hit {
+        out.push("  artifact cache: HIT (output binary up to date; no recompilation needed)\n")
+        return out
+    }
+    out.push("  artifact cache: MISS\n")
+    if p.query is .Some(q) {
+        out.push("  query: seal_hits=${q.seal_hits} seal_misses=${q.seal_misses} rechecked=${q.rechecked} rebuilds=${q.rebuilds} fallback=${q.fallback.name()}\n")
+    }
+    if p.emit is .Some(e) {
+        let hits = e.obj_local_hits + e.obj_backing_hits + e.obj_host_hits
+        let misses = e.obj_host_misses
+        out.push("  emit shards: ${hits} hit (${e.obj_local_hits} local, ${e.obj_host_hits} host), ${misses} missed (${e.compiled} units compiled)\n")
+        if misses > 0u64 {
+            out.push("  miss causes: edited=${e.miss_edited} moved=${e.miss_moved} new=${e.miss_new} evicted=${e.miss_evicted} unknown=${e.miss_unknown}\n")
+        }
+        if e.scan_misses > 0u64 {
+            out.push("  unit scan: ${e.scan_hits} cached, ${e.scan_misses} re-scanned\n")
+        }
+    } else {
+        out.push("  emit: not reached or no shards emitted\n")
+    }
+    out
+}
