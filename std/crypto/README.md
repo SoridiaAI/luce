@@ -8,8 +8,8 @@
 
 `std.crypto` is plain functions and types. There is no service to provide, so you can't swap its
 implementation. To use an audited library such as AWS-LC or libsodium, bind it in your own package
-with an `extern service` and an `ffi` block. [`pkg/bls`](../../pkg/bls/) (`blst`) and
-[`pkg/secp256k1`](../../pkg/secp256k1/) (`libsecp256k1`) show the pattern; their Blood bindings are
+with an `extern service` and an `ffi` block. The `pkg/bls` (`blst`) and
+`pkg/secp256k1` (`libsecp256k1`) packages show the pattern; their Luce bindings are
 unaudited too.
 
 ## Not for security
@@ -30,7 +30,7 @@ unaudited too.
 | `ctgrind` | Runs the code under Valgrind with secrets marked | Linux `x86-64`, only the inputs it runs; `arm64` gets a static `udiv`/`sdiv` check |
 | Wycheproof | Compares results with known test vectors | Skips cases with unsupported parameters |
 
-[`pkg/tls/README.md`](../../pkg/tls/README.md#ci-verification-coverage) has the exact counts and gaps.
+Exact counts and gaps for these checks are recorded in the `pkg/tls` README, which is not included in this repository.
 
 - **Argon2** is in none of these checks. It has unit tests, including the RFC 9106 vectors.
 - **PBKDF2 and scrypt** (`pbkdf2_hmac_sha{1,256,512}`, `pbkdf2_hmac_sha{1,256,512}_into`,
