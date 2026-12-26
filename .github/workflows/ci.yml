@@ -1,0 +1,79 @@
+# Luce CI: repository checks for the Luce v0.1 release contents.
+#
+# This repository holds the documentation, the Luce Audit tool, the .luce
+# examples and the public benchmark suite. The compiler and the precompiled
+# standard library ship in the Linux x86-64 release archive.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  repository-checks:
+    name: Repository checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: No .blood files
+        run: |
+          if git ls-files | grep -E '\.blood$'; then
+            echo "Found .blood files"
+            exit 1
+          fi
+          echo "No .blood files"
+
+      - name: Python tools compile
+        run: |
+          python3 -m py_compile tools/luce/luce_audit.py benchmarks/run_benchmarks.py
+          python3 tools/luce/luce_audit.py --help > /dev/null
+
+      - name: JSON files are valid
+        run: |
+          python3 - <<'PY'
+          import glob, json
+          files = ["benchmarks/results.json"] + sorted(glob.glob("benchmarks/audit/*.json"))
+          for f in files:
+              with open(f) as fh:
+                  json.load(fh)
+          print(f"{len(files)} JSON files valid")
+          PY
+
+      - name: Benchmark sources are complete
+        run: |
+          for lang in luce c cpp rust; do
+            n=$(ls benchmarks/src/$lang | wc -l)
+            echo "$lang: $n sources"
+            test "$n" -eq 11
+          done
+
+      - name: Relative links in Markdown resolve
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          bad = []
+          for root, dirs, files in os.walk("."):
+              dirs[:] = [d for d in dirs if d != ".git"]
+              for name in files:
+                  if not name.endswith(".md"):
+                      continue
+                  path = os.path.join(root, name)
+                  text = open(path, encoding="utf-8").read()
+                  links = re.findall(r"\]\(([^)\s]+)\)", text) + re.findall(r'(?:src|srcset|href)="([^"]+)"', text)
+                  for link in links:
+                      if re.match(r"^(https?:|mailto:|#)", link):
+                          continue
+                      target = link.split("#", 1)[0]
+                      if target and not os.path.exists(os.path.normpath(os.path.join(root, target))):
+                          bad.append(f"{path}: {link}")
+          if bad:
+              print("\n".join(bad))
+              sys.exit(1)
+          print("All relative links resolve")
+          PY

@@ -1,0 +1,116 @@
+namespace bench_split;
+
+fn push_u64_ascii(mut buf: Vec<u8>, v: u64) {
+    if v == 0u64 {
+        buf.push(48u8)
+        return
+    }
+    let tmp: Vec<u8> = Vec.with_capacity(20u64)
+    let x: u64 = v
+    while x > 0u64 {
+        tmp.push((48u64 + (x % 10u64)).to_u8())
+        x = x / 10u64
+    }
+    let k: u64 = tmp.len()
+    while k > 0u64 {
+        k = k - 1u64
+        buf.push(tmp[k])
+    }
+}
+
+fn parse_stream(buf: Vec<u8>, min_amount: u64, mut cat_sum: Vec<u64>, mut cat_cnt: Vec<u64>) -> u64 {
+    let n: u64 = buf.len()
+    let i: u64 = 0u64
+    let matched: u64 = 0u64
+    let total_amount: u64 = 0u64
+    let max_amount: u64 = 0u64
+    let mix: u64 = 0xcbf29ce484222325u64
+    while i < n {
+        let ts: u64 = 0u64
+        while i < n && buf[i] != 44u8 {
+            ts = ts.wrapping_mul(10u64).wrapping_add((buf[i] - 48u8).to_u64())
+            i = i + 1u64
+        }
+        i = i + 1u64
+        // skip 'u'
+        i = i + 1u64
+        let uid: u64 = 0u64
+        while i < n && buf[i] != 44u8 {
+            uid = uid.wrapping_mul(10u64).wrapping_add((buf[i] - 48u8).to_u64())
+            i = i + 1u64
+        }
+        i = i + 1u64
+        let cat: u64 = (buf[i] - 48u8).to_u64()
+        i = i + 2u64
+        let amt: u64 = 0u64
+        while i < n && buf[i] != 44u8 {
+            amt = amt.wrapping_mul(10u64).wrapping_add((buf[i] - 48u8).to_u64())
+            i = i + 1u64
+        }
+        i = i + 1u64
+        let status: u64 = (buf[i] - 48u8).to_u64()
+        i = i + 2u64
+        if status != 0u64 && amt >= min_amount {
+            matched = matched + 1u64
+            total_amount = total_amount.wrapping_add(amt)
+            if amt > max_amount { max_amount = amt }
+            cat_sum[cat] = cat_sum[cat].wrapping_add(amt)
+            cat_cnt[cat] = cat_cnt[cat] + 1u64
+            let h: u64 = uid.wrapping_mul(31u64).wrapping_add(amt).wrapping_add(cat).wrapping_add(ts & 255u64)
+            mix = (mix ^ h).wrapping_mul(1099511628211u64)
+        }
+    }
+    mix ^ total_amount ^ (matched << 16u32) ^ max_amount
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let rows: u64 = 100_000u64
+    let buf: Vec<u8> = Vec.with_capacity(3_600_000u64)
+    let rng: u64 = 0x123456789abcdef0u64
+    let r: u64 = 0u64
+    while r < rows {
+        rng = rng.wrapping_mul(6364136223846793005u64).wrapping_add(1442695040888963407u64)
+        let ts: u64 = 1700000000u64 + r
+        let uid: u64 = (rng >> 32u32) & 65535u64
+        let cat: u64 = (rng >> 16u32) & 7u64
+        let amt: u64 = ((rng >> 20u32) & 4095u64).wrapping_mul(5u64) + 10u64
+        let status: u64 = (rng >> 12u32) % 3u64
+        push_u64_ascii(mut buf, ts)
+        buf.push(44u8)
+        buf.push(117u8)
+        push_u64_ascii(mut buf, uid)
+        buf.push(44u8)
+        buf.push((48u64 + cat).to_u8())
+        buf.push(44u8)
+        push_u64_ascii(mut buf, amt)
+        buf.push(44u8)
+        buf.push((48u64 + status).to_u8())
+        buf.push(10u8)
+        r = r + 1u64
+    }
+    let cat_sum: Vec<u64> = Vec.with_capacity(8u64)
+    let cat_cnt: Vec<u64> = Vec.with_capacity(8u64)
+    let c: u64 = 0u64
+    while c < 8u64 {
+        cat_sum.push(0u64)
+        cat_cnt.push(0u64)
+        c = c + 1u64
+    }
+    let acc: u64 = 0u64
+    let pass: u64 = 0u64
+    while pass < 8u64 {
+        let min_amt: u64 = (acc & 7u64).wrapping_mul(200u64)
+        acc = acc ^ parse_stream(buf, min_amt, mut cat_sum, mut cat_cnt)
+        pass = pass + 1u64
+    }
+    let cs: u64 = 0u64
+    let cc: u64 = 0u64
+    let j: u64 = 0u64
+    while j < 8u64 {
+        cs = cs.wrapping_add(cat_sum[j])
+        cc = cc.wrapping_add(cat_cnt[j])
+        j = j + 1u64
+    }
+    let _ = try std.sys.Stdio.write_out("bytes=${buf.len()} cc=${cc} cs=${cs} acc=${acc}\n")
+    0u8
+}
