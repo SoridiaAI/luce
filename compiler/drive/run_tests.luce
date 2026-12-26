@@ -1,5 +1,5 @@
-/// Unit and integration tests for `blood run` (`compiler/drive/cli/run.blood` and
-/// `cli_parse.blood`).
+/// Unit and integration tests for `luce run` (`compiler/drive/cli/run.luce` and
+/// `cli_parse.luce`).
 namespace blood.drive;
 
 priv fn rt_parse(args: Vec<str>) -> CliInvocation fails { CliError } {
@@ -63,7 +63,7 @@ test "blood run: verb spec, help tiers, and CLI parsing" {
     assert cli_help_all().contains("  blood run")
     assert verb_help("run").contains("--dev | --release") && verb_help("run").contains("[-- ARGS...]")
 
-    // Bare `blood run` defaults to dev=true, empty entry, empty args.
+    // Bare `luce run` defaults to dev=true, empty entry, empty args.
     match rt_parse(["run"])?.cmd {
         Command.Run { target_entry, dev, symbols, target, args } => {
             assert target_entry == "" && dev && !symbols && target == "" && args.len() == 0u64
@@ -112,7 +112,7 @@ test "blood run: verb spec, help tiers, and CLI parsing" {
         _ => assert false
     }
 
-    // Direct shebang dispatch: `blood script.blood ...` skips global-flag scanning after argv[0].
+    // Direct shebang dispatch: `luce script.luce ...` skips global-flag scanning after argv[0].
     let shebang = rt_parse(["script.blood", "a", "--json", "-h", "--version"])?
     assert shebang.verb == "run" && shebang.format is blood.diag.RenderFormat.Compact
     match shebang.cmd {
@@ -123,12 +123,12 @@ test "blood run: verb spec, help tiers, and CLI parsing" {
         _ => assert false
     }
 
-    // Leading dash ending in `.blood` is still rejected as an unknown flag, not treated as a script.
+    // Leading dash ending in `.luce` is still rejected as an unknown flag, not treated as a script.
     assert rt_parse_err(["-foo.blood"]) is Option.Some { value: CliError.UnknownFlag { .. } }
-    // `blood check foo.blood` stays untouched.
+    // `luce check foo.luce` stays untouched.
     assert rt_parse(["check", "foo.blood"])?.cmd is Command.Check { .. }
 
-    // `blood run --help` triggers VerbHelpRequested.
+    // `luce run --help` triggers VerbHelpRequested.
     assert rt_parse_err(["run", "--help"]) is Option.Some { value: CliError.VerbHelpRequested { verb: "run" } }
 
     // Reject `--dev --release`, `--json` (before/after verb), `--format=json`, `--dev=1`, unknown flag, extra positional, empty entry.
@@ -180,7 +180,7 @@ test "blood run: script namespace detection handles shebangs, comments, CRLF, BO
     assert run_script_namespace(bom_sh.view_of()) == "script"
 
     // Escaped raw-identifier segments, whitespace/newline/comment trivia around `.`, and
-    // lex/parse errors after a complete header all match `blood.parse_scoped`.
+    // lex/parse errors after a complete header all match `luce.parse_scoped`.
     assert run_script_namespace(rt_bytes("namespace r#type;\npub fn main() -> u8 { 0u8 }\n").view_of()) == "type"
     assert run_script_namespace(rt_bytes("namespace app.r#mut;\npub fn main() -> u8 { 0u8 }\n").view_of()) == "app.mut"
     assert run_script_namespace(rt_bytes("namespace r#fn.r#move;\npub fn main() -> u8 { 0u8 }\n").view_of()) == "fn.move"
@@ -456,14 +456,14 @@ test "blood run: missing script, post-dash-dash --db, symlinked <db>/run, and ba
         assert wout.code == 2u8 && wout.text.contains("no Blood workspace or package")
         assert !std.sys.Fs.exists(blood.drive_core.path_join_sep(root, ".blood"))?
 
-        // `blood run -- --db foo` in a non-project dir must still refuse and create no `.blood/`.
+        // `luce run -- --db foo` in a non-project dir must still refuse and create no `.luce/`.
         let dd_inv = parse_args(["run", "--", "--db", "foo"], empty_db, blood.diag.RenderFormat.Compact)?
         let dd_tel = rt_tel(dd_inv)
         let dd_out = run_workspace_with(mut disk, dd_inv, wid, "", mode, "", ["--db", "foo"], mut dd_tel, Option<str>.None, RunStdSource.Empty, Option<Vec<str>>.None, run_default_spawn_opts())
         assert dd_out.code == 2u8 && dd_out.text.contains("no Blood workspace or package")
         assert !std.sys.Fs.exists(blood.drive_core.path_join_sep(root, ".blood"))?
 
-        // Workspace root without `package.blood` or missing explicit directory target must not create `<db>/run`.
+        // Workspace root without `package.luce` or missing explicit directory target must not create `<db>/run`.
         let ws_only = blood.drive_core.path_join_sep(root, "ws-only")
         let ws_only_db = blood.drive_core.path_join_sep(root, "ws-only-db")
         std.sys.Fs.make_dir_all(ws_only)?
@@ -1263,7 +1263,7 @@ test "blood run: end-to-end compile and run for scripts, cache hardening, --froz
         assert r_dev2.code == 91u8 && r_dev2.text == ""
         bp_unsetenv("LUCE_DEV_BACKEND")
 
-        // 4. Broken scripts return non-zero with original path and unshifted locations (including under mounted std-store overlay) and leave no sibling `.blood/`.
+        // 4. Broken scripts return non-zero with original path and unshifted locations (including under mounted std-store overlay) and leave no sibling `.luce/`.
         let s4 = std.path.join_in(flavor, sdir, "bad.blood")
         std.sys.Fs.write(s4, rt_bytes("pub fn main( {\n"))?
         let inv4 = rt_parse(["run", s4.clone()])?
@@ -1278,7 +1278,7 @@ test "blood run: end-to-end compile and run for scripts, cache hardening, --froz
         let r4_chk = run_script_with(disk, inv4_chk, id, s4_chk, mode, "", [], mut tel4_chk, .Some(cache.clone()), .Dir { path: std_db.clone() }, .None, quiet_opts)
         assert r4_chk.code == 1u8 && r4_chk.text.contains("${s4_chk}:1:36") && !r4_chk.text.contains("main.blood") && !r4_chk.text.contains("namespace script; ")
 
-        // 4b. Standalone `std-store` resolution succeeds even when cwd is inside a repo containing `std/package.blood`.
+        // 4b. Standalone `std-store` resolution succeeds even when cwd is inside a repo containing `std/package.luce`.
         let fake_repo = std.path.join_in(flavor, root, "fake-blood-repo")
         let fake_std = std.path.join_in(flavor, fake_repo, "std")
         std.sys.Fs.make_dir_all(fake_std)?
@@ -1301,7 +1301,7 @@ test "blood run: end-to-end compile and run for scripts, cache hardening, --froz
         bp_unsetenv("LUCE_STD_STORE")
         provide { PfPosixCwd } { let _ = PfPosixCwd.chdir(saved_cwd.clone())? }
 
-        // 5. Workspace package with omitted `ENTRY` resolves `package.blood`'s `entry:` and caches
+        // 5. Workspace package with omitted `ENTRY` resolves `package.luce`'s `entry:` and caches
         // in `<db>/run/<hex64>`.
         let ws = std.path.join_in(flavor, root, "ws")
         let ws_db = std.path.join_in(flavor, root, "ws-db")
@@ -1577,7 +1577,7 @@ test "blood run: standalone script diagnostics keep original filename, locations
         assert r_sdup.code == 1u8 && r_sdup.text.contains("script.foo") && !r_sdup.text.contains("std.foo")
         assert r_sdup.text.contains("first declared at std/dup.blood:1:1") && !r_sdup.text.contains("main.blood")
 
-        // 10. Nested relative path, special names (`package.blood`, `case_tests.blood`), and literal `"main.blood"`.
+        // 10. Nested relative path, special names (`package.luce`, `case_tests.luce`), and literal `"main.luce"`.
         std.sys.Fs.write("sub/nested.blood", rt_bytes("pub fn main() -> u8 { let n: u64 = \"seven\"; 0 }\n"))?
         let r_sub = run_script_with_format(disk, id, "sub/nested.blood", .Compact, no_cache)
         assert r_sub.code == 1u8 && r_sub.text.contains("sub/nested.blood:1:36") && !r_sub.text.contains("main.blood")

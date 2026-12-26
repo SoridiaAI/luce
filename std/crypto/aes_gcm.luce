@@ -7,10 +7,10 @@
 /// Zero hidden heap allocations (outputs append into the caller's `std.bytes.Bytes`). On targets
 /// with AES instructions (AES-NI, ARMv8 AES) `try_crypto_aes_ctr_xor` encrypts counter blocks
 /// straight into `out`, and with carry-less multiply (PCLMULQDQ, PMULL) `try_crypto_ghash_blocks`
-/// computes GHASH; each falls back on its own to the pure-Blood path below when the target lacks
+/// computes GHASH; each falls back on its own to the pure-Luce path below when the target lacks
 /// it (and always in the BIR VM).
 ///
-/// The pure-Blood path is bit-sliced AES-128/256 (`aes.blood`, Boyar-Peralta S-box circuit with
+/// The pure-Luce path is bit-sliced AES-128/256 (`aes.luce`, Boyar-Peralta S-box circuit with
 /// no S-box memory lookups or T-tables, including in the key schedule). GHASH runs directly in
 /// SP 800-38D §6.3 big-endian bit order (`x^128 = 1 + x + x^2 + x^7`) using constant-time
 /// in-register SIMD nibble-LUT `swizzle` (`vpshufb` / `tbl`) with 1/4/8-way aggregation and no
@@ -25,7 +25,7 @@
 /// `simd<u8, 16>` values, CPU registers, LLVM backend spill slots, and unoptimized
 /// (`--dev` / `-O0`) copy temporaries is best-effort.
 ///
-/// Tests: `aes_gcm_tests.blood`, `pkg/tls/aes_tests.blood`, `pkg/tls/aes_gcm_tests.blood`.
+/// Tests: `aes_gcm_tests.luce`, `pkg/tls/aes_tests.luce`, `pkg/tls/aes_gcm_tests.luce`.
 namespace std.crypto;
 
 /// Maximum NIST SP 800-38D §5.2.1.1 plaintext/ciphertext length: `2^36 - 32` bytes
@@ -441,7 +441,7 @@ priv fn gcm_mul_pairs(
     )
 }
 
-/// 4-block aggregated GHASH helper (called by `gcm_feed_tbl` and direct unit tests in `aes_gcm_tests.blood`).
+/// 4-block aggregated GHASH helper (called by `gcm_feed_tbl` and direct unit tests in `aes_gcm_tests.luce`).
 @inline(always)
 @overflow(wrap)
 priv fn gcm_mul4(a0: simd<u8, 32>, a1: simd<u8, 32>, tbl: [u8], mut fold: [u8; 32], mut red_b: [u8; 64], mut red_out: [u8; 16]) -> simd<u8, 16> requires tbl.len >= 2048 {
@@ -449,7 +449,7 @@ priv fn gcm_mul4(a0: simd<u8, 32>, a1: simd<u8, 32>, tbl: [u8], mut fold: [u8; 3
     gcm_mul_pairs(z, z, a0, a1, false, tbl, mut fold, mut red_b, mut red_out)
 }
 
-/// 8-block aggregated GHASH helper (called by `gcm_feed_tbl` and direct unit tests in `aes_gcm_tests.blood`).
+/// 8-block aggregated GHASH helper (called by `gcm_feed_tbl` and direct unit tests in `aes_gcm_tests.luce`).
 @inline(always)
 @overflow(wrap)
 priv fn gcm_mul8(a0: simd<u8, 32>, a1: simd<u8, 32>, a2: simd<u8, 32>, a3: simd<u8, 32>, tbl: [u8], mut fold: [u8; 32], mut red_b: [u8; 64], mut red_out: [u8; 16]) -> simd<u8, 16> requires tbl.len >= 4096 {

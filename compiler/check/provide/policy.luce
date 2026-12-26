@@ -23,7 +23,7 @@ pub fn provide_fn_is_entry(sig: blood.Sig, home: str) -> bool {
 /// Law S1: the program's root entry is where the host wires the platform and the native code its
 /// packages link, so it may provide what no caller could hold for it. That is a test root and
 /// `main`, the name a build starts from
-/// (`blood build app.main`) — read from `env.home`, the binding the definition was bound under,
+/// (`luce build app.main`) — read from `env.home`, the binding the definition was bound under,
 /// never by scanning `env.sigs.defs` for one that happens to be named like an entry. Only a
 /// namespace's own `fn main()` is one: it takes nothing, so no caller hands it data to act on, and
 /// it is not `@export`ed, so no C code calls it either. A method, layer op or impl op named
@@ -37,7 +37,7 @@ priv fn provide_is_entry(env: Env) -> bool {
 }
 
 /// Whether `env`'s package authorizes `@export`/`@c_fn` FFI roots: requires FFI opt-in
-/// (`ffi: .Some { ... }` -> `pkg.allow_ffi`). An external `.blood/pkgs/*` package holds
+/// (`ffi: .Some { ... }` -> `pkg.allow_ffi`). An external `.luce/pkgs/*` package holds
 /// `allow_ffi` only over its root's `allow_ffi` edge, and `pkg_check_cached` refuses to load one
 /// defining any `@export`/`@c_fn` name that edge's `allow_callbacks` does not list, so each
 /// external callback that reaches here is one the root approved by name. Such a callback is
@@ -49,9 +49,9 @@ priv fn provide_export_allowed(env: Env) -> bool {
 /// Law S1 for `--cdylib`: an `@export("...")` function in a non-external workspace package with
 /// FFI authority (`pkg.allow_ffi`) is a native FFI root (there is no `main()` in a cdylib), so
 /// it may wire capabilities declared in its package's `caps` (never `test_caps`, never
-/// `Cap.Unsafe`, never external `.blood/pkgs/*` deps, never packages without `ffi`). An
+/// `Cap.Unsafe`, never external `.luce/pkgs/*` deps, never packages without `ffi`). An
 /// approved external callback is no such root: it holds only the `needs` it declares.
-/// Paired with `main_callee_guard`, which blocks non-root and cross-package Blood calls to `@export`.
+/// Paired with `main_callee_guard`, which blocks non-root and cross-package Luce calls to `@export`.
 priv fn provide_is_cdylib_root(env: Env) -> bool {
     if !(env.subject_kind is SubjectKind.TopFn) { return false }
     if env.pkg is Option.Some(pkg) && pkg.is_external { return false }
@@ -62,8 +62,8 @@ priv fn provide_is_cdylib_root(env: Env) -> bool {
     }
 }
 
-/// An `@export`/`@c_fn` in an external `.blood/pkgs/*` package: a callback its root approved by
-/// name (`allow_callbacks`). C calls it directly, so no Blood caller hands it anything: it holds
+/// An `@export`/`@c_fn` in an external `.luce/pkgs/*` package: a callback its root approved by
+/// name (`allow_callbacks`). C calls it directly, so no Luce caller hands it anything: it holds
 /// none of its package's caps, grants itself no capability from its `needs`
 /// (`provide_authority`), and may need only what `provide_callback_need_ok` allows.
 priv fn provide_external_callback(env: Env) -> bool {
@@ -71,7 +71,7 @@ priv fn provide_external_callback(env: Env) -> bool {
 }
 
 /// Whether `env` is a non-platform, non-external `@export`/`@c_fn` function (with or without
-/// `needs`). C may call it without a Blood caller, so its declared `needs` must still satisfy
+/// `needs`). C may call it without a Luce caller, so its declared `needs` must still satisfy
 /// `provide_entry_need_caps` even when `needs.len() != 0` disqualifies it from
 /// `provide_is_cdylib_root` and `provide_entry_allowed` (so it still holds no ambient `pkg.caps`
 /// and cannot open `std.Unsafe`).
@@ -81,7 +81,7 @@ priv fn provide_is_local_export(env: Env) -> bool {
 
 /// Whether an external callback may need `service`: only a non-`@indirect` `extern service` its
 /// own package declares, whose C symbols the load already checked against that package's
-/// `ffi.symbols` (`pkg_symbols_gate`). Never `std.sys.LuceOs`, a `std.sys.*Sys` bridge, a Blood
+/// `ffi.symbols` (`pkg_symbols_gate`). Never `std.sys.LuceOs`, a `std.sys.*Sys` bridge, a Luce
 /// service, or another package's `extern service`: each would hand the callback platform
 /// authority its root never granted. Fails closed when the package ids cannot say.
 priv fn provide_callback_need_ok(env: Env, service: blood.SlotPath) -> bool {
@@ -185,7 +185,7 @@ priv fn provide_bundle_contains(env: Env, list: Vec<blood.SlotPath>, entry: Prov
     }
 }
 
-/// Whether `name` binds under the std or compiler namespaces: `std.`, `blood.` or `compiler.`
+/// Whether `name` binds under the std or compiler namespaces: `std.`, `luce.` or `compiler.`
 /// with a member after the dot, never the bare root a namespace-less file can write
 /// (`extern service compiler`). Every std and compiler bridge is dotted (`std.sys.LuceOs`).
 pub fn provide_is_bridge_name(name: str) -> bool {
@@ -193,9 +193,9 @@ pub fn provide_is_bridge_name(name: str) -> bool {
 }
 
 /// Whether the row at `path` belongs to the bridging realm its name claims, as the load vouches
-/// it: a `std.` name needs the package rooted at `std` under `PackageTrust.Std`, and a `blood.`
+/// it: a `std.` name needs the package rooted at `std` under `PackageTrust.Std`, and a `luce.`
 /// or `compiler.` name the package rooted at `compiler` under `PackageTrust.Compiler`, as
-/// `blood.resolve.realm_def_trusted` pairs each tree with its own vouch. A package id never says
+/// `luce.resolve.realm_def_trusted` pairs each tree with its own vouch. A package id never says
 /// trust: an unvouched `std` or `compiler` workspace member keeps its root's id under
 /// `PackageTrust.User` (`pkg_vouched_trust`), so each row's own trust (`row_trusts`) decides,
 /// from any caller's package, and neither tree lends its trust to the other's names. The
@@ -229,7 +229,7 @@ priv fn provide_row_vouched(env: Env, row: u32, expected: blood.PackageTrust) ->
 
 /// Law S1: whether `path` is a platform bridge row, a `std.sys.LuceOs` or `std.sys.*` foreign
 /// service or Ffi layer: a dotted std or compiler name (`provide_is_bridge_name`; resolve refuses a
-/// std-namespace `extern service` written outside std, `blood.resolve.check_extern_realm`) on a
+/// std-namespace `extern service` written outside std, `luce.resolve.check_extern_realm`) on a
 /// row the vouched package of the realm that name claims owns (`provide_row_trusted`). A row the
 /// env cannot name is no bridge. One predicate for what holding it grants (`provide_caps_of`),
 /// what providing it costs (`provide_cost_sig`) and whether it is a raw extern (`provide_raw_extern`).
@@ -238,7 +238,7 @@ fn provide_is_platform_bridge(env: Env, path: blood.SlotPath) -> bool {
     provide_is_bridge_name(name) && provide_row_trusted(env, path, name.starts_with("std."))
 }
 
-/// What kind of service a root holds, for what it costs: a Blood service charges its ambient
+/// What kind of service a root holds, for what it costs: a Luce service charges its ambient
 /// capability, an `extern service` whose ops name their C symbols charges `Ffi`, and an
 /// `@indirect` one charges `Ffi` and `Unsafe` — it calls whatever address it is handed.
 @derive(Copy)
@@ -266,7 +266,7 @@ pub fn provide_root_service_cost(origin: blood.NominalOrigin, cost: ServiceCost)
 /// Law S1: what providing `path` costs, the capabilities a definition must already hold. A layer
 /// asks for its ambient caps and a service for `service_cap`: a foreign service such as
 /// `std.sys.LuceOs` asks Ffi, so a `needs {}` body cannot conjure it, and one that is no platform
-/// bridge (`provide_is_platform_bridge`) asks Unsafe too: its C calls are raw memory no Blood
+/// bridge (`provide_is_platform_bridge`) asks Unsafe too: its C calls are raw memory no Luce
 /// type checks. `Arena` is
 /// memory, not the platform, and costs nothing: it opens a region and hands out no host capability.
 priv fn provide_cost_sig(env: Env, sig: blood.Sig, path: blood.SlotPath, at: blood.Site) -> u32 fails { blood.Unsupported } {
@@ -303,7 +303,7 @@ pub fn provider_free_needs(env: Env, p: blood.SlotPath, at: blood.Site) -> Vec<b
 /// Law S1: what providing `path` charges this definition. A root wires the native code its
 /// packages link (`pkg/ui`'s `MacHost`), so a raw `extern service` costs it the platform (Ffi) and
 /// not `Unsafe`, and holding one grants it no `Unsafe` either: its C calls stay behind the
-/// service's typed operations, while `provide { std.Unsafe }`, which opens raw memory to Blood
+/// service's typed operations, while `provide { std.Unsafe }`, which opens raw memory to Luce
 /// code itself, keeps its full cost. A service with an `@indirect` op keeps it too: that op calls
 /// whatever `u64` address it is handed. A library pays the whole cost, so it can wire a package's
 /// `extern service` only when its caller handed it one (`needs`).
@@ -313,8 +313,8 @@ pub fn provider_free_needs(env: Env, p: blood.SlotPath, at: blood.Site) -> Vec<b
 /// When `entry` is set, only it (plus tests and needs-free `@export` roots) satisfies
 /// `provide_primary_root` (the root-call guard and `provide_unsafe_root`). One predicate,
 /// read by the check (`provide_entry_allowed`) and by the query entry-`needs` checks
-/// (`blood.query.entry_name_allowed`, `blood.query.entry_authorized_root`, and
-/// `blood.query.entry_link_root_check`).
+/// (`luce.query.entry_name_allowed`, `luce.query.entry_authorized_root`, and
+/// `luce.query.entry_link_root_check`).
 pub fn provide_pkg_entry_allowed(pkg: Option<blood.PkgMeta>) -> bool {
     match pkg {
         .Some(value) => value.is_root
@@ -332,7 +332,7 @@ priv fn provide_entry_allowed(env: Env) -> bool {
 
 /// Whether `env` is a primary root of its package: a `test`, a needs-free cdylib `@export`, or a
 /// root `main` matching `pkg.entry` when set (or any root `main` when `entry` is unset or there is
-/// no manifest). Shared by the root-call guard in `reach.blood` and `provide_unsafe_root`.
+/// no manifest). Shared by the root-call guard in `reach.luce` and `provide_unsafe_root`.
 priv fn provide_primary_root(env: Env) -> bool {
     if !provide_entry_allowed(env) { return false }
     !(env.subject_kind is .TopFn && provide_is_entry(env)
@@ -348,7 +348,7 @@ priv fn provide_checks_entry_needs(env: Env) -> bool {
 
 /// The capability ceiling a definition's package states: its `caps`, plus `test_caps` for a
 /// non-external test, never `Unsafe` (which no manifest may grant). Descriptor caps
-/// (`blood.POLL_HOST_CAPS`) widen one-way into `Cap.Poll`, so one ceiling bounds every path: a
+/// (`luce.POLL_HOST_CAPS`) widen one-way into `Cap.Poll`, so one ceiling bounds every path: a
 /// `provide` at a root and an entry's own `needs` (`provide_entry_need_caps`). None when the
 /// definition has no package manifest, where a root entry holds every host capability
 /// (`provide_authority`).
@@ -367,7 +367,7 @@ priv fn provide_pkg_ceiling(env: Env) -> Option<u32> {
 /// `MutPtr.write` and `CFn.from_raw` sit behind. The trusted homes (std and the compiler) always
 /// may. A user package may only as a local workspace member that declares `ffi: .Some { .. }`
 /// (`allow_ffi`, never `is_external`): it already links C that reads raw memory. A pure package
-/// and every external `.blood/pkgs/*` dependency, `allow_ffi` edge or not, never may. A definition
+/// and every external `.luce/pkgs/*` dependency, `allow_ffi` edge or not, never may. A definition
 /// with no manifest keeps the older rule: it may ask a caller for `std.Unsafe`, and no root of
 /// it holds one (`provide_unsafe_grant`).
 pub fn provide_unsafe_pkg_ok(env: Env) -> bool {
@@ -390,7 +390,7 @@ priv fn provide_unsafe_ceiling(env: Env) -> u32 {
 /// `std.Unsafe` service itself opens this way (`provide_one_allowed`): a layer that costs `Unsafe`,
 /// such as one needing an `@indirect` extern, still needs `std.Unsafe` held around it. An entry's
 /// own `needs` cannot name it either (`provide_entry_need_caps`), so nothing is wired unwritten.
-/// An `@export`/`@c_fn` with `needs` is no root: any same-package Blood function may call it
+/// An `@export`/`@c_fn` with `needs` is no root: any same-package Luce function may call it
 /// (`main_callee_guard`), so letting it open `std.Unsafe` would hand raw memory to that caller.
 priv fn provide_unsafe_root(env: Env) -> bool {
     let .Some(pkg) = env.pkg else { return false }
@@ -456,7 +456,7 @@ priv fn provide_declared_need_cost(env: Env, service: blood.SlotPath, allow_raw_
 /// (`provide_pkg_ceiling`: its `Dep { caps }` edge or root `Grant`, plus `Ffi` under `allow_ffi`,
 /// never `test_caps`). A caller that holds more, such as a root with `Fs`, cannot hand it over, so
 /// each need is checked up front, used or not. A service that costs nothing (`Arena`, a user's
-/// Blood service) always passes. Local packages take whatever service their caller hands them.
+/// Luce service) always passes. Local packages take whatever service their caller hands them.
 /// A callback's need no grant could admit is refused as such first
 /// (`provide_check_external_callback_need`), so its fix never names a `Dep` edge that cannot help.
 priv fn provide_external_needs_ok(env: Env, needs: Vec<blood.SlotPath>, at: blood.Site) fails { blood.Rejected, blood.Unsupported } {
@@ -493,7 +493,7 @@ priv fn provide_external_needs_ok(env: Env, needs: Vec<blood.SlotPath>, at: bloo
 }
 
 /// Law S1 at a program root or local `@export`/`@c_fn`: the entry's own `needs` are authority it
-/// grants itself without a Blood caller, so each must sit inside its package's caps — the same
+/// grants itself without a Luce caller, so each must sit inside its package's caps — the same
 /// ceiling `provide { std.sys.System<Service> }` would meet. A foreign service pays its real
 /// cost too (Ffi), so only a platform home wires `std.sys.LuceOs` with no grant of its own.
 /// Direct (non-`@indirect`) raw `extern service`s on a local `@export`/`@c_fn` pay `Ffi` alone
@@ -593,7 +593,7 @@ priv fn provide_row_dep_ffi_listed(env: Env, pkg: blood.PkgMeta, path: blood.Slo
     provide_dep_pkg_ffi_listed(pkg, env.row_pkgs[r], env.row_trusts[r])
 }
 
-/// Whether a non-root external pure-Blood wrapper (`is_external && !is_root && !allow_ffi`) may
+/// Whether a non-root external pure-Luce wrapper (`is_external && !is_root && !allow_ffi`) may
 /// declare `needs { path }` on a direct (non-`@indirect`), non-bridge `extern service` owned by a
 /// `User` dependency listed in `pkg.allow_ffi_deps`. Waives `Cap.Ffi` on declared `needs` only;
 /// `provide` remains gated by `provide_dep_ffi_entry_allowed` (local entries only), and
@@ -659,7 +659,7 @@ priv fn provide_indirect(env: Env, path: blood.SlotPath, at: blood.Site) -> bool
     else { provide_indirect_sig(env.sigs.sig_view(row_of(env, path, at)?)) }
 }
 
-/// Whether `path` is an `extern service` that is no platform bridge: C calls no Blood type checks.
+/// Whether `path` is an `extern service` that is no platform bridge: C calls no Luce type checks.
 priv fn provide_raw_extern(env: Env, path: blood.SlotPath, at: blood.Site) -> bool fails { blood.Unsupported } {
     if path.slots.len() == 0 {
         env.own.node is blood.SigNode.Service { origin, foreign, .. } && foreign && origin != blood.STD_UNSAFE_ORIGIN && !provide_is_platform_bridge(env, path)
@@ -676,7 +676,7 @@ priv fn provide_raw_extern(env: Env, path: blood.SlotPath, at: blood.Site) -> bo
 ///
 /// The file decides (`realm_def`): a definition bound from a source file says its tree, a `src/`
 /// file is the compiler's only when it binds into the compiler's namespaces, and a file that is
-/// not `Std`/`Compiler` never bridges (Laws S1 and S3), so an application's `src/main.blood` pays
+/// not `Std`/`Compiler` never bridges (Laws S1 and S3), so an application's `src/main.luce` pays
 /// for `provide { std.sys.LuceOs }`. A body whose file the caller cannot name is not home: the cost
 /// stands (fail closed).
 pub fn provide_platform_home(env: Env) -> bool {

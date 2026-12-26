@@ -1,4 +1,4 @@
-/// Native `-O3` benchmark driver builder, runner, and formatter (`blood bench`), built directly
+/// Native `-O3` benchmark driver builder, runner, and formatter (`luce bench`), built directly
 /// on `std.perf.Bencher`, `std.perf.HwCounters`, and `std.perf.BenchReport.to_json`.
 namespace blood.runner;
 
@@ -28,7 +28,7 @@ priv const BENCH_RSS_ABS: u64 = 4_194_304u64
 priv const BENCH_INST_ROWS: u64 = 27u64
 priv const BENCH_INST_TOTAL: u64 = 29u64
 
-/// CLI tuning options for `blood bench`, mapped onto `std.perf.BenchConfig` by `bench_config_from_opts`.
+/// CLI tuning options for `luce bench`, mapped onto `std.perf.BenchConfig` by `bench_config_from_opts`.
 @derive(Copy)
 pub struct BenchOptions {
     samples: u64 = BENCH_DEFAULT_SAMPLES
@@ -172,7 +172,7 @@ pub fn bench_check_fn_sig(def: blood.Def, targets: [blood.ingest.Target], benche
     BenchSigCheck.Ok
 }
 
-/// Escape `s` as a Blood double-quoted string literal (`\` / `"` / `$` / control bytes / UTF-8).
+/// Escape `s` as a Luce double-quoted string literal (`\` / `"` / `$` / control bytes / UTF-8).
 priv fn bench_str_literal(s: str) -> str {
     blood.print.quoted_item(s)
 }
@@ -185,7 +185,7 @@ priv fn bench_is_ident_cont(b: u8) -> bool {
     bench_is_ident_start(b) || (b >= 48u8 && b <= 57u8)
 }
 
-/// Whether `name` is a dotted Blood identifier (`[A-Za-z_][A-Za-z0-9_]*` segments joined by `.`).
+/// Whether `name` is a dotted Luce identifier (`[A-Za-z_][A-Za-z0-9_]*` segments joined by `.`).
 priv fn bench_is_valid_ident(name: str) -> bool {
     if name.len == 0u64 { return false }
     let seg_start = true
@@ -204,7 +204,7 @@ priv fn bench_is_valid_ident(name: str) -> bool {
     !seg_start
 }
 
-/// Generate the temporary Blood driver calling each function in `names` through `std.perf.Bencher`.
+/// Generate the temporary Luce driver calling each function in `names` through `std.perf.Bencher`.
 /// Rejects any name that is not a dotted identifier before interpolating it into source.
 /// Invoked with no arguments it runs every benchmark sequentially; passed `<index>` it runs only
 /// that entry so the host runner gives each benchmark an isolated process and clean `peak_rss_bytes`.
@@ -292,7 +292,7 @@ pub fn bench_driver_source(names: Vec<str>, cfg: std.perf.BenchConfig, hw: bool)
     .Ok(src)
 }
 
-/// Parse one `__BLOOD_BENCH_JSON__<json>` line emitted by the native benchmark driver.
+/// Parse one `__LUCE_BENCH_JSON__<json>` line emitted by the native benchmark driver.
 pub fn bench_parse_report_line(line: str) -> Option<BenchRow> {
     let trimmed = if line.ends_with("\r") { line[0u64..line.len - 1u64].clone() } else { line.clone() }
     if !trimmed.starts_with(BENCH_JSON_PREFIX) { return Option<BenchRow>.None }
@@ -467,7 +467,7 @@ priv fn bench_cleanup_dir(path: str) needs { std.sys.LuceOs } {
     let _ = (try std.os.remove_all(path)).ok()
 }
 
-/// One row in an append-safe 1-line JSONL baseline emitted by `blood bench --save`.
+/// One row in an append-safe 1-line JSONL baseline emitted by `luce bench --save`.
 @derive(std.Eq, std.Show, std.Json)
 pub struct BenchBaselineRow {
     name: str, ck: u64, ips: u64, batch_ns: Vec<u64>, median_ns: f64, p95_ns: f64,
@@ -476,7 +476,7 @@ pub struct BenchBaselineRow {
     ci_lo: Option<f64> = Option<f64>.None, ci_hi: Option<f64> = Option<f64>.None,
 }
 
-/// Append-safe 1-line JSONL snapshot emitted by `blood bench --save`.
+/// Append-safe 1-line JSONL snapshot emitted by `luce bench --save`.
 @derive(std.Eq, std.Show, std.Json)
 pub struct BenchBaseline { v: u64 = 1u64, head: str, target: str, geomean_vs_twin: Option<f64>, rows: Vec<BenchBaselineRow> }
 
@@ -491,7 +491,7 @@ pub struct BenchSuspect { name: str, wall_ci_lo: Option<f64>, rss_regressed: boo
 /// Pure verdict produced by judging one pass against optional golden checksums, twin, and baseline.
 pub struct BenchVerdict { code: u8, baseline: BenchBaseline, suspects: Vec<BenchSuspect>, notes: Vec<str> }
 
-/// Inputs governing `blood bench` integrity checking, twin pairing, and baseline diffing.
+/// Inputs governing `luce bench` integrity checking, twin pairing, and baseline diffing.
 pub struct BenchJudgeConfig {
     head: str = "", target: str = "",
     sums: Option<Map<str, u64>> = Option<Map<str, u64>>.None,
@@ -510,7 +510,7 @@ pub enum BenchJudgeOutcome {
 @derive(std.Json)
 priv struct BenchVerdictEnvelope { ok: bool, status: str, exit_code: u8, saved: Option<str>, notes: Vec<str>, baseline: BenchBaseline }
 
-/// Resolve `--save` / `--compare`: bare `<NAME>` maps to `.blood/bench/<NAME>.jsonl`.
+/// Resolve `--save` / `--compare`: bare `<NAME>` maps to `.luce/bench/<NAME>.jsonl`.
 pub fn bench_resolve_baseline_path(raw: str) -> str {
     if raw.contains("/") || raw.ends_with(".jsonl") || raw.ends_with(".json") { raw.clone() } else { ".blood/bench/$raw.jsonl" }
 }
@@ -561,7 +561,7 @@ priv fn bench_parse_ns_field(tok: str) -> f64 fails { std.Malformed } {
     }
 }
 
-/// Parse `--twin` stdout supporting `ROW <name> <ck> <ns> [...]` and `__BLOOD_BENCH_JSON__` lines.
+/// Parse `--twin` stdout supporting `ROW <name> <ck> <ns> [...]` and `__LUCE_BENCH_JSON__` lines.
 priv fn bench_parse_twin_stdout(text: str) -> Map<str, BenchTwinSample> fails { std.Malformed } {
     let out = Map.new<str, BenchTwinSample>()
     let lines = std.text.split(text, "\n")
@@ -1004,10 +1004,10 @@ pub fn bench_judge_linked(linked_bin: str, picks: Vec<BenchPick>, judge: BenchJu
                 susp_idx.push(i)
             }
         }
-        // Pass 2: interleaved B-A order (twin before Blood) to cancel thermal/load drift.
+        // Pass 2: interleaved B-A order (twin before Luce) to cancel thermal/load drift.
         let twin2 = match bench_run_maybe_twin(cfg_eff.twin_bin) { .Ok(v) => v, .Err(e) => return e }
         let rows2 = match bench_run_indices(linked_bin, picks, susp_idx) { .Ok(v) => v, .Err(e) => return e }
-        // Pass 3: A-B order (Blood before twin).
+        // Pass 3: A-B order (Luce before twin).
         let rows3 = match bench_run_indices(linked_bin, picks, susp_idx) { .Ok(v) => v, .Err(e) => return e }
         let twin3 = match bench_run_maybe_twin(cfg_eff.twin_bin) { .Ok(v) => v, .Err(e) => return e }
         let cfg_re = BenchJudgeConfig { check_hw_coverage: false, ..cfg_eff.clone() }

@@ -2,20 +2,20 @@
 ///
 /// Uses a double-buffered snapshot coordinated by a 4-state atomic lifecycle (`IDLE` / `ARMED` /
 /// `UPDATING` / `RESTORING`) over one lazily mapped, zero-initialized `VirtualAlloc` block stored
-/// at `RtRoot[ROOT_TERM_STATE]` (never freed; bypasses Blood's slab/guard/budget heap). When
+/// at `RtRoot[ROOT_TERM_STATE]` (never freed; bypasses Luce's slab/guard/budget heap). When
 /// `ROOT_TERM_STATE == 0`, the `@c_fn(..., signal_safe: true)` trap and control handlers return
 /// immediately with zero allocation.
 ///
-/// `blood_restore_abnormal_exit` and `blood_restore_abnormal_exit_async` are the sole process-wide
+/// `luce_restore_abnormal_exit` and `luce_restore_abnormal_exit_async` are the sole process-wide
 /// `hidden ccc` abnormal-exit hooks: they dispatch Windows (`target_os() == 2`) to
 /// `twx_restore_once`, POSIX (`target_os() < 2`) to `te_restore_abnormal_exit{,_async}` in
 /// `std/rt/term_exit/`, and are no-ops on Wasm/other targets. On POSIX, the synchronous
-/// `blood_restore_abnormal_exit` calls `te_restore_abnormal_exit` (which uses a non-blocking
+/// `luce_restore_abnormal_exit` calls `te_restore_abnormal_exit` (which uses a non-blocking
 /// trylock, `provide { TermExitAuxSys }`, and normal-path host `free()` when unlocked, matching
 /// the prior C hook). The strict async-signal-safe invariant (zero heap/arena allocations, zero
 /// locks, zero `provide` blocks, zero TLS, and zero implicit traps after optimization) applies to
-/// the three async callbacks (`blood_term_on_signal`, `blood_term_on_sigcont`,
-/// `blood_restore_abnormal_exit_async`) as well as `twx_restore_once` and `twx_ctrl_handler`.
+/// the three async callbacks (`luce_term_on_signal`, `luce_term_on_sigcont`,
+/// `luce_restore_abnormal_exit_async`) as well as `twx_restore_once` and `twx_ctrl_handler`.
 namespace std.rt;
 
 @overflow(wrap)
@@ -953,7 +953,7 @@ pub fn std.os.term_win_exit_arm(
         return 1i32
     }
     provide { WinKernelSys, std.rt.WinRtSys, WinTermSym, TermExitSigSys } {
-        // Keep all four `@c_fn` callbacks rooted for `close.blood` (both `@c_symbol` address-of
+        // Keep all four `@c_fn` callbacks rooted for `close.luce` (both `@c_symbol` address-of
         // targets and the two `rt.ll`-called abnormal-exit hooks).
         if false {
             let _ = twx_ctrl_handler(0u32);

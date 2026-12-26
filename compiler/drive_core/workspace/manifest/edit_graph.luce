@@ -27,7 +27,7 @@ priv fn me_pkg_file_of(root: str, dir: str) -> str {
 /// `//` prefixes are UNC/device roots only on Windows (`win_slashes`), so POSIX `//foo` collapses
 /// to `/foo`. Separators normalize to `/` while a `\` probe copy runs through
 /// `std.path.parse_win_prefix`, preserving full share/device roots through mixed-separator
-/// verbatim paths (`\\?\UNC\srv\share/package.blood`) and Windows-flavor round-trips
+/// verbatim paths (`\\?\UNC\srv\share/package.luce`) and Windows-flavor round-trips
 /// (`//?/UNC/srv/share/`). `\\.\UNC\<srv>\<share>` keeps the two-segment server/share root
 /// (matching `path_win_root_len`), so `..` clamps at the share.
 priv fn me_canon_path(p: str, cwd: Option<str>) -> str {
@@ -106,7 +106,7 @@ priv fn me_canon_path_in(win_slashes: bool, p: str, cwd: Option<str>) -> str {
 
 /// Read the local package manifests rooted at `root` without consulting `package.lock` or any
 /// cache/network. Returns `(in_workspace, members, root_name)`, where `root_name` is the root
-/// `package.blood` name when present (even if `.` is not listed in `workspace.blood` `members`).
+/// `package.luce` name when present (even if `.` is not listed in `workspace.luce` `members`).
 pub fn manifest_workspace_members(mut disk: Disk, root: str) -> (bool, Vec<PkgFound>, str) needs { std.sys.LuceOs } fails { WorkspaceFault } {
     let clean = pkg_clean(root)
     let shape = pkg_shape(mut disk, clean)?
@@ -126,7 +126,7 @@ pub struct ManifestWorkspaceOverride {
 }
 
 /// Build the complete list of local manifests (every workspace member plus an unlisted root
-/// `package.blood` at `.` when present).
+/// `package.luce` at `.` when present).
 pub fn manifest_all_local(found: Vec<PkgFound>, root_pkg: Option<PackageManifest>) -> Vec<PkgFound> {
     let out: Vec<PkgFound> = found.clone()
     let has_root = for f in found { if pkg_at_root(f.dir) { break true } } else { false }
@@ -320,9 +320,9 @@ pub fn manifest_workspace_snapshot_with(
         }
     }
     pkg_check_vouched_toolchain(vouched, clean, found, root_pkg)?
-    // pre_text is supplied by `blood pkg add`/`remove` when snapshotting the pre-edit manifest,
-    // so skipping `.Workspace` here lets `blood pkg remove <stale>` and `blood pkg add <dep> --blood`
-    // recover stale workspace edges; `blood pkg lock`/`update` pass Option.None and validate strictly.
+    // pre_text is supplied by `luce pkg add`/`remove` when snapshotting the pre-edit manifest,
+    // so skipping `.Workspace` here lets `luce pkg remove <stale>` and `luce pkg add <dep> --luce`
+    // recover stale workspace edges; `luce pkg lock`/`update` pass Option.None and validate strictly.
     let grant = me_validate_workspace_grant(found, root_pkg, ws_grants, pre_text is Option.None)?
     let all_local = manifest_all_local(found, root_pkg)
     let root_name = grant.name.clone()
@@ -449,7 +449,7 @@ pub fn manifest_workspace_override_snapshot(
         }
     }
     pkg_check_vouched_toolchain(snap.vouched, clean, found, root_pkg)?
-    // Validate workspace edges per edit rather than all at once so `blood pkg remove`/`add` can repair 2+ stale workspace edges one at a time while newly added unresolved `.Workspace` edges are still rejected.
+    // Validate workspace edges per edit rather than all at once so `luce pkg remove`/`add` can repair 2+ stale workspace edges one at a time while newly added unresolved `.Workspace` edges are still rejected.
     let grant = me_validate_workspace_grant(found, root_pkg, snap.ws_grants, false)?
     pkg_check_local_deps(found, target_dir, me_added_workspace_deps(prev_deps, edited.deps), true)?
     pkg_check_local_deps(found, target_dir, me_added_workspace_deps(prev_test_deps, edited.test_deps), true)?
@@ -552,7 +552,7 @@ priv fn pkg_check_external_in_all(local_len: u64, all: Vec<PkgFound>) fails { Wo
 
 /// Check fetched external package names, overlap against `local_members`, and external
 /// `unloaded`/batch pathspecs without comparing local members against each other (because
-/// `manifest_all_local` appends an unlisted root `package.blood` whose name may match a listed
+/// `manifest_all_local` appends an unlisted root `package.luce` whose name may match a listed
 /// workspace member).
 pub fn manifest_check_external_members(
     local_members: Vec<PkgFound>,
@@ -565,8 +565,8 @@ pub fn manifest_check_external_members(
 }
 
 /// Check fetched external packages via `manifest_check_external_members` and run
-/// `pkg_caps_gate_with` so `blood pkg` never writes a manifest or lockfile that `pkg_table`
-/// would reject on `blood check`.
+/// `pkg_caps_gate_with` so `luce pkg` never writes a manifest or lockfile that `pkg_table`
+/// would reject on `luce check`.
 pub fn manifest_check_caps_gate(
     local_members: Vec<PkgFound>,
     external: Vec<PkgFound>,
@@ -795,10 +795,10 @@ priv fn me_check_local_edge_shadowing(
     }
 }
 
-/// Validate the edited in-memory local workspace graph before writing `package.blood` or
+/// Validate the edited in-memory local workspace graph before writing `package.luce` or
 /// `package.lock`: duplicate roots/names, pathspecs, self-dependencies, local/external shadowing,
 /// dependency cycles, and local capability/FFI authority. `external` carries known external
-/// locked packages (mounted or synthesized with `.blood/pkgs/` dirs) so matching ordinary root
+/// locked packages (mounted or synthesized with `.luce/pkgs/` dirs) so matching ordinary root
 /// `Grant` FFI paths trigger approval just as `pkg_table` links them. Returns structured deficits
 /// for edges on the edited package that can be approved with `caps` / `allow_ffi` (exit 3), and
 /// fails closed with `WorkspaceFault` on structural violations or caps-ceiling mismatches (exit 1).

@@ -1913,7 +1913,7 @@ priv fn vo_cell_enum_fn(ty: u32, other: u32, src: compiler.BirOp, write: compile
 /// A recursive enum owns heap cells, so overwriting a `mut` parameter of one frees what a copy of
 /// it may still point into (killing the entry loan the copy holds). A direct write through a
 /// recursive `is_cell` variant's payload mutates a refcounted cell that clones share via
-/// `@__blood_cell_retain`, so it is rejected outright as `BorrowedWrite`. A non-recursive enum of
+/// `@__luce_cell_retain`, so it is rejected outright as `BorrowedWrite`. A non-recursive enum of
 /// views stays plain either way.
 test "verify_bir_own kills a parameter's entry loan at a recursive enum overwrite or a write into its cell variant" {
     let m = vo_cell_enum_module()
@@ -1922,7 +1922,7 @@ test "verify_bir_own kills a parameter's entry loan at a recursive enum overwrit
     // `s = n` over a whole `mut List`.
     assert vo_err(m, vo_cell_enum_fn(3, 3, compiler.BirOp.LoadPlace { dst: 1, place: vo_root(1) }, compiler.BirOp.StorePlace { place: vo_root(0), src: 1 })) is Option.Some(OwnRule.LenderKilled)
     // `s.Cons.x = 99` and `swap(s.Cons.x, t)`: `Cons` is a refcounted `is_cell` variant (shared
-    // across clones via `@__blood_cell_retain`), so direct writes through it are rejected as
+    // across clones via `@__luce_cell_retain`), so direct writes through it are rejected as
     // `BorrowedWrite` regardless of whether a loan is active.
     assert vo_err(m, vo_cell_enum_fn(3, 3, u64_99.clone(), compiler.BirOp.StorePlace { place: cons_x.clone(), src: 1 })) is Option.Some(OwnRule.BorrowedWrite)
     assert vo_err(m, vo_cell_enum_fn(3, 3, u64_99, compiler.BirOp.SwapPlaces { a: cons_x, b: vo_root(2) })) is Option.Some(OwnRule.BorrowedWrite)
@@ -6174,7 +6174,7 @@ priv fn vo_drain_slots(ty: u32) -> Vec<compiler.BirSlot> {
 }
 
 /// A consuming `for` over linear items ends with its vector released from the count taken and
-/// dropped. The checker refuses every way out that would leave an item (`blood.own`'s drain
+/// dropped. The checker refuses every way out that would leave an item (`luce.own`'s drain
 /// rule), so that one drop loses none; any other drop of a buffer of linear items loses them all.
 test "verify_bir_own: a buffer of linear items is lost by a drop, except the drop right after the release that gave it up" {
     let m = vo_linear_module()
@@ -6435,7 +6435,7 @@ test "verify_bir_own: whole move of multi-field sub-struct blocks plain field re
 }
 
 /// Regression (L1): recursive `is_cell` variants are stored behind atomically refcounted heap
-/// cells (`@__blood_cell_retain`). Projected `Take`, `Drop`, `Fill`, `Replace`, `StorePlace`,
+/// cells (`@__luce_cell_retain`). Projected `Take`, `Drop`, `Fill`, `Replace`, `StorePlace`,
 /// `SwapPlaces`, `LendPlace(Mut)`, and `Lend(Mut)` through `is_cell` must be rejected as
 /// `BorrowedWrite`, while `Read`, `Copy`, whole-slot `TakeSlot`/`DropSlot`, and projected `Take`
 /// through a non-cell `Leaf` variant of the same enum stay accepted.

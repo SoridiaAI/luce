@@ -158,7 +158,7 @@ priv fn map_scope_row(pkg: str, ns: str, label: str, path: str) -> K2Def {
     k2_index_row(Option<blood_core.DefId>.None, blood.store_v2.named(pkg, ns, label), path, false, blood.PackageTrust.User)
 }
 
-/// Regression: `blood map tsb_check` parsed the bare package name as a
+/// Regression: `luce map tsb_check` parsed the bare package name as a
 /// definition glob that matched no dotted name, so it printed nothing and exited 0.
 test "map routes a bare package name to a location and the read resolves it to the package" {
     // (a) A bare word is a location, with and without `--sig`, and under `--kind` it scopes defs.
@@ -517,7 +517,7 @@ test "normalize_raw_ident_path strips valid r# segments and preserves malformed 
     assert normalize_raw_ident_path("r#café") == "r#café"
     assert normalize_raw_ident_path("r#a#b") == "r#a#b"
 
-    // 128-byte identifier cap matches `blood.word_name_kind` and is shared with `sig_scan_raw_seg`.
+    // 128-byte identifier cap matches `luce.word_name_kind` and is shared with `sig_scan_raw_seg`.
     let id128 = ""
     for _ in 0..128 { id128.push("a") }
     let id129 = "${id128}a"
@@ -552,7 +552,7 @@ test "normalize_raw_ident_path strips valid r# segments and preserves malformed 
     let bare_rhash = k2_scope_paths(defs, ["r#"])
     assert bare_rhash.paths == ["r#"] && bare_rhash.missing == ["r#"]
 
-    // `qv2_prepare_wanted` leaves `.blood` file operands and verbatim matches untouched while
+    // `qv2_prepare_wanted` leaves `.luce` file operands and verbatim matches untouched while
     // normalizing raw-identifier symbol operands once before per-decl scanning.
     let file_decl = V2Decl { path: "r#foo.blood", ..qv2_held("other", "a") }
     let sym_decl = V2Decl { path: "src/other.blood", ..qv2_held("foo", "blood") }
@@ -575,7 +575,7 @@ test "normalize_raw_ident_path strips valid r# segments and preserves malformed 
     let w_zero_file = qv2_prepare_wanted(zero_decls.view_of(), ["r#foo.blood"], .All, zero_decl_files)
     assert w_zero_file.len() == 1 && w_zero_file[0].kind is .FileOnly
     assert !qv2_wanted_arg_matches(quoted_file_test, "r#foo.blood", w_zero_file[0])
-    // A normalized symbol (`foo.r#blood` -> `foo.blood`) is `SymbolOnly` and must never match a file `foo.blood`.
+    // A normalized symbol (`foo.r#luce` -> `foo.luce`) is `SymbolOnly` and must never match a file `foo.luce`.
     let w_norm_blood = qv2_prepare_wanted(all_decls.view_of(), ["foo.r#blood"])
     assert w_norm_blood.len() == 1 && w_norm_blood[0].key == "foo.blood" && w_norm_blood[0].kind is .SymbolOnly
     assert qv2_wanted_arg_matches(sym_decl, "foo.blood", w_norm_blood[0])
@@ -591,7 +591,7 @@ test "normalize_raw_ident_path strips valid r# segments and preserves malformed 
     assert w_raw.len() == 1 && w_raw[0].key == "app.test.match" && w_raw[0].kind is .SymbolOnly
     assert qv2_wanted_arg_matches(raw_decl, "app.test.match", w_raw[0])
 
-    // Stem refusal edge cases: bare `.blood`, drive-relative paths, and Windows reserved devices.
+    // Stem refusal edge cases: bare `.luce`, drive-relative paths, and Windows reserved devices.
     assert cli_build_default_out_stem(".blood", .BloodFile) is .None
     assert cli_build_default_out_stem(".blood") is .None
     assert cli_build_default_out_stem("C:foo.blood", .BloodFile) is .None
@@ -601,7 +601,7 @@ test "normalize_raw_ident_path strips valid r# segments and preserves malformed 
     assert cli_build_default_out_stem("COM1.blood", .BloodFile) is .None
 
     // `build`/`run` entry resolution normalizes CLI raw-identifier entries once after the dir probe
-    // so default output stems and cache keys stay canonical while `.blood` files, Windows drive
+    // so default output stems and cache keys stay canonical while `.luce` files, Windows drive
     // prefixes, manifest entries, and active workspace `r#` member directories stay verbatim.
     provide { std.sys.LuceOs } {
         let mem = blood.drive_core.mem_files()
@@ -609,7 +609,7 @@ test "normalize_raw_ident_path strips valid r# segments and preserves malformed 
         blood.drive_core.disk_replace(mut mem, "r#dir/package.blood", ct_bytes("Package { name: \"rdir\", entry: \"app.main\" }\n"))?
         blood.drive_core.disk_replace(mut mem, "sub/package.blood", ct_bytes("Package { name: \"sub\" }\n"))?
         // An unlisted nested package (not in `Workspace.members`) and an unrelated plain directory
-        // (no `package.blood`) must not keep `r#` on derived library stems.
+        // (no `package.luce`) must not keep `r#` on derived library stems.
         blood.drive_core.disk_replace(mut mem, "r#unlisted/package.blood", ct_bytes("Package { name: \"unlisted\" }\n"))?
         blood.drive_core.disk_replace(mut mem, "r#test/notes.txt", ct_bytes("scratch\n"))?
         blood.drive_core.disk_replace(mut mem, "r#foo.blood", ct_bytes("namespace other\npub fn main() {}\n"))?
@@ -621,7 +621,7 @@ test "normalize_raw_ident_path strips valid r# segments and preserves malformed 
         assert sub_res is .Ok(.Build { entry: "app.test.main", out: out2, state_type: .Some("app.r#test.State"), .. }) && (out2 == "test" || out2 == "test.exe")
         // Library entries stay verbatim for `qv2_library_exports` verbatim-first resolution while
         // `cli_build_default_out_stem` derives a canonical output filename without `r#` unless
-        // the directory is an actual `workspace.blood` member.
+        // the directory is an actual `workspace.luce` member.
         let lib_res = qv2_resolve_build_cmd(mut mem, ".", .Build { entry: "app.r#test", out: "", target: "", dev: true, kind: .CDylib }, ".")
         assert lib_res is .Ok(.Build { entry: "app.r#test", out: lib_out, .. }) && !lib_out.contains("r#") && lib_out.contains("test")
         let lib_unrel_dir = qv2_resolve_build_cmd(mut mem, ".", .Build { entry: "r#test", out: "", target: "", dev: true, kind: .CDylib }, ".")
@@ -631,14 +631,14 @@ test "normalize_raw_ident_path strips valid r# segments and preserves malformed 
         // Listed workspace member `r#dir` keeps its distinct `r#dir` output stem even from a subdirectory.
         let lib_dir_res = qv2_resolve_build_cmd(mut mem, ".", .Build { entry: "r#dir", out: "", target: "", dev: true, kind: .CDylib }, "sub")
         assert lib_dir_res is .Ok(.Build { entry: "r#dir", out: lib_dir_out, .. }) && lib_dir_out.contains("r#dir")
-        // `.blood` file entries (including trimmed whitespace) keep distinct verbatim stems when `-o` is omitted (`r#foo` vs `foo`).
+        // `.luce` file entries (including trimmed whitespace) keep distinct verbatim stems when `-o` is omitted (`r#foo` vs `foo`).
         let file_res = qv2_resolve_build_cmd(mut mem, ".", .Build { entry: " r#foo.blood ", out: "", target: "", dev: true, kind: .Executable }, ".")
         assert file_res is .Ok(.Build { entry: "r#foo.blood", out: rhash_file_out, .. }) && (rhash_file_out == "r#foo" || rhash_file_out == "r#foo.exe")
         let plain_file_res = qv2_resolve_build_cmd(mut mem, ".", .Build { entry: "foo.blood", out: "", target: "", dev: true, kind: .Executable }, ".")
         assert plain_file_res is .Ok(.Build { entry: "foo.blood", out: plain_file_out, .. }) && (plain_file_out == "foo" || plain_file_out == "foo.exe")
-        // Multi-dot `.blood` filenames (`package.blood.blood`) refuse implicit `-o` instead of overwriting `package.blood`.
+        // Multi-dot `.luce` filenames (`package.luce.luce`) refuse implicit `-o` instead of overwriting `package.luce`.
         assert qv2_resolve_build_cmd(mut mem, ".", .Build { entry: "package.blood.blood", out: "", target: "", dev: true, kind: .Executable }, ".") is .Err(_)
-        // A non-existent `.blood` symbol (`acme.blood`) still derives the last segment (`blood`), matching `acme.r#blood`.
+        // A non-existent `.luce` symbol (`acme.luce`) still derives the last segment (`luce`), matching `acme.r#luce`.
         let sym_blood_res = qv2_resolve_build_cmd(mut mem, ".", .Build { entry: "acme.blood", out: "", target: "", dev: true, kind: .Executable }, ".")
         assert sym_blood_res is .Ok(.Build { entry: "acme.blood", out: sym_blood_out, .. }) && (sym_blood_out == "blood" || sym_blood_out == "blood.exe")
         // Dotted Windows drive-relative entries are never normalized.

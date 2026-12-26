@@ -1,4 +1,4 @@
-/// Precompiled `std` static archive (`libblood_std-<digest>.a` + `index.pack`): layout keys,
+/// Precompiled `std` static archive (`libluce_std-<digest>.a` + `index.pack`): layout keys,
 /// deterministic IR partitioning and `ar`/`libtool` archival, pinned `O_NOFOLLOW | O_NONBLOCK`
 /// streaming BLAKE3 verification, and reverse-BFS dependency-safe plan filtering.
 namespace blood.emit;
@@ -42,7 +42,7 @@ pub struct StdArchiveUnit {
     unit_stamp: blood.Hash
 }
 
-/// One strong function-bucket member inside `libblood_std-<digest>.a`, with its sorted symbol list
+/// One strong function-bucket member inside `libluce_std-<digest>.a`, with its sorted symbol list
 /// and the indices of other archived function-bucket members it may transitively pull at link time
 /// (directly, via closure/const pointers, or through shared weak glue/const buckets).
 @derive(Eq, bind.Pack)
@@ -52,7 +52,7 @@ pub struct StdArchiveMember {
     deps: Vec<u32>
 }
 
-/// Self-authenticated `index.pack` payload (`blood.store_v2.envelope("b2.emit.std-archive.v1", ...)`).
+/// Self-authenticated `index.pack` payload (`luce.store_v2.envelope("b2.emit.std-archive.v1", ...)`).
 @derive(Eq, bind.Pack)
 pub struct StdArchiveIndex {
     format_version: u8
@@ -71,7 +71,7 @@ pub struct StdArchiveIndex {
 /// Consumption never reopens a pre-validated sub-path string or passes the sysroot path to a
 /// linker: `std_archive_try_apply_with_sources` walks `k2-std`, `<row_key>`, `std-archive`, `<target>`, and
 /// `<key>` via `open_dir_at_nofollow` in one pinned descriptor chain, checks that the archive
-/// index skips at least one unit, and resolves `libblood_std-<digest>.a` before filtering the
+/// index skips at least one unit, and resolves `libluce_std-<digest>.a` before filtering the
 /// emit plan. When the sealed source is aged, not group/other-writable, and `LUCE_VERIFY` is inactive, a cache hit returns
 /// `<cache_dir>/std-archive/<name>` leaving `stage_dir` empty, and a miss populates that private
 /// `0700` cache and returns the same path; otherwise a single BLAKE3-verified `0600` stream copy
@@ -153,7 +153,7 @@ pub fn std_archive_supported_target(target: compiler.LlvmTarget) -> bool {
         | compiler.LlvmTarget.Aarch64MacOs
 }
 
-/// Canonical digest-bound archive filename (`libblood_std-<64-hex>.a`).
+/// Canonical digest-bound archive filename (`libluce_std-<64-hex>.a`).
 pub fn std_archive_file_name(digest: blood.Hash) -> str {
     "$STD_ARCHIVE_FILE_PREFIX${digest.hex()}$STD_ARCHIVE_FILE_SUFFIX"
 }
@@ -297,7 +297,7 @@ priv fn std_archive_read_chunks(
 /// Read a pinned regular file `src_fd` in 64 KiB chunks while verifying via `fstat` before and
 /// after that it remains the same regular file within `1..=max_bytes` bytes (rejecting growth,
 /// truncation, or concurrent replacement). `Collect` appends into `out` (pre-reserved to the
-/// initial `fstat` size) and returns `blood.zero_hash()`; `Hash` and `HashAndCopy` return the
+/// initial `fstat` size) and returns `luce.zero_hash()`; `Hash` and `HashAndCopy` return the
 /// BLAKE3 digest (forwarding each chunk to `dst_fd` for `HashAndCopy`).
 priv fn std_archive_read_regular_fd(
     src_fd: std.os.Fd,
@@ -479,7 +479,7 @@ priv fn std_archive_read_index_at(dfd: std.os.DirFd) -> Option<StdArchiveIndex> 
 /// Verify a `std` static archive entry directly inside an already-pinned directory descriptor
 /// `dfd` using `O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC` opens and regular-file `fstat` checks before
 /// and after each read, capping `index.pack` at 4 MiB and streaming BLAKE3 over
-/// `libblood_std-<digest>.a`. This is hash-only verification for sealing and cache reuse checks;
+/// `libluce_std-<digest>.a`. This is hash-only verification for sealing and cache reuse checks;
 /// build consumption stages a private copy via `std_archive_stage_verified_at`.
 priv fn std_archive_verify_dir(dfd: std.os.DirFd, dir_label: str) -> Option<VerifiedStdArchive> needs { std.sys.LuceOs } {
     let index = std_archive_read_index_at(dfd)?

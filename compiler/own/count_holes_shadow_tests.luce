@@ -1,5 +1,5 @@
-/// Runs `blood.own.check_body` on every case the four
-/// `docs/features/count-holes/*.blood` files mark (70 real Blood cases: hole, guard, safe). A
+/// Runs `luce.own.check_body` on every case the four
+/// `docs/features/count-holes/*.luce` files mark (70 real Luce cases: hole, guard, safe). A
 /// `hole:` or `guard:` frees twice or reads freed memory without run-time counts and must be
 /// refused; a `safe:` must stay accepted. Each case is judged in isolation with the file's
 /// declarations (and any marked helper case it directly or transitively calls), after `CH_STD`.
@@ -13,7 +13,7 @@ priv const CH_STD: str = "namespace std;\nstruct Vec<T> { items: buf<T> }\nstruc
 /// The corpus, in report order: the four files under docs/features/count-holes/.
 priv const CH_FILES: [str; 4] = ["consts", "index", "store", "views"]
 
-/// Corpus cases intentionally refused at `compiler/own/mode.blood` (`ValMode.Conflict`: a local or
+/// Corpus cases intentionally refused at `compiler/own/mode.luce` (`ValMode.Conflict`: a local or
 /// branch join mixes `ValMode.Lent` with `ValMode.Own`, so no single storage mode exists).
 priv const CH_MODE_CONFLICT_CASES: [str; 3] = [
     "index.loop_keep",
@@ -22,7 +22,7 @@ priv const CH_MODE_CONFLICT_CASES: [str; 3] = [
 ]
 
 /// Verdict tag emitted exclusively for `ValMode.Conflict` (`MODE_CONFLICT_RULE`), never for rule-0
-/// `Unsupported { feature: .Ownership }` gaps (`types.blood:271`, `check/call.blood:236`, etc.).
+/// `Unsupported { feature: .Ownership }` gaps (`types.luce:271`, `check/call.luce:236`, etc.).
 priv const CH_MODE_CONFLICT_VERDICT: str = "unsupported:ownership:mode_conflict"
 
 /// Verdicts that reflect a genuine ownership, borrow, move, or calling-convention refusal rather
@@ -202,7 +202,7 @@ priv fn ch_deps(d: blood.Def, deps: blood.Sigs) -> blood.Sigs {
 }
 
 /// Maps `d.slots`, then `closing` through `env0_slot` (matching `checked_instance_slots`,
-/// `ProbeSlots.Closed`, and `scope_escape_tests.blood`), then remaining rows in `deps.defs`.
+/// `ProbeSlots.Closed`, and `scope_escape_tests.luce`), then remaining rows in `deps.defs`.
 priv fn ch_deps_closing(d: blood.Def, closing: Vec<u16>, env0_slot: Vec<u32>, deps: blood.Sigs) -> blood.Sigs {
     let env = deps.clone()
     env.slot = []
@@ -248,7 +248,7 @@ priv fn ch_unsupported_verdict(feature: blood.Feature, rule: u32) -> str {
     else { "unsupported:${blood.feature_name(feature)}:${rule}" }
 }
 
-/// Runs `blood.own.check_body` across all definitions in `text`, returning the verdict on `want`.
+/// Runs `luce.own.check_body` across all definitions in `text`, returning the verdict on `want`.
 /// Pass 1 computes signatures for ALL definitions in dependency post-order before Pass 2 checks any
 /// body, and Pass 2 checks bodies in dependency post-order so forward calls (`move_elem_field ->
 /// take_str`) have both callee signatures and callee ownership summaries.
@@ -539,7 +539,7 @@ test "own count-holes discriminator keeps rule-0 ownership gaps unjudged even on
     assert local_conflict == CH_MODE_CONFLICT_VERDICT
     assert ch_classify("index.loop_keep", "hole", local_conflict) == .PinnedModeConflict
 
-    // Unrelated rule-0 `Unsupported { feature: .Ownership }` from `types.blood:271` (`tm_row`
+    // Unrelated rule-0 `Unsupported { feature: .Ownership }` from `types.luce:271` (`tm_row`
     // missing sig row, directly and through `check_body` -> `mode_admit_fails`) stays `Unjudged`.
     let empty_sigs = blood.Sigs { slot: [], defs: [], sigs: [], edges: [] }
     let missing_row_v = try {
@@ -568,7 +568,7 @@ test "own count-holes discriminator keeps rule-0 ownership gaps unjudged even on
     assert body_missing_sig_v == "unsupported:ownership"
     assert ch_classify("index.loop_keep", "hole", body_missing_sig_v) == .Unjudged
 
-    // Unrelated rule-0 `Unsupported { feature: .Ownership }` from `check/call.blood:236`
+    // Unrelated rule-0 `Unsupported { feature: .Ownership }` from `check/call.luce:236`
     // (polymorphic-recursion depth exhaustion in `check_draft`) stays `Unjudged`.
     let checker_depth_v = ch_snippet_outcome(
         std.text.concat(CH_STD, "namespace count_holes_index;\nstruct Poly<A> { next: buf<Poly<buf<A>>> }\nfn drop_poly<T>(x: T) {}\nfn loop_keep(p: Poly<u64>) { drop_poly<Poly<u64>>(p) }\n"),

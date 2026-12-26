@@ -1,4 +1,4 @@
-/// Regression tests for `blood show --docs` rendering of struct fields and enum variants.
+/// Regression tests for `luce show --docs` rendering of struct fields and enum variants.
 namespace blood.drive;
 
 test "k2 show --docs lists undocumented and mixed struct fields and enum variants with types" {
@@ -336,7 +336,7 @@ test "k2 show, map --sig, check, and lint resolve raw-identifier paths identical
         std.sys.Fs.make_dir_all("$root/src")?
         let disk = blood.drive_core.system_disk()
 
-        // Mini sealed `std-store` mirroring `std/test/temp_dir.blood` (`pub linear struct std.r#test.TempDir`).
+        // Mini sealed `std-store` mirroring `std/test/temp_dir.luce` (`pub linear struct std.r#test.TempDir`).
         k2r_put("$dir/std-src/workspace.blood", "Workspace { members: [\"std\"] }\n")?
         k2r_put("$dir/std-src/std/package.blood", "Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/test/temp_dir.blood\"] }] }\n")?
         k2r_put("$dir/std-src/std/test/temp_dir.blood", """
@@ -588,7 +588,7 @@ pub fn foo() -> u64 { 777 }
 namespace sym_blood_ns
 pub fn blood() -> u64 { 888 }
 """)?
-        // Root files `r#foo.blood` and `foo.blood` (with `priv fn bar` only in `foo.blood`) to
+        // Root files `r#foo.luce` and `foo.luce` (with `priv fn bar` only in `foo.luce`) to
         // verify `<file>:<name>` never normalizes the filename half onto another file.
         k2r_put("$root/r#foo.blood", """
 namespace other
@@ -613,7 +613,7 @@ priv fn bar() -> u64 { 999 }
         let show_dup_miss = qv2_run(k2r_inv("$dir/db", .Show { names: ["r#dup"] }), root, mut lib, id, mut prof)?
         assert show_dup_miss.code == 2 && show_dup_miss.text.contains("a.r#dup") && show_dup_miss.text.contains("b.r#dup") && !show_dup_miss.text.contains("is a namespace")
 
-        // Scoped private selector `r#foo.blood:bar` must NOT normalize the file part to `foo.blood:bar`.
+        // Scoped private selector `r#foo.luce:bar` must NOT normalize the file part to `foo.luce:bar`.
         let show_file_priv = qv2_run(k2r_inv("$dir/db", .Show { names: ["r#foo.blood:bar"] }), root, mut lib, id, mut prof)?
         assert show_file_priv.code == 2 && !show_file_priv.text.contains("{ 999 }")
 
@@ -623,7 +623,7 @@ priv fn bar() -> u64 { 999 }
         let map_rhash = qv2_run(k2r_inv("$dir/db", .Query { cmd: .Defs { patterns: ["app.r#foo"], paths: [], kind: "", format: .NamesOnly } }), root, mut lib, id, mut prof)?
         assert map_rhash.code == 0 && map_rhash.text == "app.r#foo\n"
         // `show` resolves a public definition tail (`b.S.foo`) ahead of a dotted service op (`a.S.foo`)
-        // identically for `S.r#foo` and `S.foo`, and resolves symbol paths ending in `.blood`.
+        // identically for `S.r#foo` and `S.foo`, and resolves symbol paths ending in `.luce`.
         let show_op_vs_fn_plain = qv2_run(k2r_inv("$dir/db", .Show { names: ["S.foo"] }), root, mut lib, id, mut prof)?
         let show_op_vs_fn_raw = qv2_run(k2r_inv("$dir/db", .Show { names: ["S.r#foo"] }), root, mut lib, id, mut prof)?
         assert show_op_vs_fn_plain.code == 0 && show_op_vs_fn_plain.text.contains("{ 777 }") && show_op_vs_fn_raw.code == 0 && show_op_vs_fn_raw.text == show_op_vs_fn_plain.text
@@ -631,7 +631,7 @@ priv fn bar() -> u64 { 999 }
         assert show_dot_blood.code == 0 && show_dot_blood.text.contains("{ 888 }")
 
         // Scoped `--file` and `--kind fn` exclude `test` declarations (while keeping `fn` helpers
-        // inside `*_tests.blood`) so `app.r#bar` resolves `app.bar` and `sub.r#foo` resolves `sub.foo`.
+        // inside `*_tests.luce`) so `app.r#bar` resolves `app.bar` and `sub.r#foo` resolves `sub.foo`.
         let map_file_fn = qv2_run(k2r_inv("$dir/db", .Query { cmd: .Defs { patterns: ["app.r#bar"], paths: [], files: ["src/raw.blood"], kind: "", format: .NamesOnly } }), root, mut lib, id, mut prof)?
         assert map_file_fn.code == 0 && map_file_fn.text == "app.bar\n"
         let map_kind_fn = qv2_run(k2r_inv("$dir/db", .Query { cmd: .Defs { patterns: ["app.r#bar"], paths: [], kind: "fn", format: .NamesOnly } }), root, mut lib, id, mut prof)?
@@ -643,7 +643,7 @@ priv fn bar() -> u64 { 999 }
         let map_oos_raw = qv2_run(k2r_inv("$dir/db", .Query { cmd: .Defs { patterns: ["app.r#test.prove_target"], paths: [], files: ["src/quoted_tests.blood"], kind: "", format: .NamesOnly } }), root, mut lib, id, mut prof)?
         assert map_oos_plain.code == 0 && map_oos_raw.code == map_oos_plain.code && map_oos_raw.text == map_oos_plain.text
 
-        // `lint app.r#foo` selects only the clean quoted test (never `plain_foo_tests.blood`, which
+        // `lint app.r#foo` selects only the clean quoted test (never `plain_foo_tests.luce`, which
         // carries an `unused_local` finding), and `lint r#app` selects verbatim `test "r#app"`
         // rather than widening to package `app`.
         let lint_rhash = exec_lint_v2(k2r_inv("$dir/db", .Lint { targets: ["app.r#foo"], fix: .None }), root, mut lib, id, mut prof)?
@@ -705,8 +705,8 @@ priv fn bar() -> u64 { 999 }
         let exp_pkg = qv2_scope_exports(mut owner, prepared.prep.decls, program, "r#app", 255)?
         assert exp_pkg.package && exp_pkg.found && exp_pkg.canonical_name == "app" && exp_pkg.exports.len() == 1
 
-        // `check r#foo.blood` must stay on the file operand and never normalize onto the
-        // unrelated `foo.blood` symbol (which carries a type error).
+        // `check r#foo.luce` must stay on the file operand and never normalize onto the
+        // unrelated `foo.luce` symbol (which carries a type error).
         let bad_root = "$dir/bad_sym_app"
         std.sys.Fs.make_dir_all("$bad_root/src")?
         k2r_put("$bad_root/package.blood", "Package { name: \"bad_sym_app\" }\n")?
@@ -743,8 +743,8 @@ priv fn bar() -> u64 { 999 }
         let sc_missing = k2_scope_read(scope_read_open, ["r#nope"], [], [], .PublicNonTest, .Tty)
         assert sc_missing is .Refused { miss } && miss.code == 1 && miss.text.contains("no directory, package or namespace named 'r#nope'")
 
-        // `qv2_existing_blood_files_fs` accepts regular files (including symlinks to files) and
-        // rejects directories named `*.blood` and dangling symlinks.
+        // `qv2_existing_luce_files_fs` accepts regular files (including symlinks to files) and
+        // rejects directories named `*.luce` and dangling symlinks.
         std.sys.Fs.make_dir_all("$dir/probe_fs/dir.blood")?
         k2r_put("$dir/probe_fs/real.blood", "// empty\n")?
         if !(std.os.target() is .Windows) {
@@ -759,7 +759,7 @@ priv fn bar() -> u64 { 999 }
         }
 
         // `cli_is_workspace_member_dir` on a real system disk keeps `.Plain` only for an actual
-        // non-symlink member dir with a regular (non-symlink) `package.blood`.
+        // non-symlink member dir with a regular (non-symlink) `package.luce`.
         let ws_sys = "$dir/ws_sys"
         std.sys.Fs.make_dir_all("$ws_sys/r#real")?
         std.sys.Fs.make_dir_all("$ws_sys/target_pkg")?
@@ -779,7 +779,7 @@ priv fn bar() -> u64 { 999 }
             assert sym_mf_res is .Ok(.Build { entry: "r#symmf", out: sym_mf_out, .. }) && !sym_mf_out.contains("r#") && sym_mf_out.contains("symmf")
         }
 
-        // `k2_retired` does not normalize `.blood` operands onto unrelated symbols, while raw
+        // `k2_retired` does not normalize `.luce` operands onto unrelated symbols, while raw
         // identifier symbol operands still match their canonical root name.
         let ret_q = blood.query.QueryRequest { cache_dir: "$dir/no_cache", ..scope_read_open.request.clone() }
         let ret_roots: Vec<K2TestRoot> = [

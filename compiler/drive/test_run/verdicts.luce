@@ -1,7 +1,7 @@
 /// Remembered K2 test passes (`$db/k2-verdicts`). A pass is replayed only for a cacheable,
 /// non-process, fiber-free cone on an Auto default case span with no trace or captured output,
 /// under the exact key it was observed at: the compiler image and stage ids, the request policy,
-/// every semantic `BLOOD_*` setting that can shape a run, and the test's transitive cone digest
+/// every semantic `LUCE_*` setting that can shape a run, and the test's transitive cone digest
 /// (every reached unit's digest, the runtime roots and the case ABI), plus the target, host
 /// crypto-hardware probe mask, C compiler and package native link inputs for native-compiled or
 /// target-/link-dependent tests. Each key
@@ -254,10 +254,10 @@ priv enum VerdictEnvScope {
     Native,
 }
 
-/// Classification of a `BLOOD_*` environment variable for test verdict caching.
-/// Every `BLOOD_*` knob referenced in non-test `compiler/` or `std/` code must map to one of
-/// these variants (pinned by `verdict_env_drift_tests.blood`). Unrelated external `BLOOD_*`
-/// shell variables return `None` from [[verdict_blood_env]] and do not invalidate verdicts.
+/// Classification of a `LUCE_*` environment variable for test verdict caching.
+/// Every `LUCE_*` knob referenced in non-test `compiler/` or `std/` code must map to one of
+/// these variants (pinned by `verdict_env_drift_tests.luce`). Unrelated external `LUCE_*`
+/// shell variables return `None` from [[verdict_luce_env]] and do not invalidate verdicts.
 @derive(Copy, Eq)
 priv enum VerdictBloodEnv {
     /// Hashed into both pure-VM and native verdict contexts.
@@ -268,7 +268,7 @@ priv enum VerdictBloodEnv {
     Ignored,
 }
 
-/// Semantic `BLOOD_*` knobs hashed into both pure-VM and native verdict contexts, in addition to
+/// Semantic `LUCE_*` knobs hashed into both pure-VM and native verdict contexts, in addition to
 /// the `LUCE_RT_*` prefix (forwarded to cacheable test children by `test_child_env_for`).
 /// Keep sorted in ASCII order.
 priv const VERDICT_ALL_BLOOD_ENV: [str; 13] = [
@@ -294,16 +294,16 @@ priv const VERDICT_ALL_BLOOD_ENV: [str; 13] = [
     "LUCE_VERIFY",
 ]
 
-/// Additional semantic `BLOOD_*` knobs hashed only into the native verdict context, beyond
+/// Additional semantic `LUCE_*` knobs hashed only into the native verdict context, beyond
 /// `BUILD_PRODUCT_ENV_KNOBS` and the Apple SDK overrides on `compiler.TARGET_PROFILES`.
-/// Five entries in `DAEMON_ALLOWED_BLOOD_ENV` currently have no reader outside that allowlist; until
+/// Five entries in `DAEMON_ALLOWED_LUCE_ENV` currently have no reader outside that allowlist; until
 /// it is pruned, each is classified by the role its name implies so a future reader of a
 /// toolchain/target name cannot silently bypass the native key (`LUCE_AR`, `LUCE_SYSROOT`, and
 /// `LUCE_TARGET` here; `LUCE_COLOR` and `LUCE_WORKERS` in
-/// [[VERDICT_IGNORED_BLOOD_ENV]]).
+/// [[VERDICT_IGNORED_LUCE_ENV]]).
 /// Keep sorted in ASCII order.
 priv const VERDICT_NATIVE_BLOOD_ENV: [str; 12] = [
-    "LUCE_AR", // Unread outside `DAEMON_ALLOWED_BLOOD_ENV` (toolchain name).
+    "LUCE_AR", // Unread outside `DAEMON_ALLOWED_LUCE_ENV` (toolchain name).
     // `LUCE_BACKTRACE=0` is forwarded to POSIX cacheable children and disables crash-handler setup.
     "LUCE_BACKTRACE",
     // Native differential-harness capture disables batching, can fail on bad paths, and expects execution.
@@ -314,12 +314,12 @@ priv const VERDICT_NATIVE_BLOOD_ENV: [str; 12] = [
     "LUCE_LLVM_BIN",
     "LUCE_LLVM_DLL",
     "LUCE_SEED_BATCH",
-    "LUCE_SYSROOT", // Unread outside `DAEMON_ALLOWED_BLOOD_ENV` (toolchain name).
-    "LUCE_TARGET", // Unread outside `DAEMON_ALLOWED_BLOOD_ENV` (target name).
+    "LUCE_SYSROOT", // Unread outside `DAEMON_ALLOWED_LUCE_ENV` (toolchain name).
+    "LUCE_TARGET", // Unread outside `DAEMON_ALLOWED_LUCE_ENV` (target name).
     "LUCE_TEST_CC",
 ]
 
-/// Known `BLOOD_*` knobs that only shape diagnostics, formatting, scheduling, cache locations,
+/// Known `LUCE_*` knobs that only shape diagnostics, formatting, scheduling, cache locations,
 /// store durability, or inputs already bound separately in the verdict or replay key:
 /// - `LUCE_STD_STORE` resolves to `QueryStd`, whose dir and digests are packed by `k2_run_library`.
 /// - `LUCE_TOOLCHAIN`, `LUCE_TOOLCHAIN_ACTIVE`, and `LUCE_TOOLCHAIN_AUTO` only select or
@@ -331,8 +331,8 @@ priv const VERDICT_NATIVE_BLOOD_ENV: [str; 12] = [
 /// - `LUCE_THREADS` and `LUCE_PROFILE_*` are scrubbed from cacheable child envs and only size
 ///   compiler/runtime pools or emit allocator telemetry.
 /// - `LUCE_COLOR` and `LUCE_WORKERS` have no reader outside
-///   `DAEMON_ALLOWED_BLOOD_ENV` (`env_jobs_raw` reads `LUCE_JOBS`); classified by their
-///   cosmetic/worker-count role under the same rule as [[VERDICT_NATIVE_BLOOD_ENV]].
+///   `DAEMON_ALLOWED_LUCE_ENV` (`env_jobs_raw` reads `LUCE_JOBS`); classified by their
+///   cosmetic/worker-count role under the same rule as [[VERDICT_NATIVE_LUCE_ENV]].
 /// - `LUCE_WS_TEST_{DB,BRANCH,COMPILER}`, `LUCE_TEST_LOCKED_STORES`, and `LUCE_TEST_LOCKED_IDS`
 ///   are injected only for non-recallable host child tests and stripped from cacheable test envs.
 /// Keep sorted in ASCII order.
@@ -342,7 +342,7 @@ priv const VERDICT_IGNORED_BLOOD_ENV: [str; 52] = [
     "LUCE_CACHE_DIR", // Cache location only; never affects verdicts.
     "LUCE_CACHE_MAX_GB",
     blood.drive_core.CALLS_ENV,
-    "LUCE_COLOR", // Unread outside `DAEMON_ALLOWED_BLOOD_ENV` (cosmetic name).
+    "LUCE_COLOR", // Unread outside `DAEMON_ALLOWED_LUCE_ENV` (cosmetic name).
     "LUCE_COMPTIME_IDLE_MS",
     "LUCE_DAEMON",
     "LUCE_DAEMON_IDLE_MS",
@@ -383,7 +383,7 @@ priv const VERDICT_IGNORED_BLOOD_ENV: [str; 52] = [
     blood.drive_core.TOOLCHAIN_ENV,
     blood.drive_core.TOOLCHAIN_ACTIVE_ENV,
     blood.drive_core.TOOLCHAIN_AUTO_ENV,
-    "LUCE_WORKERS", // Unread outside `DAEMON_ALLOWED_BLOOD_ENV` (worker-count name).
+    "LUCE_WORKERS", // Unread outside `DAEMON_ALLOWED_LUCE_ENV` (worker-count name).
     "LUCE_WORKER_IDLE_MS",
     "LUCE_WORKER_INO",
     "LUCE_WS_TEST_BRANCH",
@@ -421,8 +421,8 @@ priv fn verdict_is_apple_sdk_env(name: str) -> bool {
     false
 }
 
-/// Classify a `BLOOD_*` variable name against the verdict-cache allowlist and ignored table.
-/// Returns `None` for non-`BLOOD_*` names and for unrelated external `BLOOD_*` shell variables.
+/// Classify a `LUCE_*` variable name against the verdict-cache allowlist and ignored table.
+/// Returns `None` for non-`LUCE_*` names and for unrelated external `LUCE_*` shell variables.
 priv fn verdict_blood_env(name: str) -> Option<VerdictBloodEnv> {
     if !name.starts_with("BLOOD_") { return .None }
     if name.starts_with("LUCE_RT_") || k2_name_in(VERDICT_ALL_BLOOD_ENV, name) {
@@ -439,7 +439,7 @@ priv fn verdict_blood_env(name: str) -> Option<VerdictBloodEnv> {
 }
 
 /// Whether `normalized_name` (already ASCII-uppercased when `case_mode` is `.AsciiFold`) belongs
-/// in the verdict key for `scope`. Non-`BLOOD_*` tables are matched with `case_mode` because
+/// in the verdict key for `scope`. Non-`LUCE_*` tables are matched with `case_mode` because
 /// `NATIVE_LINK_RAW_ENV` holds mixed-case Windows names such as `VCToolsInstallDir`.
 priv fn verdict_env_key_wanted(normalized_name: str, scope: VerdictEnvScope, case_mode: std.sys.EnvCase) -> bool {
     if normalized_name.starts_with("BLOOD_") {
@@ -459,8 +459,8 @@ priv fn verdict_env_key_wanted(normalized_name: str, scope: VerdictEnvScope, cas
 
 /// Split, normalize, and classify one raw `KEY=VALUE` environment entry for `scope` under
 /// `case_mode`. Under `EnvCase.AsciiFold` (Windows), keys are ASCII-uppercased before
-/// classification and packing so mixed-case spellings (such as `BLOOD_test_timeout_ms`,
-/// `BLOOD_rt_LOCKDEP`, or `vctoolsinstalldir`) match `GetEnvironmentVariableW` and
+/// classification and packing so mixed-case spellings (such as `LUCE_test_timeout_ms`,
+/// `LUCE_rt_LOCKDEP`, or `vctoolsinstalldir`) match `GetEnvironmentVariableW` and
 /// `test_child_env_for` and hash to one canonical key.
 priv fn verdict_env_row(entry: str, scope: VerdictEnvScope, case_mode: std.sys.EnvCase) -> Option<(str, str)> {
     let .Ok(at) = (try std.text.find_from(entry, "=", 0)) else { return .None }
@@ -476,13 +476,13 @@ priv fn verdict_env_row(entry: str, scope: VerdictEnvScope, case_mode: std.sys.E
     .Some((move key, val))
 }
 
-/// Every environment entry that can shape a cached run for `scope`: semantic `BLOOD_*` knobs from
-/// [[verdict_blood_env]] (dropping empty values because `env_text` and `host_set_knob` treat them
-/// as unset), and for `.Native` also native-only `BLOOD_*` knobs (including
+/// Every environment entry that can shape a cached run for `scope`: semantic `LUCE_*` knobs from
+/// [[verdict_luce_env]] (dropping empty values because `env_text` and `host_set_knob` treat them
+/// as unset), and for `.Native` also native-only `LUCE_*` knobs (including
 /// `BUILD_PRODUCT_ENV_KNOBS` and Apple SDK overrides), the native C/ObjC include and link
-/// variables (`NATIVE_INCLUDE_ENV`, `NATIVE_LINK_RAW_ENV`), non-`BLOOD_*` host build knobs, and
+/// variables (`NATIVE_INCLUDE_ENV`, `NATIVE_LINK_RAW_ENV`), non-`LUCE_*` host build knobs, and
 /// `CC`/`CFLAGS`/`LDFLAGS`, in name order. Keys follow `std.sys.EnvCase.host()` (ASCII-uppercased
-/// on Windows before classification and packing, exact on POSIX). Empty values on non-`BLOOD_*`
+/// on Windows before classification and packing, exact on POSIX). Empty values on non-`LUCE_*`
 /// native variables (such as `TZ=""` and `SOURCE_DATE_EPOCH=""`) stay as `(name, "")` so set-empty
 /// hashes distinctly from unset (matching `build_product_base`, `build_fast_env`, and native link
 /// proofs) without changing keys when no such variable is empty.
@@ -995,7 +995,7 @@ fn k2_verdict_write(shard: str, path: str, row: K2VerdictRow) needs { std.sys.Fs
     let _ = CheckoutFile { path: path.clone(), limit: K2_VERDICT_FILE_LIMIT }.save(framed)
 }
 
-/// What a native link reads beyond Blood sources, spelled as data so a whole-run record can
+/// What a native link reads beyond Luce sources, spelled as data so a whole-run record can
 /// re-fingerprint it. `print` is the fingerprint the run observed.
 @derive(bind.Pack)
 struct K2NativeRow {

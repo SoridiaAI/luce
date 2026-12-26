@@ -3,7 +3,7 @@ namespace blood.drive;
 /// `checkout.pack` / `staged-checkout.pack` v8 binary frame layout (88-byte fixed header):
 /// `[magic: u32 LE "B2CP"][version: u32 LE = 8][runtime_len: u64 LE][decls_len: u64 LE]`
 /// `[runtime_digest: 32B LE][decls_digest: 32B LE][runtime_bytes][decls_bytes][chunk_digests]`,
-/// where `runtime_bytes` is packed `Vec<blood.query.RuntimeRoot>`, `decls_bytes` is packed
+/// where `runtime_bytes` is packed `Vec<luce.query.RuntimeRoot>`, `decls_bytes` is packed
 /// `Vec<V2Decl>` (so `runtime_bytes || decls_bytes` equals the `bind.Pack` bytes of
 /// `CheckoutCatalog`), and `chunk_digests` holds `chunk_count * 32` bytes of 8 KiB
 /// (`CATALOG_DECLS_CHUNK_LEN`) indexed BLAKE3 digests under `CATALOG_DECLS_CHUNK_DOMAIN`
@@ -257,7 +257,7 @@ fn accepted_catalog_key(dir: str, pin: blood.query.CacheStamp) -> Option<blood_c
 /// Eager loaders (`catalog_index_load`, `Staged -> Accepted` promotion) verify the trailer and
 /// every chunk digest up front; POSIX `ReadMap` opens (`catalog_index_open*`) verify the trailer,
 /// `row_offsets`, and header varints at open and authenticate each remaining 8 KiB slab chunk on
-/// first read via `blood.ingest.ChunkAuth` (latching `corrupt` on any mismatch). Like v3, mapped
+/// first read via `luce.ingest.ChunkAuth` (latching `corrupt` on any mismatch). Like v3, mapped
 /// reads rely on `CheckoutFile.save` publishing via atomic rename so the mapped inode stays
 /// immutable between verification and subsequent probe reads.
 const CATALOG_INDEX_DOMAIN: str = "b2.drive.catalog-index.v2"
@@ -692,8 +692,8 @@ priv fn catalog_index_load_with_offsets(dir: str, slot: CatalogSlot, catalog: bl
 /// trailer, `row_offsets`, and header varints at open and each remaining 8 KiB slab chunk lazily on
 /// first read; falls back to eager `catalog_index_load` on Windows (so a live mapping never blocks
 /// concurrent renames) or a single-buffer `read_at` when `mmap_ro_fd` returns `ENOSYS`/`ENOTSUP`.
-/// Callers must check `blood.ingest.frozen_checkout_index_is_corrupt` on misses and call
-/// `blood.ingest.frozen_checkout_index_close` (e.g. via `defer`) on exit.
+/// Callers must check `luce.ingest.frozen_checkout_index_is_corrupt` on misses and call
+/// `luce.ingest.frozen_checkout_index_close` (e.g. via `defer`) on exit.
 priv fn catalog_index_open(dir: str, slot: CatalogSlot, catalog: blood_core.ContentDigest, expected_count: u64) -> Option<blood.ingest.FrozenCheckoutIndex> needs { std.sys.Fs } {
     if std.os.target() is .Windows {
         return catalog_index_load(dir, slot, catalog, expected_count)
@@ -705,8 +705,8 @@ priv fn catalog_index_open(dir: str, slot: CatalogSlot, catalog: blood_core.Cont
 /// Open a `CatalogIndex` (with eagerly validated `row_offsets` and lazy per-chunk slab
 /// verification) using a read-only `std.ReadMap` on POSIX, or eager
 /// `catalog_index_load_with_offsets` on Windows.
-/// Callers must check `blood.ingest.frozen_checkout_index_is_corrupt(idx.frozen)` on misses and
-/// call `blood.ingest.frozen_checkout_index_close` on `idx.frozen` on exit.
+/// Callers must check `luce.ingest.frozen_checkout_index_is_corrupt(idx.frozen)` on misses and
+/// call `luce.ingest.frozen_checkout_index_close` on `idx.frozen` on exit.
 priv fn catalog_index_open_with_offsets(dir: str, slot: CatalogSlot, catalog: blood_core.ContentDigest, expected_count: u64, decls_start: u64, catalog_len: u64) -> Option<CatalogIndex> needs { std.sys.Fs } {
     if decls_start > catalog_len || catalog_len > std.u32.MAX.to_u64() { return .None }
     if std.os.target() is .Windows {

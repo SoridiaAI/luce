@@ -1,4 +1,4 @@
-/// Unit and end-to-end tests for `blood new [PATH] [--name PKG] [--lib | --workspace]`: CLI parsing, `StorePolicy.NoStore`,
+/// Unit and end-to-end tests for `luce new [PATH] [--name PKG] [--lib | --workspace]`: CLI parsing, `StorePolicy.NoStore`,
 /// NTFS reserved-name & invalid-char rejection, non-overwrite guarantees, hyphen-to-underscore
 /// package derivation, Unicode/space paths, OS-aware next steps, and `load` + `check` + `test` on a
 /// freshly scaffolded project.
@@ -141,7 +141,7 @@ test "blood new: clean scaffold in TempDir writes UTF-8 LF files, valid manifest
         let mf = blood.drive_core.pkg_decode(pkg_txt)?
         assert mf.name == "hello" && mf.version == "0.1.0" && mf.entry == "hello.main"
         // Model B: the scaffold writes no `caps`/`test_caps` ceremony and derives authority from
-        // the `needs {}` graph `main.blood` declares.
+        // the `needs {}` graph `main.luce` declares.
         assert mf.caps is Option.None && mf.test_caps is Option.None
         assert !pkg_txt.contains("caps")
         assert pkg_txt == "Package {\n    name: \"hello\"\n    version: \"0.1.0\"\n    entry: \"hello.main\"\n}\n"
@@ -240,7 +240,7 @@ test "blood new: refuses to overwrite existing files or non-directory targets an
         let flavor = std.path.host_flavor()
         let root = std.r#test.TempDir.path(tmp)
 
-        // Existing package.blood must not be overwritten and no main.blood may be created.
+        // Existing package.luce must not be overwritten and no main.luce may be created.
         let d1 = std.path.join_in(flavor, root, "has_pkg")
         std.sys.Fs.make_dir_all(d1.clone())?
         let p1 = std.path.join_in(flavor, d1, "package.blood")
@@ -250,7 +250,7 @@ test "blood new: refuses to overwrite existing files or non-directory targets an
         assert std.sys.Fs.read_text(p1)? == "KEEP_PKG\n"
         assert !(std.sys.Fs.exists(std.path.join_in(flavor, d1, "main.blood"))?)
 
-        // Existing main.blood must not be overwritten and no package.blood may be created.
+        // Existing main.luce must not be overwritten and no package.luce may be created.
         let d2 = std.path.join_in(flavor, root, "has_main")
         std.sys.Fs.make_dir_all(d2.clone())?
         let m2 = std.path.join_in(flavor, d2, "main.blood")
@@ -260,7 +260,7 @@ test "blood new: refuses to overwrite existing files or non-directory targets an
         assert std.sys.Fs.read_text(m2)? == "KEEP_MAIN\n"
         assert !(std.sys.Fs.exists(std.path.join_in(flavor, d2, "package.blood"))?)
 
-        // Existing AGENTS.md must not be overwritten and no package.blood may be created.
+        // Existing AGENTS.md must not be overwritten and no package.luce may be created.
         let d_ag = std.path.join_in(flavor, root, "has_agents")
         std.sys.Fs.make_dir_all(d_ag.clone())?
         let ag = std.path.join_in(flavor, d_ag, "AGENTS.md")
@@ -270,7 +270,7 @@ test "blood new: refuses to overwrite existing files or non-directory targets an
         assert std.sys.Fs.read_text(ag)? == "KEEP_AGENTS\n"
         assert !(std.sys.Fs.exists(std.path.join_in(flavor, d_ag, "package.blood"))?)
 
-        // Running blood new twice on the same path fails on the second call.
+        // Running luce new twice on the same path fails on the second call.
         let d3 = std.path.join_in(flavor, root, "twice")
         assert new_cli_run(["new", d3.clone()], "unused").code == 0u8
         let r3 = new_cli_run(["new", d3], "unused")
@@ -470,7 +470,7 @@ test "blood new: a Model B scaffold without caps passes blood load, check, lint,
         let flavor = std.path.host_flavor()
         let root = std.r#test.TempDir.path(tmp)
 
-        // Scaffold a fresh project with blood new.
+        // Scaffold a fresh project with luce new.
         let proj = std.path.join_in(flavor, root, "hello-e2e")
         let disk = blood.drive_core.system_disk()
         let made = new_cli_run(["new", proj.clone()], "unused")
@@ -548,7 +548,7 @@ test "blood new: --workspace scaffolds valid workspace.blood, skips package/main
         let root = std.r#test.TempDir.path(tmp)
         let db = std.path.join_in(flavor, root, ".blood-unused")
 
-        // A workspace directory need not be a valid Blood package identifier (e.g. starts with digits).
+        // A workspace directory need not be a valid Luce package identifier (e.g. starts with digits).
         let ws_dir = std.path.join_in(flavor, root, "123-my-ws")
         let out = new_cli_run(["new", ws_dir.clone(), "--workspace"], db)
         assert out.code == 0u8
@@ -650,7 +650,7 @@ test "blood new: --lib scaffolds entry-free manifest and pure lib.blood, checks 
         assert named_mf.name == "bar" && named_mf.entry == ""
         assert blood.parse(std.sys.Fs.read_text(std.path.join_in(flavor, named_dir, "lib.blood"))?)?.ns == "bar"
 
-        // JSON mode preserves exact schema {ok, name, dir, files} with lib.blood instead of main.blood.
+        // JSON mode preserves exact schema {ok, name, dir, files} with lib.luce instead of main.luce.
         let json_dir = std.path.join_in(flavor, root, "lib_json")
         let j_out = new_cli_run(["--json", "new", "--lib", json_dir.clone()], db)
         assert j_out.code == 0u8 && new_test_valid_json(j_out.text)
@@ -659,7 +659,7 @@ test "blood new: --lib scaffolds entry-free manifest and pure lib.blood, checks 
         assert j_out.text.contains("package.blood") && j_out.text.contains("lib.blood") && j_out.text.contains("AGENTS.md")
         assert !j_out.text.contains("main.blood")
 
-        // Existing lib.blood refuses without creating package.blood or overwriting bytes.
+        // Existing lib.luce refuses without creating package.luce or overwriting bytes.
         let d_has_lib = std.path.join_in(flavor, root, "has_lib")
         std.sys.Fs.make_dir_all(d_has_lib.clone())?
         let existing_lib = std.path.join_in(flavor, d_has_lib, "lib.blood")
@@ -669,14 +669,14 @@ test "blood new: --lib scaffolds entry-free manifest and pure lib.blood, checks 
         assert std.sys.Fs.read_text(existing_lib)? == "KEEP_LIB\n"
         assert !(std.sys.Fs.exists(std.path.join_in(flavor, d_has_lib, "package.blood"))?)
 
-        // Missing/../existing containing lib.blood refuses without writing or creating missing/.
+        // Missing/../existing containing lib.luce refuses without writing or creating missing/.
         let m_lib = std.path.join_in(flavor, root, "missing_lib")
         let r_dotdot = new_cli_run(["new", "--lib", std.path.join_in(flavor, m_lib, "../has_lib")], "unused")
         assert r_dotdot.code == 2u8 && r_dotdot.text.contains("refusing to overwrite")
         assert !(std.sys.Fs.exists(m_lib)?)
         assert !(std.sys.Fs.exists(std.path.join_in(flavor, d_has_lib, "package.blood"))?)
 
-        // Existing workspace.blood refuses --lib without creating lib.blood.
+        // Existing workspace.luce refuses --lib without creating lib.luce.
         let d_ws = std.path.join_in(flavor, root, "lib_has_ws")
         std.sys.Fs.make_dir_all(d_ws.clone())?
         std.sys.Fs.write(std.path.join_in(flavor, d_ws, "workspace.blood"), new_test_bytes("KEEP_WS\n"))?
@@ -745,7 +745,7 @@ test "blood new: refuses conflicting manifests, existing workspace targets, and 
         let flavor = std.path.host_flavor()
         let root = std.r#test.TempDir.path(tmp)
 
-        // Existing workspace.blood refuses package scaffold without writing package.blood or main.blood.
+        // Existing workspace.luce refuses package scaffold without writing package.luce or main.luce.
         let d_has_ws = std.path.join_in(flavor, root, "has_ws")
         std.sys.Fs.make_dir_all(d_has_ws)?
         let ws_f = std.path.join_in(flavor, d_has_ws, "workspace.blood")
@@ -757,13 +757,13 @@ test "blood new: refuses conflicting manifests, existing workspace targets, and 
         assert !(std.sys.Fs.exists(std.path.join_in(flavor, d_has_ws, "main.blood"))?)
         assert !(std.sys.Fs.exists(std.path.join_in(flavor, d_has_ws, "AGENTS.md"))?)
 
-        // Existing workspace.blood also refuses workspace scaffold.
+        // Existing workspace.luce also refuses workspace scaffold.
         let r_ws_dup = new_cli_run(["new", "--workspace", d_has_ws.clone()], "unused")
         assert r_ws_dup.code == 2u8 && r_ws_dup.text.contains("refusing to overwrite")
         assert std.sys.Fs.read_text(ws_f)? == "KEEP_WS\n"
         assert !(std.sys.Fs.exists(std.path.join_in(flavor, d_has_ws, ".gitignore"))?)
 
-        // Existing package.blood refuses workspace scaffold without writing workspace.blood.
+        // Existing package.luce refuses workspace scaffold without writing workspace.luce.
         let d_has_pkg = std.path.join_in(flavor, root, "has_pkg")
         std.sys.Fs.make_dir_all(d_has_pkg)?
         let pkg_f = std.path.join_in(flavor, d_has_pkg, "package.blood")
@@ -774,7 +774,7 @@ test "blood new: refuses conflicting manifests, existing workspace targets, and 
         assert !(std.sys.Fs.exists(std.path.join_in(flavor, d_has_pkg, "workspace.blood"))?)
         assert !(std.sys.Fs.exists(std.path.join_in(flavor, d_has_pkg, "AGENTS.md"))?)
 
-        // Existing .gitignore or AGENTS.md refuses workspace scaffold without writing workspace.blood.
+        // Existing .gitignore or AGENTS.md refuses workspace scaffold without writing workspace.luce.
         for blocker in [".gitignore", ".gitattributes", "AGENTS.md"] {
             let d_blk = std.path.join_in(flavor, root, "blk_${blocker.len()}")
             std.sys.Fs.make_dir_all(d_blk)?
@@ -928,7 +928,7 @@ test "blood new: rechecks target kind and conflicts across missing/../existing f
         let flavor = std.path.host_flavor()
         let root = std.r#test.TempDir.path(tmp)
 
-        // 1. Workspace: missing/../existing containing package.blood refuses without writing or creating missing/.
+        // 1. Workspace: missing/../existing containing package.luce refuses without writing or creating missing/.
         let d_ws_pkg = std.path.join_in(flavor, root, "existing_ws_pkg")
         std.sys.Fs.make_dir_all(d_ws_pkg)?
         let f_ws_pkg = std.path.join_in(flavor, d_ws_pkg, "package.blood")
@@ -944,7 +944,7 @@ test "blood new: rechecks target kind and conflicts across missing/../existing f
         assert !(std.sys.Fs.exists(std.path.join_in(flavor, d_ws_pkg, "AGENTS.md"))?)
         assert !(std.sys.Fs.exists(m_ws_pkg)?)
 
-        // 2. Workspace: missing/../existing containing .gitignore refuses without leaving workspace.blood behind.
+        // 2. Workspace: missing/../existing containing .gitignore refuses without leaving workspace.luce behind.
         let d_ws_gi = std.path.join_in(flavor, root, "existing_ws_gi")
         std.sys.Fs.make_dir_all(d_ws_gi)?
         let f_ws_gi = std.path.join_in(flavor, d_ws_gi, ".gitignore")
@@ -959,7 +959,7 @@ test "blood new: rechecks target kind and conflicts across missing/../existing f
         assert !(std.sys.Fs.exists(std.path.join_in(flavor, d_ws_gi, "AGENTS.md"))?)
         assert !(std.sys.Fs.exists(m_ws_gi)?)
 
-        // 3. Package: missing/../existing containing workspace.blood or .gitignore refuses with zero writes.
+        // 3. Package: missing/../existing containing workspace.luce or .gitignore refuses with zero writes.
         let d_pkg_ws = std.path.join_in(flavor, root, "existing_pkg_ws")
         std.sys.Fs.make_dir_all(d_pkg_ws)?
         let f_pkg_ws = std.path.join_in(flavor, d_pkg_ws, "workspace.blood")
@@ -1128,7 +1128,7 @@ test "standalone package: test runs explicit and inferred .Test batches while bu
         let b_exp = qv2_run(CliInvocation { db: exp_db.clone(), branch: "main", format: blood.diag.RenderFormat.Compact, cmd: Command.Build { entry: "exp.main", out: out_exp, dev: true } }, exp.clone(), mut lib1, id.clone(), mut prof1)?
         assert b_exp.code == 0u8
 
-        // Case 2: omitted `batches:` infers [.Test, .Leaf] for `lib_tests.blood`.
+        // Case 2: omitted `batches:` infers [.Test, .Leaf] for `lib_tests.luce`.
         let inf = std.path.join_in(flavor, root, "inf")
         let inf_db = std.path.join_in(flavor, root, "inf-db")
         std.sys.Fs.make_dir_all(inf.clone())?
@@ -1141,7 +1141,7 @@ test "standalone package: test runs explicit and inferred .Test batches while bu
         let b_inf = qv2_run(CliInvocation { db: inf_db.clone(), branch: "main", format: blood.diag.RenderFormat.Compact, cmd: Command.Build { entry: "inf.main", out: out_inf, dev: true } }, inf.clone(), mut lib2, id.clone(), mut prof2)?
         assert b_inf.code == 0u8
 
-        // Fixing `lib_tests.blood` and running `test` on the same DB picks up and runs it.
+        // Fixing `lib_tests.luce` and running `test` on the same DB picks up and runs it.
         std.sys.Fs.write(std.path.join_in(flavor, inf, "lib_tests.blood"), new_test_bytes("namespace inf;\ntest \"inferred\" { assert main() == 0u8 }\n"))?
         let req2 = TestRequest {}
         let r2 = k2_test_checkout(mut disk, CliInvocation { db: inf_db, branch: "main", format: blood.diag.RenderFormat.Compact, cmd: Command.Test { req: req2.clone() } }, req2, inf.clone(), inf, mut lib2, id, mut prof2)?
@@ -1468,7 +1468,7 @@ priv fn new_test_leaf_is(path: str, want: str) -> bool {
     }
 }
 
-/// Fs wrapper whose `exists` hides `main.blood` from `new_check_target`'s pre-check, simulating a
+/// Fs wrapper whose `exists` hides `main.luce` from `new_check_target`'s pre-check, simulating a
 /// concurrent creator appearing before the exclusive write loop reaches that file.
 priv layer NewHideMainExistsFs: std.sys.Fs needs { std.sys.Fs } {
     fn exists(path: str) -> bool fails { std.sys.IoError } {
@@ -1481,7 +1481,7 @@ priv layer NewHideMainExistsFs: std.sys.Fs needs { std.sys.Fs } {
     ..
 }
 
-/// Fs wrapper that fails exclusive creation of `main.blood` with `Denied`, injecting a mid-scaffold
+/// Fs wrapper that fails exclusive creation of `main.luce` with `Denied`, injecting a mid-scaffold
 /// failure after the earlier scaffold file has already been written.
 priv layer NewFailMainOpenFs: std.sys.Fs needs { std.sys.Fs } {
     fn open(path: str, how: std.sys.OpenHow) -> std.os.Fd fails { std.sys.IoError } {
@@ -1493,7 +1493,7 @@ priv layer NewFailMainOpenFs: std.sys.Fs needs { std.sys.Fs } {
     ..
 }
 
-/// Fs wrapper that fails `exists` with `Denied` for a `package.blood` leaf, so target preparation
+/// Fs wrapper that fails `exists` with `Denied` for a `package.luce` leaf, so target preparation
 /// fails deterministically after `new_make_dir_all_tracked` created the nested chain, without
 /// relying on process-global `umask` or directory permissions. It also fails `remove` with
 /// `Denied`, so a POSIX scaffold rollback that used `Fs.remove` on directories would leave them
@@ -1531,8 +1531,8 @@ priv layer NewFailCloseFs: std.sys.Fs needs { std.sys.Fs } {
     ..
 }
 
-/// Fs wrapper that atomically replaces the sibling `package.blood` with fresh bytes right before
-/// `main.blood` is created, then fails `Denied`; rollback must preserve that replacement file.
+/// Fs wrapper that atomically replaces the sibling `package.luce` with fresh bytes right before
+/// `main.luce` is created, then fails `Denied`; rollback must preserve that replacement file.
 priv layer NewReplacePackageBeforeMainOpenFs: std.sys.Fs needs { std.sys.Fs } {
     fn open(path: str, how: std.sys.OpenHow) -> std.os.Fd fails { std.sys.IoError } {
         if (how is std.sys.OpenHow.CreateNew) && new_test_leaf_is(path, "main.blood") {

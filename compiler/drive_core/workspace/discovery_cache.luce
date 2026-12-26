@@ -13,7 +13,7 @@ pub struct ProbeStat {
 /// `replacement` is the whole protocol. `None` keeps the bytes the caller already holds: either a
 /// validated hit, or a `Mem` tree that carries no filesystem stamps to persist. `Some(bytes)` is
 /// fresh evidence worth keeping (including sealed cached external trees keyed by
-/// `.blood/pkgs/<64-hex>` and their provenance receipts on POSIX), and `Some([])` withdraws
+/// `.luce/pkgs/<64-hex>` and their provenance receipts on POSIX), and `Some([])` withdraws
 /// evidence that cannot safely describe the checkout (for instance, a tree inside the write-race
 /// window, an unsealed or un-statable external tree, or a Windows external tree whose `ctime`
 /// cannot catch in-place edits).
@@ -53,7 +53,7 @@ priv const PROBE_KIND_DIR: u8 = 1u8
 priv const PROBE_KIND_FILE: u8 = 2u8
 priv const PROBE_KIND_OTHER: u8 = 3u8
 
-/// One directory listing's digest domain: a name with its kind, or a `.blood` name no `str` holds.
+/// One directory listing's digest domain: a name with its kind, or a `.luce` name no `str` holds.
 priv const PROBE_LIST_DOMAIN: str = "b2.drive.discovery.list.v1"
 
 /// Domain-separated digest of the resolved official package repository URL, so cached evidence
@@ -65,7 +65,7 @@ priv fn probe_official_repo_digest(url: str) -> blood.Hash {
 }
 
 /// One path discovery's answer depends on through its presence, and through its stamp when it is
-/// there: a manifest, the checkout's lock, or a candidate `package.blood` a wildcard member may or
+/// there: a manifest, the checkout's lock, or a candidate `package.luce` a wildcard member may or
 /// may not own.
 @derive(bind.Pack)
 priv struct ProbeMark { priv path: str, priv st: Option<ProbeStat> }
@@ -76,7 +76,7 @@ priv struct ProbeMark { priv path: str, priv st: Option<ProbeStat> }
 priv struct ProbeFixed { priv path: str, priv st: ProbeStat }
 
 /// One directory the walk read: its own stamp, and a digest over the entries it held. The digest
-/// covers every non-dot name with the kind `lstat` reports for it, plus every `.blood` name no `str`
+/// covers every non-dot name with the kind `lstat` reports for it, plus every `.luce` name no `str`
 /// can spell, so membership is one comparison and no name is ever lost.
 @derive(bind.Pack)
 priv struct ProbeDir { priv path: str, priv st: ProbeStat, priv listing: blood.Hash }
@@ -109,13 +109,13 @@ priv struct ProbeEvidence {
     /// Domain-separated digest of resolved `pkg_official_repo_url()` at capture time (never the
     /// raw URL); `None` when `ext_roots` is empty.
     priv official_repo_digest: Option<blood.Hash>
-    /// Active `blood.LUCE_VERSION` at capture time; empty when `ext_roots` is empty.
+    /// Active `luce.LUCE_VERSION` at capture time; empty when `ext_roots` is empty.
     priv official_version: str
-    /// External package root keys (`.blood/pkgs/<64-lower-hex>`), strictly ascending.
+    /// External package root keys (`.luce/pkgs/<64-lower-hex>`), strictly ascending.
     priv ext_roots: Vec<str>
     /// Every directory inside `ext_roots` (including dotdirs and non-`src` dirs), ascending.
     priv ext_dirs: Vec<ProbeFixed>
-    /// Every regular file inside `ext_roots` (manifests, dotfiles, and non-`.blood` files),
+    /// Every regular file inside `ext_roots` (manifests, dotfiles, and non-`.luce` files),
     /// strictly ascending.
     priv ext_files: Vec<ProbeFixed>
     /// Provenance receipt leaves (`.git-<hex>`) under `pkg_cache`, strictly ascending: one
@@ -137,7 +137,7 @@ priv struct ProbeExternal {
 }
 
 /// A listing as the evidence keeps it: the digest to compare against, the child directories a
-/// wildcard workspace member could expand to, and whether a regular `workspace.blood` entry sits
+/// wildcard workspace member could expand to, and whether a regular `workspace.luce` entry sits
 /// directly inside the directory (so in-place manifest <-> source edits invalidate the probe).
 priv struct ProbeListing { priv hash: blood.Hash, priv dirs: Vec<str>, priv has_ws: bool }
 
@@ -265,7 +265,7 @@ priv fn probe_kind(mode: u16) -> u8 {
 }
 
 /// One directory's listing as the evidence keeps it: a digest over every non-dot name with its
-/// kind, plus every `.blood` name no `str` can spell (each tagged so it never reads as a name), and
+/// kind, plus every `.luce` name no `str` can spell (each tagged so it never reads as a name), and
 /// the child directories a wildcard member could own. A listing that cannot be read, or an entry
 /// that vanishes under the read, is `None`: the caller then keeps nothing from this observation.
 priv fn probe_listing(mut disk: Disk, clean: str, rel: str) -> Option<ProbeListing> needs { std.sys.LuceOs } {
@@ -315,18 +315,18 @@ priv fn probe_walk_dirs(mut walk: Set<str>, paths: [str]) -> bool {
     true
 }
 
-/// Whether `rel` is a canonical `.blood/pkgs/<64-lower-hex>` external package key.
+/// Whether `rel` is a canonical `.luce/pkgs/<64-lower-hex>` external package key.
 priv fn probe_external_rel_ok(rel: str) -> bool {
     pkg_external_split(rel) is .Some(parsed) && parsed.inner is .None
 }
 
-/// Extract the `.blood/pkgs/<64-lower-hex>` external package key containing `rel`, if any.
+/// Extract the `.luce/pkgs/<64-lower-hex>` external package key containing `rel`, if any.
 priv fn probe_external_of(rel: str) -> Option<str> {
     let .Some(parsed) = pkg_external_split(rel) else { return .None }
     .Some(pkg_external_root_key(parsed.hash_hex))
 }
 
-/// Map a virtual `.blood/pkgs/<64-lower-hex>[/<inner>]` path to `<pkg_cache>/<64hex>[/<inner>]`.
+/// Map a virtual `.luce/pkgs/<64-lower-hex>[/<inner>]` path to `<pkg_cache>/<64hex>[/<inner>]`.
 priv fn probe_external_path(pkg_cache: str, rel: str) -> Option<str> {
     let .Some(parsed) = pkg_external_split(rel) else { return .None }
     pkg_external_cache_path(pkg_cache, parsed)
@@ -393,7 +393,7 @@ priv fn probe_sorted_fixed(mut entries: Map<str, ProbeStat>) -> Option<Vec<Probe
     .Some(out)
 }
 
-/// Walk every entry (including dotfiles, non-`src` directories, and non-`.blood` files) inside one
+/// Walk every entry (including dotfiles, non-`src` directories, and non-`.luce` files) inside one
 /// sealed cached external tree, mirroring `pkg_tree_scan`'s coverage. Fails closed on any symlink,
 /// special file, unsealed mode, non-UTF-8 name, read error, or timestamp inside `cutoff`.
 priv fn probe_capture_external_tree(pkg_cache: str, root_rel: str, cutoff: (i64, i64), mut dirs: Map<str, ProbeStat>, mut files: Map<str, ProbeStat>) -> bool needs { std.sys.LuceOs } {
@@ -769,7 +769,7 @@ priv fn probe_decode(saved: [u8]) -> Option<ProbeEvidence> {
 
 /// Whether the evidence covers a whole walk: the checkout root first, every path list strictly
 /// ascending and unique, every local directory and optional mark recorded, and every external root
-/// completely covered with sealed modes, ancestor directories, `package.blood`, and its receipts.
+/// completely covered with sealed modes, ancestor directories, `package.luce`, and its receipts.
 priv fn probe_evidence_ok(ev: ProbeEvidence) -> bool {
     if ev.dirs.len() == 0u64 { return false }
     if ev.dirs[0].path != "" { return false }

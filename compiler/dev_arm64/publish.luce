@@ -4,9 +4,9 @@
 /// Cold emits (`emit_image` / `publish_objects`) and incremental patches
 /// (`patch_objects` / `clone_and_swap`) share one writer lock contract: an
 /// exclusive advisory flock opened with `.ReadWriteCreateNoFollow` inside a
-/// per-UID `0700` directory under `/tmp` on POSIX (`blood.dev.private_worker_dir`)
-/// or the SID-suffixed per-user `TEMP`/`TMP`/`TMPDIR` directory (`blood-dev-arm64-$sid`) on
-/// Windows created with an owner-only DACL via `blood.dev.ensure_private_dir`, and never
+/// per-UID `0700` directory under `/tmp` on POSIX (`luce.dev.private_worker_dir`)
+/// or the SID-suffixed per-user `TEMP`/`TMP`/`TMPDIR` directory (`luce-dev-arm64-$sid`) on
+/// Windows created with an owner-only DACL via `luce.dev.ensure_private_dir`, and never
 /// unlinked so concurrent waiters cannot lock disjoint inodes. macOS uses one
 /// conservative per-UID shared lock (`image.patch.lock`) to cover APFS/HFS+
 /// case-folding, NFC/NFD normalization, and default-ignorable code points;
@@ -66,7 +66,7 @@ fn image_lock_file_name(canonical: str, target_os: u8) -> str {
 /// Resolve the raw trimmed Windows temp base from `TEMP`, `TMP`, and `TMPDIR` (in that order)
 /// via `std.os.temp_dir_base_in`; fails closed when none is set (the POSIX `"/tmp"` sentinel).
 /// Returns the base unvalidated: `image_lock_path` validates it via
-/// `blood.dev.ensure_windows_private_dir` before any SID lookup or verbatim conversion.
+/// `luce.dev.ensure_windows_private_dir` before any SID lookup or verbatim conversion.
 priv fn windows_lock_base_in(temp: str, tmp: str, tmpdir: str) -> str fails { blood.dev.BackendFault } {
     let flavor = std.path.PathFlavor.Windows
     let first = std.os.temp_dir_base_in(flavor, "/tmp", temp.trim(), tmp.trim())
@@ -108,15 +108,15 @@ priv fn lookup_rt_env_ci(name_lower: str) -> str {
 /// Validates `path` first (rejecting NUL bytes, empty/leafless paths, and
 /// unresolvable parents such as `ELOOP`/`NotDir`/`NotFound`, including missing
 /// or non-directory components before `..`). On Linux/macOS it lives in the
-/// per-UID `0700` directory under `/tmp` (`blood.dev.private_worker_dir`); on
+/// per-UID `0700` directory under `/tmp` (`luce.dev.private_worker_dir`); on
 /// Windows it lives under the SID-suffixed `TEMP`/`TMP`/`TMPDIR` lock directory
-/// (`blood.dev.ensure_windows_private_dir` over `windows_lock_base_in`, which validates
+/// (`luce.dev.ensure_windows_private_dir` over `windows_lock_base_in`, which validates
 /// the base as fully-qualified with no `.`/`..` segments before the OS check, SID lookup,
-/// and verbatim conversion; it creates the directory via `blood.dev.ensure_private_dir`,
+/// and verbatim conversion; it creates the directory via `luce.dev.ensure_private_dir`,
 /// which uses single-level `CreateDirectoryW` and so requires the parent `TEMP`/`TMP`/`TMPDIR`
-/// directory to already exist, unlike `Fs.make_dir_all`, matching `blood.dev.private_worker_dir`
+/// directory to already exist, unlike `Fs.make_dir_all`, matching `luce.dev.private_worker_dir`
 /// except that Windows reads `TEMP`/`TMP`/`TMPDIR` via `lookup_rt_env_ci` here while
-/// `blood.dev.private_worker_dir` reads
+/// `luce.dev.private_worker_dir` reads
 /// `TEMP`/`LOCALAPPDATA` from the startup snapshot); other targets (e.g. WASM) fail
 /// closed. Only the parent directory is resolved via
 /// `std.sys.Fs.resolve` (mapping an empty parent to `"."` and keeping missing

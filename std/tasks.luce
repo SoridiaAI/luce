@@ -4,7 +4,7 @@
 namespace std.tasks;
 
 /// Sealed error marker for tasks that cannot fail (`Copy`). Zero-variant enums are
-/// currently rejected (`compiler/resolve/items.blood`), so a private unit field prevents
+/// currently rejected (`compiler/resolve/items.luce`), so a private unit field prevents
 /// construction outside `std.tasks`; `std.tasks` never constructs a value.
 @derive(std.Eq, std.Show, Copy) pub struct NoError { priv _uninhabited: () }
 @derive(std.Eq, std.Show, Copy) pub struct Cancelled {}
@@ -285,7 +285,7 @@ priv enum TaskSlot<T, E> {
 }
 /// cancel_addr is the cancel cell of the scope that owns the task: the one address a cancel can
 /// reach, since the runtime's cancellation domain is the scope. `cell` is the outcome box a real
-/// fork writes (`compiler/check/conc.blood` `conc_fork`): a state word, then the `Result<T, E>` at
+/// fork writes (`compiler/check/conc.luce` `conc_fork`): a state word, then the `Result<T, E>` at
 /// [[TASK_BOX_PAYLOAD]], written once the job has run to the end. Kept as 4 fields while the
 /// bootstrap compiler's `conc_fork` constructs `TaskInner` directly; decoded through [[TaskSlot]].
 @derive(Copy)
@@ -309,7 +309,7 @@ priv struct TaskInner<T, E> { cancel_addr: u64, task_id: u64, cell: u64, outcome
 /// and [[std.rt.TASK_BOX_TRAPPED_MARK]], and carrying no initialized payload at
 /// [[TASK_BOX_PAYLOAD]].
 ///
-/// These constants are the box's whole layout and are read by `compiler/check/conc.blood`'s
+/// These constants are the box's whole layout and are read by `compiler/check/conc.luce`'s
 /// `conc_fork` too (through `std.tasks.TASK_BOX_*`), which builds and marks the same box when it
 /// lowers `fork { .. }`: one state word, the payload at `TASK_BOX_PAYLOAD`, and the state marks.
 pub const TASK_BOX_DONE: u64 = 1u64
@@ -401,7 +401,7 @@ priv fn try_native_join(task_id: u64, cell_addr: u64) -> bool {
 /// moved the handle under a different `Tasks` layer. The one consumer of a `Task` whose `T` is
 /// linear (`T: ?Discard`): the value moves from the outcome box to the caller exactly once, and the
 /// handle itself is `linear`, so a task nobody joins is refused where its handle goes out of scope.
-/// `fork { .. }` accepts linear results. Because Blood has no `Drop` trait,
+/// `fork { .. }` accepts linear results. Because Luce has no `Drop` trait,
 /// recoverable `@export` traps unwind past `defer` (`_longjmp`) and abandon linear handles (e.g.
 /// `std.os.Fd`) uniformly without running user close functions, while still freeing the task box
 /// cell and tracking node and dropping owned buffer fields.
@@ -467,7 +467,7 @@ pub service Tasks {
     fn cancel(token: CancelToken)
     fn is_cancelled(token: CancelToken) -> bool
     fn yield_now(frame: ScopeFrame) -> u64
-    /// How many tasks may run Blood code at once. Use this to size CPU-bound work.
+    /// How many tasks may run Luce code at once. Use this to size CPU-bound work.
     /// Native [[PoolTasks]] defaults to the available CPU count; `LUCE_THREADS` (a decimal in
     /// `1..=std.rt.POOL_MAX_SLOTS`, 4096) sets it directly, clamped by [[Tasks.carrier_limit]]
     /// (and thread creation failures). `0`, invalid, and `> std.rt.POOL_MAX_SLOTS` values are
@@ -509,7 +509,7 @@ pub fn std.rt.exchange_scope(next: Option<CancelToken>) -> CancelToken {
 pub fn scope_token() -> CancelToken needs { Tasks } { task_box_check(false); make_cancel_token(0u64, 0u64) }
 /// A cancel cell's value once its scope is cancelled or has exited. Before that it holds the
 /// parent's cancel address, which is a cell address or 0 and never 1. A failing arm of an `all`
-/// compares the two itself (`c_mark_error` in `compiler/check/conc.blood`).
+/// compares the two itself (`c_mark_error` in `compiler/check/conc.luce`).
 pub const std.rt.SCOPE_CANCELLED: u64 = 1u64
 priv const SCOPE_CANCELLED: u64 = std.rt.SCOPE_CANCELLED
 /// The deepest scope chain a cancel check walks: a longer one is a corrupt frame, read as cancelled.
@@ -849,7 +849,7 @@ priv fn cancel_wait_wake_native_chain(head: u64) {
 /// futex waiters run. Natively (`std.perf.steps() == 0`), poll nodes are also detached and their
 /// wake cells are signalled through the closed-bundle VM purity barrier ([[std.rt.pool_block_hint]]
 /// with [[std.rt.TLS_POLL_CANCEL_WAKE]]), keeping `CCall`s out of the deterministic call cone so
-/// `blood test` still runs `Tasks.Deterministic` suites on VM fibers while waking armed
+/// `luce test` still runs `Tasks.Deterministic` suites on VM fibers while waking armed
 /// [[std.sys.Poll.Live]] waits promptly (with zero extra calls when no poll node is present).
 priv fn det_cancel_hub_fire_at(hub_a: u64) {
     if std.perf.steps() != 0u64 {
@@ -1254,7 +1254,7 @@ priv fn cancel_wait_unwind_locking(keep_depth: u64, tid: u64) {
     }
 }
 
-/// Host trap recovery ([[std.rt.scope_unwind]]): `@__blood_export_unwind` has already lowered
+/// Host trap recovery ([[std.rt.scope_unwind]]): `@__luce_export_unwind` has already lowered
 /// `TLS_EXPORT_DEPTH` below the frame it pops, so every chained node tagged deeper sits in a dead
 /// frame whose `defer` never ran. Any node interrupted inside a lock/unlink critical section
 /// ([[CANCEL_UNWIND_LOCKING_BIT]]) is recovered first so an out-of-LIFO unwind never inherits and
@@ -1782,7 +1782,7 @@ priv fn det_yield(frame: ScopeFrame) -> u64 {
     fiber_yield()
     det_yield_rng(frame)
 }
-/// The VM's cooperative fibers (`src/eval/vm_fibers.blood`) serve these calls in place of their
+/// The VM's cooperative fibers (`src/eval/vm_fibers.luce`) serve these calls in place of their
 /// bodies, which are what a native run does: `fiber_spawn` runs `job` to the end and answers 0.
 pub fn fiber_spawn(job: || -> ()) -> u64 { job(); 0u64 }
 /// Whether execution runs on the BIR VM's cooperative fiber scheduler.

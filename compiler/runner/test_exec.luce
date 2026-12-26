@@ -1,7 +1,7 @@
-/// Shared execution primitives backing K2's `selected_test_exec.blood`: timeout configuration,
+/// Shared execution primitives backing K2's `selected_test_exec.luce`: timeout configuration,
 /// sanitizer/store env wiring, isolated native command setup, worker/process window dispatch,
 /// child exit decoding (`TestOutcome`), and in-memory BIR VM module linking and gap-reachability.
-/// Tested in `test_exec_tests.blood`.
+/// Tested in `test_exec_tests.luce`.
 namespace blood.runner;
 
 priv const TEST_TIMEOUT_DEFAULT_MS: u64 = 30000
@@ -29,8 +29,8 @@ pub fn TimeoutConfig.from_env() -> TimeoutConfig needs { std.sys.LuceOs } {
     TimeoutConfig.with_env_raw(TimeoutConfig.defaults(), blood.drive_core.env_text(TEST_TIMEOUT_ENV), sanitizer_run())
 }
 
-/// Exact `name == "1"` lookup via `std.sys.Env.var`, matching `std/rt_buf.blood` and
-/// `std/rt_guard.blood`, which inspect only the verbatim `LUCE_RT_*` names.
+/// Exact `name == "1"` lookup via `std.sys.Env.var`, matching `std/rt_buf.luce` and
+/// `std/rt_guard.luce`, which inspect only the verbatim `LUCE_RT_*` names.
 priv fn env_exact_is_one(name: str) -> bool needs { std.sys.LuceOs } {
     (provide { std.sys.SystemEnv } { std.sys.Env.var(name) } ?? "") == "1"
 }
@@ -57,7 +57,7 @@ pub fn bare_sanitizer_env() -> Option<str> needs { std.sys.LuceOs } {
     Option<str>.None
 }
 
-/// What `blood test` refuses a bare sanitizer flag with: the name it read and how to enable it.
+/// What `luce test` refuses a bare sanitizer flag with: the name it read and how to enable it.
 pub fn bare_sanitizer_notice(name: str) -> str {
     match name {
         "GUARD_UNDERFLOW" => "blood: GUARD_UNDERFLOW=1 does nothing: page guards only enable when LUCE_RT_GUARD=1 is also set, so this run would be unchecked. Pass --guard=underflow or set LUCE_RT_GUARD=1 LUCE_RT_GUARD_UNDERFLOW=1."
@@ -243,12 +243,12 @@ pub fn TimeoutConfig.with_budget_ms(move cfg: TimeoutConfig, name: str, ms: u64)
     TimeoutConfig { policy, per_test_ms: per_test }
 }
 
-/// `blood test --timeout`: the run's default wall-clock budget when a bare `SEC` is given, and one
+/// `luce test --timeout`: the run's default wall-clock budget when a bare `SEC` is given, and one
 /// budget per test when `TEST=SEC` is. Both in milliseconds, so a test's own budget outranks the
 /// default through `TimeoutConfig.limit_for` and no verdict reads either spelling again.
 pub struct TestTimeouts { default_ms: Option<u64> = Option.None, per_test: Vec<(str, u64)> = [] }
 
-/// `blood test --timeout` on the config the env built: a bare `SEC` replaces the run default — an
+/// `luce test --timeout` on the config the env built: a bare `SEC` replaces the run default — an
 /// explicit flag, so a sanitizer run never doubles it — and each `TEST=SEC` is that test's own
 /// `TimeoutPolicy.Budget`, which `limit_for` lets outrank the default.
 pub fn TimeoutConfig.with_cli(move cfg: TimeoutConfig, timeout: TestTimeouts) -> TimeoutConfig {
@@ -329,8 +329,8 @@ priv fn parse_site_u32(text: str, from: u64, to: u64) -> Option<u32> {
 }
 
 /// The first numeric assert site (expression id) a native child's trap printed in its unlocated
-/// header (`blood failure: assert failed in t (site 753)`), or None when the header already carries
-/// a source `file:line` location (`(path/file.blood:42)`) or names no site.
+/// header (`luce failure: assert failed in t (site 753)`), or None when the header already carries
+/// a source `file:line` location (`(path/file.luce:42)`) or names no site.
 pub fn native_trap_site(text: str) -> Option<u32> {
     let hdr_key = "blood failure: assert failed in "
     let key = "(site "
@@ -376,7 +376,7 @@ priv fn parse_test_jobs(raw: str, default_jobs: u64) -> u64 {
 
 /// A native test child's arguments: its dispatch index, then the case words the run hands it — the
 /// seed and its tape draws — the report entry zero-fills every word it is not given, so a plain
-/// test needs only the index. `blood sim --engine native` builds every seed's argv here.
+/// test needs only the index. `luce sim --engine native` builds every seed's argv here.
 priv fn native_test_argv(dispatch: u32, words: Vec<u64>) -> Vec<str> {
     let argv: Vec<str> = ["${dispatch}"]
     for w in words { argv.push("${w}") }
@@ -466,7 +466,7 @@ pub fn test_child_env(tier: blood.query.TestTier, case_dir: str) -> Vec<str> nee
 }
 
 /// The host-effectful child env: the inherited host environment plus the compiler that built this
-/// runner. A `.blood` test that spawns the resident supervisor or interprets a launcher must name
+/// runner. A `.luce` test that spawns the resident supervisor or interprets a launcher must name
 /// the real CLI; a cacheable tier's scrubbed env never carries it, so its verdict stays hermetic.
 priv fn test_host_env() -> Vec<str> needs { std.sys.LuceOs } {
     let inherited = provide { std.sys.ProcSys } { std.sys.inherited_env() }
@@ -479,7 +479,7 @@ priv fn test_host_env() -> Vec<str> needs { std.sys.LuceOs } {
 
 /// Host-effectful child env with optional [[TestStoreEnv]] defaults applied without mutating
 /// the runner's own environment. Existing parent overrides are read strictly via
-/// `blood.drive_core.env_text` so non-UTF-8 values fall back instead of keeping lossy `U+FFFD`
+/// `luce.drive_core.env_text` so non-UTF-8 values fall back instead of keeping lossy `U+FFFD`
 /// text from `inherited_env()`.
 pub fn test_host_env_for_store(store: Option<TestStoreEnv>, cwd: str) -> Vec<str> needs { std.sys.LuceOs } {
     let env = test_host_env()
@@ -846,14 +846,14 @@ priv fn merge_native_rows(cmds: Vec<std.sys.Command>, move isolated: Vec<std.sys
     rows
 }
 
-/// Default per-worker RAM cost (GiB) for cross-process jobserver sizing on `blood test` batches.
+/// Default per-worker RAM cost (GiB) for cross-process jobserver sizing on `luce test` batches.
 priv const TEST_JOBSERVER_GIB_PER_WORKER: u64 = 1u64
 
-/// Per-worker RAM cost (GiB) for page-guarded or sanitizer `blood test` batches (page-per-alloc
+/// Per-worker RAM cost (GiB) for page-guarded or sanitizer `luce test` batches (page-per-alloc
 /// heap overhead, eager guard-metadata commit, and sanitizer shadow memory).
 priv const TEST_JOBSERVER_HEAVY_GIB_PER_WORKER: u64 = 2
 
-/// Per-worker RAM budget (GiB) for a native `blood test` jobserver lease from its resolved `guard`
+/// Per-worker RAM budget (GiB) for a native `luce test` jobserver lease from its resolved `guard`
 /// and `sanitizer` modes. Also counts verbatim inherited `LUCE_RT_GUARD=1` because child
 /// environments forward `LUCE_RT_*` into the test process.
 pub fn test_jobserver_gib_per_worker(
@@ -876,7 +876,7 @@ priv fn test_clamped_width(count: u64, jobs: u64) -> u64 {
     if count < w { count } else { w }
 }
 
-/// Scoped jobserver lease held across one `blood test` worker or capture batch.
+/// Scoped jobserver lease held across one `luce test` worker or capture batch.
 /// Release promptly via `defer test_lease_release(mut held)` on every exit path.
 priv struct TestJobLease {
     pool: blood.drive_core.JobPool = blood.drive_core.JobPool {},
@@ -1041,8 +1041,8 @@ priv fn fresh_test_done_nonce() -> str {
 
 /// Normalize `raw_batch_dir` into the child-facing `done` directory path for `os`.
 /// On Windows, anchors relative paths against `cwd`, folds `.`/`..` and separators via
-/// `std.path.normalize_in(.Windows, ...)`, validates via `blood.dev.checked_windows_base`,
-/// and formats via `blood.dev.win_verbatim_path` so child `CreateFileW` handles paths
+/// `std.path.normalize_in(.Windows, ...)`, validates via `luce.dev.checked_windows_base`,
+/// and formats via `luce.dev.win_verbatim_path` so child `CreateFileW` handles paths
 /// at or past `MAX_PATH` (`>= 248`/`260` UTF-16 units) and UNC shares identically to `std.sys.Fs`.
 priv fn test_done_dir_for(raw_batch_dir: str, cwd: str, os: ChildEnvOs) -> Option<str> {
     if raw_batch_dir == "" { return .None }
@@ -1375,7 +1375,7 @@ priv fn native_hex_nibble(b: u8) -> Option<u8> {
     Option.None
 }
 
-/// Reverse `@__blood_rt_write_err_escaped` for a bounded operand: `\\` -> `\`, `\xHH` -> the
+/// Reverse `@__luce_rt_write_err_escaped` for a bounded operand: `\\` -> `\`, `\xHH` -> the
 /// escaped C0/DEL/C1 scalar. Any other escape or non-lowercase hex fails closed (None).
 priv fn decode_native_check_str(s: str) -> Option<str> {
     let out = std.bytes.Bytes.with_capacity(s.len())
@@ -1439,9 +1439,9 @@ priv fn fail_msg_native_utf8_step(b: u8, avail: u64) -> u64 {
 }
 
 /// Stream-decode the native-escaped payload `raw` (inside `FAIL_MSG_NATIVE_OPEN` ..
-/// `FAIL_MSG_NATIVE_CLOSE`) directly into a `blood.FAIL_MSG_MAX_OUT_BYTES`-bounded UTF-8-safe
+/// `FAIL_MSG_NATIVE_CLOSE`) directly into a `luce.FAIL_MSG_MAX_OUT_BYTES`-bounded UTF-8-safe
 /// buffer so huge multi-MB or control-heavy native failures never allocate proportional to input
-/// size while matching `blood.format_assert_str_cmp` byte-for-byte. Returns `None` if `raw`
+/// size while matching `luce.format_assert_str_cmp` byte-for-byte. Returns `None` if `raw`
 /// contains an invalid escape or raw terminal control byte so the caller can sanitize cleanly.
 priv fn decode_native_fail_msg_stream(raw: str, start: u64, end: u64) -> Option<str> {
     if start > end || end > raw.len { return Option.None }
@@ -1545,9 +1545,9 @@ priv fn decode_native_fail_msg_stream(raw: str, start: u64, end: u64) -> Option<
     Option.Some(if truncated { "${prefix}… (truncated, ${total_raw} bytes total)" } else { prefix })
 }
 
-/// Decode one native `std.test.fail_msg` / `assert_msg` body (`"\x1eBLOOD_FAIL_MSG_V1\x1f...\x1e" != ""`)
+/// Decode one native `std.test.fail_msg` / `assert_msg` body (`"\x1eLUCE_FAIL_MSG_V1\x1f...\x1e" != ""`)
 /// into the clean bounded message without `!= ""`, returning `None` when `body` is not a framed
-/// fail-message line. Any fallback still runs through `blood.format_fail_msg` so raw ESC/C1
+/// fail-message line. Any fallback still runs through `luce.format_fail_msg` so raw ESC/C1
 /// controls and overlong payloads can never leak unsanitized or unbounded.
 priv fn decode_native_fail_msg_body(body: str, body_utf8_ok: bool) -> Option<str> {
     if body.len < FAIL_MSG_NATIVE_OPEN.len + FAIL_MSG_NATIVE_CLOSE.len { return Option.None }
@@ -1569,7 +1569,7 @@ pub fn has_fail_msg_marker(text: str) -> bool {
 }
 
 /// Replace any framed native `std.test.fail_msg` / `assert_msg` comparison payload
-/// (`"\x1eBLOOD_FAIL_MSG_V1\x1f...\x1e" != ""`) inside captured `stderr` / `detail` text with the
+/// (`"\x1eLUCE_FAIL_MSG_V1\x1f...\x1e" != ""`) inside captured `stderr` / `detail` text with the
 /// decoded bounded message alone, preserving surrounding lines and line breaks. Matches the last
 /// terminator before the next marker or end of text so embedded `" != ""\n` lines stay intact.
 pub fn strip_fail_msg_markers(src: str) -> str {
@@ -1622,8 +1622,8 @@ pub fn strip_fail_msg_markers(src: str) -> str {
 }
 
 /// Bound overlong native `CheckState.Full` string operands through the shared
-/// `blood.format_assert_str_cmp` window (so the native runner prints the same first-diff detail as
-/// the VM) without touching `blood.eval`: `test_bin_run_fast`'s Emit stage cone stays separate.
+/// `luce.format_assert_str_cmp` window (so the native runner prints the same first-diff detail as
+/// the VM) without touching `luce.eval`: `test_bin_run_fast`'s Emit stage cone stays separate.
 /// Framed `std.test.fail_msg` / `assert_msg` payloads are unwrapped in full at any length.
 /// Operands are decoded from `bytes` so invalid UTF-8 in the header path cannot taint the body.
 priv fn bound_native_assert_message(move message: str, bytes: [u8]) -> str {
@@ -1737,7 +1737,7 @@ pub fn vm_test_steps(cone_units: u64, has_cached_tbin: bool) -> u64 {
 
 /// Heap allocations one test may make on the VM before it falls back too: the VM frees nothing, so
 /// a deep walk that rebuilds a growing route string costs O(n²) bytes there and would fill memory.
-/// A million cells and `blood.eval.VM_MAX_BYTES` of built text stop a deep test well inside a test's
+/// A million cells and `luce.eval.VM_MAX_BYTES` of built text stop a deep test well inside a test's
 /// wall clock and the machine's memory.
 pub const VM_TEST_ALLOCS: u64 = 1000000
 
@@ -1781,7 +1781,7 @@ pub struct VmTestModule { module: compiler.BirModule, gaps: Vec<(u32, str)>, row
 
 /// Link `prog` in memory into one report-ABI BIR module (the units, consts and runtime bindings the
 /// native build emits, entered at `prog`'s dispatch unit), no wire written or read. A function that
-/// fails structural verification or the call ABI is one gap (`blood.link.UnitFaults.Gap`), an
+/// fails structural verification or the call ABI is one gap (`luce.link.UnitFaults.Gap`), an
 /// unverified proof refuses the whole link, and runtime tables only a native binary reads are not
 /// required; any other link refusal is a `Gap` naming it.
 /// hand: copy the units until the link reads `FinalUnit`s in place
@@ -1847,7 +1847,7 @@ priv fn vm_test_entries_in(ix: blood.eval.TestIndex, tests: Vec<Option<compiler.
     [match t { Option.Some { value: sym } => ix.function_of(sym), Option.None => Option<u32>.None } for t in tests]
 }
 
-/// The seeds `blood test` rings every seeded test through by default: `0` through `7`. The ring
+/// The seeds `luce test` rings every seeded test through by default: `0` through `7`. The ring
 /// stops at the first seed that fails and the whole ring is sealed as that test's one verdict, so
 /// a pure test's cache keeps exactly one row.
 pub const TEST_SEED_RING: u64 = blood.query.TEST_SEED_RING_LEN

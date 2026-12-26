@@ -85,7 +85,7 @@ test "load --stage-only and clean scoped check publish a disposable staged catal
         qv2_check_coverage(mut p_rep)
         assert p_rep.stats[stage_ord].calls == 0u64
 
-        // 4. Bare `check` still diagnoses `b/src/lib.blood` and never mistakes `staged-catalog` for `HEAD`.
+        // 4. Bare `check` still diagnoses `b/src/lib.luce` and never mistakes `staged-catalog` for `HEAD`.
         let p_bare = qv2_test_profile()
         let bare = qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Check { names: [] } }, root.clone(), mut lib, id.clone(), mut p_bare)?
         assert bare.code == 1u8 && bare.text.contains("type_mismatch")
@@ -841,7 +841,7 @@ test "frozen build of standalone root-library target '.' matches cold after warm
         let disk = blood.drive_core.system_disk()
         let host = blood.drive_core.host_target_triple()
 
-        // 1. Standalone package (`src: "src"`, no `workspace.blood`), settled so discovery cache hits (`program.root = .None`).
+        // 1. Standalone package (`src: "src"`, no `workspace.luce`), settled so discovery cache hits (`program.root = .None`).
         let pkg = "$dir/pkg"
         std.os.mkdir_all("$pkg/src")?
         std.sys.Fs.write("$pkg/package.blood", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\", src: \"src\", ffi: .Some { value: Ffi { symbols: [\"app_get\"] } } }\n"))?
@@ -909,7 +909,7 @@ test "frozen build of standalone root-library target '.' matches cold after warm
         }
         assert lc_tree(db) == tree_before
 
-        // 2. Virtual workspace without root `package.blood` still refuses `.` identically warm and cold.
+        // 2. Virtual workspace without root `package.luce` still refuses `.` identically warm and cold.
         let vws = "$dir/vws"
         std.os.mkdir_all("$vws/m/src")?
         std.sys.Fs.write("$vws/workspace.blood", std.bytes.of_str("Workspace { members: [\"m\"] }\n"))?
@@ -1185,7 +1185,7 @@ test "bare check after staged cold test or load --stage-only attaches std proofs
         std.sys.Fs.write("$proj/shape.blood", std.bytes.of_str("namespace t;\npub fn area(s: u64) -> u64 { s * s }\ntest \"area_ok\" { assert total(area(2u64)) == 5u64 }\n"))?
         let stage_ord = blood.drive_core.ProfileStage.FallbackFullStage.wire_ordinal()
 
-        // 1. Cold staged blood test commits a staged catalog; bare check reuses it with std proofs.
+        // 1. Cold staged luce test commits a staged catalog; bare check reuses it with std proofs.
         let db1 = "$dir/db-test-first"
         let req_all = TestRequest { targets: [], engine: .Vm }
         let inv_test1 = CliInvocation { db: db1.clone(), branch: "main", format: .Compact, cmd: .Test { req: req_all.clone() }, verb: "test" }
@@ -1516,7 +1516,7 @@ test "qv2_b2976: full-stage fallback after staged-only checkout seals StdPrefix 
         blood.drive_core.host_setenv("LOCALAPPDATA", cache_home)
 
         let std_src = "${KF_ASSERTS_SHIM}pub fn std_helper(x: u64) -> u64 { x + 1u64 }\nnamespace std.rt;\npub fn rt_leaf() {}\npub fn buf_flush() { rt_leaf() }\n"
-        // 80 tiny public functions keep the StdPrefix base above TAIL_BUDGET_DIVISOR (2x in compiler/query/log.blood) the project tail, so round 2 install_kind picks .Append instead of rebasing to .Base and dropping StdPrefix.
+        // 80 tiny public functions keep the StdPrefix base above TAIL_BUDGET_DIVISOR (2x in compiler/query/log.luce) the project tail, so round 2 install_kind picks .Append instead of rebasing to .Base and dropping StdPrefix.
         for i in 0u64..80u64 {
             std_src = "${std_src}pub fn std_pad_${i}(x: u64) -> u64 { x + ${i}u64 }\n"
         }
@@ -1531,7 +1531,7 @@ test "qv2_b2976: full-stage fallback after staged-only checkout seals StdPrefix 
         let main_text = "namespace t;\npub fn total(x: u64) -> u64 { std.std_helper(x) }\ntest \"adds\" { assert total(2u64) == 3u64 }\n"
         let shape_text = "namespace t;\npub fn area(s: u64) -> u64 { s * s }\ntest \"area_ok\" { assert total(area(2u64)) == 5u64 }\n"
 
-        // 1. Added function after cold staged blood test (rounds 1 & 2): full-stage fallback
+        // 1. Added function after cold staged luce test (rounds 1 & 2): full-stage fallback
         //    attaches std proofs and seals StdPrefix on the accepting bare check.
         let proj_fn = "$dir/proj-fn"
         std.os.mkdir_all(proj_fn)?
@@ -1600,7 +1600,7 @@ test "qv2_b2976: full-stage fallback after staged-only checkout seals StdPrefix 
         assert !qv2_edited_from_staged(db_fn, accepted_pin, q_bg_fn, ImportSites { reuse: staged_reuse_fn.clone(), reuse_slot: .Accepted })
         assert !qv2_edited_from_staged(db_fn, accepted_pin, q_bg_fn_cache, ImportSites { reuse: staged_reuse_fn, reuse_slot: .Accepted })
 
-        // 2. Removed file after cold staged blood test still seals StdPrefix and keeps tests passing.
+        // 2. Removed file after cold staged luce test still seals StdPrefix and keeps tests passing.
         let proj_rm = "$dir/proj-rm"
         std.os.mkdir_all(proj_rm)?
         std.sys.Fs.write("$proj_rm/package.blood", std.bytes.of_str(pkg_text.clone()))?
@@ -1639,7 +1639,7 @@ test "qv2_b2976: full-stage fallback after staged-only checkout seals StdPrefix 
         let lib_rm_main = staged_open_std("b2976 case2 main test std", mut disk, dir, id)
         let p_rm_main = qv2_test_profile()
         let r_rm_main = staged_test_checkout("b2976 case2 main test", mut disk, inv_rm_main, req_main, proj_rm, proj_rm, mut lib_rm_main, id, mut p_rm_main)
-        // shape.blood's area_ok calls total in main.blood, so test main.blood reaches both adds and area_ok (removed_file_slow.sh Case B).
+        // shape.luce's area_ok calls total in main.luce, so test main.luce reaches both adds and area_ok (removed_file_slow.sh Case B).
         staged_assert_receipt("b2976 case2 main test", r_rm_main, 2u64, 0u64)
 
         // 3. Marker-free staged-catalog + added function fallback (same_cache path).
@@ -2363,7 +2363,7 @@ test "unfrozen build after load --stage-only borrows staged workspace when layou
         assert qv2_run(CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Build { entry: "app.main", out: out_bin, dev: true } }, root, mut lib, id, mut pb3)?.code == 0u8
         assert pb3.stats[stage_ord].calls == 0u64 && !(std.sys.Fs.exists("$cache/build/cursor/HEAD") ?? true)
 
-        // 2. Ordinary workspace containing *_tests.blood: build still routes to the private build cursor.
+        // 2. Ordinary workspace containing *_tests.luce: build still routes to the private build cursor.
         let troot = "$dir/with-tests"
         std.os.mkdir_all("$troot/src")?
         std.sys.Fs.write("$troot/package.blood", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?

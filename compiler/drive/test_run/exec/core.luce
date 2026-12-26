@@ -43,7 +43,7 @@ struct K2Choice {
     recallable: bool = false
 }
 
-/// One freshly executed test's wall time for `blood test --slowest N`.
+/// One freshly executed test's wall time for `luce test --slowest N`.
 /// Cached verdicts carry no stored duration and are skipped (counted in `cached=M`).
 @derive(Eq, std.Json)
 struct K2SlowTest {
@@ -93,7 +93,7 @@ struct K2Receipt {
     expect_notes: Vec<str> = []
     /// Compiler/build warnings emitted to stderr by `dispatch_test_plan_k2` without altering stdout/JSON.
     priv warnings: Vec<str> = []
-    /// Per-file content digests of the workspace snapshot admitted by a `blood test --update` run.
+    /// Per-file content digests of the workspace snapshot admitted by a `luce test --update` run.
     /// Not serialized into `K2ReceiptRow`; consumed and cleared by `k2_apply_expect_updates`.
     sealed_files: Option<Map<str, blood_core.ContentDigest>> = .None
     /// True after `k2_reduce` when `-x`/`--fail-fast` stopped dispatching after a failure with at
@@ -329,7 +329,7 @@ struct K2TestHost {
     slowest_limit: u64 = 0u64
     slowest: Vec<K2SlowTest> = []
     fail_fast: bool = false
-    /// Decoded per-test `bt1_` witnesses forwarded by `blood test --failed`, keyed by
+    /// Decoded per-test `bt1_` witnesses forwarded by `luce test --failed`, keyed by
     /// [[test_run_log_failure_key]]. Executed witness-first; passing, drifting, gapping, or
     /// Auto VM-timeout attempts fall back once to `.Default`.
     failed_replays: Map<str, K2FailedReplay> = Map.new()
@@ -395,7 +395,7 @@ fn k2_native_inputs(mut disk: blood.drive_core.Disk, root: str, target: str, ent
     blood.emit.native_link_from_spec(move l)
 }
 
-/// Match `pkg_home_of` (`compiler/drive_core/manifest.blood:778-791`) over the checkout's own
+/// Match `pkg_home_of` (`compiler/drive_core/manifest.luce:778-791`) over the checkout's own
 /// packages (excluding any prepended `QueryStd.packages` sysroot rows): longest matching
 /// `pkg_src(f.dir, f.manifest.src)` (`p.root`), or `"<none>"` when `path` lies outside every
 /// package's `src` root.
@@ -605,12 +605,12 @@ fn k2_test_objs_cache_dir(disk: blood.drive_core.Disk, h: K2TestHost, cold: bool
 
 /// Read-only object cache for `--frozen` LLVM test builds: when `LUCE_OBJ_CACHE` is unset/blank,
 /// reuse `$db/k2-objects` when it is a real directory, otherwise fall back to the ambient host
-/// object cache (`~/.cache/blood/objs` on POSIX) when it is a real directory — always under
+/// object cache (`~/.cache/luce/objs` on POSIX) when it is a real directory — always under
 /// `HostCacheAccess.ReadOnly` while writing misses and receipts only to scratch. Symlinks and
 /// explicit disabled values (`0`/`off`/`none`) are never used. The ambient fallback also rejects
 /// symlinked intermediate ancestors and forbidden roots via `host_cache_validate_root_for` +
 /// `hc_open_safe_root_raw`; `$db/k2-objects` checks only its leaf with `checkout_text_real_dir`
-/// because `$db` may sit under `.blood`.
+/// because `$db` may sit under `.luce`.
 fn k2_test_host_obj_cache(h: K2TestHost, cold: bool) -> Option<str> needs { std.sys.Fs } {
     if cold { return .None }
     let checkout_root: Option<str> = if h.root == "" { .None } else { .Some(h.root.clone()) }
@@ -628,7 +628,7 @@ fn k2_test_host_obj_cache(h: K2TestHost, cold: bool) -> Option<str> needs { std.
 
 /// Validates the ambient host object cache root with the same lexical and safe-root opener
 /// parity as `qv2_shared_thinlto_root`: rejects symlinked intermediate ancestors and forbidden
-/// roots (including `.blood` segments) and closes the opened descriptor.
+/// roots (including `.luce` segments) and closes the opened descriptor.
 priv fn k2_valid_ambient_host_obj_cache(ambient: str) -> bool needs { std.sys.Fs } {
     if checkout_text_real_dir(ambient) is .None { return false }
     let env = provide { std.sys.LuceOs } { hc_current_env() }

@@ -1,4 +1,4 @@
-/// `blood lint` on K2: the same intrinsic rules and `LintReceipt.apply`, over the facts one
+/// `luce lint` on K2: the same intrinsic rules and `LintReceipt.apply`, over the facts one
 /// prepared K2 check produced. Definitions, signatures, checked bodies, env rows and open dot
 /// calls come from the session; the caller graph for `--dead` and `unwired_export` is built
 /// from the checked bodies' own call ops. No V1 view, bank or receipt is opened.
@@ -12,7 +12,7 @@ struct LintMember {
     full: str
     /// The member's store key (`vis_key`), which its findings, span context and selection carry:
     /// `full` for a public item, `vis_private_key(path, full)` for a private one, so two packages'
-    /// `priv` helpers never share findings and `blood-lint.json` matches the declared label.
+    /// `priv` helpers never share findings and `luce-lint.json` matches the declared label.
     /// Wiring and fixes go by `id`.
     key: str
     path: str
@@ -36,7 +36,7 @@ struct LintMember {
     ctx: Option<blood.diag.StoreSpanContext>
     /// An `@export` function: a production root even with no caller in this checkout.
     exported: bool
-    /// A `@derive` impl stub, which `blood lint` never reports on by itself.
+    /// A `@derive` impl stub, which `luce lint` never reports on by itself.
     derived: bool
 }
 
@@ -113,7 +113,7 @@ priv fn lint_k2_tag_of(tag: u8) -> Option<blood.codec.DefTag> {
     if tag == 0u8 { Option<blood.codec.DefTag>.None } else { blood.codec.def_tag_of(tag - 1u8) }
 }
 
-/// The kind word `blood dead` prints for a definition.
+/// The kind word `luce dead` prints for a definition.
 priv fn lint_k2_tag_kind(tag: u8) -> str {
     match lint_k2_tag_of(tag) {
         Option.Some(blood.codec.DefTag.Fn) => "fn"
@@ -169,7 +169,7 @@ priv fn lint_k2_presentation(ctx: blood.diag.StoreSpanContext, full: str, target
     }
 }
 
-/// Whether a targeted `blood lint` can check, replay, and decode only the files its targets name,
+/// Whether a targeted `luce lint` can check, replay, and decode only the files its targets name,
 /// without evaluating or decoding unrelated packages for a reachability graph.
 enum LintScope {
     /// Every target is a manifest, file, directory, or package whose files cannot emit
@@ -181,7 +181,7 @@ enum LintScope {
     PathsWired(Set<str>)
     /// At least one target is a symbol.
     Full
-    /// An explicit `.blood` file, directory, or package target matched nothing in the checkout
+    /// An explicit `.luce` file, directory, or package target matched nothing in the checkout
     /// (including a package with no observed files).
     Missing(blood.diag.Rendered)
 }
@@ -204,7 +204,7 @@ priv enum LintTargetClass {
 }
 
 /// The sorted observed files that belong strictly to package `pkg_name`: the package's own
-/// `PkgMeta.root` pre-filters observed paths, then `blood.ingest.dir_pkg_slot` assigns each
+/// `PkgMeta.root` pre-filters observed paths, then `luce.ingest.dir_pkg_slot` assigns each
 /// candidate to the package with the longest matching root, so a root package's empty root never
 /// swallows a nested member's files and inner members never leak into their parent. Empty when
 /// the package has no observed files (for example an empty package or `std` mounted from
@@ -230,7 +230,7 @@ priv fn lint_k2_package_files(program: blood.drive_core.PkgProgram, pkg_name: st
 }
 
 /// Append any explicitly targeted unlisted nested `Workspace { ... }` manifests under `root`
-/// (such as standalone `tools/*/workspace.blood` outside workspace `members`) not already in
+/// (such as standalone `tools/*/workspace.luce` outside workspace `members`) not already in
 /// `existing` into `out`, so pure [[lint_k2_classify_target]] classifies them as `.Manifest`
 /// without swallowing missing targets.
 priv fn lint_k2_collect_unlisted_ws_manifests(
@@ -250,14 +250,14 @@ priv fn lint_k2_collect_unlisted_ws_manifests(
 }
 
 /// Whether `path` sits inside directory target `dir`, skipping fetched external packages under
-/// `.blood/pkgs/` unless `dir` itself points into `.blood/pkgs`.
+/// `.luce/pkgs/` unless `dir` itself points into `.luce/pkgs`.
 priv fn lint_in_target_dir(path: str, dir: str) -> bool {
     lint_in_dir(path, dir) && (blood.drive_core.pkg_external_dir(dir) || !blood.drive_core.pkg_external_dir(path))
 }
 
-/// For bare `blood lint` (no explicit targets), return `.Some` restricted to non-external files
-/// whenever the prepared checkout contains any fetched `.blood/pkgs/` file (including when zero
-/// local files remain, so bare lint reports nothing). Returns `.None` when no `.blood/pkgs/`
+/// For bare `luce lint` (no explicit targets), return `.Some` restricted to non-external files
+/// whenever the prepared checkout contains any fetched `.luce/pkgs/` file (including when zero
+/// local files remain, so bare lint reports nothing). Returns `.None` when no `.luce/pkgs/`
 /// file is present so the unscoped path stays unchanged. Reads only `program.files` and
 /// `observed`, never `read.decls`, which contains mounted `std/` entries when a sysroot is
 /// mounted. `wire_paths` stays empty because `lint_k2_graph_and_wiring` filters directly by
@@ -304,7 +304,7 @@ priv fn lint_k2_classify_target(
     let is_win_drive = blood.drive_core.path_is_drive_prefix(raw)
     if explicit_dir || (raw != "" && (!raw.contains(":") || is_win_drive)) {
         let dir = cli_path_key(qv2_rel_key(root, raw))
-        // Keep `lint_in_dir` here so an existing directory holding only `.blood/pkgs/` files
+        // Keep `lint_in_dir` here so an existing directory holding only `.luce/pkgs/` files
         // classifies as `.Dir` (0 eligible files) instead of `.Missing`.
         let matched = for fp in observed.keys_view() { if lint_in_dir(fp, dir) { break true } } else { false }
         if matched { return LintTargetClass.Dir(dir) }
@@ -379,7 +379,7 @@ priv fn lint_k2_has_verbatim_decl(decls: [V2Decl], raw: str) -> bool {
 }
 
 /// Resolve `targets` against `observed` following `lint_k2_select`'s ladder to decide whether the
-/// call stays confined to `paths` (manifests, `.blood` files, directories, and package-owned
+/// call stays confined to `paths` (manifests, `.luce` files, directories, and package-owned
 /// files where `unwired_export` cannot fire; same-file callees for `checked_arith_in_wrap_helper`
 /// remain in `paths`). Returns `Full` as soon as any target must be resolved as a symbol, and
 /// `Missing` when an explicit file, directory, or package target matches nothing (including a
@@ -758,7 +758,7 @@ priv fn lint_k2_rev_dep_scope(
     if in_scope_count == 0u64 || in_scope_count >= n_pkgs { return Option<Set<str>>.None }
     if lint_k2_scope_hits_std(in_scope.view_of(), pkg_names.view_of(), std_pkgs) { return Option<Set<str>>.None }
     // Close over any undeclared cross-package `Target.Follow` reference (`DefContent.slots`),
-    // because `lookup_public` resolves workspace-wide without enforcing `package.blood` `deps`.
+    // because `lookup_public` resolves workspace-wide without enforcing `package.luce` `deps`.
     // Once a package hits any `in_scope` target, mark it `in_scope` immediately and skip its
     // remaining entries; the final BFS still propagates backward from it through `rev`.
     let added = false

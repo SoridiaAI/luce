@@ -1,4 +1,4 @@
-/// Tests for `cdylib_header.blood`: C11 include guards, identifier/keyword sanitization,
+/// Tests for `cdylib_header.luce`: C11 include guards, identifier/keyword sanitization,
 /// declarator formatting, full C11 ABI header generation, and `clang -std=c11 -Wall -Wextra -Werror`.
 namespace blood.emit;
 
@@ -453,7 +453,7 @@ test "GDO-1: recursive pointer struct, opaque non-repr(C) pointee, empty/recursi
     assert try { let _ = hdr_emit_struct(mut hs_edge, 1u32, lh_empty)?; false } catch { EmitFault.BodyGap { reason, .. } => reason.contains("empty @repr(C)"), _ => ? }
     assert try { let _ = hdr_emit_struct(mut hs_edge, 2u32, lh_rec)?; false } catch { EmitFault.BodyGap { reason, .. } => reason.contains("recursive @repr(C)"), _ => ? }
 
-    // 3. Full live store test: self-referential Ptr<Node>, opaque Blood struct Ptr<Engine>,
+    // 3. Full live store test: self-referential Ptr<Node>, opaque Luce struct Ptr<Engine>,
     //    std.ffi.CFn<F>, std.ffi.CStr, Ptr/MutPtr slices, and mut Ptr<[f32; 4]> out-param.
     provide { std.sys.LuceOs } {
         let opt_src = "namespace std;\n@derive(Copy) enum Option<T> { None, Some { value: T } }\n"
@@ -493,7 +493,7 @@ test "GDO-1: recursive pointer struct, opaque non-repr(C) pointee, empty/recursi
         // A C caller assigns a matching function directly, with no cast through a void pointer.
         assert hdr_clang_check("ffi_edge.h", h, "static int32_t twice(int32_t x) { return x * 2; }\nstatic void noop(void) {}\nvoid use_typed(void) { blood_cfn_i32_to_i32 a = twice; blood_cfn_void_to_void b = noop; (void)a; (void)b; }")?
 
-        // Callable handles and C record fields are pointers. Blood slice elements and out cells stay wide.
+        // Callable handles and C record fields are pointers. Luce slice elements and out cells stay wide.
         let closed32 = closed
         closed32.target = "wasm32-unknown-unknown"
         let h32 = cdylib_emit_header_with(closed32, "include/ffi_edge_32.h", names, lineages, [], "")?
@@ -537,7 +537,7 @@ priv fn hdr_target_int_state(target: compiler.LlvmTarget) -> HdrEmitState {
 
 test "cdylib_header: std.ffi target-sized ints sit in exported @repr(C) structs where C's width is Blood's 64-bit word" {
     let span_lh = blood.link.layout_id_content(blood.Hash { a: 912u64, b: 0u64, c: 0u64, d: 2u64 })
-    // LP64 (Linux/macOS): long and size_t are 8 bytes, so the Blood layout is the C layout.
+    // LP64 (Linux/macOS): long and size_t are 8 bytes, so the Luce layout is the C layout.
     let hs = hdr_target_int_state(compiler.LlvmTarget.X86_64Linux)
     assert hdr_nominal_c_emittable(hs.st.module, compiler.LlvmTarget.X86_64Linux, 2u32, 0u32)
     let cname = hdr_emit_struct(mut hs, 2u32, span_lh)?
@@ -724,10 +724,10 @@ test "cdylib_header: refuses a std.ffi target-sized int (CLong..COff) emitted as
     }
     assert try { let _ = hdr_emit_struct(mut hs, 1u32, lh_clong)?; false } catch { EmitFault.BodyGap { reason, .. } => reason.contains("target-sized"), _ => ? }
 }
-/// A13-P1-1: `@c_fn` and `@export` share one `export_name` (`resolve/items_more.blood`), so a
+/// A13-P1-1: `@c_fn` and `@export` share one `export_name` (`resolve/items_more.luce`), so a
 /// header that scans the closed bundle by that field alone publishes hidden runtime hooks
-/// (`blood_rt_scope_unwind`, `blood_rt_pool_entry`) that the linked library keeps `hidden`
-/// (`llvm_unit.blood`, `cdylib_hidden_syms()`, both backed by `blood.internal_runtime_symbol`).
+/// (`luce_rt_scope_unwind`, `luce_rt_pool_entry`) that the linked library keeps `hidden`
+/// (`llvm_unit.luce`, `cdylib_hidden_syms()`, both backed by `luce.internal_runtime_symbol`).
 /// Only the recorded roots may appear.
 test "A13-P1-1: a cdylib header publishes its root @export functions and never a reachable @c_fn runtime hook" {
     provide { std.sys.LuceOs } {
@@ -897,7 +897,7 @@ test "cdylib_header: SIMD/HVA vectors emit native vector typedefs (Clang/GCC/MSV
         assert h.contains("#elif defined(_MSC_VER) && defined(_M_ARM64)\ntypedef __n64 blood_simd_f16x4;")
         assert !h.contains("lanes[4]")
 
-        // _Float16 is guarded behind blood_f16 and by-value f16 prototype checks.
+        // _Float16 is guarded behind luce_f16 and by-value f16 prototype checks.
         assert h.contains("#ifndef blood_f16_defined\n#define blood_f16_defined\n#if defined(__clang__) || defined(__FLT16_MANT_DIG__)\ntypedef _Float16 blood_f16;\n#else\ntypedef uint16_t blood_f16;\n#endif\n#endif")
         assert h.contains("#ifndef blood_f16_abi_checked")
         assert h.contains("blood_f16 half;")
@@ -1152,7 +1152,7 @@ test "b755: cdylib_emit_header_with prefixes runtime hooks structurally and guar
         assert cdylib_emit_header_with(empty, "include/rtp.h", Map.new(), [main], c_hook, "")?.contains("#define liba_thread_enter 1\n")
 
         // User export matching the unprefixed hook name is refused on native (both unprefixed and
-        // prefixed, since `write_embed_api` still defines `blood_*`), and preserved untouched on wasm.
+        // prefixed, since `write_embed_api` still defines `luce_*`), and preserved untouched on wasm.
         let raw_src = "namespace rtp_u;\n@export(\"blood_thread_enter\") fn user_hook() -> f64 { 1.0 }\n"
         let HdrClosed { bundle: rb, names: rn, lineages: rl, defs: _ } = hdr_k2_close([("src/rtp_u.blood", raw_src.clone())], "rtp_u", host, [])?
         assert try { let _ = cdylib_emit_header_with(rb, "include/u.h", rn, rl, [], "")?; false }
@@ -1280,9 +1280,9 @@ test "cdylib header: Win64 wraps transparent float/bool, StructVal/CFn records f
         // Win64 win64_agg passes struct{float}/struct{bool} as i32/i8 GPR, so emit struct wrapper, not scalar typedef.
         assert hw.contains("typedef struct abi3_Gain") && !hw.contains("typedef float abi3_Gain;")
         assert hw.contains("typedef struct abi3_Flag") && !hw.contains("typedef bool abi3_Flag;")
-        // By-value HalfBox triggers blood_f16_abi_checked even with no bare f16 param/ret.
+        // By-value HalfBox triggers luce_f16_abi_checked even with no bare f16 param/ret.
         assert hw.contains("#ifndef blood_f16_abi_checked")
-        // Non-View binder and pointer-passed @repr(C) record fall back to untyped blood_cfn_t.
+        // Non-View binder and pointer-passed @repr(C) record fall back to untyped luce_cfn_t.
         assert hw.contains("extern int32_t a_cfn_mut(blood_cfn_t cb);")
         assert hw.contains("extern int32_t a_cfn_pair(blood_cfn_t cb);")
         // SysV keeps scalar typedef for @repr(transparent) float.
@@ -1291,7 +1291,7 @@ test "cdylib header: Win64 wraps transparent float/bool, StructVal/CFn records f
         let hl = cdylib_emit_header_with(closed_lin, "include/abi3.h", names, lineages, [], "")?
         assert hl.contains("typedef float abi3_Gain;")
 
-        // Top-level tagged enum with [f16; 4] sets blood_f16_abi_checked only when passed/returned by value.
+        // Top-level tagged enum with [f16; 4] sets luce_f16_abi_checked only when passed/returned by value.
         let esrc_val = "namespace ehalf;
 @repr(C, u64) @derive(Copy) enum E { Empty, Vec4 { xs: [f16; 4] } }
 @export(\"e_ret\") fn e_ret(x: E) -> E { x }
@@ -1404,7 +1404,7 @@ namespace cyc;
         ], "cyc", triple, [])?
         let h = cdylib_emit_header_with(bundle, "include/cyc.h", names, lineages, [], "")?
 
-        // Indirect CFn return & param cycles fall back to blood_cfn_t; forward decl precedes A, full def follows A.
+        // Indirect CFn return & param cycles fall back to luce_cfn_t; forward decl precedes A, full def follows A.
         assert h.contains("typedef void (*blood_cfn_t)(void);")
         assert h.contains("typedef struct cyc_CfnRetB cyc_CfnRetB;")
         assert hdr_count_substr(h, "typedef struct cyc_CfnRetB cyc_CfnRetB;") == 1u64
@@ -1656,7 +1656,7 @@ namespace trw;
             assert h.contains("typedef int32_t trw_Status;")
             hdr_assert_tr_wrap(h, "trw_WMode", "trw_Mode", "m", w_narrow)
             hdr_assert_tr_wrap(h, "trw_WStatus", "trw_Status", "s", w_i32)
-            // Handle arguments cross as pointers. Transparent wrapper storage follows its Blood field.
+            // Handle arguments cross as pointers. Transparent wrapper storage follows its Luce field.
             assert h.contains("typedef struct trw_WU64 trw_WU64;")
             assert h.contains("extern trw_WU64 *trw_u64(trw_WU64 *x);")
             if is_wasm { assert h.contains("typedef uint64_t trw_WPtr;") }

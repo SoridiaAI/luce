@@ -1,15 +1,15 @@
-/// Toolchain installation, listing, default switching, and manifest pinning (`blood toolchain`).
+/// Toolchain installation, listing, default switching, and manifest pinning (`luce toolchain`).
 ///
-/// Layout under `~/.blood` (POSIX) or `%LOCALAPPDATA%/Blood` (Windows):
+/// Layout under `~/.luce` (POSIX) or `%LOCALAPPDATA%/Luce` (Windows):
 ///   default -> toolchains/v<ver>
-///   bin/blood -> ../default/blood
-///   bin/blood-dev -> ../default/blood-dev
-///   toolchains/v<ver>/{blood, blood-dev, std-store/, ...}
+///   bin/luce -> ../default/luce
+///   bin/luce-dev -> ../default/luce-dev
+///   toolchains/v<ver>/{luce, luce-dev, std-store/, ...}
 ///
 /// Downloads use `curl` first with `gh release download` fallback (matching `.github/release/seed.sh`
 /// so unaudited `pkg/tls` stays out of `tools/bootstrap-members.txt`). Archives are verified against
 /// `SHA256SUMS.txt` fail-closed via `std.crypto.sha256` before unpacking into a same-volume staging
-/// directory and atomically renaming into `toolchains/v<ver>`. Never modifies `~/.local/bin/blood`.
+/// directory and atomically renaming into `toolchains/v<ver>`. Never modifies `~/.local/bin/luce`.
 namespace blood.drive_core;
 
 pub const TOOLCHAIN_DEFAULT_REPO: str = "anomalyco/blood"
@@ -53,7 +53,7 @@ priv fn tc_check_repo_slug(repo: str) -> Result<(), str> {
 }
 
 /// GitHub `owner/repo` slug used to fetch compiler release archives.
-/// Precedence: `LUCE_TOOLCHAIN_REPO` > `LUCE_RELEASE_REPO` > `anomalyco/blood`.
+/// Precedence: `LUCE_TOOLCHAIN_REPO` > `LUCE_RELEASE_REPO` > `anomalyco/luce`.
 pub fn toolchain_release_repo() -> Result<str, str> needs { std.sys.LuceOs } {
     let primary = env_text(TOOLCHAIN_REPO_ENV).trim()
     let raw = if primary != "" {
@@ -69,7 +69,7 @@ pub fn toolchain_release_repo() -> Result<str, str> needs { std.sys.LuceOs } {
 /// Release-archive platform suffix for the physical host (`macos-arm64`, `linux-x86_64`, or
 /// `linux-arm64`).
 /// Ignores `LUCE_NATIVE_TARGET` cross-compilation overrides. Windows archives carry binary
-/// `.blood-proof-mtimes` metadata restored by `tools/install/install.ps1`, so Windows returns an explicit
+/// `.luce-proof-mtimes` metadata restored by `tools/install/install.ps1`, so Windows returns an explicit
 /// error pointing there rather than extracting without proof timestamps.
 pub fn toolchain_host_platform() -> Result<str, str> {
     let os = std.os.target()
@@ -904,7 +904,7 @@ priv fn tc_ensure_real_dir_fd(path: str, label: str) -> Result<std.os.DirFd, str
 /// the final target, and fails when even the anchor root itself cannot be inspected.
 /// A missing tail may sit beneath an already-existing real directory even when an OS/user
 /// ancestor above it is a symlink (macOS `/tmp -> private/tmp`, `/var -> private/var`, and a
-/// symlinked HOME whose `.blood` already exists), which avoids opening execute-only `0111`
+/// symlinked HOME whose `.luce` already exists), which avoids opening execute-only `0111`
 /// ancestors. An already-existing real directory is accepted from the no-follow `lstat` without
 /// reopening it; a missing tail on POSIX is created through [[tc_ensure_real_dir_fd]] (pinning
 /// the deepest existing directory with `O_NOFOLLOW | O_DIRECTORY` and closing the descriptor
@@ -1110,7 +1110,7 @@ pub fn toolchain_archive_member_safe(raw: str) -> bool {
     true
 }
 
-/// Whether `tc_root/toolchains/v<ver>` holds a non-empty executable `blood` binary and a non-empty
+/// Whether `tc_root/toolchains/v<ver>` holds a non-empty executable `luce` binary and a non-empty
 /// sealed `std-store/sysroot.k2` manifest (POSIX), verified with no-follow `lstat` on every
 /// component so incomplete installs and symlinked entries are not treated as complete.
 priv fn tc_install_complete(tc_root: str, ver: str) -> bool needs { std.sys.LuceOs } {
@@ -1691,12 +1691,12 @@ pub fn toolchain_install_from_local(
     Result.Ok(bin_path)
 }
 
-/// Download, verify, and atomically install Blood toolchain `ver` from `repo` into `tc_root`.
+/// Download, verify, and atomically install Luce toolchain `ver` from `repo` into `tc_root`.
 pub fn toolchain_install(tc_root: str, ver: str, repo: str, quiet: bool) -> Result<str, str> needs { std.sys.LuceOs } {
     toolchain_install_verified(tc_root, ver, repo, Option<str>.None, quiet)
 }
 
-/// Download, verify, and atomically install Blood toolchain `ver` from `repo` into `tc_root`.
+/// Download, verify, and atomically install Luce toolchain `ver` from `repo` into `tc_root`.
 /// When `expected_sha256` is present it must be a 64-hex digest matching both the release
 /// manifest digest and the repository's `SHA256SUMS.txt` before the archive is downloaded.
 pub fn toolchain_install_verified(
@@ -1914,8 +1914,8 @@ priv fn tc_restore_or_unlink_symlink_at(dir: std.os.BorrowedDirFd, name: str, ha
     }
 }
 
-/// Atomically point `<tc_root>/default` at `toolchains/v<ver>` and ensure `<tc_root>/bin/blood`
-/// (and `blood-dev` when present) symlink through `../default/`. Never touches `~/.local/bin/blood`.
+/// Atomically point `<tc_root>/default` at `toolchains/v<ver>` and ensure `<tc_root>/bin/luce`
+/// (and `luce-dev` when present) symlink through `../default/`. Never touches `~/.local/bin/luce`.
 pub fn toolchain_set_default(tc_root: str, ver: str) -> Result<(), str> needs { std.sys.LuceOs } {
     if std.os.target() is .Windows || std.os.target() is .Wasm {
         return Result.Err("luce toolchain default is not yet supported on this platform; use LUCE_TOOLCHAIN=$ver or tools/install/install.ps1")
@@ -2135,7 +2135,7 @@ pub fn toolchain_set_default(tc_root: str, ver: str) -> Result<(), str> needs { 
         tc_restore_or_unlink_symlink_at(bin_fd.borrow_dir(), "blood", had_blood_link, prev_blood_target)
         return Result.Err(msg)
     }
-    // Remove stale blood-dev shim only after `default` has committed so a failed swap keeps the old one working.
+    // Remove stale luce-dev shim only after `default` has committed so a failed swap keeps the old one working.
     if !has_dev && had_dev_link {
         let stale_now = tc_fstatat_entry(bin_fd.borrow_dir(), "blood-dev", dev_link)?
         let stale_is_link: bool = match stale_now {
@@ -2219,8 +2219,8 @@ pub fn toolchain_list(tc_root: str, active_ver: str) -> Result<Vec<ToolchainEntr
     Result.Ok(out)
 }
 
-/// Update `toolchain: "<ver>"` in the enclosing root manifest (`workspace.blood` preferred over
-/// standalone `package.blood`) and write it atomically. Returns the manifest path.
+/// Update `toolchain: "<ver>"` in the enclosing root manifest (`workspace.luce` preferred over
+/// standalone `package.luce`) and write it atomically. Returns the manifest path.
 pub fn toolchain_use(start_dir: str, ver: str) -> Result<(str, bool), str> needs { std.sys.LuceOs } {
     if !pkg_toolchain_version_ok(ver) {
         return Result.Err("invalid toolchain version '$ver': expected X.Y.Z (no leading 'v')")
@@ -2330,7 +2330,7 @@ pub fn toolchain_format_list(entries: Vec<ToolchainEntry>) -> str {
     out
 }
 
-/// Execute `blood toolchain <subcommand> [args...]` (`StorePolicy.NoStore`).
+/// Execute `luce toolchain <subcommand> [args...]` (`StorePolicy.NoStore`).
 /// Returns `(output, exit_code)`.
 pub fn toolchain_exec(args: Vec<str>) -> (str, u8) needs { std.sys.LuceOs } {
     if args.len() == 0u64 {

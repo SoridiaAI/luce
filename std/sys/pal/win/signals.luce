@@ -1,9 +1,9 @@
 /// Win32 `SetConsoleCtrlHandler` backend for [[std.sys.Signals.Live]].
 ///
 /// Architecture:
-/// - `HandlerRoutine` (`@c_fn("blood_win_console_ctrl_handler")`) is invoked by Windows on a
+/// - `HandlerRoutine` (`@c_fn("luce_win_console_ctrl_handler")`) is invoked by Windows on a
 ///   raw OS thread with NO `RtTls`. It performs ONLY raw atomics against the process-wide signal
-///   table at `RtRoot[ROOT_SIGNALS_TABLE]` (zero Blood heap/arena allocations, zero locks),
+///   table at `RtRoot[ROOT_SIGNALS_TABLE]` (zero Luce heap/arena allocations, zero locks),
 ///   bumping per-signal monotonic sequence numbers (`win_seq[i]`) and `win_epoch`, then calling
 ///   `WakeByAddressAll`.
 /// - Each [[std.sys.SignalWatcher]] owns a private 48-byte heap-pinned cursor cell (`[u64; 6]`)
@@ -21,7 +21,7 @@
 /// - `Signals.poll_fd` returns `None` cleanly on Windows (`SignalWatcher.fd` is `None`).
 /// - Every raw-address helper (`win_sig_*`) is `priv fn`: no package, not even a `caps: []` one,
 ///   can hand the runtime an address to publish into, write through, or free. Only `std.sys`
-///   items reach them by short name, and the tests in `signals_tests.blood` are the only callers.
+///   items reach them by short name, and the tests in `signals_tests.luce` are the only callers.
 ///
 /// Every foreign op here is `@target(os = "windows")` and infallible (`GetLastError` translates
 /// through [[std.sys.win32_error_to_errno]]). Every function reaching a Win32 op branches
@@ -42,7 +42,7 @@ priv const WIN_SIG_IDX_TERM: u64 = 1u64;
 priv const WIN_SIG_IDX_HUP: u64 = 2u64;
 priv const WIN_SIG_IDX_QUIT: u64 = 3u64;
 
-/// Offsets inside the shared 256-byte process-wide signal table (`SIG_TBL_*` in `signals.blood`).
+/// Offsets inside the shared 256-byte process-wide signal table (`SIG_TBL_*` in `signals.luce`).
 /// Handler installation is derived directly from `SIG_TBL_WIN_TOTAL > 0` under `sig_table_lock`.
 priv const SIG_TBL_WIN_EPOCH: u64 = 188u64;
 priv const SIG_TBL_WIN_SEQ: u64 = 192u64;
@@ -250,7 +250,7 @@ priv fn std.sys.win_sig_try_recv_from(tbl: u64, cursor: u64, mask: u8) -> std.Op
 ///
 /// SAFETY CONTRACT: Windows invokes this on a fresh OS thread with NO `RtTls`. It touches ONLY
 /// process-global `RtRoot[ROOT_SIGNALS_TABLE]` raw atomics and Win32 `WakeByAddressAll` /
-/// `WaitOnAddress` / `GetTickCount64` — zero Blood heap allocations, zero arena allocations, and
+/// `WaitOnAddress` / `GetTickCount64` — zero Luce heap allocations, zero arena allocations, and
 /// zero locks.
 @c_fn("blood_win_console_ctrl_handler")
 @overflow(wrap)
@@ -311,7 +311,7 @@ priv fn win_console_ctrl_handler(ctrl_type: u32) -> i32 {
 }
 
 /// Allocates a zero-initialized 256-byte Windows signal table cell for the raw-address tests in
-/// `signals_tests.blood`; free with [[std.sys.win_sig_table_free]].
+/// `signals_tests.luce`; free with [[std.sys.win_sig_table_free]].
 ///
 /// `priv`: it hands out an address a caller may then free or write through, so it stays inside
 /// this file.
@@ -383,7 +383,7 @@ priv fn win_signals_open(signals: std.Vec<std.sys.Signal>) -> std.sys.SignalWatc
     if !(std.os.target() is .Windows) {
         fail std.sys.io_of(std.os.ENOSYS, "")
     }
-    // Keep the `@c_fn` symbol reachable for `@c_symbol("blood_win_console_ctrl_handler")`.
+    // Keep the `@c_fn` symbol reachable for `@c_symbol("luce_win_console_ctrl_handler")`.
     if false {
         let _ = win_console_ctrl_handler(0u32)
     }

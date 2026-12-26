@@ -1,7 +1,7 @@
 /// Live helpers shared by K2 and non-V1 driver paths (worker count, canonical
 /// store/package paths, single-open checkout reads, checkout root resolution,
 /// item/fault naming, and `--std-store` staging/sealing), kept in
-/// `namespace blood.drive;` so callers remain unchanged when `ingest.blood`
+/// `namespace luce.drive;` so callers remain unchanged when `ingest.luce`
 /// is deleted.
 namespace blood.drive;
 
@@ -16,7 +16,7 @@ pub fn ingest_workers() -> u64 needs { std.sys.LuceOs } {
 }
 
 /// The store's one spelling of `path`: `std.sys.canon_rel_path` folds `\` and `/`, drops `.`
-/// and empty segments and pops an internal `..`, so `src\foo\bar.blood` and `src/foo/bar.blood`
+/// and empty segments and pops an internal `..`, so `src\foo\bar.luce` and `src/foo/bar.luce`
 /// name the same store key on every host. A path with no place inside the tree (empty, `.`,
 /// absolute, drive-qualified or colon-bearing, or a `..` that climbs past the root) has no
 /// store spelling and is `Option.None`, which is how every caller fails closed.
@@ -30,9 +30,9 @@ priv fn ing_store_path(path: str) -> Option<str> {
     }
 }
 
-/// Maps a virtual external package file `.blood/pkgs/<64-hex>/<inner>` to `(cache_dir,
+/// Maps a virtual external package file `.luce/pkgs/<64-hex>/<inner>` to `(cache_dir,
 /// "<64-hex>/<inner>")` inside the checkout-guarded read-only package cache (reusing
-/// `package_cache` when already resolved), never opening `root/.blood` or falling back to `root`.
+/// `package_cache` when already resolved), never opening `root/.luce` or falling back to `root`.
 priv fn ing_external_package_target(root: str, rel: str, package_cache: Option<str>) -> Result<(str, str), str> needs { std.sys.LuceOs } {
     let .Some(parsed) = blood.drive_core.pkg_external_split(rel) else {
         return .Err("invalid external package path")
@@ -52,8 +52,8 @@ priv fn ing_external_package_target(root: str, rel: str, package_cache: Option<s
 }
 
 /// Read checkout file `rel` under `root` through `openat`-pinned descriptors (`checkout_read_under`)
-/// on a system disk: rejects unnormalized paths upfront, routes `.blood/pkgs/...` virtual keys
-/// strictly to the checkout-guarded read-only package cache (never opening `root/.blood`), verifies
+/// on a system disk: rejects unnormalized paths upfront, routes `.luce/pkgs/...` virtual keys
+/// strictly to the checkout-guarded read-only package cache (never opening `root/.luce`), verifies
 /// `fstat` reports a regular file, and caps size at `max_bytes` (`Option.None` reads any regular
 /// file below `std.sys.MAX_FILE_LEN`). A `Mem` disk holds plain bytes and reads `mem_path`,
 /// enforcing the same `max_bytes` cap as System.
@@ -127,7 +127,7 @@ fn ing_pkg_holding_norm(roots: view Vec<(str, str)>, path: str) -> Option<str> {
 // write through `sync_roots_match` and `checkout_write_root`. Nothing else canonicalizes a root.
 
 /// The canonical path of a recorded `checkout-root`, or `None` when it has none. A recorded root
-/// is absolute, or relative to the project that holds the store (the directory above its `.blood/`,
+/// is absolute, or relative to the project that holds the store (the directory above its `.luce/`,
 /// so moving a project with its store keeps its checkout); both resolve with links followed. A
 /// root that no longer resolves (moved or deleted), or a relative one under a store that sits in no
 /// project, names no tree: it matches nothing, and nothing reads it as the working directory.
@@ -200,14 +200,14 @@ priv fn checkout_resolve(path: str) -> Option<str> needs { std.sys.LuceOs } {
     Option<str>.Some(if end == r.len() { r } else { r[0u64..end].clone() })
 }
 
-/// The canonical project directory of the store at `store_dir` (above its `.blood/`), or `None`
+/// The canonical project directory of the store at `store_dir` (above its `.luce/`), or `None`
 /// for a store outside any project (`--db /tmp/db`) or one that does not resolve.
 priv fn checkout_store_project(store_dir: str) -> Option<str> needs { std.sys.LuceOs } {
     let .Some(abs) = checkout_resolve(store_dir) else { return Option<str>.None }
     cli_dot_blood_root(abs)
 }
 
-/// Whether `dir` directly contains a `workspace.blood` or `package.blood` manifest.
+/// Whether `dir` directly contains a `workspace.luce` or `package.luce` manifest.
 priv fn checkout_dir_has_manifest(dir: str) -> bool needs { std.sys.LuceOs } {
     if dir == "" { return false }
     let flavor = std.path.host_flavor()

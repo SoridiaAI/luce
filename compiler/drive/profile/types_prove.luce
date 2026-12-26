@@ -1,7 +1,7 @@
-/// The profiler machinery K2's `blood profile` (`query_v2_profile`) runs on: extended inherited
+/// The profiler machinery K2's `luce profile` (`query_v2_profile`) runs on: extended inherited
 /// PMU counters, multi-run Release timing, BIR + 3-tier cross-shard `UnitLeaf` + runtime-helper
 /// eviction, ELF64/Mach-O64 `.o` + `llvm-objdump` SIMD hazard scan, Clang `.opt.yaml` `!Missed`
-/// remarks, roofline regime hints, and the `.blood/profile/<TAG>.jsonl` judge.
+/// remarks, roofline regime hints, and the `.luce/profile/<TAG>.jsonl` judge.
 namespace blood.drive;
 
 pub const PROFILE_SCHEMA_V1: str = "blood.profile.v1"
@@ -16,10 +16,10 @@ pub const PROFILE_DUEL_MIN_RUNS: u64 = 6u64
 /// Default duel run count: even, balanced ABBA order, and at [[PROFILE_DUEL_MIN_RUNS]].
 pub const PROFILE_DUEL_DEFAULT_RUNS: u64 = 6u64
 /// Provenance tag stored on [[ProfileReceipt]] when allocation counters come from whole-process
-/// runtime `blood.profile.stats.v1` stats over `LUCE_PROFILE_STATS_FD` (as opposed to legacy
+/// runtime `luce.profile.stats.v1` stats over `LUCE_PROFILE_STATS_FD` (as opposed to legacy
 /// pre-PR-8 stdout-scraped counts, which have `alloc_source: None`).
 pub const PROFILE_ALLOC_SOURCE_STATS_V1: str = "blood.profile.stats.v1"
-/// Inherited POSIX descriptor carrying the child's exit-flushed `blood.profile.stats.v1` record.
+/// Inherited POSIX descriptor carrying the child's exit-flushed `luce.profile.stats.v1` record.
 pub const PROFILE_STATS_FD: i32 = 3i32
 pub const PROFILE_STATS_MAX_BYTES: u64 = 65_536u64
 pub const PROFILE_STATS_MAX_SITES: u64 = 512u64
@@ -29,7 +29,7 @@ priv const PROFILE_STDERR_READ_BYTES: u64 = 4096
 priv const PROFILE_STDERR_MAX_LINES: u64 = 4
 priv const PROFILE_STDERR_MAX_BYTES: u64 = 512
 
-/// Exclusive operational mode of `blood profile`. Replaces the 12 overlapping mode flags so
+/// Exclusive operational mode of `luce profile`. Replaces the 12 overlapping mode flags so
 /// cross-mode combinations are unrepresentable in `ProfileRequest`.
 pub enum ProfileMode {
     /// Build and execute `entry` (timed runs, optional `--against` duel or `--threads` sweep).
@@ -269,7 +269,7 @@ pub fn prof_is_llvm_bitcode(b: [u8]) -> bool {
 }
 priv fn prof_is_macho64(b: [u8]) -> bool { b.len() >= 32 && prof_u32(b, 0) == 0xFEEDFACFu64 }
 priv fn prof_short_hex(h: blood.Hash) -> str { let x = blood.Hash.hex(h); if x.len >= 8 { x[0..8].clone() } else { x } }
-/// True for Blood runtime symbols, including ELF/COFF section-symbol spellings of local stubs
+/// True for Luce runtime symbols, including ELF/COFF section-symbol spellings of local stubs
 /// and Mach-O's leading-underscore and `L` local-label forms.
 priv fn prof_is_rt_stub(name: str) -> bool {
     if name == ".text" || name == ".text.unlikely" || name == ".text.hot" || name == ".text.startup" || name == ".text.exit"
@@ -323,7 +323,7 @@ priv fn profile_glue_stem_ok(stem: str) -> bool {
         || (n > 33 && stem.byte(n - 33) == '_' && prof_is_lower_hex(stem[(n - 32)..n]))
 }
 
-/// Split a `__blood_*_t_` glue symbol (after stripping an optional Mach-O leading `_`) into
+/// Split a `__luce_*_t_` glue symbol (after stripping an optional Mach-O leading `_`) into
 /// `(family, full_tag, label_or_short_hash, suffix)`. Checks longer prefixes first across all 7
 /// families and handles `t_<Label>_<32hex>`, empty-label `t_<32hex>`, and legacy `t_<64hex>`,
 /// plus `_buf` on `drop`, `_<variant>` on `dispose_cell`, and `_cell_<variant>` on `retain`.
@@ -375,7 +375,7 @@ priv fn prof_demangle(sym: str) -> str {
     }
 }
 
-/// Demangle `sym`, enriching `__blood_*_t_` glue symbols with same-layout collision aliases
+/// Demangle `sym`, enriching `__luce_*_t_` glue symbols with same-layout collision aliases
 /// (and legacy `t_<64hex>` names) from `glue_labels`.
 fn prof_demangle_with(sym: str, glue_labels: Map<str, ProfGlueLabel>) -> str {
     let s = prof_strip_under(sym)
@@ -564,7 +564,7 @@ priv fn prof_elf_sh(b: [u8]) -> Option<ElfShInfo> {
     Option.Some(ElfShInfo { arch, shoff, shent, shnum, shstr_o, shstr_e: prof_span_end(shstr_o, prof_u64(b, sh_h + 32), b.len()) })
 }
 
-/// Resolves `--save` / `--compare`: bare `<TAG>` maps to `.blood/profile/<TAG>.jsonl`.
+/// Resolves `--save` / `--compare`: bare `<TAG>` maps to `.luce/profile/<TAG>.jsonl`.
 pub fn profile_resolve_receipt_path(raw: str) -> str { if raw.contains("/") || raw.contains("\\") || raw.ends_with(".jsonl") || raw.ends_with(".json") { raw.clone() } else { ".blood/profile/$raw.jsonl" } }
 
 /// Classifies cross-shard `UnitLeaf` inline eligibility: Tier 0 (`<=14`), fixed-array (`<=128`), Tier 1 (`<=40`), Tier 2 (`<=96`).
@@ -669,7 +669,7 @@ pub struct ProveSite {
 @derive(std.Eq, std.Show, std.Json)
 pub struct ProveDef { name: str, file: str, proved: u64, checked: u64, sites: Vec<ProveSite> = [] }
 
-/// `blood profile --prove`'s answer, in `--json` as in text: `cold` counts the definitions with no
+/// `luce profile --prove`'s answer, in `--json` as in text: `cold` counts the definitions with no
 /// checked function body, and `skipped_fns` counts non-closed functions skipped before linking.
 /// To compare two revisions, add up only the functions both reports list, and only while
 /// [[prove_sites_for]] collects the same kinds of op.

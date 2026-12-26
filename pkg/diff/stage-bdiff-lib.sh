@@ -3,10 +3,10 @@
 # store, CPU and compiler driver as the executable (LUCE_CPU and LUCE_CC).
 set -eu
 if [ "$#" -ne 5 ]; then
-    printf 'usage: %s <target> <version> <blood> <db> <stage>\n' "$0" >&2
+    printf 'usage: %s <target> <version> <luce> <db> <stage>\n' "$0" >&2
     exit 2
 fi
-target=$1 version=$2 blood=$3 db=$4 stage=$5
+target=$1 version=$2 luce=$3 db=$4 stage=$5
 
 case $target in
     macos-arm64) ext=dylib ;;
@@ -22,7 +22,7 @@ esac
 lib=$stage/lib/libblood_diff.$ext
 header=$stage/include/blood_diff.h
 mkdir -p "$stage/lib/pkgconfig" "$stage/include"
-"$blood" --db "$db" build "$@" pkg/diff --cdylib -o "$lib" --emit-header "$header"
+"$luce" --db "$db" build "$@" pkg/diff --cdylib -o "$lib" --emit-header "$header"
 case $target in
     macos-arm64)
         install_name_tool -id @rpath/libblood_diff.dylib "$lib"

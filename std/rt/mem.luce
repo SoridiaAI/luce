@@ -1,4 +1,4 @@
-/// std.rt: the native runtime, written in Blood.
+/// std.rt: the native runtime, written in Luce.
 ///
 /// Nothing outside this namespace may declare or call anything here. The raw-memory intrinsics
 /// (`rt_load_*`, `rt_store_*`, `rt_mem*`, `rt_alloc`, `rt_free`, the atomics, `rt_state_*`,
@@ -110,7 +110,7 @@ pub const std.rt.STATE_ACTIVE_SCOPE: u8 = 17;
 /// The number of state slot ids, so a `std.rt` reader bounds a slot id before passing it on.
 pub const std.rt.STATE_SLOTS: u8 = 18;
 
-/// The process's runtime root: one zeroed linker-placed block (`@__blood_rt_root`, `.bss` on ELF),
+/// The process's runtime root: one zeroed linker-placed block (`@__luce_rt_root`, `.bss` on ELF),
 /// shared by every thread, every unit and, under `--export-rt`, every `--dylib`. Its words are
 /// addressed by the `ROOT_*` offsets below ([[root_at]]), one 64-byte line per subsystem so a word
 /// that takes hot compare-and-set traffic never shares a line with a read-mostly latch. It is never a
@@ -121,7 +121,7 @@ pub const std.rt.STATE_SLOTS: u8 = 18;
 pub struct RtRoot { priv words: [u64; 128] }
 
 /// Line 0: once-init latches, read on hot paths and written once.
-/// glibc's `mallopt` tuning (`u32`): `0` untried, `1` settled (`std/rt/buf.blood`).
+/// glibc's `mallopt` tuning (`u32`): `0` untried, `1` settled (`std/rt/buf.luce`).
 /// Its unused high `u32` (`+4`) holds [[ROOT_LOCKDEP_STATE]] so `RtRoot` stays 1024 B.
 pub const ROOT_GLIBC_ONCE: u64 = 0u64;
 /// Opt-in lockdep once-init latch (`u32`, high half of [[ROOT_GLIBC_ONCE]]): low 3 bits hold
@@ -129,7 +129,7 @@ pub const ROOT_GLIBC_ONCE: u64 = 0u64;
 /// enabled-lazy-unmapped (`strict`); when `1` or `2`, bits `3..31` carry the 29-bit POSIX owner PID
 /// (`0` on non-POSIX, on `2` after `lockdep_atfork_child` runs, and on all other states except
 /// `LD_STATE_OFF_GRAPH = 3 | (1 << 3)`, which sets bit 3 exclusively on `2 -> off` transitions
-/// with a published graph) (`std/rt/lockdep.blood`).
+/// with a published graph) (`std/rt/lockdep.luce`).
 pub const ROOT_LOCKDEP_STATE: u64 = 4u64;
 /// The sanitizer flags (`u32`): `0` unsettled, `SAN_LATCH_BUSY` while one thread reads the
 /// environment, else `CACHE_SAN_INIT | scrub | nocache | guard` (plus `SAN_LATCH_MT` once the
@@ -140,7 +140,7 @@ pub const ROOT_SAN_ONCE: u64 = 8u64;
 /// coordinate one-time POSIX `pthread_atfork` registration (reg/init/fail); while init is set,
 /// bits `3..31` carry the 29-bit POSIX owner PID (`0` on non-POSIX and once settled).
 pub const ROOT_LOCKDEP_HOOKS: u64 = 12u64;
-/// The host heap-trim symbol (`std/rt/libc.blood`): state `u32` `0` -> `1` resolving -> `2` ready,
+/// The host heap-trim symbol (`std/rt/libc.luce`): state `u32` `0` -> `1` resolving -> `2` ready,
 /// then its function pointer (`0` when the host has none). Its unused high `u32` (`+4`) holds
 /// [[ROOT_LOCKDEP_GRAPH_LO]].
 pub const ROOT_TRIM_STATE: u64 = 16u64;
@@ -148,9 +148,9 @@ pub const ROOT_TRIM_STATE: u64 = 16u64;
 /// [[ROOT_LOCKDEP_STATE]] transitions to `2`).
 pub const ROOT_LOCKDEP_GRAPH_LO: u64 = 20u64;
 pub const ROOT_TRIM_FP: u64 = 24u64;
-/// Windows `QueryPerformanceFrequency` cached ticks-per-second (`u64`, `0` until first read, `std/rt/sys.blood`).
+/// Windows `QueryPerformanceFrequency` cached ticks-per-second (`u64`, `0` until first read, `std/rt/sys.luce`).
 pub const ROOT_QPF_FREQ: u64 = 32u64;
-/// In-process libLLVM state and target registration bitmask (`u32`, `compiler/emit/libllvm.blood`):
+/// In-process libLLVM state and target registration bitmask (`u32`, `compiler/emit/libllvm.luce`):
 /// bits 0..2 record initialized targets (X86, AArch64, WebAssembly); bit 28 marks a poisoned load
 /// after a module was opened, bit 29 serializes loading, bit 30 marks
 /// `ROOT_LIBLLVM_STATE_{LO,HI}` published, and bit 31 serializes target registration.
@@ -158,12 +158,12 @@ pub const ROOT_LIBLLVM_TARGETS: u64 = 40u64;
 /// High 32 bits of the mapped `LockdepGraph` pointer (`u32`, high half of
 /// [[ROOT_LIBLLVM_TARGETS]], written once before [[ROOT_LOCKDEP_STATE]] transitions to `2`).
 pub const ROOT_LOCKDEP_GRAPH_HI: u64 = 44u64;
-/// Windows cached parsed `GetCommandLineW()` argument table pointer (`u64`, `0` until first read, `std/rt/args.blood`).
+/// Windows cached parsed `GetCommandLineW()` argument table pointer (`u64`, `0` until first read, `std/rt/args.luce`).
 pub const ROOT_WIN_ARGS_CACHE: u64 = 48u64;
-/// The process environment snapshot `std.sys.Env.Snapshot` reads (`u64`, `0` until first read, `std/rt/args.blood`).
+/// The process environment snapshot `std.sys.Env.Snapshot` reads (`u64`, `0` until first read, `std/rt/args.luce`).
 pub const ROOT_ENV_SNAPSHOT: u64 = 56u64;
-/// Line 1: the self-PMU handles open at once (`u32`, `std/perf.blood`), then
-/// `LUCE_RT_GUARD=1`'s page-guarded heap (`std/rt/guard.blood`): a `u32` state (`0` unsettled,
+/// Line 1: the self-PMU handles open at once (`u32`, `std/perf.luce`), then
+/// `LUCE_RT_GUARD=1`'s page-guarded heap (`std/rt/guard.luce`): a `u32` state (`0` unsettled,
 /// `1` one thread mapping, `2` ready, `3` the host refused), the vault's base address and page
 /// count, the out-of-band `GuardMeta` table, the `GuardCtl` page its geometry and knobs live
 /// on, and the vault's knobs as `rt_sanitize_init` snapshotted them from the environment.
@@ -181,12 +181,12 @@ pub const ROOT_GUARD_CTL: u64 = 104u64;
 /// bit 1 `LUCE_RT_GUARD_UNDERFLOW=1`, bits 2.. the `LUCE_RT_GUARD_QUARANTINE` ring size.
 pub const ROOT_GUARD_KNOBS: u64 = 112u64;
 /// Cached host OS page size in bytes (`u64`, power of two at least `4096`; `0` until first query,
-/// `std/rt/guard.blood`). Written once and shared by the guard vault and `std/rt/slab.blood`.
+/// `std/rt/guard.luce`). Written once and shared by the guard vault and `std/rt/slab.luce`.
 priv const ROOT_PAGE_BYTES: u64 = 120u64;
-/// Line 2: `ReadView`'s generation-checked slot table (`std/rt/libc.blood`). Its unused high
+/// Line 2: `ReadView`'s generation-checked slot table (`std/rt/libc.luce`). Its unused high
 /// `u32` (`+4`) holds [[ROOT_LINUX_WAIT_MODE]] so `RtRoot` stays 1024 B.
 pub const ROOT_RV_STATE: u64 = 128u64;
-/// Cached Linux initial poll wait mode (`u32`, high half of [[ROOT_RV_STATE]], `std/rt/libc.blood`):
+/// Cached Linux initial poll wait mode (`u32`, high half of [[ROOT_RV_STATE]], `std/rt/libc.luce`):
 /// `0` unset, `1` `Pwait2`, `2` `WaitMs`.
 priv const ROOT_LINUX_WAIT_MODE: u64 = 132
 pub const ROOT_RV_BASE: u64 = 136u64;
@@ -200,8 +200,8 @@ pub const ROOT_PROF_LOCK: u64 = 168u64;
 pub const ROOT_PROF_RETAIN_LO: u64 = 172u64;
 pub const ROOT_PROF_EMITTED: u64 = 176u64;
 pub const ROOT_PROF_SITES: u64 = 184u64;
-/// Line 3: `CStr.from_str`'s page-guarded reservation (`std/rt/cstr.blood`), and the Windows
-/// comptime worker's process-wide 128-bit CSPRNG secret (`compiler/comptime/win_worker.blood`:
+/// Line 3: `CStr.from_str`'s page-guarded reservation (`std/rt/cstr.luce`), and the Windows
+/// comptime worker's process-wide 128-bit CSPRNG secret (`compiler/comptime/win_worker.luce`:
 /// state `u32` `0` unset -> `1` generating -> `2` ready, followed by the two 64-bit secret words).
 pub const ROOT_CSTR_STATE: u64 = 192u64;
 pub const ROOT_CSTR_BASE: u64 = 200u64;
@@ -211,30 +211,30 @@ pub const ROOT_CSTR_SHIFT: u64 = 224u64;
 pub const ROOT_COMPTIME_SEC_STATE: u64 = 232u64;
 /// Low 32 bits of the loaded-libLLVM record pointer (`u32`, high half of
 /// [[ROOT_COMPTIME_SEC_STATE]], written once before [[ROOT_LIBLLVM_TARGETS]] bit 30 is set,
-/// `compiler/emit/libllvm.blood`).
+/// `compiler/emit/libllvm.luce`).
 pub const ROOT_LIBLLVM_STATE_LO: u64 = 236u64;
 pub const ROOT_COMPTIME_SEC_LO: u64 = 240u64;
 pub const ROOT_COMPTIME_SEC_HI: u64 = 248u64;
-/// Line 4: `std.hot`'s generational handle table and its `dladdr` probe (`std/hot.blood`). Its
+/// Line 4: `std.hot`'s generational handle table and its `dladdr` probe (`std/hot.luce`). Its
 /// unused high `u32` (`+4`) holds [[ROOT_LINUX_PIDFD_STATE]] so `RtRoot` stays 1024 B.
 pub const ROOT_HOT_TBL_STATE: u64 = 256u64;
 /// Cached Linux `pidfd_open` availability (`u32`, high half of [[ROOT_HOT_TBL_STATE]],
-/// `std/rt/libc.blood`): `0` unset, `1` probeable, `2` unavailable (Bionic or `ENOSYS`/`EPERM`).
+/// `std/rt/libc.luce`): `0` unset, `1` probeable, `2` unavailable (Bionic or `ENOSYS`/`EPERM`).
 priv const ROOT_LINUX_PIDFD_STATE: u64 = 260
 pub const ROOT_HOT_TBL_BASE: u64 = 264u64;
 pub const ROOT_HOT_TBL_BUMP: u64 = 272u64;
 pub const ROOT_HOT_TBL_FREE: u64 = 280u64;
-/// Process-wide resolved native-comptime `clang` path cache (`compiler/comptime/emit_lib.blood`):
+/// Process-wide resolved native-comptime `clang` path cache (`compiler/comptime/emit_lib.luce`):
 /// `0` unset, `1` unresolved sentinel, else pointer to `[u64 len][u8 utf8...]` (`cell_alloc`).
 pub const ROOT_COMPTIME_CC_CACHE: u64 = 288u64;
 pub const ROOT_HOT_DLADDR_FP: u64 = 296u64;
-/// Process-wide cached `worker_exe_key` for this compiler executable (`compiler/comptime/worker.blood`):
+/// Process-wide cached `worker_exe_key` for this compiler executable (`compiler/comptime/worker.luce`):
 /// `0` unset, else pointer to `[u64 len][u8 utf8...]` (`cell_alloc`). Bypassed when `ROOT_DEV_X64_TEST_HOST != 0`.
 pub const ROOT_COMPTIME_EXE_KEY_CACHE: u64 = 304u64;
-/// Lazily resolved `ntdll.dll` `NtSetInformationFile` entry point (`std/os/win_fd_table.blood`,
-/// `std/sys/pal/win/fs.blood`), initialized once under `ROOT_WIN_NT_STATE` (`0` when unavailable).
+/// Lazily resolved `ntdll.dll` `NtSetInformationFile` entry point (`std/os/win_fd_table.luce`,
+/// `std/sys/pal/win/fs.luce`), initialized once under `ROOT_WIN_NT_STATE` (`0` when unavailable).
 pub const ROOT_WIN_NT_SET_INFO_FILE: u64 = 312u64;
-/// Line 5: the slab chunks' address range and how many are mapped (`std/rt/slab.blood`): a free
+/// Line 5: the slab chunks' address range and how many are mapped (`std/rt/slab.luce`): a free
 /// outside `[ROOT_SLAB_LO, ROOT_SLAB_HI)` is the host's after two loads.
 pub const ROOT_SLAB_LO: u64 = 320u64;
 pub const ROOT_SLAB_HI: u64 = 328u64;
@@ -244,46 +244,46 @@ pub const ROOT_PROF_ALLOCS: u64 = 344u64;
 pub const ROOT_PROF_BYTES: u64 = 352u64;
 pub const ROOT_PROF_COPIES: u64 = 360u64;
 pub const ROOT_PROF_INFLIGHT: u64 = 368u64;
-/// Once-latched non-zero process-wide seed (`std.sync.latch_process_seed`, `std/sync/atomic.blood`).
+/// Once-latched non-zero process-wide seed (`std.sync.latch_process_seed`, `std/sync/atomic.luce`).
 pub const ROOT_PROCESS_SEED: u64 = 376u64;
 /// Line 6: the `PoolTasks` page, mapped on first use, the CPUs this process may run on, asked once
-/// (`std/rt/sync.blood`), and `std.sys.Signals.Live`' lazy process-wide refcount table.
+/// (`std/rt/sync.luce`), and `std.sys.Signals.Live`' lazy process-wide refcount table.
 pub const ROOT_POOL_PAGE: u64 = 384u64;
 pub const ROOT_POOL_CPUS: u64 = 392u64;
 /// Optional LUCE_THREADS runnable-width override, latched before any workers start.
 pub const ROOT_POOL_LIMIT: u64 = 408
 pub const ROOT_SIGNALS_TABLE: u64 = 400u64;
-/// `std.sync.next_unique_id`'s process-wide counter (`std/sync/atomic.blood`).
+/// `std.sync.next_unique_id`'s process-wide counter (`std/sync/atomic.luce`).
 pub const ROOT_UNIQUE_ID: u64 = 416u64;
 /// Fail-closed latch allowing `LUCE_DEV_TEST_HOST` in test runners (`u32`, `0` off, `1` on,
-/// `compiler/dev_x64/channel.blood`).
+/// `compiler/dev_x64/channel.luce`).
 pub const ROOT_DEV_X64_TEST_HOST: u64 = 424u64;
 /// High 32 bits of the loaded-libLLVM record pointer (`u32`, high half of
 /// [[ROOT_DEV_X64_TEST_HOST]], written once before [[ROOT_LIBLLVM_TARGETS]] bit 30 is set,
-/// `compiler/emit/libllvm.blood`).
+/// `compiler/emit/libllvm.luce`).
 pub const ROOT_LIBLLVM_STATE_HI: u64 = 428u64;
-/// Mutex serializing macOS `Security.framework` trust-settings calls (`std/sys/darwin_tls_roots.blood`).
+/// Mutex serializing macOS `Security.framework` trust-settings calls (`std/sys/darwin_tls_roots.luce`).
 pub const ROOT_DARWIN_TLS_LOCK: u64 = 432u64;
 pub const ROOT_DARWIN_TLS_OWNER: u64 = 440u64;
-/// Line 7: cached Linux `struct sigaction` ABI (`u32` at `448`, `std/rt/linux_sigaction.blood`;
+/// Line 7: cached Linux `struct sigaction` ABI (`u32` at `448`, `std/rt/linux_sigaction.luce`;
 /// `0` unset, `1` glibc/musl, `2` Bionic LP64), bytes `452..456` free, the accept-turns table
-/// pointer (`u64` at `456`, `std/sys/net.blood`), then Windows' lock-free descriptor table root,
-/// lazily resolved `ntdll.dll` entry points (`std/os/win_fd_table.blood`,
-/// `std/sys/pal/win/fs.blood`), Winsock2 `WSAStartup` once-init state
-/// (`std/sys/pal/win/net.blood`, packed into the unused high `u32` of [[ROOT_WIN_NT_STATE]] so
+/// pointer (`u64` at `456`, `std/sys/net.luce`), then Windows' lock-free descriptor table root,
+/// lazily resolved `ntdll.dll` entry points (`std/os/win_fd_table.luce`,
+/// `std/sys/pal/win/fs.luce`), Winsock2 `WSAStartup` once-init state
+/// (`std/sys/pal/win/net.luce`, packed into the unused high `u32` of [[ROOT_WIN_NT_STATE]] so
 /// `RtRoot` stays 1024 B), the lazily mapped terminal abnormal-exit state pointer
-/// (`std/rt/term_exit/win_exit.blood`), and Windows' per-thread FLS slot latch + index
-/// (`std/rt/win32.blood`: low `u32` state, high `u32` raw FLS index).
+/// (`std/rt/term_exit/win_exit.luce`), and Windows' per-thread FLS slot latch + index
+/// (`std/rt/win32.luce`: low `u32` state, high `u32` raw FLS index).
 priv const ROOT_LINUX_SIGACTION_ABI: u64 = 448
-/// The address of the table of accept turns (`u64`, `0` until first use, `std/sys/net.blood`).
+/// The address of the table of accept turns (`u64`, `0` until first use, `std/sys/net.luce`).
 pub const ROOT_NET_TURNS: u64 = 456
 pub const ROOT_WIN_FD_TABLE: u64 = 464u64;
 pub const ROOT_WIN_NT_STATE: u64 = 472u64;
-/// Winsock2 `WSAStartup` once-init latch (`u32`, high half of [[ROOT_WIN_NT_STATE]], `std/sys/pal/win/net.blood`).
+/// Winsock2 `WSAStartup` once-init latch (`u32`, high half of [[ROOT_WIN_NT_STATE]], `std/sys/pal/win/net.luce`).
 pub const ROOT_WSA_INIT: u64 = 476u64;
 pub const ROOT_WIN_NT_CREATE_FILE: u64 = 480u64;
 pub const ROOT_WIN_NT_STATUS_FN: u64 = 488u64;
-/// Lazily mapped zero-initialized terminal runtime state pointer (`u64`, `0` until first use, `std/rt/term_exit/win_exit.blood`).
+/// Lazily mapped zero-initialized terminal runtime state pointer (`u64`, `0` until first use, `std/rt/term_exit/win_exit.luce`).
 pub const ROOT_TERM_STATE: u64 = 496u64;
 pub const ROOT_WIN_FLS_IDX: u64 = 504u64;
 /// Lines 8..15: the slab radix's first level, one word per 4 TiB of a 48-bit address space, each
@@ -297,7 +297,7 @@ pub fn root_at(off: u64) -> u64 { rt_root_addr<RtRoot>() + off }
 
 priv fn rt_root_addr<T>() -> u64 = @intrinsic("rt_root_addr");
 
-/// This thread's runtime block: one zero-initialized 512-byte block per thread (`@__blood_rt_tls`,
+/// This thread's runtime block: one zero-initialized 512-byte block per thread (`@__luce_rt_tls`,
 /// `.tbss`), its words at the `TLS_*` offsets below, read and written only by the thread that owns
 /// it. `16` is all a Mach-O thread-local block is given (libdyld `malloc`s each thread's copy), so
 /// a larger claim would be a lie the optimizer may act on; the block is thread-private, so 16 costs
@@ -322,9 +322,9 @@ pub const TLS_BYTES: u64 = 512u64;
 /// - bit 32: `TLS_FLAG_EXT_512` (kept while the pinned `v0.0.22` seed sets/reads it; #4205)
 /// - bit 33: reserved
 /// - bits 34..37: `TLS_FLAG_UNWIND_LOCKS_MASK` (outer-held runtime lock mask across `rt_try_run`)
-/// - bit 38: `CACHE_PROF_LIVE_ON` (`LUCE_PROFILE_HEAP_LIVE=1`, defined in `std/rt/buf.blood`)
+/// - bit 38: `CACHE_PROF_LIVE_ON` (`LUCE_PROFILE_HEAP_LIVE=1`, defined in `std/rt/buf.luce`)
 /// - bit 39: [[TLS_FLAG_PREEMPT_ACTIVE]] (reentrancy guard for [[pool_preempt_poll]])
-/// - bit 40: [[PROF_TLS_ACTIVE]] (reentrancy guard for profiler hooks, in `std/rt/buf.blood`)
+/// - bit 40: [[PROF_TLS_ACTIVE]] (reentrancy guard for profiler hooks, in `std/rt/buf.luce`)
 /// - bit 41: [[DEDICATED_THREAD_BIT]] (thread is a managed `std.sys.Thread` OS thread)
 /// - bits 42..63: unused (zero)
 pub const TLS_FLAGS: u64 = 0u64;
@@ -370,9 +370,9 @@ pub const TLS_PROF_FLUSHED_BYTES: u64 = 112u64;
 pub const TLS_PROF_FLUSHED_COPIES: u64 = 120u64;
 pub const TLS_PROF_SITES: u64 = 128u64;
 pub const TLS_PROF_STATE: u64 = 136u64;
-/// Per-thread opt-in lockdep state pointer (word 30; `std/rt/lockdep.blood`): `0` unsettled,
+/// Per-thread opt-in lockdep state pointer (word 30; `std/rt/lockdep.luce`): `0` unsettled,
 /// `1` (`LOCKDEP_TLS_OFF`) disabled, else pointer to a 4 KiB `LockdepThreadState` whose word 0
-/// is `unwind_epoch` and word 1 is `unwind_min_depth` (updated by `@__blood_mutex_unwind`).
+/// is `unwind_epoch` and word 1 is `unwind_min_depth` (updated by `@__luce_mutex_unwind`).
 /// Reserved slots in the 512-byte `RtTls` (words 31..43; words 44..63 are free):
 /// - word 31 (`248u64`): `TLS_TEMP_SIGBLOCK`
 /// - word 32 (`256u64`): [[TLS_DET_SCHED]]
@@ -389,7 +389,7 @@ pub const TLS_PROF_STATE: u64 = 136u64;
 /// - word 43 (`344u64`): [[TLS_PREEMPT_PTR]]
 pub const TLS_LOCKDEP: u64 = 240u64;
 /// Address of this thread's [[DetTlsSlot]] while it runs as a deterministic worker (word 32,
-/// `std/rt/det/runtime.blood`), else `0`. Read it through [[det_sched_slot]].
+/// `std/rt/det/runtime.luce`), else `0`. Read it through [[det_sched_slot]].
 pub const TLS_DET_SCHED: u64 = 256u64;
 /// Interrupt-mask nesting depth (low 32 bits, [[TLS_MASK_DEPTH_MASK]]), the depth the innermost
 /// shield began at (bits 32..62, [[TLS_SHIELD_MASK]]) and pending-interrupt latch
@@ -470,7 +470,7 @@ pub fn tls_set(off: u64, val: u64) {
 }
 
 /// Writes `TLS_BUF_EXT` directly via `rt_tls_addr<RtTls>()` so native `RtMode.Library` attaches
-/// the thread's exit hook (`@__blood_arena_thread_attach`) on non-zero stores; plain store elsewhere.
+/// the thread's exit hook (`@__luce_arena_thread_attach`) on non-zero stores; plain store elsewhere.
 @inline
 @overflow(wrap)
 pub fn tls_set_buf_ext(val: u64) {
@@ -817,7 +817,7 @@ pub fn spin_loop_hint() {
 /// caller's own live frame (even in cold or counted units); the standalone body returns `0` so it
 /// can never return a retired callee frame. Callers still check against `[stack_lo, stack_hi)`.
 /// `@inline(always)` mirrors [[spin_loop_hint]] so Stage-1 seeds and non-LLVM backends inline
-/// the `0` fallback; `compiler/emit/inline_opt.blood` skips it so LLVM lowers the call site.
+/// the `0` fallback; `compiler/emit/inline_opt.luce` skips it so LLVM lowers the call site.
 @inline(always)
 pub fn frame_address() -> u64 {
     std.u64.black_box(0u64)
@@ -932,7 +932,7 @@ pub fn rt_once_map_record(out_a: u64, off: u64, bytes: u64, rw: bool) -> u64 {
 /// - `ONCE_COMMIT_CAS_OR_MT`: CAS `busy -> done`; if a waiter CAS-OR'd `extra_mask` into `busy`,
 ///   release-stores `done | extra_mask` and wakes waiters.
 ///
-/// On trap (`trap != 0`, under `RtMode.Library` with `@__blood_in_trap == 0`; when already
+/// On trap (`trap != 0`, under `RtMode.Library` with `@__luce_in_trap == 0`; when already
 /// unwinding a trap, `JobSys.run` calls `hook` directly): while still owning `busy`, zeroes the
 /// `RtRoot` slots selected by `clear_kind` (if `addr` still equals `busy`), clears and unmaps each
 /// recorded `(addr, bytes)` pair directly, CAS-rolls `addr` back to `rollback` (for
@@ -1046,7 +1046,7 @@ pub fn rt_once_commit_u32(
     }
 }
 
-/// The trap codes `rt_trap` takes: `blood_ir.TrapKind.discriminant_i32`.
+/// The trap codes `rt_trap` takes: `luce_ir.TrapKind.discriminant_i32`.
 pub const std.rt.TRAP_INTEGER_OVERFLOW: u8 = 1;
 pub const std.rt.TRAP_DIVISION_BY_ZERO: u8 = 2;
 pub const std.rt.TRAP_SHIFT_OUT_OF_BOUNDS: u8 = 3;
@@ -1068,8 +1068,8 @@ pub const std.rt.TRAP_USE_AFTER_FREE: u8 = 18;
 pub const std.rt.TRAP_DOUBLE_FREE: u8 = 19;
 pub const std.rt.TRAP_CHANGE_UNDER_VIEW: u8 = 20;
 pub const std.rt.TRAP_DEADLOCK: u8 = 21;
-/// Bit 7 on a `TRAP_*` code marks the trap fatal/non-recoverable: `@__blood_rt_trap`
-/// skips `@__blood_export_jmp` recovery and terminates immediately (`_exit(101)` on POSIX,
+/// Bit 7 on a `TRAP_*` code marks the trap fatal/non-recoverable: `@__luce_rt_trap`
+/// skips `@__luce_export_jmp` recovery and terminates immediately (`_exit(101)` on POSIX,
 /// Windows UCRT, and WASI; `@llvm.trap()` / `unreachable` on freestanding WASM), used for
 /// corrupt runtime invariants (e.g. `scope_chain_abort`) and fatal `@c_fn` traps.
 pub const std.rt.TRAP_FLAG_FATAL: u8 = 0x80u8;
@@ -1164,7 +1164,7 @@ priv fn rt_slice_ptr(bytes: [u8]) -> u64 = @intrinsic("rt_slice_ptr");
 
 /// Whether `a` and `b` hold the same bytes: length check first, `true` when empty, then host
 /// `memcmp`. The BIR VM and compile-time evaluation hold no raw pointers, so they answer this
-/// call by symbol from their own byte cells (`cstr_host` in `compiler/eval/vm_fibers.blood`) and
+/// call by symbol from their own byte cells (`cstr_host` in `compiler/eval/vm_fibers.luce`) and
 /// never enter this body; it reads no run counter, so a test reaching it stays `TestTier.Pure`.
 pub fn std.rt.slice_eq_u8(a: [u8], b: [u8]) -> bool {
     let n: u64 = a.len();

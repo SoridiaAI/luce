@@ -1,4 +1,4 @@
-/// Services written in Blood (b857), checked like traits: a provider is evidence, chosen at each
+/// Services written in Luce (b857), checked like traits: a provider is evidence, chosen at each
 namespace blood.check;
 
 priv fn provided_services_sig(env: Env, sig: blood.Sig, p: blood.SlotPath, at: blood.Site) -> Vec<blood.SlotPath> fails { blood.Unsupported } {
@@ -357,7 +357,7 @@ pub fn service_evidence(env: Env, mut s: State, provided: Vec<Provided>, upto: u
 priv fn service_evidence_via(env: Env, mut s: State, provided: Vec<Provided>, upto: u64, service: blood.SlotPath, via: Option<blood.SlotPath>, at: blood.Site) -> blood.EvidenceId fails { blood.Rejected, blood.Unsupported } {
     // A trait op's `needs` and a provider layer's own `needs` reach here without a
     // `reach_require`, so this path must refuse an unforwardable service itself: a
-    // `par_map` / `par_for` worker may forward only a `shareable` Blood service.
+    // `par_map` / `par_for` worker may forward only a `shareable` Luce service.
     if !service_forwardable(env, s, service, at)? { fail reject(at, blood.Code.ServiceWiring, closure_service_wiring_args(env, s, service)) }
     let found = provider_index(env, provided, upto, service, at)?
     match found {
@@ -378,7 +378,7 @@ priv fn service_evidence_via(env: Env, mut s: State, provided: Vec<Provided>, up
 }
 
 /// Whether the service declares its operations callable from any thread: `shareable extern
-/// service` marks the host's C functions MT-safe, and `shareable service` promises every Blood
+/// service` marks the host's C functions MT-safe, and `shareable service` promises every Luce
 /// layer of it holds only `Shareable` state and needs only forwardable services
 /// (`layer_shareable_refused`), so a parallel worker may forward it (the `CallbackShareable`
 /// crossing check still judges the layer wired at that call). `std.tasks.Tasks` keeps that
@@ -388,7 +388,7 @@ priv fn service_is_shareable(env: Env, service: blood.SlotPath) -> bool {
     if row.to_u64() >= env.sigs.sig_count() { return false }
     let sig = env.sigs.sig_view(row.to_u64())
     match sig.node {
-        // Drop the origin check once std/tasks.blood says `shareable service Tasks` (after the seed bump; blood-pain #204).
+        // Drop the origin check once std/tasks.luce says `shareable service Tasks` (after the seed bump; luce-pain #204).
         blood.SigNode.Service { origin, shareable, .. } => shareable || origin == blood.own.STD_TASKS_ORIGIN,
         _ => false,
     }
@@ -434,7 +434,7 @@ priv fn layer_shareable_state_fix(types: blood.Types, ty: blood.TyId) -> str {
 }
 
 /// A layer of a `shareable service` may run its ops on many workers at once, so the definition
-/// keeps what `blood.own`'s worker check (`layer_thread_local`, `sg_needs_unshared`) would ask at
+/// keeps what `luce.own`'s worker check (`layer_thread_local`, `sg_needs_unshared`) would ask at
 /// each fork: every `let` field is `Shareable` and `Portable` (a `CancelToken` is the first but
 /// never the second), and every service it `needs` is one a worker may forward. The refusal names
 /// the field or the need here, instead of at some distant `fork`.
@@ -478,7 +478,7 @@ priv fn layer_shareable_refused(ctx: Env, services: Vec<blood.SlotPath>, needs: 
 
 /// Whether `service` is a foreign (`extern service`) binding, read from the same slot row as
 /// `service_is_shareable`. A marked extern is worker-safe by the same rule the crossing check
-/// applies (`compiler/own/crossing.blood`), and its calls carry no evidence to forward.
+/// applies (`compiler/own/crossing.luce`), and its calls carry no evidence to forward.
 priv fn service_is_foreign(env: Env, service: blood.SlotPath) -> bool {
     let Option.Some(row) = blood.row_at(env.sigs, service) else { return false }
     if row.to_u64() >= env.sigs.sig_count() { return false }
@@ -535,7 +535,7 @@ pub fn own_need_evidence(env: Env, mut s: State, service: blood.SlotPath, at: bl
     if s.cur.to_u64() < s.bodies.len() && s.bodies[s.cur.to_u64()].no_ambient {
         fail reject(at, blood.Code.ServiceWiring, closure_service_wiring_args(env, s, service))
     }
-    // A parallel worker forwards only a `shareable` Blood service (or `std.tasks.Tasks`); the
+    // A parallel worker forwards only a `shareable` Luce service (or `std.tasks.Tasks`); the
     // `CallbackShareable` crossing check then proves the layer behind it worker-safe.
     if !service_forwardable(env, s, service, at)? { fail reject(at, blood.Code.ServiceWiring, closure_service_wiring_args(env, s, service)) }
     let mine = match env.own.node {
@@ -576,7 +576,7 @@ pub fn test_asserts(env: Env, service: blood.SlotPath, at: blood.Site) -> bool f
     test_asserts_sig(nominal_sig_view(env, service, at)?)
 }
 
-/// What an impl's op needs, met where it is called: the op runs in its caller's frame, so a Blood
+/// What an impl's op needs, met where it is called: the op runs in its caller's frame, so a Luce
 /// service is evidence the caller hands it, and anything else it needs (an `extern service`,
 /// `std.Unsafe`, `Arena`) must be in the caller's reach, as for a call of a function that needs it.
 pub fn impl_need_evidence(env: Env, mut s: State, imp: blood.SlotPath, sig: blood.Sig, w: Wiring, at: blood.Site) -> Vec<blood.EvidenceId> fails { blood.Rejected, blood.Unsupported } {
@@ -704,7 +704,7 @@ pub fn call_needs(env: Env, mut s: State, r: Request, t: Target, needs: Vec<bloo
 /// Enforces lazy-bundle `ReachBlock` attainment and `Access`-time recording for deferred wiring's
 /// direct and layer-transitive non-evidence `needs` (`extern service` and 0-op marker services),
 /// which `call_needs`, `service_evidence_via`, and `assert_record_provider` filter out through
-/// `blood_needs`.
+/// `luce_needs`.
 priv fn call_record_deferred_non_blood(env: Env, mut s: State, provided: Vec<Provided>, owner: blood.SlotPath, needs: Vec<blood.SlotPath>, in_region: bool, at: blood.Site) fails { blood.Rejected, blood.Unsupported } {
     if s.elab.blocked.len() == 0 || provided.len() == 0 || needs.len() == 0 { return }
     let work: Vec<(u64, blood.SlotPath, Option<u64>, u64)> = Vec.with_capacity(needs.len())
@@ -716,7 +716,7 @@ priv fn call_record_deferred_non_blood(env: Env, mut s: State, provided: Vec<Pro
     }
 }
 
-/// Single-service entry point for `call_record_deferred_non_blood_work`: walks an already-rebased
+/// Single-service entry point for `call_record_deferred_non_luce_work`: walks an already-rebased
 /// `service` within `provided[0..upto]` (used by `service_evidence` and `assert_wired`).
 priv fn call_record_deferred_non_blood_one(env: Env, mut s: State, provided: Vec<Provided>, upto: u64, service: blood.SlotPath, at: blood.Site) fails { blood.Rejected, blood.Unsupported } {
     if s.elab.blocked.len() == 0 || provided.len() == 0 || upto == 0 { return }
@@ -749,14 +749,14 @@ priv fn call_record_deferred_non_blood_work(env: Env, mut s: State, provided: Ve
         let root = work[head].3
         let sig = nominal_sig_view(env, work[head].1, at)?
         // Matches `reach_require` so an `in_region` block without a pushed `Arena` provider
-        // (`provide/region.blood`) never falls through to an outer bundle.
+        // (`provide/region.luce`) never falls through to an outer bundle.
         if in_region && via_idx is .None && provide_is_arena_sig(sig) {
             head += 1
             continue
         }
-        // Match eager `provide_mark_ev_rows` -> `provide_mark_non_blood` /
+        // Match eager `provide_mark_ev_rows` -> `provide_mark_non_luce` /
         // `provide_bundle_member_demanded`: check every matching provider in `0..upto`, stop at
-        // non-evidence services after recording them, and track blood/non-blood visits separately
+        // non-evidence services after recording them, and track luce/non-luce visits separately
         // so a marker edge to a multi-service layer cannot suppress a later evidence expansion.
         if !sig.takes_evidence() {
             for k in 0..upto {

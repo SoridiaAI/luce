@@ -1,5 +1,5 @@
 /// The manifest value shapes and the decoder that reads them: a `Package { .. }` or
-/// `Workspace { .. }` file is plain Blood data, read with the compiler's own lexer and no item
+/// `Workspace { .. }` file is plain Luce data, read with the compiler's own lexer and no item
 /// grammar, and a field this schema does not know is refused rather than dropped. Also the bytes
 /// and text one manifest file may be read through.
 namespace blood.drive_core;
@@ -36,7 +36,7 @@ pub struct LinkSpec {
 }
 
 /// Whether `l` links native C/ObjC sources, native libraries, frameworks, or linker flags that
-/// may reference Blood `@c_fn`/`@export` symbols directly by C name.
+/// may reference Luce `@c_fn`/`@export` symbols directly by C name.
 pub fn LinkSpec.has_native_code(l: LinkSpec) -> bool {
     l.c_sources.len() != 0 || l.libs.len() != 0 || l.frameworks.len() != 0 || l.ld_flags.len() != 0
 }
@@ -92,7 +92,7 @@ pub struct FfiSpec {
 
 /// One load batch: the name a file's batch column shows, its marks, and the git-style pathspecs
 /// that claim files (`*` crosses `/`; a pathspec in `exclude` is removed from this batch only).
-/// `marks` is `ManifestMark`, the loader's one mark enum, so a `package.blood` batch and a
+/// `marks` is `ManifestMark`, the loader's one mark enum, so a `package.luce` batch and a
 /// `MANIFEST` batch name a mark the same way.
 pub struct Batch {
     name: str
@@ -102,7 +102,7 @@ pub struct Batch {
 }
 
 /// Where a dependency comes from: a workspace member by name (`.Workspace`), an official
-/// toolchain-lockstep Blood package (`.Blood`), a local path (`.Path`), or a Git remote (`.Git`,
+/// toolchain-lockstep Luce package (`.Luce`), a local path (`.Path`), or a Git remote (`.Git`,
 /// with `url`, at most one selector `rev`/`tag`/`branch`, optional `version`/`hash`, and optional
 /// confined subdirectory `path`).
 pub enum DepSource {
@@ -126,8 +126,8 @@ pub struct DepSpec {
     source: DepSource = DepSource.Workspace
     caps: Vec<Cap> = []
     allow_ffi: bool = false
-    /// The exact `@export`/`@c_fn` C names an external (`.Blood` or `.Git`) dependency granted
-    /// `allow_ffi` may define: a native callback is a root no Blood caller wires, so only the root
+    /// The exact `@export`/`@c_fn` C names an external (`.Luce` or `.Git`) dependency granted
+    /// `allow_ffi` may define: a native callback is a root no Luce caller wires, so only the root
     /// manifest's own word lets a fetched package write one (`pkg_check_cached`).
     allow_callbacks: Vec<str> = []
 }
@@ -139,7 +139,7 @@ pub struct DepSpec {
 /// `package.lock` remains the single source of exact tree-hash pinning, so routine updates keep
 /// the grant as long as `via` still matches the locked graph and requested authority does not
 /// widen. `caps`, `allow_ffi` and `allow_callbacks` are the most it may hold: the locked entry may
-/// hold less, never more. Only the checkout's root `workspace.blood` or root `package.blood`
+/// hold less, never more. Only the checkout's root `workspace.luce` or root `package.luce`
 /// approves: a member's or a fetched package's `grants` approve nothing, and a lock cannot create
 /// one.
 pub struct Grant {
@@ -150,7 +150,7 @@ pub struct Grant {
 }
 
 /// A package: what it is called, what it may do, and what it depends on. `trust` is a claim
-/// only the root `workspace.blood` vouches for (`pkg_table`); a lone package is `User`.
+/// only the root `workspace.luce` vouches for (`pkg_table`); a lone package is `User`.
 /// `caps` and `test_caps` are optional (Model B): a local package that writes neither derives its
 /// authority from the closed `needs {}` graph its code declares, so the manifest pins no ceiling
 /// over it. Writing `caps: []` pins a pure ceiling instead, and any written `caps` list is still
@@ -173,19 +173,19 @@ pub struct PackageManifest {
     test_deps: Vec<DepSpec> = []
     /// Root-only approvals for transitive dependencies' authority (`Grant`); empty everywhere else.
     grants: Vec<Grant> = []
-    /// Optional root-only Blood compiler version pin (`X.Y.Z`, no leading `v`).
-    /// Allowed only on standalone `package.blood`; rejected when `workspace.blood` is present.
+    /// Optional root-only Luce compiler version pin (`X.Y.Z`, no leading `v`).
+    /// Allowed only on standalone `package.luce`; rejected when `workspace.luce` is present.
     toolchain: str = ""
 }
 
 /// A workspace: the packages a bare command sees, the optional default subset of member paths,
 /// plus root-only transitive `Grant` approvals (including for virtual workspaces without a root
-/// `package.blood`).
+/// `package.luce`).
 pub struct WorkspaceManifest {
     members: Vec<str>
     default: Vec<str> = []
     grants: Vec<Grant> = []
-    /// Optional Blood compiler version pin (`X.Y.Z`, no leading `v`).
+    /// Optional Luce compiler version pin (`X.Y.Z`, no leading `v`).
     toolchain: str = ""
 }
 
@@ -210,7 +210,7 @@ pub enum ManifestError {
     BadNumber { at: blood.TextSpan, field: str, text: str }
     /// A `Link` path that leaves its package, or a flag the build will not hand `clang` (`pkg_link_ok`).
     UnsafeLink { at: blood.TextSpan, field: str, text: str }
-    /// A locked dep that outran its `package.blood` edge, or names a dep the manifest never wrote.
+    /// A locked dep that outran its `package.luce` edge, or names a dep the manifest never wrote.
     LockRefused { dep: str, what: str }
     /// Two requirements pin one `(name, version)` to different values.
     PinConflict { name: str, version: str, field: str }

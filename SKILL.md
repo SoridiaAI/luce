@@ -1,11 +1,11 @@
 ---
 name: luce
-description: Write, build, run and audit Luce programs, the zero-LLVM native systems language by Soridia. Use when a task touches Luce source files (.luce), a Luce workspace (workspace.luce, package.luce), the luce command line, or a zero-LLVM audit of a compiled binary.
+description: Write, build, run and audit Luce programs, the self-hosted native x86-64 systems language by Soridia. Use when a task touches Luce source files (.luce), a Luce workspace (workspace.luce, package.luce), the luce command line, or a `luce audit` verification of a compiled binary.
 ---
 
 # Luce
 
-Luce is a pre-alpha, self-hosted systems language and compiler by Soridia. It compiles to native x86-64 machine code with its own backend and does not use LLVM. Source files use the `.luce` extension.
+Luce is a pre-alpha, self-hosted systems language and compiler by Soridia. It compiles to native x86-64 machine code with its own backend and links programs only against `libc` and `libm`. Source files use the `.luce` extension.
 
 Read [docs/quickstart.md](docs/quickstart.md) for the full setup and [README.md](README.md) for the overview.
 
@@ -57,7 +57,7 @@ python3 tools/luce/luce_audit.py --strict-zero-llvm ./hello
 - `luce lint` reports soundness, style and dead-code issues.
 - `luce <command> -h` prints the options of one command.
 
-If the audit exits with code 3, the binary contains an LLVM dependency, symbol or loader. Do not ship it; report it.
+`luce audit` is Luce's built-in binary verification command: it reports the dynamic dependencies (`libc` and `libm` only for a Luce program), the size and ELF section footprint, and checks that the binary is self-contained native code. If the audit exits with code 3, the binary contains an external compiler backend dependency, symbol or loader. Do not ship it; report it.
 
 ## Writing Luce
 
@@ -88,7 +88,7 @@ See [examples/](examples/README.md) for complete programs.
 
 ## Rules for agents
 
-1. Keep the zero-LLVM property. Never add LLVM, Clang code generation or an LLVM-based linker step to a Luce build.
+1. Keep the native backend. Never add LLVM, Clang code generation or an LLVM-based linker step to a Luce build.
 2. After building a binary, run `luce audit --strict-zero-llvm` on it and check the exit code.
 3. Do not claim performance numbers that are not in [docs/benchmarks.md](docs/benchmarks.md).
 4. Keep changes small, and run `luce check` and `luce test` on what you changed.

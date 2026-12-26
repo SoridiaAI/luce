@@ -1221,7 +1221,7 @@ test "own plan gate: a slice a callee keeps only in a result that is only viewed
 test "W17 a copied slice is owned; a slice only viewed stays a no-copy view (Stage B2 short_hash)" {
     let base = "namespace p;\nfn mk(s: str) -> str { std.text.concat(s, \"x\") }\nfn look(s: str) -> u64 { std.text.len(s) }\n"
     // `.clone()` retains, and retaining a no-copy slice (`cap == 0`) owns nothing: `hex` drops
-    // first and `cut` reads freed text (`blood.drive.short_hash` printed `#` and heap bytes).
+    // first and `cut` reads freed text (`luce.drive.short_hash` printed `#` and heap bytes).
     assert gate_slice_kinds(gate_run("${base}fn f1(s: str) -> u64 { let hex = mk(s); let cut: str = hex[0u64..8u64].clone(); look(cut) }\n", ".f1")?) == [false]
     assert gate_slice_kinds(gate_run("${base}fn f2(s: str) -> u64 { let hex = mk(s); let v = hex[0u64..8u64]; look(v) }\n", ".f2")?) == [true]
 }
@@ -1451,7 +1451,7 @@ test "own plan gate: a consuming for over linear items takes each one and gives 
 /// Destructuring: whether a pattern takes its value apart on every path was guessed from the
 /// graph (no branch, switch or operator over a read of the root), so an arm with a literal, an
 /// or-pattern or a text test read as a pattern that can miss, and the match was refused as
-/// leaving the value behind. The checker knows, and says so on the root (`blood.PatternExit`).
+/// leaving the value behind. The checker knows, and says so on the root (`luce.PatternExit`).
 test "own plan gate: a match whose every arm opens a linear struct or enum takes it apart on every path, whatever the arms test on the way" {
     // A literal in one arm, in a pair of alternatives, in three arms.
     assert gate_linear_count_closed("fn t(move p: Pair) -> u64 { match p { Pair { a, b: 0u64 } => shut(move a), Pair { a, b } => shut(move a) + b } }", ".t")? == "ok 0"
@@ -1486,7 +1486,7 @@ test "own plan gate: a pattern that can miss, or an arm that takes the value who
     assert gate_linear_count_closed("fn t(move p: Pair) -> u64 { match p { Pair { a, b: 0u64 } => shut(move a), Pair { b, .. } => b } }", ".t")? == "probe:check:linear_not_consumed"
     assert gate_linear_count_closed("fn t(move p: Pair) -> u64 { match p { Pair { a, b: 0u64 } => shut(move a), _ => 1u64 } }", ".t")? == "probe:check:linear_not_consumed"
     // A pattern that cannot miss still does: the plain `let`, or an explicit-`move` `is` with nothing to test.
-    // Without `move`, even a total `is` borrows an owned local and leaves `k` owed (`strict_spec.blood`).
+    // Without `move`, even a total `is` borrows an owned local and leaves `k` owed (`strict_spec.luce`).
     assert gate_linear_count_closed("fn t(move k: Tok) -> u64 { if move k is Tok.T { n } { n } else { 0u64 } }", ".t")? == "ok 0"
     assert gate_linear_count_closed("fn t(move k: Tok) -> u64 { if k is Tok.T { n } { n } else { 0u64 } }", ".t")? == "own:linear_not_consumed"
     assert gate_linear_count_closed("fn t(move p: Pair) -> u64 { let Pair { a, b } = p else { return 0u64 }; shut(move a) + b }", ".t")? == "ok 0"
@@ -2288,7 +2288,7 @@ test "own plan gate: S2 handles stack-closure captures, post-ScopeEnd callable i
     let row_pruned = gate_s2_run("fn t(rs: [ViewRow], outer: view (view u64)) -> u64 { let n: u64 = 0u64; let hold: view (view u64) = { let r = rs[0]; let vv = id_vv(r.v); n = read_vv(vv); keep_outer_row(outer, r) }; n + read_vv(hold) }", ".t")?
     assert gate_s2_slot_lending_temp(row_pruned, 3) && gate_s2_markers(row_pruned.f, 3).len() == 0 && gate_s2_raw_drops(row_pruned.f, 3) == 0
 
-    // 4. End-to-end native compilation (`compiler/llvm/home.blood:449,775`) and execution under
+    // 4. End-to-end native compilation (`compiler/llvm/home.luce:449,775`) and execution under
     // `LUCE_RT_SCRUB=1 LUCE_RT_NOCACHE=1`, exercising `Temp`/`LendingTemp` (`BorrowPtr`), S2
     // `Local`/`Ordinary` slot-lent aggregates, pruned-S2 `LendingTemp` retention, inline-array and
     // stack-closure S2 lenders, branch-move `Maybe` S2 lenders, and owning `str` lenders together.

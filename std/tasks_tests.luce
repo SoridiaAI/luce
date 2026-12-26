@@ -198,8 +198,8 @@ test "a cancel frees its finished box and the box a later fork reuses is that fo
 }
 
 test "the outcome box's published layout is payload 16, done 1, cancelled 2, and a fork round-trips through it" {
-    // The compiler's `conc_fork` (`compiler/check/conc.blood`) allocates and marks the box from
-    // these same constants; `compiler/check/conc_tests.blood` pins the payload site it writes.
+    // The compiler's `conc_fork` (`compiler/check/conc.luce`) allocates and marks the box from
+    // these same constants; `compiler/check/conc_tests.luce` pins the payload site it writes.
     // A moved offset or a swapped mark here would corrupt or double-free the box under
     // `LUCE_RT_SCRUB`, which the join below and the box tests above run under.
     assert TASK_BOX_PAYLOAD == 16u64 && TASK_BOX_DONE == 1u64 && TASK_BOX_CANCELLED == 2u64
@@ -693,8 +693,8 @@ priv fn copy_std_tree(src_dir: str, dst_dir: str, dir: StdFixtureDir) needs { st
 }
 
 /// Copy the coupled production `std` closure for isolated CLI tests (skipping independent leaf
-/// subtrees and standalone root modules) and write the synthetic `std/package.blood`. Shared by
-/// `std/tasks_tests.blood`, `std/crypto/secret_tests.blood`, and `std/sync/shared_tests.blood`.
+/// subtrees and standalone root modules) and write the synthetic `std/package.luce`. Shared by
+/// `std/tasks_tests.luce`, `std/crypto/secret_tests.luce`, and `std/sync/shared_tests.luce`.
 pub fn copy_std_sources(src_dir: str, dst_dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     copy_std_tree(src_dir, dst_dir, StdFixtureDir.Root)?
     std.sys.Fs.write("$dst_dir/package.blood", std.bytes.of_str("Package { name: \"std\", trust: .Std, batches: [Batch { name: \"std\", include: [\"std/\"] }] }\n"))?
@@ -2588,7 +2588,7 @@ test "a native cancel wakes every waiter outside the hub lock while others regis
 
 /// A host trap inside two nested waits on `tok`: each frame links a wait node with no `defer` to
 /// unregister it, and the inner one runs the trap unwind on top of both intact frames, the way
-/// `@__blood_export_unwind` does before its `_longjmp`: the export depth drops to `outer_depth`,
+/// `@__luce_export_unwind` does before its `_longjmp`: the export depth drops to `outer_depth`,
 /// then the scope unwind runs (the runtime's [[std.rt.scope_unwind]] when `native`; holding the hub
 /// lock first when `hold_lock`, as a trap inside a hub critical section would). Answers whether both
 /// nodes were chained, then unlinked and unchained.
@@ -5455,7 +5455,7 @@ priv fn det_trap_unwind_body(want_mask: u64, want_cont: u64, dirty_mask: u64, di
                 assert std.rt.task_tls_read(std.rt.TLS_UNWIND_CLEANUP_HEAD) != 0u64
                 std.rt.task_tls_write(std.rt.TLS_MASK_DEPTH, dirty_mask)
                 std.rt.task_tls_write(std.rt.TLS_CONT_STATE, dirty_cont)
-                // Simulate `@__blood_export_unwind`: `@__blood_ctx_restore_unwind` restores the
+                // Simulate `@__luce_export_unwind`: `@__luce_ctx_restore_unwind` restores the
                 // export-entry low 32 mask bits (here `0`) while keeping upper bits, `TLS_EXPORT_DEPTH`
                 // drops, then `scope_unwind` runs the cleanup node (which must keep those low 32 bits).
                 let hi_only = dirty_mask & (std.rt.TLS_MASK_DEPTH_MASK ^ 0xFFFF_FFFF_FFFF_FFFFu64)
@@ -5595,7 +5595,7 @@ test "Tasks.Deterministic det_fork_id isolates job_id values natively inline and
 }
 
 /// The forked half of [[det_trap_job_id_body]]: starts inline with no id, mints one, unwinds the
-/// way `@__blood_export_unwind` does, then traps once the forking job's raw word is back.
+/// way `@__luce_export_unwind` does, then traps once the forking job's raw word is back.
 priv fn det_trap_job_id_child(want_word: u64) {
     assert std.rt.task_tls_read(std.rt.TLS_JOB_ID) == std.rt.JOB_INLINE_BIT
     let child_id = job_id()

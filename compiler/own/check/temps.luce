@@ -1,5 +1,5 @@
 /// `ArgKey` unwrapping/reachability (`CheckReach`), CSR temp-loan indexing (`CheckTempLoansByRoot`),
-/// and temporary classification context (`CheckTempCtx`, `check_temp_kinds`, `check_temp_ctx_build`) for `check.blood`.
+/// and temporary classification context (`CheckTempCtx`, `check_temp_kinds`, `check_temp_ctx_build`) for `check.luce`.
 namespace blood.own;
 
 /// Canonicalize `key` by unwrapping `SigNode.Refined` wrappers and resolving instantiated `Param`s.
@@ -252,7 +252,7 @@ priv fn check_arg_key_eq(g: blood.cfg.Cfg, env: blood.Sigs, mut m: TypeMemo, a: 
     }
 }
 /// Whether `key` reaches `Str`, `Buf`, or a guarded recursive `Enum` cycle by value (stopping at
-/// `View`, `Mut`, `Slice`, `Fn`, and `Closure`), matching `compiler.owns_buf` (`ownership.blood`).
+/// `View`, `Mut`, `Slice`, `Fn`, and `Closure`), matching `compiler.owns_buf` (`ownership.luce`).
 /// Fails closed to `true` at `MAX_TYPE_DEPTH`, on lookup errors, on unknown nominal kinds, and on
 /// closed shells (`env.shell(r)`). Keys the cycle stack and nominal memo by instantiated
 /// `tm_open` frame identity and structural `Tuple`/`Array` memo entries by packed resolved
@@ -455,7 +455,7 @@ priv fn check_temp_counted(g: blood.cfg.Cfg, env: blood.Sigs, d: BodyDomains, te
     let ctx = check_temp_ctx_empty(0u64)
     check_temp_counted_ctx(g, env, d, mut ctx, temp)
 }
-/// Bit flags packed into `check_temp_kinds` entries (`Vec<u8>` kept until `plan_tests.blood` unlocks).
+/// Bit flags packed into `check_temp_kinds` entries (`Vec<u8>` kept until `plan_tests.luce` unlocks).
 /// Callers inspect `& 1u8` and `& 2u8`; bit 2 (`4u8`) tracks `TempOwn.Static` provenance (matching `plan_registers`).
 priv const TEMP_KIND_DEFINED: u8 = 1u8
 priv const TEMP_KIND_BORROWED: u8 = 2u8
@@ -533,7 +533,7 @@ priv fn check_index_temp_loans(loans: LoanTable, nt: u64) -> CheckTempLoansByRoo
     }
     CheckTempLoansByRoot { off, items }
 }
-/// Whether `ty` is `view str` (matching `blood.cfg.bir_is_view_str`).
+/// Whether `ty` is `view str` (matching `luce.cfg.bir_is_view_str`).
 priv fn check_is_view_str(g: blood.cfg.Cfg, env: blood.Sigs, mut m: TypeMemo, ty: blood.TyId) -> bool {
     let .Some(vk) = check_unwrap_key(g, env, mut m, ArgKey { home: 0u32, ty }) else { return false }
     let vnode = try { tm_node(g.header.hash, g.types, env, 0u32, m, vk.home, vk.ty)? } catch { blood.Unsupported { .. } => return false }
@@ -563,7 +563,7 @@ priv fn check_oracle_summary_idx(oracle: CalleeOracle, oi: u64) -> Option<u64> {
     let idx = si.to_u64()
     if idx < oracle.summaries.len() { .Some(idx) } else { .None }
 }
-/// Whether argument `j` of op `oi` is transient in `oracle` (matching `plan.blood`'s
+/// Whether argument `j` of op `oi` is transient in `oracle` (matching `plan.luce`'s
 /// `Facts.transient_args`, accounting for prepended local-closure captures).
 priv fn check_arg_transient(oracle: CalleeOracle, oi: u64, j: u64) -> bool {
     let .Some(si) = check_oracle_summary_idx(oracle, oi) else { return false }
@@ -571,7 +571,7 @@ priv fn check_arg_transient(oracle: CalleeOracle, oi: u64, j: u64) -> bool {
     oracle.summaries[si].transient.contains(j.to_u32() + cap_n)
 }
 /// Whether argument `j` of op `oi` is in `lent_only`, not `transient`, and does not escape
-/// (matching `plan.blood`'s `Facts.lent_args`).
+/// (matching `plan.luce`'s `Facts.lent_args`).
 priv fn check_arg_lent_only(oracle: CalleeOracle, oi: u64, j: u64) -> bool {
     let .Some(si) = check_oracle_summary_idx(oracle, oi) else { return false }
     let cap_n: u32 = if oi < oracle.call_captures.len() { oracle.call_captures[oi].len().to_u32() } else { 0u32 }
@@ -594,7 +594,7 @@ priv fn check_local_has_view_loan(g: blood.cfg.Cfg, loans: LoanTable, local: blo
     }
     false
 }
-/// Mirrors `plan_temp_only_viewed` (`plan/borrows/str_view.blood`) using `mode` and `oracle` so `StrSlice`
+/// Mirrors `plan_temp_only_viewed` (`plan/borrows/str_view.luce`) using `mode` and `oracle` so `StrSlice`
 /// inherits the non-dropping bit only when `plan_registers` actually keeps it borrowed/static.
 priv fn check_temp_only_viewed(g: blood.cfg.Cfg, env: blood.Sigs, mode: ModeResult, loans: LoanTable, oracle: CalleeOracle, temp: blood.cfg.TempId, view_return: bool, slice_mode: SliceViewMode, depth: u64) -> bool {
     let allow_ret = view_return && !(slice_mode is SliceViewMode.BorrowedStr)
@@ -671,7 +671,7 @@ priv fn check_temp_only_viewed(g: blood.cfg.Cfg, env: blood.Sigs, mode: ModeResu
     }
     true
 }
-/// Mirrors `plan_site_only_viewed` (`plan/borrows/str_view.blood`): a use site lent directly by a
+/// Mirrors `plan_site_only_viewed` (`plan/borrows/str_view.luce`): a use site lent directly by a
 /// call or intrinsic that only views its operand.
 priv fn check_site_only_viewed(g: blood.cfg.Cfg, env: blood.Sigs, mode: ModeResult, loans: LoanTable, oracle: CalleeOracle, ci: u64, ui: u64, view_return: bool, slice_mode: SliceViewMode, depth: u64) -> bool {
     if ci >= g.ops.rows.len() { return false }
@@ -708,7 +708,7 @@ priv fn check_site_only_viewed(g: blood.cfg.Cfg, env: blood.Sigs, mode: ModeResu
         _ => false
     }
 }
-/// Mirrors `plan_local_only_viewed` (`plan/borrows/str_view.blood`).
+/// Mirrors `plan_local_only_viewed` (`plan/borrows/str_view.luce`).
 priv fn check_local_only_viewed(g: blood.cfg.Cfg, env: blood.Sigs, mode: ModeResult, loans: LoanTable, oracle: CalleeOracle, dst: blood.cfg.PlaceId, view_return: bool, slice_mode: SliceViewMode, depth: u64) -> bool {
     let dpi = blood.Ordinal.index(dst)
     if dpi >= g.places.rows.len() { return false }

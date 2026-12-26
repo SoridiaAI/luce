@@ -1,5 +1,5 @@
 /// Per-function runtime symbol need scanning, symbol-list helpers, and typed unit runtime
-/// declaration selection (`StateOwner`, `DECL_*`, `C_RT_SIGS`, and `RT_SIGS` stay in `llvm_rt_sigs.blood`).
+/// declaration selection (`StateOwner`, `DECL_*`, `C_RT_SIGS`, and `RT_SIGS` stay in `llvm_rt_sigs.luce`).
 namespace compiler;
 
 /// Select ONLY the declarations from `table` that `needed` names (plus any `%Type` decls those
@@ -63,8 +63,8 @@ priv const RT_HI_COUNT: u64 = 23u64
 priv const RT_HI_ALL: u64 = (1u64 << RT_HI_COUNT) - 1u64
 priv const RT_LO_ALLOC_MASK: std.Flags<RtLoBit> = std.Flags.of(RtLoBit.TrapHeapBudgetExceeded).with(RtLoBit.TrapArenaOutOfMemory)
 priv const RT_LO_CELL_MASK: std.Flags<RtLoBit> = std.Flags.of(RtLoBit.ScheduleClone).with(RtLoBit.CellDrop).with(RtLoBit.ScheduleDrop).with(RtLoBit.CellFree).union(RT_LO_ALLOC_MASK)
-/// Recursive enums also pull `@__blood_cell_alloc` (recursive-enum cell cloners call it even in
-/// retain/glue-only shards that never construct a cell) and `@__blood_rt_trap` because
+/// Recursive enums also pull `@__luce_cell_alloc` (recursive-enum cell cloners call it even in
+/// retain/glue-only shards that never construct a cell) and `@__luce_rt_trap` because
 /// `write_cell_drain_grow` traps OOM with `site = 0` (mapped to `rt.ll`'s private `@.rt_site`)
 /// even in drop-only split or glue shards.
 priv const RT_LO_ENUM_CELL_MASK: std.Flags<RtLoBit> = RT_LO_CELL_MASK.with(RtLoBit.CellAlloc).with(RtLoBit.RtTrap)
@@ -346,7 +346,7 @@ priv fn op_places_need_bounds(op: BirOp) -> bool {
 /// budget bounds repeated edges through wide tuple DAGs.
 /// When `false` for a `Buf { elem }` element, `type_is_cyclic_or_unknown` on that buffer (and any
 /// `std.Box<elem>` wrapping it) is guaranteed `false`, so retain/COW glue never emits
-/// `@__blood_schedule_clone`.
+/// `@__luce_schedule_clone`.
 priv fn ty_may_reach_nominal_or_cycle(types: Vec<BirTypeNode>, ty: u32, depth: u32) -> bool {
     let budget: u32 = 128
     ty_may_reach_nominal_or_cycle_budget(types, ty, depth, mut budget)
@@ -384,7 +384,7 @@ priv fn ty_may_own_buf_shallow(types: Vec<BirTypeNode>, ty: u32) -> bool {
 }
 
 /// Whether `MakeStackFn` can reach `stack_capture_cell`'s `RetainUntilReturn` spill path and thus
-/// read/update the heap budget TLS cells and call `@__blood_trap_heap_budget_exceeded`.
+/// read/update the heap budget TLS cells and call `@__luce_trap_heap_budget_exceeded`.
 priv fn stack_fn_needs_heap_rt(types: Vec<BirTypeNode>, f: BirFunction, dst: u32, captures: Vec<BirCallArg>) -> bool {
     if captures.len() == 0u64 { return false }
     let di = dst.to_u64()

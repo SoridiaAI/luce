@@ -1,6 +1,6 @@
 /// Compile-time variant/field locks for cached wire/IR shapes.
 ///
-/// Lives in `compiler/package.blood`'s leaf `tests` batch (`compiler/*_tests.blood`), which loads
+/// Lives in `compiler/package.luce`'s leaf `tests` batch (`compiler/*_tests.luce`), which loads
 /// after every production batch (`bir`, `ir`, `cfg`, `check`, `drive-core`, `query-stages`, `emit`,
 /// `drive`), so every locked type is visible without widening any batch boundary.
 ///
@@ -8,10 +8,10 @@
 /// domain-bump PRs never conflict with this lock.
 namespace blood.query;
 
-/// Lock `blood.PathStep` (`compiler/ir/facts.blood`, batch `ir`).
-/// When a variant or field changes, bump `blood.FACTS_SIG_DOMAIN` and `blood.SOLVED_UNIT_DOMAIN`
-/// (`compiler/ir/wire_domains.blood`), `Key.Types` / `Key.Body` (`compiler/conduct/bank.blood`),
-/// `SEAL_DOMAIN` (`compiler/query/verdict.blood`), and the `b2.cfg.*` tags below.
+/// Lock `luce.PathStep` (`compiler/ir/facts.luce`, batch `ir`).
+/// When a variant or field changes, bump `luce.FACTS_SIG_DOMAIN` and `luce.SOLVED_UNIT_DOMAIN`
+/// (`compiler/ir/wire_domains.luce`), `Key.Types` / `Key.Body` (`compiler/conduct/bank.luce`),
+/// `SEAL_DOMAIN` (`compiler/query/verdict.luce`), and the `b2.cfg.*` tags below.
 priv fn lock_path_step(step: blood.PathStep) -> u8 {
     match step {
         blood.PathStep.Field { index } => { let _: u32 = index; 0u8 }
@@ -22,12 +22,12 @@ priv fn lock_path_step(step: blood.PathStep) -> u8 {
     }
 }
 
-/// Lock `blood.cfg.Step` (`compiler/cfg/cfg.blood`, batch `cfg`).
-/// When a variant or field changes, bump `b2.cfg.v*` (`compiler/cfg/cfg.blood`),
-/// `b2.cfg.instance.v*` (`compiler/link/inst_cfg.blood`), `b2.conduct.types.cfg.v*`
-/// (`compiler/conduct/types.blood`), `b2.block.expand.cfg.v*` and `b2.block.inst.cfg.v*`
-/// (`compiler/cfg/expand_cfg.blood`), `Key.Types` / `Key.Body` (`compiler/conduct/bank.blood`),
-/// and `SEAL_DOMAIN` (`compiler/query/verdict.blood`).
+/// Lock `luce.cfg.Step` (`compiler/cfg/cfg.luce`, batch `cfg`).
+/// When a variant or field changes, bump `b2.cfg.v*` (`compiler/cfg/cfg.luce`),
+/// `b2.cfg.instance.v*` (`compiler/link/inst_cfg.luce`), `b2.conduct.types.cfg.v*`
+/// (`compiler/conduct/types.luce`), `b2.block.expand.cfg.v*` and `b2.block.inst.cfg.v*`
+/// (`compiler/cfg/expand_cfg.luce`), `Key.Types` / `Key.Body` (`compiler/conduct/bank.luce`),
+/// and `SEAL_DOMAIN` (`compiler/query/verdict.luce`).
 priv fn lock_cfg_step(step: blood.cfg.Step) -> u8 {
     match step {
         blood.cfg.Step.Field { index } => { let _: u32 = index; 0u8 }
@@ -38,11 +38,11 @@ priv fn lock_cfg_step(step: blood.cfg.Step) -> u8 {
     }
 }
 
-/// Lock `compiler.BirProj` (`compiler/bir/types.blood`, batch `bir`).
-/// When a variant or field changes, bump `compiler.WIRE_VERSION` (`compiler/bir/bir.blood`),
-/// `b2.prove.verified-bir.v*` (`compiler/prove/verify_bir.blood`), `blood.SOLVED_UNIT_DOMAIN`
-/// (`compiler/ir/wire_domains.blood`), `EMIT_SCAN_UNIT_KEY_DOMAIN` / `EMIT_SCAN_FILE_DOMAIN`
-/// (`compiler/emit/unit_ir_cache.blood`), and `SEAL_DOMAIN` (`compiler/query/verdict.blood`).
+/// Lock `compiler.BirProj` (`compiler/bir/types.luce`, batch `bir`).
+/// When a variant or field changes, bump `compiler.WIRE_VERSION` (`compiler/bir/bir.luce`),
+/// `b2.prove.verified-bir.v*` (`compiler/prove/verify_bir.luce`), `luce.SOLVED_UNIT_DOMAIN`
+/// (`compiler/ir/wire_domains.luce`), `EMIT_SCAN_UNIT_KEY_DOMAIN` / `EMIT_SCAN_FILE_DOMAIN`
+/// (`compiler/emit/unit_ir_cache.luce`), and `SEAL_DOMAIN` (`compiler/query/verdict.luce`).
 priv fn lock_bir_proj(proj: compiler.BirProj) -> u8 {
     match proj {
         compiler.BirProj.Variant { variant_idx, field_idx, field_ty } => {
@@ -59,9 +59,9 @@ priv fn lock_bir_proj(proj: compiler.BirProj) -> u8 {
     }
 }
 
-/// Lock `blood.check.VStep` (`compiler/check/vals.blood`, batch `check`).
-/// `VStep` lowers to `blood.cfg.Step` (`v_path`); when a variant or field changes, audit
-/// `v_path`, `pat_prefix`, `assign.blood`, `coerce.blood`, and `match_step_ty`, and bump the
+/// Lock `luce.check.VStep` (`compiler/check/vals.luce`, batch `check`).
+/// `VStep` lowers to `luce.cfg.Step` (`v_path`); when a variant or field changes, audit
+/// `v_path`, `pat_prefix`, `assign.luce`, `coerce.luce`, and `match_step_ty`, and bump the
 /// `b2.cfg.*` / `Key.Types` / `Key.Body` / `SEAL_DOMAIN` tags if `Step` or `PathStep` changes.
 priv fn lock_vstep(step: blood.check.VStep) -> u8 {
     match step {
@@ -75,17 +75,17 @@ priv fn lock_vstep(step: blood.check.VStep) -> u8 {
     }
 }
 
-/// Lock `blood.emit.NativeLinkSpec` (`compiler/emit/cc.blood`, batch `emit`) and
-/// `blood.drive_core.NativeUnitGroup` (`compiler/drive_core/workspace/manifest/parse.blood`, batch
+/// Lock `luce.emit.NativeLinkSpec` (`compiler/emit/cc.luce`, batch `emit`) and
+/// `luce.drive_core.NativeUnitGroup` (`compiler/drive_core/workspace/manifest/parse.luce`, batch
 /// `drive-workspace`). When a field changes, audit every native digest and bump `NATIVE_SPEC_DOMAIN` /
-/// `NATIVE_INPUTS_DOMAIN` (`compiler/emit/link_proof.blood`), `b2.native.link.v*` /
-/// `b2.native.obj.v*` / `b2.native.dep.v*` (`compiler/emit/native.blood`),
-/// `b2.native.partial.v*` (`compiler/runner/test_batch.blood`), and `b2.query.native-cfg.v*`
-/// (`compiler/drive/test_run/graph.blood`).
+/// `NATIVE_INPUTS_DOMAIN` (`compiler/emit/link_proof.luce`), `b2.native.link.v*` /
+/// `b2.native.obj.v*` / `b2.native.dep.v*` (`compiler/emit/native.luce`),
+/// `b2.native.partial.v*` (`compiler/runner/test_batch.luce`), and `b2.query.native-cfg.v*`
+/// (`compiler/drive/test_run/graph.luce`).
 ///
 /// Explicit construction and typed destructuring fail to compile on removed, renamed, retyped, or
-/// added non-default fields. Because Blood allows omitted fields in patterns (`pat_fields`) and
-/// defaulted fields in literals (`aggregate.blood`), the size assertion and AST field-list test
+/// added non-default fields. Because Luce allows omitted fields in patterns (`pat_fields`) and
+/// defaulted fields in literals (`aggregate.luce`), the size assertion and AST field-list test
 /// below also catch newly added defaulted fields (including padding-sized and zero-sized ones).
 priv fn lock_native_link_spec(spec: blood.emit.NativeLinkSpec) -> u64 {
     let blood.emit.NativeLinkSpec { inputs, c_sources, include_dirs, c_flags, units } = spec
@@ -187,7 +187,7 @@ test "wire variant lock: defaulted native link structs keep exact declared field
     }
 }
 
-/// Lock `SlotKind` (`compiler/query/schema.blood`) used by `form_sidecar_pinned_matches`.
+/// Lock `SlotKind` (`compiler/query/schema.luce`) used by `form_sidecar_pinned_matches`.
 priv fn lock_slot_kind(kind: SlotKind) -> u8 {
     match kind {
         .Follow => 0u8

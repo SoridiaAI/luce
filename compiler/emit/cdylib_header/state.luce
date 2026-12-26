@@ -1,5 +1,5 @@
 /// Emission state, name reservation, opaque/typed-`CFn`/SIMD registration, and emittability,
-/// cycle-detection, and deferred-definition tracking for `cdylib_header.blood`.
+/// cycle-detection, and deferred-definition tracking for `cdylib_header.luce`.
 namespace blood.emit;
 
 priv struct HdrExportFn {
@@ -95,7 +95,7 @@ priv fn hdr_enum_has_payload(e: compiler.BirEnumDef) -> bool {
     false
 }
 
-/// Whether `name` matches a generated SIMD typedef or guard macro (`blood_simd_<tag>x<w>[_defined]`).
+/// Whether `name` matches a generated SIMD typedef or guard macro (`luce_simd_<tag>x<w>[_defined]`).
 priv fn hdr_is_simd_helper(name: str) -> bool {
     if !name.starts_with("blood_simd_") { return false }
     let body = name[11u64..name.len()]
@@ -241,8 +241,8 @@ priv fn hdr_cfn_tag(c: str) -> str {
 }
 
 /// One parameter or return slot of a typed `CFn<F>`, spelled as C sees it, or `None` when C11
-/// cannot name it by value (a slice, `str`, an opaque Blood struct), which keeps the untyped
-/// `blood_cfn_t` for the whole pointer.
+/// cannot name it by value (a slice, `str`, an opaque Luce struct), which keeps the untyped
+/// `luce_cfn_t` for the whole pointer.
 priv fn hdr_cfn_slot(mut hs: HdrEmitState, row: u32, types: blood.Types, ty: blood.TyId, depth: u32, is_ret: bool) -> Option<str> fails { EmitFault } {
     let ti = blood.Ordinal.index(ty)
     if depth >= 16u32 || ti >= types.nodes.len() { return .None }
@@ -280,8 +280,8 @@ priv fn hdr_cfn_slot(mut hs: HdrEmitState, row: u32, types: blood.Types, ty: blo
 }
 
 /// The C function-pointer typedef for `std.ffi.CFn<F>` given `F`'s signature `TyId`:
-/// `CFn<fn(i32) -> i32>` publishes `typedef int32_t (*blood_cfn_i32_to_i32)(int32_t);` once and
-/// returns its name. A signature C11 cannot spell falls back to the untyped `blood_cfn_t`.
+/// `CFn<fn(i32) -> i32>` publishes `typedef int32_t (*luce_cfn_i32_to_i32)(int32_t);` once and
+/// returns its name. A signature C11 cannot spell falls back to the untyped `luce_cfn_t`.
 priv fn hdr_cfn_typed(mut hs: HdrEmitState, row: u32, types: blood.Types, f: blood.TyId, depth: u32) -> str fails { EmitFault } {
     let fi = blood.Ordinal.index(f)
     if depth >= 16u32 || fi >= types.nodes.len() { return hdr_register_cfn(mut hs) }
@@ -304,7 +304,7 @@ priv fn hdr_cfn_typed(mut hs: HdrEmitState, row: u32, types: blood.Types, f: blo
             .None => return hdr_register_cfn(mut hs)
         }
     }
-    // Set the _Float16 ABI guard only after every slot succeeds (never on blood_cfn_t fallback).
+    // Set the _Float16 ABI guard only after every slot succeeds (never on luce_cfn_t fallback).
     if has_f16_byval { hs.f16_byval_used = true }
     let plist = if ps.len() == 0u64 { "void" } else { std.text.join(ps, ", ") }
     let key = "$ret_c($plist)"
@@ -368,7 +368,7 @@ priv fn hdr_bir_ty_c_emittable(m: compiler.BirModule, target: compiler.LlvmTarge
     }
 }
 
-/// Whether nominal `def` has a valid non-empty, non-recursive C11 value layout. Non-C Blood types
+/// Whether nominal `def` has a valid non-empty, non-recursive C11 value layout. Non-C Luce types
 /// (opaque structs holding `Vec`/`str`, linear records, empty structs, recursive value structs)
 /// return `false` so `std.ffi.Ptr<T>` emits an opaque forward declaration instead of failing.
 priv fn hdr_nominal_c_emittable(m: compiler.BirModule, target: compiler.LlvmTarget, def: u32, depth: u32) -> bool {

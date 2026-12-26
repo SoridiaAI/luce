@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the standalone zero-LLVM static runtime archive (libluce_rt.a)."""
+"""Build the standalone static runtime archive (libluce_rt.a)."""
 import argparse, glob, os, re, shutil, subprocess
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -16,7 +16,7 @@ shutil.rmtree(args.work_dir, ignore_errors=True)
 os.makedirs(args.work_dir, exist_ok=True)
 os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
 
-# 1. Compile luce_rt_core.c with GNU GCC (zero LLVM)
+# 1. Compile luce_rt_core.c with GNU GCC
 core_o = os.path.join(args.work_dir, "luce_rt_core.o")
 subprocess.run([
     "gcc", "-O3", "-Wall", "-Wextra", "-fPIC",

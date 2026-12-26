@@ -1,4 +1,4 @@
-/// `blood lint`'s verdict cache: an unchanged question answers from its one authenticated file,
+/// `luce lint`'s verdict cache: an unchanged question answers from its one authenticated file,
 /// byte-identical to the cold verdict, and any input the verdict reads (a source byte, the lint
 /// config, the targets, the format) asks a new question. A planted verdict re-sealed under the
 /// held key is what a hit answers, so these tests see the cache read itself, not a lucky recompute.
@@ -360,13 +360,13 @@ test "K2 lint rejects an uncalled use_after_move in a local trust: .Std package 
         b2b_put(root, "app/lib.blood", "namespace app;\npub fn main() -> u64 { 0u64 }\n")
         let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 3, b: 1, c: 4, d: 47 }, "")?
         let inv = b2b_inv("$dir/db", Command.Lint { targets: [], fix: Option<Apply>.None })
-        // 1. Fresh `blood lint` checks the whole workspace (local `std/` included) and refuses before sealing.
+        // 1. Fresh `luce lint` checks the whole workspace (local `std/` included) and refuses before sealing.
         let cold = b2b_lint(root, inv.clone(), id.clone())
         assert cold.code == 1u8 && cold.text.contains("uncalled_uam") && cold.text.contains("use of moved value")
         assert blood.store_v2.recover_tip(k2_store_dir(inv.db))?.owner().generation.value == 0u64
         assert (try blood.query.read_index(k2_cache_dir(inv.db), blood.query.IndexKind.BranchGreen)).ok() is Option.None
         assert lc_count(inv.db) == 0
-        // 2. Bare `blood check` includes local `std/` too: it refuses the same move and seals nothing,
+        // 2. Bare `luce check` includes local `std/` too: it refuses the same move and seals nothing,
         // so no sealed checkout can replay this workspace green.
         let checked = b2b_check(root, inv.db, id.clone())
         assert checked.code == 1u8 && checked.text.contains("uncalled_uam") && checked.text.contains("use of moved value")
@@ -379,7 +379,7 @@ test "K2 lint rejects an uncalled use_after_move in a local trust: .Std package 
         let frozen_after = b2b_lint(root, CliInvocation { frozen: true, ..inv.clone() }, id.clone())
         assert frozen_after.code == 1u8 && frozen_after.text.contains("checkout differs from the accepted head")
         assert lc_count(inv.db) == 0
-        // 3. Once `std/` is fixed, `blood lint` seals the workspace and populates `k2-lint-cache`.
+        // 3. Once `std/` is fixed, `luce lint` seals the workspace and populates `k2-lint-cache`.
         b2b_put(root, "std/lib.blood", "namespace std;\nfn sink(move s: str) -> u64 { s.len }\npub fn uncalled_ok(move records: str) -> u64 { sink(move records) }\n")
         let clean = b2b_lint(root, inv.clone(), id.clone())
         assert clean.code == 0u8
@@ -457,7 +457,7 @@ test "K2 targeted lint scopes to library targets without checking unrelated pack
         b2b_put(root, "pkg/empty/package.blood", "Package { name: \"empty\", src: \".\" }\n")
         b2b_put(root, "pkg/empty/notes.blood", "// No definitions here.\n")
         b2b_put(root, "apps/bin/package.blood", "Package { name: \"bin\", src: \".\" }\n")
-        // Unrelated package has a type error; scoped `blood lint pkg/lib/` must not check it.
+        // Unrelated package has a type error; scoped `luce lint pkg/lib/` must not check it.
         b2b_put(root, "apps/bin/main.blood", "namespace bin;\npub fn broken() -> u64 { \"nope\" }\n")
         let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 3, b: 1, c: 4, d: 49 }, "")?
         let lib_inv = b2b_inv("$dir/db", Command.Lint { targets: ["pkg/lib/"], fix: Option<Apply>.None })
@@ -477,7 +477,7 @@ test "K2 targeted lint scopes to library targets without checking unrelated pack
         // 4. Targeting local `std/` still catches its uncalled use_after_move.
         let std_out = b2b_lint(root, b2b_inv("$dir/db", Command.Lint { targets: ["std/"], fix: Option<Apply>.None }), id.clone())
         assert std_out.code == 1u8 && std_out.text.contains("uncalled_uam") && std_out.text.contains("use of moved value")
-        // 5. Fix local `std/` and `apps/bin` (adding a test-only public fn) and seal via bare `blood check`.
+        // 5. Fix local `std/` and `apps/bin` (adding a test-only public fn) and seal via bare `luce check`.
         b2b_put(root, "std/lib.blood", "namespace std;\n")
         b2b_put(root, "apps/bin/main.blood", "namespace bin;\npub fn main() -> u64 { 0u64 }\n")
         b2b_put(root, "apps/bin/api.blood", "namespace bin;\npub fn orphan_pub() -> u64 { 1u64 }\n")
@@ -579,7 +579,7 @@ test "K2 targeted lint binds cache key to the single matched BranchGreen seal ac
         assert lint_cache_read(db, key_a) is Option.None
         let saved_b = lint_cache_read(db, key_b)
         assert saved_b is Option.Some(v) && v.text == lint_b.text
-        // 4. Layout (`package.blood`) change with byte-identical `.blood` files bypasses cache.
+        // 4. Layout (`package.luce`) change with byte-identical `.luce` files bypasses cache.
         lint_cache_write(db, key_b, blood.diag.Rendered { text: "planted-B\n", code: 0u8 })
         b2b_put(root, "pkg/lib/package.blood", "Package { name: \"lib\", src: \".\", test_caps: [.Clock] }\n")
         let prof_l = blood.drive_core.RunProfile.with_sink(.Off)
@@ -653,7 +653,7 @@ test "K2 targeted lint --json preserves structured load refusal and matches bare
         assert bare.code == 1u8 && tgt.code == bare.code
         assert tgt.text.contains("\"stage\":\"load\"") && tgt.text.contains("\"diagnostics\"") && !tgt.text.contains("host_refused")
         assert (try std.json.decode<std.json.Value>(tgt.text.clone().trim())).ok() is Option.Some
-        // `--frozen` drift refusal matches bare `blood lint` in exit code and output.
+        // `--frozen` drift refusal matches bare `luce lint` in exit code and output.
         b2b_put(root, "lib.blood", "namespace app;\npub fn ok() -> u64 { 1u64 }\n")
         let db = "$dir/db-frz"
         assert b2b_check(root, db, id.clone()).code == 0u8
@@ -891,7 +891,7 @@ test "K2 warm targeted lint admits with .Check, loads only targeted presentation
         std.os.remove_all(lint_cache_dir(db))?
         let retried = b2b_lint(root, file_inv.clone(), id.clone())
         assert retried.code == 1u8 && retried.text.contains("silent_catch") && retried.text.contains("pkg/lib/lib.blood:4:")
-        // 4. Partial edit of `helper.blood` rebinds only `helper.blood` and lazily loads `lib.blood`, ignoring deleted `other.blood`.
+        // 4. Partial edit of `helper.luce` rebinds only `helper.luce` and lazily loads `lib.luce`, ignoring deleted `other.luce`.
         let db2 = "$dir/db2"
         assert b2b_check(root, db2, id.clone()).code == 0u8
         let cache_dir2 = k2_cache_dir(db2)
@@ -1245,7 +1245,7 @@ test "K2 bare lint prep falls back on unverified, non-reusable and catalog-less 
         let partial_seal = blood.query.QueryIndex { coverage: partial_cov, ..seal }
         assert qv2_b2b_reusable_lint_scope(partial_seal, pin, req.clone(), false) is Option.None
         assert qv2_b2b_reusable_lint_scope(partial_seal, pin, req.clone(), true) is Option.None
-        // 1. An unverified seal falls back before reading blood-lint.json (malformed config still returns Fallback).
+        // 1. An unverified seal falls back before reading luce-lint.json (malformed config still returns Fallback).
         b2b_put(root, "blood-lint.json", "{\"allow\": [\"no_such_rule\"]}\n")
         assert lc_write_head(cache_dir.clone(), blood.query.QueryIndex { unverified_roots: true, ..seal })
         let owner_u = match lint_open_owner(inv.clone()) {

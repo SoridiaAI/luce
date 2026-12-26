@@ -2,11 +2,11 @@
 /// dead-definition reports, signature and doc extraction, and the `map --sig` index.
 namespace blood.drive;
 
-/// Whether `blood callers` returns direct callers only or the full transitive caller cone.
+/// Whether `luce callers` returns direct callers only or the full transitive caller cone.
 @derive(Copy)
 pub enum CallersScope { Direct, All }
 
-/// Which edges `blood callers --kind` keeps, read from the `Dir`'s slot uses.
+/// Which edges `luce callers --kind` keeps, read from the `Dir`'s slot uses.
 @derive(Copy)
 pub enum CallersKind {
     All
@@ -35,7 +35,7 @@ priv fn callers_kind_word(k: CallersKind) -> str {
     match k { CallersKind.All => "all", CallersKind.Calls => "calls", CallersKind.Types => "types", CallersKind.Traits => "traits", CallersKind.Impls => "impls" }
 }
 
-/// Validated query subcommand dispatched from `cli.blood`.
+/// Validated query subcommand dispatched from `cli.luce`.
 pub enum QueryCmd {
     Map { req: MapRequest }
     Defs { patterns: Vec<str>, paths: Vec<str>, files: Vec<str> = [], kind: str, format: DefsFormat = DefsFormat.Signatures, all: bool = false, docs: bool = false }
@@ -52,7 +52,7 @@ pub struct CallerHit {
     depth: u32
 }
 
-/// Structured result of `blood callers`.
+/// Structured result of `luce callers`.
 pub struct CallersReport {
     target: str
     binding: str
@@ -61,7 +61,7 @@ pub struct CallersReport {
     callers: Vec<CallerHit>
 }
 
-/// One dead or test-only definition reported by `blood dead`.
+/// One dead or test-only definition reported by `luce dead`.
 @derive(std.Json)
 pub struct DeadItem {
     name: str
@@ -74,7 +74,7 @@ pub struct DeadItem {
     sharers: u64
 }
 
-/// Structured result of `blood dead`.
+/// Structured result of `luce dead`.
 pub struct DeadReport {
     paths: Vec<str>
     dead: Vec<DeadItem>
@@ -144,7 +144,7 @@ priv fn q_is_std_store_path(file: str) -> bool {
     file == "std" || file.starts_with("std/")
 }
 
-/// Whether `blood dead` / `blood map` should leave mounted `std-store` definitions out of the
+/// Whether `luce dead` / `luce map` should leave mounted `std-store` definitions out of the
 /// report: only when the store backs onto that external read-only store and no requested path
 /// names `std` (or `.`, which asks for everything). A checkout of this repository holds `std/`
 /// itself and has no backing, so its reports keep the standard library.
@@ -180,8 +180,8 @@ priv fn q_patterns_name_std(patterns: Vec<str>) -> bool {
     false
 }
 
-/// The default program entry `blood dead` walks from: the one the `blood` binary is built
-/// from (`blood build blood.drive.main`). A definition is a program root because a build starts
+/// The default program entry `luce dead` walks from: the one the `luce` binary is built
+/// from (`luce build luce.drive.main`). A definition is a program root because a build starts
 /// there, never because its name ends in `main`: an island behind `serve_main` is dead until
 /// something can start it. `--entry` roots another program
 /// (one-way plan G2).
@@ -246,7 +246,7 @@ priv fn q_sort_dead_items(items: Vec<DeadItem>) -> Vec<DeadItem> {
     [items[i].clone() for i in ord]
 }
 
-/// Excluded categories reported by `blood dead` for transparency.
+/// Excluded categories reported by `luce dead` for transparency.
 priv fn q_dead_exclusions(roots: Vec<str>) -> Vec<str> {
     [
         "tests (DefTag.Test: test-runner roots; used to classify test-only definitions)",
@@ -258,7 +258,7 @@ priv fn q_dead_exclusions(roots: Vec<str>) -> Vec<str> {
 }
 
 /// ` [N dead use it]` when N other definitions in the same report reference the item, which a
-/// subset delete would break `blood check` on.
+/// subset delete would break `luce check` on.
 priv fn q_shared_note(sharers: u64) -> str {
     if sharers == 0 { "" } else { " [${sharers} dead use it]" }
 }
@@ -348,7 +348,7 @@ pub fn render_dead(rep: DeadReport, fmt: blood.diag.RenderFormat) -> blood.diag.
     }
 }
 
-/// One expanded `@derive`-generated impl formatted as Blood source.
+/// One expanded `@derive`-generated impl formatted as Luce source.
 @derive(std.Json)
 pub struct ExpandedImplItem {
     name: str
@@ -357,7 +357,7 @@ pub struct ExpandedImplItem {
     error: Option<str> = Option<str>.None
 }
 
-/// Structured result of `show_expanded_def` (ready for `blood show --expanded NAME`).
+/// Structured result of `show_expanded_def` (ready for `luce show --expanded NAME`).
 pub struct ExpandedDefReport {
     target: str
     binding: str
@@ -372,7 +372,7 @@ priv struct ExpandedDefJson {
     priv items: Vec<ExpandedImplItem>
 }
 
-/// Render an `ExpandedDefReport` in human Blood source or structured JSON (ready for `blood show --expanded`).
+/// Render an `ExpandedDefReport` in human Luce source or structured JSON (ready for `luce show --expanded`).
 pub fn render_expanded_def(rep: ExpandedDefReport, fmt: blood.diag.RenderFormat) -> blood.diag.Rendered {
     let has_err: bool = for it in rep.items {
         if it.error is Option.Some { break true }
@@ -662,7 +662,7 @@ priv fn sig_scan_raw_seg(s: str, start: u64) -> Option<(u64, u64)> {
 }
 
 /// Strip redundant `r#` prefixes from unquoted identifier paths in a signature header, keeping
-/// only the escapes `blood.print.escape_path` requires for each segment's position.
+/// only the escapes `luce.print.escape_path` requires for each segment's position.
 priv fn sig_strip_raw_idents(s: str) -> str {
     if !s.contains("r#") { return s.clone() }
     let bytes: [u8] = s
@@ -946,14 +946,14 @@ priv fn extract_def_sig_with(source: str, display_name: str, kind: str, impl_tar
     if kind == "impl" { sig_qualify_impl_target(named, display_name, impl_target) } else { named }
 }
 
-/// Progressive-disclosure threshold for `blood map`: up to this many matches print grouped
+/// Progressive-disclosure threshold for `luce map`: up to this many matches print grouped
 /// signatures with 1-line doc summaries; beyond it (unless `--all`), print a compact module/type index.
 pub const DEFS_DETAIL_CAP: u64 = 40
 
-/// Approximate byte budget for the compact `blood map` index shown when matches exceed `DEFS_DETAIL_CAP`.
+/// Approximate byte budget for the compact `luce map` index shown when matches exceed `DEFS_DETAIL_CAP`.
 pub const DEFS_INDEX_BYTE_CAP: u64 = 1500
 
-/// Representative short names printed per module/type group in the compact `blood map` index.
+/// Representative short names printed per module/type group in the compact `luce map` index.
 pub const DEFS_INDEX_SAMPLE_CAP: u64 = 5
 
 /// Extract the first sentence of a definition's leading `///` doc comment, or `""` if none.

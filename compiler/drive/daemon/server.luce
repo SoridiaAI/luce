@@ -1,4 +1,4 @@
-/// Resident `blood daemon` server loop (UDS and `--stdio`) built on `DaemonState` (`b51` PR-2a).
+/// Resident `luce daemon` server loop (UDS and `--stdio`) built on `DaemonState` (`b51` PR-2a).
 ///
 /// Serves one request at a time against a resident `DaemonState` and stamp-validated `QueryStd` so
 /// `HEAD` is never half-published on client `BrokenPipe` and concurrent clients serialize cleanly.
@@ -15,7 +15,7 @@
 /// falls back in-process).
 namespace blood.drive;
 
-// Kept distinct from `PfPosixCwd` (which lives in `*_tests.blood` and is referenced across 6 test
+// Kept distinct from `PfPosixCwd` (which lives in `*_tests.luce` and is referenced across 6 test
 // files) so production code stays independent of test-only extern declarations.
 priv extern service DaemonPosixSys {
     @target(os: "linux", os: "macos") fn chdir(dir: str) -> i32 fails { std.os.Errno } = "chdir";
@@ -26,7 +26,7 @@ priv fn daemon_chdir(dir: str) -> bool {
     (try { provide { DaemonPosixSys } { DaemonPosixSys.chdir(dir)? } }).is_ok()
 }
 
-/// Mutable server state kept across requests inside one `blood daemon` process.
+/// Mutable server state kept across requests inside one `luce daemon` process.
 priv struct DaemonServer {
     state: DaemonState
     identity: blood.emit.BinaryIdentity
@@ -420,7 +420,7 @@ priv fn daemon_try_idle_retire(mut srv: DaemonServer, endpoint: str, own_ino: u6
     retired
 }
 
-/// Binds `endpoint` under `.spawn.lock` + `.alive` and serves in the foreground (`blood daemon serve`).
+/// Binds `endpoint` under `.spawn.lock` + `.alive` and serves in the foreground (`luce daemon serve`).
 priv fn daemon_serve_foreground(
     endpoint: str,
     identity: blood.emit.BinaryIdentity,
@@ -645,7 +645,7 @@ priv fn daemon_serve_socket(
     0u8
 }
 
-/// Validates that `endpoint` is `"$dir/$stem"` inside this user's verified private `bloodd`
+/// Validates that `endpoint` is `"$dir/$stem"` inside this user's verified private `luced`
 /// directory with a strict 32-hex stem and currently resolves to inode `own_ino`.
 priv fn daemon_validate_endpoint_path(endpoint: str, own_ino: u64) -> bool needs { std.sys.LuceOs } {
     if std.os.target_os() > 1u8 || endpoint.len() <= 33u64 || !endpoint.starts_with("/") { return false }
@@ -669,7 +669,7 @@ priv fn daemon_validate_endpoint_path(endpoint: str, own_ino: u64) -> bool needs
     }
 }
 
-/// Entrypoint invoked by `compiler/drive/cli.blood` (PR-2b) when `fast_args[0] ==
+/// Entrypoint invoked by `compiler/drive/cli.luce` (PR-2b) when `fast_args[0] ==
 /// DAEMON_INTERNAL_FLAG`. Expects `args = [DAEMON_INTERNAL_FLAG, endpoint, bound_inode,
 /// idle_ms, max_rss_bytes]`, fd 3 = listener, fd 4 = `LOCK_EX` `.alive` file, fd 5 = ready pipe.
 priv fn daemon_internal_main(args: Vec<str>) -> u8 {

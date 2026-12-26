@@ -111,7 +111,7 @@ test "separates rewrite availability from CLI fix support across every rule" {
     assert LintFinding.fix(gated) is .None
 }
 
-// Title kept stable for test-identity continuity after wiring ExprRewrite into `blood lint --fix`.
+// Title kept stable for test-identity continuity after wiring ExprRewrite into `luce lint --fix`.
 test "keeps all six expression rewrites non-fixable in reports while preserving rewrite anchors" {
     let empty_ctx = Map.new<str, blood.diag.DiagSpanContext>()
     for row in expr_rewrite_cases() {
@@ -385,7 +385,7 @@ test "applies needless_clone and redundant_self_copy expression rewrites cleanly
         let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 0x41, b: 0x52, c: 0x63, d: 0x74 }, "")?
 
         // NeedlessClone (literal and last-use local): strips `.clone()` (matched via `$$x.copy()`
-        // and `blood.builtin_copy_member`), never emits `.copy()`, keeps needed clones, and is idempotent.
+        // and `luce.builtin_copy_member`), never emits `.copy()`, keeps needed clones, and is idempotent.
         let nc_src = "namespace app;\n// café 🦀 utf-8 prefix\nstruct Label { text: str }\npub fn lit() -> str { \"café\".clone() }\npub fn last_use() -> Label {\n    let a = Label { text: \"hi\" }\n    let b = a.clone()\n    b\n}\npub fn keep_needed(s: str) -> (str, str) {\n    let first = s.clone()\n    let second = s.clone()\n    (first, second)\n}\n"
         let nc_want = "namespace app;\n// café 🦀 utf-8 prefix\nstruct Label { text: str }\npub fn lit() -> str { \"café\" }\npub fn last_use() -> Label {\n    let a = Label { text: \"hi\" }\n    let b = a\n    b\n}\npub fn keep_needed(s: str) -> (str, str) {\n    let first = s.clone()\n    let second = s.clone()\n    (first, second)\n}\n"
         let (r1, a1, r2, a2) = run_apply_lint_case(dir, "nc", nc_src, id)
@@ -522,9 +522,9 @@ test "multi-pass lint --fix preserves outside unapplied labels and deduplicates 
         let root = "$dir/app"
         let db = "$dir/db"
         blood.drive.b2b_put(root, "package.blood", "Package { name: \"app\", version: \"0.1.0\" }\n")
-        // `a.blood` needs two passes (`x.clone().clone()`) and has a same-line unmarkable struct `P`.
+        // `a.luce` needs two passes (`x.clone().clone()`) and has a same-line unmarkable struct `P`.
         blood.drive.b2b_put(root, "a.blood", "namespace app;\nfn z() -> u64 { 0u64 } struct P { a: u64 }\npub fn dup(x: u64) -> u64 { let _ = z(); x.clone().clone() }\n")
-        // `b.blood` has no edits in pass 0 (so it is outside `relint_paths`) and one unapplied
+        // `b.luce` has no edits in pass 0 (so it is outside `relint_paths`) and one unapplied
         // non-std `get_cloned` rewrite whose label must survive pass 1 convergence.
         blood.drive.b2b_put(root, "b.blood", "namespace std;\n@derive(Copy)\nenum Option<T> { None, Some { value: T } }\n@derive(Copy)\nstruct Map<K, V> { n: u64 }\nfn std.Map.get_cloned<K, V>(m: Map<K, V>, k: K) -> Option<V> { Option.None }\nfn std.Map.get_view<K, V>(m: Map<K, V>, k: K) -> Option<view V> { Option.None }\nnamespace app;\npub fn peek(m: std.Map<u64, str>, k: u64) -> u64 { if m.get_cloned(k) is .Some(v) { v.len } else { 0u64 } }\n")
         let inv = blood.drive.CliInvocation {

@@ -1,4 +1,4 @@
-/// Host cache cooldown locking, pruning policy, and `blood cache prune` entry point.
+/// Host cache cooldown locking, pruning policy, and `luce cache prune` entry point.
 namespace blood.drive;
 
 priv fn hc_cooldown_active(stamp_ns: i64, now_ns: i64, cooldown_ns: i64) -> bool {
@@ -540,9 +540,9 @@ priv fn hc_project_db_alias_path(db: str, mut ctx: HcSafeRootCtx) -> Option<str>
 }
 
 /// Opens `db` (relative or absolute, never following symlinks) when it is a real `euid`-owned
-/// Blood store with a `k2/` directory, populating `ps` with descriptors and allowed root specs
+/// Luce store with a `k2/` directory, populating `ps` with descriptors and allowed root specs
 /// for the rebuildable project-store caches that exist:
-/// - `k2-objects` (`o<64hex>.o`, `c<64hex>.o`, `o<64hex>.pgo` via `blood.emit.blob_path(..., BlobKind.Pgo, ...)`, matching `host_cache_objs_entry_ok`, plus plan/shard/scan metadata matching `host_cache_k2_objs_meta_entry_ok`)
+/// - `k2-objects` (`o<64hex>.o`, `c<64hex>.o`, `o<64hex>.pgo` via `luce.emit.blob_path(..., BlobKind.Pgo, ...)`, matching `host_cache_objs_entry_ok`, plus plan/shard/scan metadata matching `host_cache_k2_objs_meta_entry_ok`)
 /// - `k2-objects/object_receipt` (`.k2r` and `.k2g` evidence)
 /// - `k2-objects/thinlto` (`<16hex>` / `<16hex>-tlsdesc` ThinLTO partitions guarded by sibling
 ///   `<16hex>[-tlsdesc].lock` files, matching `link_acquire_per_db_thinlto_lock`)
@@ -942,7 +942,7 @@ priv fn hc_probe_aliases_for_opt(mut ctx: HcSafeRootCtx, base_opt: Option<str>) 
 }
 
 /// Trigger best-effort automatic host-cache pruning only when `dir` sits inside one of the canonical default
-/// host cache roots (skipping staging directories such as `blood build --std-store` and
+/// host cache roots (skipping staging directories such as `luce build --std-store` and
 /// external `LUCE_OBJ_CACHE` override directories). Canonicalizes verified
 /// top-level POSIX OS aliases on both sides when the raw lexical check does not match.
 pub fn host_cache_auto_prune_if_under(dir: str) needs { std.sys.LuceOs, std.sys.Fs } {
@@ -994,15 +994,15 @@ priv fn hc_render_err(msg: str, fmt: blood.diag.RenderFormat) -> blood.diag.Rend
     blood.diag.Rendered { text: "error: $msg\n", code: 2u8 }
 }
 
-/// Execute `blood cache prune [--max-gb N] [--dry-run]` (`StorePolicy.NoStore`), accounting
-/// for host cache roots and (when `db` is non-empty and an existing real Blood store) the active
+/// Execute `luce cache prune [--max-gb N] [--dry-run]` (`StorePolicy.NoStore`), accounting
+/// for host cache roots and (when `db` is non-empty and an existing real Luce store) the active
 /// project store's rebuildable caches (`k2-objects`, `k2-objects/object_receipt`,
 /// `k2-objects/thinlto`, `k2-cache/presentations-v2`, and `build/presentations-v2` under `k2-cache`
 /// and each `k2-cache/targets/<64hex>`). Never creates `db` or any directory. Per-target
 /// `build/presentations-v2` pages follow the same unguarded `grace_ns = 0` race contract below:
 /// prune may immediately unlink pages read lazily by a concurrent sibling-target build, which then
 /// re-captures workspace sources (or fails closed if those sources changed).
-/// Explicit `blood cache prune` uses `grace_ns = 0`, matching the existing host `objs/`
+/// Explicit `luce cache prune` uses `grace_ns = 0`, matching the existing host `objs/`
 /// contract, and coordinates with other pruners through `.prune.lock`; concurrent builds fail
 /// closed with `object changed under the build`, and shared reader locks for build/test/profile
 /// consumers are not yet wired.

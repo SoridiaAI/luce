@@ -1,10 +1,10 @@
-/// Standalone C11 ABI for `libblood_diff`: the same line diff, unified patch and fuzzy edit
-/// matcher `pkg/diff` gives Blood, reachable from C, from `bun:ffi`, and from a freestanding
+/// Standalone C11 ABI for `libluce_diff`: the same line diff, unified patch and fuzzy edit
+/// matcher `pkg/diff` gives Luce, reachable from C, from `bun:ffi`, and from a freestanding
 /// `wasm32-unknown-unknown` module.
 ///
 /// Build both carriers from this one package:
-///   `blood build pkg/diff --cdylib --target wasm32-unknown-unknown -o libblood_diff.wasm`
-///   `blood build pkg/diff --cdylib -o libblood_diff.so --emit-header blood_diff.h`
+///   `luce build pkg/diff --cdylib --target wasm32-unknown-unknown -o libluce_diff.wasm`
+///   `luce build pkg/diff --cdylib -o libluce_diff.so --emit-header luce_diff.h`
 ///
 /// Every slice crosses as `(const uint8_t *ptr, size_t len)`. Every writer returns the total
 /// byte count it needs and writes `min(total, cap)` bytes, so a caller can size a buffer with one
@@ -16,7 +16,7 @@
 ///
 /// - **A pointer and its length are one promise.** `(NULL, 0)` is the one legal null: it is how a
 ///   sizing probe asks for a length without lending a buffer. `(NULL, n)` for `n > 0`, or a length
-///   no machine could hold, is rejected before entering Blood. The native trap firewall returns
+///   no machine could hold, is rejected before entering Luce. The native trap firewall returns
 ///   zero; freestanding Wasm traps. Nonempty slices must refer to live memory, and the output
 ///   must be disjoint from the inputs.
 /// - **A JavaScript string is UTF-16, and these bytes are UTF-8.** `Buffer.from(text, "utf8")`
@@ -31,14 +31,14 @@ namespace diff
 /// ABI version, exposed so a loader can refuse a module it does not understand.
 pub const BDIFF_ABI_VERSION: u32 = 1u32
 
-/// `blood_diff_unified` flags: the `Index:` line, the 67 `=` underline, and the `---`/`+++` pair
+/// `luce_diff_unified` flags: the `Index:` line, the 67 `=` underline, and the `---`/`+++` pair
 /// (`fileDiff` asks for all three; `structuredPatch` alone asks for none).
 pub const BDIFF_INDEX: u32 = JSF_INDEX
 pub const BDIFF_UNDERLINE: u32 = JSF_UNDERLINE
 pub const BDIFF_FILE_HEADERS: u32 = JSF_FILE_HEADERS
 pub const BDIFF_HEADERS_ALL: u32 = JSF_ALL
 
-/// `blood_edit_find` answers: which of `edit.ts`'s passes matched, and the buffer layout.
+/// `luce_edit_find` answers: which of `edit.ts`'s passes matched, and the buffer layout.
 pub const BDIFF_TIER_EXACT: u32 = 0u32
 pub const BDIFF_TIER_UNICODE: u32 = 1u32
 pub const BDIFF_TIER_TRAILING: u32 = 2u32
@@ -48,7 +48,7 @@ pub const BDIFF_MATCH_RECORD: u64 = 16u64
 pub const BDIFF_RUN_HEADER: u64 = 16u64
 pub const BDIFF_RUN_RECORD: u64 = 40u64
 
-/// `blood_edit_replace` flags: replace every match (`edit.ts`'s `replaceAll`), not the first.
+/// `luce_edit_replace` flags: replace every match (`edit.ts`'s `replaceAll`), not the first.
 pub const BDIFF_REPLACE_ALL: u32 = 1u32
 
 pub const BDIFF_ERR_NONE: i64 = 0i64
@@ -252,7 +252,7 @@ priv fn pack_runs(runs: [Edit], exact: bool, mut out: [u8]) -> i64 {
 ///
 /// This is the *ordinary* edit's view. The one edit whose spans depend on both strings is the
 /// endings-only pair (`oldString` and `newString` that differ only in `\r`), which `edit.ts`
-/// answers by searching the raw bytes for `oldString` with nothing normalized; `blood_edit_replace`
+/// answers by searching the raw bytes for `oldString` with nothing normalized; `luce_edit_replace`
 /// holds that pair and applies it, so ask it when the two strings differ only in `\r`.
 pub fn abi_edit_find(source: [u8], search: [u8], mut out: [u8]) -> i64 {
     let found = edit_matches(source, search)
@@ -422,7 +422,7 @@ pub fn c_differ_new(base: [u8]) -> u64 {
     }
 }
 
-/// Same packed header and 40-byte records as blood_diff_lines.
+/// Same packed header and 40-byte records as luce_diff_lines.
 @export("blood_differ_lines")
 pub fn c_differ_lines(handle: u64, revision: [u8], flags: u32, mut out: [u8]) -> i64 {
     if flags > BDIFF_MINIMAL { return BDIFF_ERR_INVALID }

@@ -1,7 +1,7 @@
 /// Unified hazard table, store-forwarding scan, `VbCapMap` capture tracking, and slot-field isolation.
 namespace blood.prove;
 
-// --- Unified hazard table & store-forwarding scan (replaces compiler/prove/bir_scan.blood) ---
+// --- Unified hazard table & store-forwarding scan (replaces compiler/prove/bir_scan.luce) ---
 
 priv fn vb_mem_root(mem: compiler.BirMem) -> u32 {
     match mem { compiler.BirMem.Root { at } | compiler.BirMem.Through { at, .. } => at.root }
@@ -80,7 +80,7 @@ priv fn vb_place_has_indirect_proj(place: compiler.BirPlace) -> bool {
 
 /// Whether `ty` can cross a `ParamConvention.Move` boundary by caller pointer (`RetAbi.Sret` /
 /// `ParamAbi.AggregateByMovePtr`, or an indirect exported `arm_record` pointer), matching
-/// `direct_value(...) is Option.None` and `is_aggregate_ty` in `compiler/codegen/abi.blood`
+/// `direct_value(...) is Option.None` and `is_aggregate_ty` in `compiler/codegen/abi.luce`
 /// (failing closed to `true` on all `Enum`s and out-of-range type indices, including empty `types`).
 @inline priv fn vb_ty_may_be_move_ptr(types: Vec<compiler.BirTypeNode>, ty: u32) -> bool {
     let tu = ty.to_u64()
@@ -96,7 +96,7 @@ priv fn vb_place_has_indirect_proj(place: compiler.BirPlace) -> bool {
 }
 
 /// Whether `ty` can stage through an `%areg_<r>` cell in LLVM (matching `uses_reg_cell` in
-/// `compiler/llvm/abi.blood` and `is_aggregate_ty` in `compiler/codegen/abi.blood`, failing closed
+/// `compiler/llvm/abi.luce` and `is_aggregate_ty` in `compiler/codegen/abi.luce`, failing closed
 /// to `true` on all `Enum`s and out-of-range type indices). Strictly subsumes `holds_inline_str`.
 @inline priv fn vb_ty_may_use_reg_cell(types: Vec<compiler.BirTypeNode>, ty: u32) -> bool {
     let tu = ty.to_u64()
@@ -148,10 +148,10 @@ priv fn vb_ty_may_be_interior_mut(types: Vec<compiler.BirTypeNode>, ty: u32, rea
 }
 
 /// Whether a `MakeStackFn` `ByPlace` capture runs `walk_place(..., true)` in LLVM's
-/// `env_capture_cell` (`compiler/llvm/calls/captures.blood:55`): true for non-`Read` conventions,
+/// `env_capture_cell` (`compiler/llvm/calls/captures.luce:55`): true for non-`Read` conventions,
 /// and for `Read` whenever the captured place (unwrapping thin `View` layers and stopping at wide
 /// `view str` / `view [T]`, which pass as `UnpackedSlice`) can map to `RefAccess.SharedInteriorMut`
-/// in `param_abi` (mirroring `ha_read_place_is_writable` in `compiler/codegen/heap_alloc.blood`).
+/// in `param_abi` (mirroring `ha_read_place_is_writable` in `compiler/codegen/heap_alloc.luce`).
 /// Fails closed (`true`) on out-of-range slots/types or view-chain depth >= 16.
 priv fn vb_stack_capture_is_writable(types: Vec<compiler.BirTypeNode>, f: compiler.BirFunction, place: compiler.BirPlace, convention: compiler.ParamConvention) -> bool {
     if !(convention is compiler.ParamConvention.Read) { return true }
@@ -235,7 +235,7 @@ priv fn vb_inst_writes_raw_seq(types: Vec<compiler.BirTypeNode>, f: compiler.Bir
 /// Whether `inst` writes to (or clears via ownership, take/drop, or writable `BufSlice`/capture COW)
 /// a slot satisfying `pred`. Checks ownership overlays before `bir_no_write`, excludes read-only
 /// `LaneOp`, and delegates bare-slot ops to `compiler.any_op_bare_slot` (all bare-slot ops are
-/// writes, pinned in `compiler/bir/local_operands_tests.blood`).
+/// writes, pinned in `compiler/bir/local_operands_tests.luce`).
 priv fn vb_inst_writes_slot(types: Vec<compiler.BirTypeNode>, f: compiler.BirFunction, inst: compiler.BirInst, pred: |u32| -> bool) -> bool {
     if vb_any_own_write_mem(inst.ownership, |access| pred(vb_mem_root(access))) { return true }
     if bir_no_write(inst.op) { return false }
@@ -300,9 +300,9 @@ pub fn bir_own_touches(own: compiler.OwnershipOp, slot: u32) -> bool {
 /// `bir_opaque_write` or `vb_build_write_info_with` (not a raw-memory isolation predicate).
 /// Callers still handle `inst.ownership` overlays and mut-capture havoc. `PerfCounter.NowNs`
 /// is excluded because it is rewritten to zero-arg `BirOp.Call` (`std.rt.monotonic_ns`) after
-/// `plan_unit` inference (`compiler/link/rt.blood`, `compiler/link/decoded.blood`), so treat it
+/// `plan_unit` inference (`compiler/link/rt.luce`, `compiler/link/decoded.luce`), so treat it
 /// as opaque here to match `Mode.Check` at emit time. `CellLoad` is also excluded because LLVM
-/// (`compiler/llvm/llvm_rt_glue.blood`) and native (`compiler/asm/native.blood`) zero `*addr`
+/// (`compiler/llvm/llvm_rt_glue.luce`) and native (`compiler/asm/native.luce`) zero `*addr`
 /// on `owns_buf` (non-`View`) loads (all `CellLoad` ops are excluded because `bir_no_write` is
 /// opcode-only).
 @inline
@@ -874,7 +874,7 @@ priv fn CaptureFlow.step(
         }
         .Call | .CallFn | .CCall => {
             // Non-`RuntimeArg` `CCall` already bailed in isolation via `has_field_alias_hazard`;
-            // `RuntimeArg` (`blood_arg`) rewrites to `BirOp.Call` in `compiler/link/decoded.blood`.
+            // `RuntimeArg` (`luce_arg`) rewrites to `BirOp.Call` in `compiler/link/decoded.luce`.
             if CaptureFlow.step_call(mut flow, all, slot_hold, op) is .Bail { return .Bail }
             CaptureFlow.mark_unknown_defs(mut flow, cfg, reg_hold, inst_index, op)
         }
@@ -1021,11 +1021,11 @@ priv fn vb_ty_no_inline_borrow(m: compiler.BirModule, abi: compiler.AbiMemo, ty:
 /// Whether a read-only argument of type `ty` (passed `ByValue` or `ByPlace(Read)`) cannot reach any
 /// mutable reference, runtime cell, `@interior_mut` struct, `linear` handle, `union`, function
 /// pointer/closure, or unresolved/cyclic/over-deep nominal. Mirrors the read-only `ParamBorrow`
-/// contract in `compiler/codegen/abi.blood` (`noalias readonly` on `Read` `RefPtr`),
-/// `compiler/llvm/calls/aliasing.blood` (`ty_read_may_write`), and `vb_ty_read_may_write`
+/// contract in `compiler/codegen/abi.luce` (`noalias readonly` on `Read` `RefPtr`),
+/// `compiler/llvm/calls/aliasing.luce` (`ty_read_may_write`), and `vb_ty_read_may_write`
 /// (which already clears `Tuple`/`Array`/`Buf`/`Str`/`View`/`Slice`): `AtomicAddr` on a `ParamBorrow`
 /// stays allowed for read-only inspection, while trusted raw-address runtime intrinsics
-/// (`std/sync/atomic.blood`, Law S3/S4) must not mutate non-`@interior_mut` `ParamBorrow` storage
+/// (`std/sync/atomic.luce`, Law S3/S4) must not mutate non-`@interior_mut` `ParamBorrow` storage
 /// or leak its address for a later raw-writing callee (interprocedural callee summaries are tracked
 /// in `b2624`). Strictly stricter than `ty_read_may_write`, also rejecting `linear`,
 /// `BirRepr.Union`, and cycles; `depth > 16` caps recursion work (cached clean `1u8` hits are reused).
@@ -1140,7 +1140,7 @@ priv fn vb_place_has_field(p: compiler.BirPlace) -> bool {
     false
 }
 
-/// Whether a `CCall` is the `blood_arg` runtime marker (`compiler/link/rt.blood` `RT_MARKERS` and
+/// Whether a `CCall` is the `luce_arg` runtime marker (`compiler/link/rt.luce` `RT_MARKERS` and
 /// `rt_validate_marker_call`), which `rt_args` and `finish_decoded` rewrite into `BirOp.Call` to
 /// `std.rt.arg_at` with the same `args`. Matches the shape enforced by `c_shapes` so `Mode.Infer`
 /// handles the marker identically to its post-decode `Call` in `Mode.Check`.
@@ -1200,7 +1200,7 @@ priv fn vb_op_bails_slot_isolation(op: compiler.BirOp) -> bool {
 /// Whether `op` introduces a raw-address write, raw pointer, or opaque FFI/runtime alias hazard
 /// that can mutate fields or dynamic-sequence headers through a `u64` address without naming the
 /// owning slot. Shares the exhaustive classification of `vb_op_bails_slot_isolation` plus
-/// `AtomicAddr` (so `note_inst_flags`, `walk.blood`'s exposure scans, and copied-element loan
+/// `AtomicAddr` (so `note_inst_flags`, `walk.luce`'s exposure scans, and copied-element loan
 /// isolation share the raw-memory classification;
 /// `RuntimeArg` `CCall` remains `false`; `Park` and `RtAtomicLoadU64` are included via
 /// `vb_op_bails_slot_isolation` so thread/fiber sync and acquire raw-address loads match

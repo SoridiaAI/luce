@@ -1507,7 +1507,7 @@ test "x_split: a block call before a later fallible call in its block expands, t
     out.cfg.refuse_nonlocal()?
 }
 
-// ---- SigEscaping.Callback (P0-4 Part 1 + P1-2): preserve callback ceilings for blood.own ----
+// ---- SigEscaping.Callback (P0-4 Part 1 + P1-2): preserve callback ceilings for luce.own ----
 
 priv fn xt_callback_from_row() -> blood.SigFromRow {
     blood.SigFromRow {
@@ -1654,7 +1654,7 @@ test "P0-4 Part 1: non-inline SigEscaping.Callback refuses non-liftable trailing
 
 test "P1-2: @inline SigEscaping.Callback refuses splicing on escaping view closure (rejected by blood.own) and splices pure-bits closure" {
     // 1. Escaping normal closure `|v: view str| -> view str { v }` (`cl.inline == None`) on `@inline` `from { f }` callee:
-    //    must NOT splice (`expand_cfg` returns `Option.None`), and `blood.own` rejects the escaped view.
+    //    must NOT splice (`expand_cfg` returns `Option.None`), and `luce.own` rejects the escaped view.
     let sigs_esc = xt_sigs_callback_ceiling(4, true)
     let callee_esc = xt_callee_with_view(4)?
     let callee_sig = blood.own.check_body_full(callee_esc.clone(), sigs_esc, [], Option<u32>.None)?.facts.sig
@@ -1717,7 +1717,7 @@ priv fn xt_types_borrowed_fd() -> blood.Types {
 
 /// Environment for A17-P1-1:
 /// - slot 0: `@inline fn with_secret_fd(f: |view str| -> BorrowedFd from { f }) -> BorrowedFd`
-/// - slot 1: `copy struct BorrowedFd { priv raw: i64 }` (`blood.own.STD_OS_BORROWED_FD_ORIGIN`)
+/// - slot 1: `copy struct BorrowedFd { priv raw: i64 }` (`luce.own.STD_OS_BORROWED_FD_ORIGIN`)
 /// - slot 2: `fn borrow_fd(v: view str) -> BorrowedFd from { v }`
 priv fn xt_sigs_borrowed_fd_ceiling() -> blood.Sigs {
     let fn_types = xt_types_borrowed_fd()
@@ -1813,7 +1813,7 @@ test "A17-P1-1: @inline SigEscaping.Callback refuses splicing BorrowedFd escape 
     let slot_sigs: Vec<Option<blood.FactsSig>> = [.Some(callee_sig), .None, .Some(borrow_sig)]
 
     // 1. Normal closure `|fd| fd.borrow()` (`Secret.with_secret<Fd, BorrowedFd>(move sec, |fd| fd.borrow())`):
-    //    `expand_cfg` must refuse splicing (`Option.None`) and `blood.own` rejects the escaped `BorrowedFd`.
+    //    `expand_cfg` must refuse splicing (`Option.None`) and `luce.own` rejects the escaped `BorrowedFd`.
     let b1 = blood.check.CfgBuilder.start(xt_types_borrowed_fd(), blood.Column.new<blood.LocalId, CfgLocal>(), FnHeader { ret: blood.Ordinal.of(14) })
     let boundary1 = b1.g.locals.rows.len()
     let p1 = xt_local(mut b1, 4, false, blood.Binder.View)
@@ -1839,7 +1839,7 @@ test "A17-P1-1: @inline SigEscaping.Callback refuses splicing BorrowedFd escape 
     assert rejected1
 
     // 2. Trailing inline block (`cl.inline is .Some`) returning `BorrowedFd` on `@inline` `from { f }` callee:
-    //    must also stay unspliced (`closures.rows.len() == 1`) and be rejected by `blood.own`.
+    //    must also stay unspliced (`closures.rows.len() == 1`) and be rejected by `luce.own`.
     let b2 = blood.check.CfgBuilder.start(xt_types_borrowed_fd(), blood.Column.new<blood.LocalId, CfgLocal>(), FnHeader { ret: blood.Ordinal.of(14) })
     let boundary2 = b2.g.locals.rows.len()
     let p2 = xt_local(mut b2, 4, false, blood.Binder.View)
@@ -3062,7 +3062,7 @@ priv fn xt_find_closure_op(g: Cfg, target: blood.ClosureId) -> Option<Vec<UseId>
     Option.None
 }
 
-/// Runs the full downstream pipeline (`validate`, `planned_graph`, `refuse_nonlocal`, `blood.own`,
+/// Runs the full downstream pipeline (`validate`, `planned_graph`, `refuse_nonlocal`, `luce.own`,
 /// `plan_cfg`, `emit_bir`, `verify_fn`, `verify_bir_own`) with synthesized callee facts for
 /// slot 0 (`run`) and slot 1 (`spawn`).
 priv fn xt_judge_spawn(g: Cfg, sigs: blood.Sigs, move callee: Cfg) fails { blood.Unsupported, blood.Rejected, WriteGap, compiler.InvalidBir, blood.prove.OwnInvalid } {
@@ -3783,7 +3783,7 @@ test "P173-R2: Tasks.fork enclosing run(|| g()) keeps cell at index 0 and checks
     let checked = blood.own.check_body_full(out.cfg, out.env, slot_sigs.clone(), Option<u32>.None)?
     assert checked.facts.sig.slot_bounds.any(|sb| sb.slot == 0u32 && sb.kind is blood.SlotBoundKind.CallbackShareable)
 
-    // Mutated capture inside `Tasks.fork`: `acc` upgrades to `Mut` and `blood.own` rejects with `WorkerViolation`.
+    // Mutated capture inside `Tasks.fork`: `acc` upgrades to `Mut` and `luce.own` rejects with `WorkerViolation`.
     let b2 = xt_builder(0)
     let acc = xt_local(mut b2, 2, false, blood.Binder.Move)
     let z = xt_lit(mut b2, 0)?
@@ -4076,7 +4076,7 @@ test "P173-R4: x_copy_body replaces linear_params with caller's so blood.own cat
     let slot_sigs: Vec<Option<blood.FactsSig>> = [Option.Some(run_sig), Option.Some(spawn_sig)]
 
     // Case A: caller has `<linear T>` (`linear_params = [0]`), nongeneric `run(f)` splices into a
-    // lifted closure without consuming `lost` -> copied closure inherits `[0]` and `blood.own`
+    // lifted closure without consuming `lost` -> copied closure inherits `[0]` and `luce.own`
     // rejects with `LinearNotConsumed`.
     let lin_a: Vec<u32> = [0u32]
     let out_a = expand_cfg(
@@ -5348,7 +5348,7 @@ test "unexpanded @inline callback-ceiling block lifts with caller trait bounds a
         assert xt_refusal_for_kind(case.0, sigs, case.1, callee.clone()).contains("callback escape ceiling")
     }
 
-    // 4. Returning a view with a Storable grant still stays unspliced (so blood.own enforces the ceiling).
+    // 4. Returning a view with a Storable grant still stays unspliced (so luce.own enforces the ceiling).
     let sigs_vw = xt_callback_ceiling_trait_sigs(4u64)
     let c_ret_vw = xt_callback_ceiling_trait_caller(4u64, .Param, .ReadOnly, [storable_grant, b00], blood.Ordinal.of(1))?
     let out_vw = expand_cfg(c_ret_vw, sigs_vw, blood.zero_hash(), fn_eq, xt_bodies(xt_callee_with_view(4u64)?))? ?? fail NotFound {}

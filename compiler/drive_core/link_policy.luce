@@ -3,7 +3,7 @@
 namespace blood.drive_core;
 
 /// The link half of the emit seam: object paths in link order and the binary they become.
-/// The emitter fills this in; `blood build` and `blood test` link it the same one
+/// The emitter fills this in; `luce build` and `luce test` link it the same one
 /// way, through `link_objects_with`. `purpose` picks the linker's own inputs, and defaults to the
 /// test link so a caller that names no purpose keeps today's binary. `target` is the concrete
 /// canonical `Target` the objects were emitted for (callers resolve omitted targets to the host at
@@ -15,11 +15,11 @@ namespace blood.drive_core;
 /// `link_objects_with` only narrows them to its driver (`link_knobs_for_driver`), and neither
 /// `link_argv` nor the direct-linker argv built from it reads the environment. The default links
 /// plain. `rt_prefix` is `--rt-prefix`: a `CDylib` or `StaticLib` publishes its five host hooks as
-/// `<rt_prefix>_*` ([[cdylib_host_hooks_for]]); empty keeps the `blood_*` spellings.
+/// `<rt_prefix>_*` ([[cdylib_host_hooks_for]]); empty keeps the `luce_*` spellings.
 /// `debug_symbols` requests an ELF build ID and asks macOS linked images to run `dsymutil` into a staged `.dSYM` bundle and
 /// publish it atomically beside `out_path` (set only for `--symbols`, never plain `--dev`).
 /// `output_mode` controls POSIX permission tightening on the staged primary output before stamping
-/// or publishing (`blood run` selects `StripGroupOtherWrite` so permissive umasks never leave a
+/// or publishing (`luce run` selects `StripGroupOtherWrite` so permissive umasks never leave a
 /// group- or world-writable cached binary without mutating process-wide `umask`).
 pub struct LinkPlan {
     pub objects: Vec<str>
@@ -87,7 +87,7 @@ pub fn link_is_image(kind: LinkKind) -> bool {
 pub fn link_is_archive(kind: LinkKind) -> bool { kind is LinkKind.StaticLib }
 
 /// Everything a package's `Link` adds to a link beyond its objects: the native C/ObjC objects
-/// `compiler/emit/native.blood` built, and the `-L`, `-l`, `-framework` and ld-flag inputs its manifest
+/// `compiler/emit/native.luce` built, and the `-L`, `-l`, `-framework` and ld-flag inputs its manifest
 /// declares. Empty links exactly the objects `LinkPlan` names.
 @derive(bind.Pack)
 pub struct LinkInputs {
@@ -289,7 +289,7 @@ pub fn lto_clang_flag(mode: LtoMode) -> Option<str> {
     }
 }
 
-/// Profile-guided optimization for a native Release build. `Generate` instruments every Blood
+/// Profile-guided optimization for a native Release build. `Generate` instruments every Luce
 /// shard object (a package's own C sources keep their manifest flags) and links Clang's profile
 /// runtime; an empty `dir` keeps Clang's default `default_%m.profraw` in the working directory,
 /// else raw profiles land in `dir`. `Use` optimizes with the merged `.profdata` at `profdata`
@@ -372,7 +372,7 @@ priv fn opt_level_from_clang_flag(flag: str) -> Option<OptLevel> {
 /// backend cannot answer.
 pub fn opt_level_is_optimized(level: OptLevel) -> bool { !(level is OptLevel.O0) }
 
-/// Explicit CLI overrides for `blood build`. Each `None` field preserves the existing environment
+/// Explicit CLI overrides for `luce build`. Each `None` field preserves the existing environment
 /// variable (`LUCE_LTO`/`LUCE_NO_LTO`, `LUCE_PGO_*`) or purpose default.
 @derive(Eq, bind.Pack)
 pub struct BuildKnobs {
@@ -479,7 +479,7 @@ priv const EMIT_RELOCS_ENV: str = "LUCE_EMIT_RELOCS"
 /// perturbs pure argv or proof keys. `thinlto_cache_shared` is true when `thinlto_cache_dir` is a
 /// flock-guarded shared host ThinLTO partition; it switches the cache policy to
 /// [[THINLTO_SHARED_CACHE_POLICY]] so `ld.lld` skips unsynchronized pruning while
-/// `blood cache prune` runs under exclusive `flock`. `probed_lld`, `probed_tlsdesc` and
+/// `luce cache prune` runs under exclusive `flock`. `probed_lld`, `probed_tlsdesc` and
 /// `probed_target` carry the linker and exact ELF driver-triple answers `link_package` resolved
 /// before acquiring a shared ThinLTO ELF lock (including non-runtime links; COFF shared ThinLTO
 /// leaves `probed_target` as `.None`) or by probing `-dumpmachine` on runtime links, so
@@ -584,7 +584,7 @@ pub fn link_tls_args_for(plan: LinkPlan, lld: LinkLld, knobs: LinkKnobs) -> Vec<
 /// The ThinLTO backend cache `plan` links with under `lld` and `knobs`: `plan.thinlto_cache_dir`,
 /// or its `-tlsdesc` sibling when the backend codegens with [[TLS_GNU2_FLAG]]
 /// ([[link_tls_args_for]]). LLVM's cache key omits lld's `-enable-tlsdesc`, so without the
-/// sibling a traditional-TLS object cached by an older Blood or another `ld.lld` of the same
+/// sibling a traditional-TLS object cached by an older Luce or another `ld.lld` of the same
 /// LLVM version would answer a TLSDESC link. Returns `None` outside `Release`, on full LTO, and
 /// on non-WebAssembly links whose mode is not `Thin` (WebAssembly `Release` plans default to
 /// ThinLTO when `knobs.lto` is left at its `Off` default).
@@ -629,7 +629,7 @@ pub fn link_lto_cache_args(target: Target, cache_dir: str) -> Vec<str> {
 /// smaller), pruning entries unused for 3 days (259200s), checked every 20 minutes (1200s).
 pub const THINLTO_CACHE_POLICY: str = "cache_size_bytes=4g:cache_size=10%:prune_after=259200s:prune_interval=1200s"
 
-/// ThinLTO cache policy for shared host-cache partitions pruned by `blood cache prune` under
+/// ThinLTO cache policy for shared host-cache partitions pruned by `luce cache prune` under
 /// exclusive `flock`: keeps `llvmcache.timestamp` fresh so `ld.lld` / `lld-link` does not run
 /// unsynchronized `pruneCache` concurrently (LLVM 23's `pruneCache` can unlink sibling linkers'
 /// in-flight `Thin-*.tmp.o` files when total size exceeds the cap).
@@ -983,7 +983,7 @@ pub fn link_emit_relocs_args_for(plan: LinkPlan, emit_relocs: bool) -> Vec<str> 
 
 /// The linker's own inputs for `purpose`: a Release binary folds identical functions, packs
 /// its relative relocations (unless `NO_RELR_ENV` is `1`) and drops the symbol table, while a
-/// test binary adds nothing, so `blood test`'s 147 ms link stays the one it has today.
+/// test binary adds nothing, so `luce test`'s 147 ms link stays the one it has today.
 pub fn link_flags(purpose: EmitPurpose, flavor: LinkFlavor) -> Vec<str> {
     if !(purpose is EmitPurpose.Release) || flavor is LinkFlavor.Apple {
         return link_flags_for(purpose, flavor, false)
@@ -1309,12 +1309,12 @@ pub fn link_linker_name_is_lld(name: str) -> bool {
     base == "lld" || base.starts_with("lld-") || base == "ld.lld" || base.starts_with("ld.lld-")
 }
 
-/// Glob matching Blood's reserved `__blood_*` internal runtime namespace.
+/// Glob matching Luce's reserved `__luce_*` internal runtime namespace.
 priv const CDYLIB_HIDDEN_GLOB: str = "__blood_*"
 
 /// Internal runtime symbols kept local in a standalone `CDylib` on both Mach-O and ELF when a
 /// link carries no explicit `@export` allowlist (the low-level synthetic-plan fallback). Mirrors
-/// [[blood.internal_runtime_symbol]] ([[blood.INTERNAL_EXPORT_HOOKS]] plus the `"__blood_*"`
+/// [[luce.internal_runtime_symbol]] ([[luce.INTERNAL_EXPORT_HOOKS]] plus the `"__luce_*"`
 /// glob), so the fallback hide list stays in sync with the runtime automatically.
 pub fn cdylib_hidden_syms() -> Vec<str> {
     let out = Vec.with_capacity<str>(blood.INTERNAL_EXPORT_HOOKS.len() + 1u64)
@@ -1324,7 +1324,7 @@ pub fn cdylib_hidden_syms() -> Vec<str> {
 }
 
 /// The five C entry points a `--cdylib` host may resolve directly beside its `@export` roots
-/// (`compiler/llvm/ffi/cdylib_embed.blood`); the exact export allowlist always keeps them.
+/// (`compiler/llvm/ffi/cdylib_embed.luce`); the exact export allowlist always keeps them.
 pub const CDYLIB_HOST_HOOKS: [str; 5] = [
     "blood_thread_enter",
     "blood_thread_leave",
@@ -1342,11 +1342,11 @@ pub const ANDROID_CDYLIB_ENTRYPOINTS: [str; 3] = [
 ]
 
 /// Whether `sym` is an internal runtime hook that must stay unexported from a `CDylib`
-/// (matching `llvm_unit.blood`'s `is_internal_export_sym` and [[blood.internal_runtime_symbol]]).
+/// (matching `llvm_unit.luce`'s `is_internal_export_sym` and [[luce.internal_runtime_symbol]]).
 priv fn cdylib_internal_sym(sym: str) -> bool { blood.internal_runtime_symbol(sym) }
 
 /// Whether `p` is a usable `--rt-prefix`: an ASCII letter, then up to 31 letters, digits or `_`,
-/// never ending in `_` (the hook names add their own). `blood` itself is the default.
+/// never ending in `_` (the hook names add their own). `luce` itself is the default.
 pub fn rt_prefix_ok(p: str) -> bool {
     if p.len == 0 || p.len > 32 || !std.text.is_ascii_alpha(p.byte(0)) || p.byte(p.len - 1) == 95 { return false }
     for i in 1..p.len {
@@ -1355,14 +1355,14 @@ pub fn rt_prefix_ok(p: str) -> bool {
     } else { true }
 }
 
-/// The prefix a link renames the host hooks to: empty for none or the default `blood`.
+/// The prefix a link renames the host hooks to: empty for none or the default `luce`.
 pub fn rt_prefix_effective(p: str) -> str {
     if p == "blood" { "" } else { p.clone() }
 }
 
 /// The five host hooks a library with `--rt-prefix pfx` publishes: [[CDYLIB_HOST_HOOKS]] with
-/// `blood_` replaced by `<pfx>_`, in the same order; the plain table when `pfx` is empty or
-/// `blood`. Two Blood libraries in one process (two `RTLD_GLOBAL` `--cdylib`s, or two
+/// `luce_` replaced by `<pfx>_`, in the same order; the plain table when `pfx` is empty or
+/// `luce`. Two Luce libraries in one process (two `RTLD_GLOBAL` `--cdylib`s, or two
 /// `--staticlib`s in one app) each keep their own surface this way.
 pub fn cdylib_host_hooks_for(pfx: str) -> Vec<str> {
     let p = rt_prefix_effective(pfx)
@@ -1373,9 +1373,9 @@ pub fn cdylib_host_hooks_for(pfx: str) -> Vec<str> {
     out
 }
 
-/// The linker arguments that publish the runtime's `blood_*` host hooks under `<pfx>_*`: ELF
+/// The linker arguments that publish the runtime's `luce_*` host hooks under `<pfx>_*`: ELF
 /// `--defsym`, Mach-O `-alias` and COFF `/EXPORT:new=old`. The exact export list names only the
-/// prefixed spellings, so the `blood_*` definitions stay local (ELF, Mach-O); a COFF DLL keeps
+/// prefixed spellings, so the `luce_*` definitions stay local (ELF, Mach-O); a COFF DLL keeps
 /// exporting both, which no import resolves by accident since DLL symbols never interpose. Empty
 /// when there is no prefix, and for Wasm, whose library has no host hooks.
 pub fn rt_prefix_link_args(target: Target, pfx: str) -> Vec<str> {
@@ -1398,7 +1398,7 @@ pub fn rt_prefix_link_args(target: Target, pfx: str) -> Vec<str> {
 
 /// The closed linker allowlist for a `--cdylib` built with `--rt-prefix pfx`: every explicit
 /// `@export` C symbol plus the host hooks from [[cdylib_host_hooks_for]] ([[CDYLIB_HOST_HOOKS]]
-/// when `pfx` is `""` or `"blood"`, prefixed otherwise so the `blood_*` spellings stay local),
+/// when `pfx` is `""` or `"luce"`, prefixed otherwise so the `luce_*` spellings stay local),
 /// sorted and unique, with internal runtime hooks kept out.
 pub fn cdylib_export_allowlist_for(exports: Vec<str>, pfx: str) -> Vec<str> {
     let seen = Set.new<str>()
@@ -1427,7 +1427,7 @@ pub fn cdylib_elf_version_script() -> str {
 /// fallback plan and writes [[cdylib_elf_version_script]]; `Some([])` is a present empty allowlist
 /// and exports only the host hooks plus [[ANDROID_CDYLIB_ENTRYPOINTS]] on Android, with `local: *;`,
 /// never `global: *;`. Android links allow absent version-script names so optional JNI hooks need
-/// no forwarding Blood exports. Every symbol is double-quoted so keyword-named exports such as
+/// no forwarding Luce exports. Every symbol is double-quoted so keyword-named exports such as
 /// `extern` or `global` parse as exact symbol patterns instead of version-script keywords.
 pub fn cdylib_elf_version_script_prefixed(exports: Option<Vec<str>>, pfx: str, target: Target) -> str {
     let .Some(list) = exports else { return cdylib_elf_version_script() }
@@ -1445,7 +1445,7 @@ pub fn cdylib_elf_version_script_prefixed(exports: Option<Vec<str>>, pfx: str, t
 
 /// Exact Mach-O `-exported_symbols_list` contents for `exports` with `--rt-prefix pfx`: each
 /// allowlisted C symbol and host hook from [[cdylib_host_hooks_for]] ([[CDYLIB_HOST_HOOKS]] when
-/// `pfx` is `""` or `"blood"`) with the Mach-O leading underscore, one per line. ld64's
+/// `pfx` is `""` or `"luce"`) with the Mach-O leading underscore, one per line. ld64's
 /// `-exported_symbols_list` is a strict closed allowlist: every listed name must be a defined
 /// `_`-prefixed symbol in the image (a stale or misspelled name fails the link), and only listed
 /// symbols are exported.
@@ -1458,7 +1458,7 @@ pub fn cdylib_apple_export_list_for(exports: Vec<str>, pfx: str) -> str {
 }
 
 /// Default 8 MiB main-thread stack reserve on Windows (matches POSIX and prevents stack
-/// overflows during deep compiler recursion in self-hosted `blood.exe`).
+/// overflows during deep compiler recursion in self-hosted `luce.exe`).
 priv const WINDOWS_STACK_RESERVE_FLAG: str = "-Wl,/STACK:8388608"
 priv const WINDOWS_MAIN_CRT_ENTRY_FLAG: str = "-Wl,/ENTRY:mainCRTStartup"
 
@@ -1583,7 +1583,7 @@ priv fn link_release_strips(kind: LinkKind) -> bool {
 }
 
 /// Canonical Windows `clang.exe` + `lld-link` release executable `(link_flags, system_libs)`
-/// for `target`, derived from `link_platform_args` and `WINDOWS_SYSTEM_LIBS` so `blood build --emit-ir`'s
+/// for `target`, derived from `link_platform_args` and `WINDOWS_SYSTEM_LIBS` so `luce build --emit-ir`'s
 /// `bootstrap.ps1` shares one source of truth with `link_argv`.
 pub fn link_win_bootstrap_args(target: Target) -> (Vec<str>, Vec<str>) {
     let win_target: Target = if target.is_windows() {
@@ -1755,7 +1755,7 @@ pub fn link_argv_with_ver(plan: LinkPlan, inputs: LinkInputs, rsp: str, tmp: str
     if win_res_should_embed(plan, inputs) {
         out.push("-Wl,/MANIFEST:NO")
     }
-    // Blood emits `@main` rather than `WinMain`; under `/SUBSYSTEM:WINDOWS`, `lld-link` and
+    // Luce emits `@main` rather than `WinMain`; under `/SUBSYSTEM:WINDOWS`, `lld-link` and
     // `link.exe` default to `WinMainCRTStartup` unless `/ENTRY:mainCRTStartup` is explicit.
     if fmt is .Coff
         && (plan.kind is .Executable | .HostExport)

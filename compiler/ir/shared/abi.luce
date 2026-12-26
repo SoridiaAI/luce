@@ -1,7 +1,7 @@
 /// LLVM rendering of the shared FnAbi: symbols, types, attributes and typedefs.
 namespace compiler;
 
-/// The `@blood$` prefix on every function symbol: [[compiler.fn_symbol]] writes it.
+/// The `@luce$` prefix on every function symbol: [[compiler.fn_symbol]] writes it.
 pub const FN_SYMBOL_PREFIX: str = "@blood$$";
 
 /// The uppercase digit, which only LLVM's `\XX` escapes use: a name's hex is lowercase.
@@ -14,7 +14,7 @@ pub fn push_hex_nibble_upper(mut out: str, v: u8) {
     }
 }
 
-/// Sanitize a label for `@blood$<label>$<32hex>`: keep `[A-Za-z0-9_.$]`, map other bytes to
+/// Sanitize a label for `@luce$<label>$<32hex>`: keep `[A-Za-z0-9_.$]`, map other bytes to
 /// `_`, and cap at `FN_LABEL_MAX_BYTES` so every symbol stays unquoted in LLVM IR and shards.
 pub fn sanitize_fn_label(raw: str) -> str {
     let lim = if raw.len() < FN_LABEL_MAX_BYTES { raw.len() } else { FN_LABEL_MAX_BYTES }
@@ -29,7 +29,7 @@ pub fn sanitize_fn_label(raw: str) -> str {
 
 pub fn fn_symbol(h: SymbolHash) -> str { "${FN_SYMBOL_PREFIX}${symbol_hex(h, FN_HEX_DIGITS)}" }
 
-/// Readable linker symbol `@blood$<label>$<32hex>` when a label is present, else `@blood$<32hex>`.
+/// Readable linker symbol `@luce$<label>$<32hex>` when a label is present, else `@luce$<32hex>`.
 pub fn fn_symbol_labeled(h: SymbolHash, label: Option<str>) -> str {
     match label {
         .Some(value) => {
@@ -42,8 +42,8 @@ pub fn fn_symbol_labeled(h: SymbolHash, label: Option<str>) -> str {
 
 /// Decode the leading little-endian 64-bit word (`SymbolHash.a`) from the trailing
 /// `FN_HEX_DIGITS` lowercase hex suffix of a symbol shaped like [[fn_symbol]] or
-/// [[fn_symbol_labeled]], with or without its leading `@`. Returns `.None` when the `blood$`
-/// prefix is missing, a label segment is empty (`blood$$<hex>`), `$` does not immediately precede
+/// [[fn_symbol_labeled]], with or without its leading `@`. Returns `.None` when the `luce$`
+/// prefix is missing, a label segment is empty (`luce$$<hex>`), `$` does not immediately precede
 /// the suffix, or any suffix byte is not a lowercase ASCII hex digit. Does not validate label
 /// characters or allocate.
 pub fn fn_symbol_hash_word(sym: str) -> Option<u64> {
@@ -452,7 +452,7 @@ pub fn llvm_signature(abi: FnAbi) -> Signature {
 }
 
 /// Appends the caller's name (a C string) and call site (an expression id, `-1` for none) when the
-/// callee takes them. Code outside Blood passes `@.blame_host`; its calls target the record body.
+/// callee takes them. Code outside Luce passes `@.blame_host`; its calls target the record body.
 pub fn push_caller_site(abi: FnAbi, mut args: Vec<str>, caller: str, site: str) {
     if abi.caller_site {
         args.push("ptr nonnull $caller")
@@ -708,7 +708,7 @@ pub fn render_sret_sized(ty: str, size: u64, align: u64, access: SretAccess, val
     render_operand("ptr noalias nonnull$writable sret($ty) align $align$deref", value)
 }
 
-/// C aggregate calls and declarations alone carry writable; callbacks retain Blood's spelling.
+/// C aggregate calls and declarations alone carry writable; callbacks retain Luce's spelling.
 pub fn render_sret_arg(ty: str, align: u64, access: SretAccess, value: str) -> str {
     render_sret_sized(ty, 0, align, access, value)
 }
@@ -721,8 +721,8 @@ pub fn render_ret_abi(ret: RetAbi) -> str {
     }
 }
 
-/// The direct values every bit of which Blood defines, so a signature may promise LLVM `noundef`:
-/// an integer, float, `bool` or pointer. Blood has no uninitialized read (the ownership pass
+/// The direct values every bit of which Luce defines, so a signature may promise LLVM `noundef`:
+/// an integer, float, `bool` or pointer. Luce has no uninitialized read (the ownership pass
 /// rejects `UseUninit`); an aggregate (a slice, handle, closure or word record) promises nothing,
 /// the rule parameters already follow.
 pub fn noundef_value(value: AbiValue) -> bool {
@@ -731,7 +731,7 @@ pub fn noundef_value(value: AbiValue) -> bool {
 
 /// Whether a return promises `noundef`: a [[compiler.noundef_value]] returned as `RetAbi.Scalar`.
 /// Never `Coerced` (an enum's padding word), never `Sret` (`void`), and never unit: its `i8` is a
-/// placeholder the native dev backend leaves unwritten ([[blood.emit.dev_ret_gap]]).
+/// placeholder the native dev backend leaves unwritten ([[luce.emit.dev_ret_gap]]).
 pub fn ret_noundef(m: BirModule, return_type: u32, ret: RetAbi) -> bool {
     if m.types[return_type.to_u64()] is BirTypeNode.Unit { return false }
     match ret {

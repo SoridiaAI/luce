@@ -111,10 +111,10 @@ def analyze_sources(src_target: pathlib.Path, include_tests: bool = False) -> Di
     if src_target.is_file():
         files = [src_target]
     else:
-        for p in sorted(list(src_target.rglob("*.luce")) + list(src_target.rglob("*.blood"))):
+        for p in sorted(list(src_target.rglob("*.luce"))):
             if ".git" in p.parts:
                 continue
-            is_test = p.name.endswith(("_tests.luce", "_test.luce", "_tests.blood", "_test.blood")) or "tests" in p.parts
+            is_test = p.name.endswith(("_tests.luce", "_test.luce")) or "tests" in p.parts
             if is_test and not include_tests:
                 continue
             files.append(p)

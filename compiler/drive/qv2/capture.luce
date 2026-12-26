@@ -49,7 +49,7 @@ priv fn k2_checkout_root(mut disk: blood.drive_core.Disk, db: str, branch: str) 
     checkout_root_key(disk, db, recorded)
 }
 
-/// Persist the checkout root in the store-relative spelling when inside a project-owned `.blood/`
+/// Persist the checkout root in the store-relative spelling when inside a project-owned `.luce/`
 /// store, or the canonical absolute path otherwise. Absolute markers also pin the store's own
 /// canonical path in `checkout-store.<branch>` so a copied or relocated external store is detected
 /// without overriding intentional cross-directory `--db` invocations. Repeat hits refresh it too.
@@ -86,16 +86,16 @@ priv fn query_v2_cwd_root_from(mut disk: blood.drive_core.Disk, launch_dir: str)
 
 /// Resolve the recorded K2 root marker with system-disk guardrails so a copied, relocated, or
 /// symlinked store cannot silently validate an older checkout still on disk:
-/// - If `db` lies lexically under `.blood/` whose resolved owner differs from that lexical parent,
+/// - If `db` lies lexically under `.luce/` whose resolved owner differs from that lexical parent,
 ///   never trust the recorded marker (return the lexical project owner when it directly holds a
 ///   manifest, else `None` so the caller falls back to `launch_dir`).
-/// - If the marker is absolute inside a project-owned `.blood/` store and `checkout-store.<branch>`
+/// - If the marker is absolute inside a project-owned `.luce/` store and `checkout-store.<branch>`
 ///   does not match `db`'s canonical path (copied from another store or unpinned), anchor directly
 ///   to that owning project (overriding `launch_dir` for explicit `--db`, and when an implicit
 ///   store is launched outside any workspace). A matching store pin stays authoritative (e.g.
-///   explicit `--db /B/.blood/custom load /A` or a member-local store recording its workspace).
-/// - If the marker is absolute outside a project-owned `.blood/` store, or is a non-`.` relative
-///   path under a non-project `.blood/` parent, and `checkout-store.<branch>` does not match `db`'s
+///   explicit `--db /B/.luce/custom load /A` or a member-local store recording its workspace).
+/// - If the marker is absolute outside a project-owned `.luce/` store, or is a non-`.` relative
+///   path under a non-project `.luce/` parent, and `checkout-store.<branch>` does not match `db`'s
 ///   canonical path (copied, relocated, or unpinned), prefer the caller-supplied canonical
 ///   `local` workspace or package root when it differs (`!sync_roots_match`).
 priv fn query_v2_marker_root(mut disk: blood.drive_core.Disk, db: str, branch: str, local: Option<str>) -> Option<str> needs { std.sys.LuceOs } {
@@ -216,7 +216,7 @@ priv fn query_v2_load_target_dir(disk: blood.drive_core.Disk, dir: str, launch_d
 
 /// A stderr hint when `load` names a declared member of an enclosing workspace from outside the
 /// workspace root: loading the member alone leaves sibling workspace dependencies unresolved, so
-/// the command should run `blood load .` from the workspace root instead. Never fails on missing,
+/// the command should run `luce load .` from the workspace root instead. Never fails on missing,
 /// unreadable, or malformed manifests; a failed probe simply produces no hint.
 priv fn query_v2_load_member_hint(mut disk: blood.drive_core.Disk, dir: str, launch_dir: str) -> Option<str> needs { std.sys.LuceOs } {
     if dir == "" { return Option<str>.None }
@@ -337,7 +337,7 @@ priv fn query_v2_root_or_warn(
 /// Resolve the enclosing workspace for a K2 command. An explicitly selected store (`--db` or
 /// `LUCE_DB`) keeps its recorded K2 root marker authoritative whenever it still resolves and
 /// passes `query_v2_marker_root`'s guardrails, falling back to the canonical workspace above the
-/// launch directory when missing or stale. An implicit local store (`.blood/store*`) prefers the
+/// launch directory when missing or stale. An implicit local store (`.luce/store*`) prefers the
 /// canonical workspace above the launch directory first, so a clone or sibling worktree with a
 /// copied store checks its own tree instead of redirecting. V1 checkout-root markers are never
 /// consulted here.
@@ -465,7 +465,7 @@ priv fn capture_dir_cursor_close(move c: CaptureDirCursor) needs { std.sys.LuceO
 
 priv fn capture_probe_from_raw(raw: std.sys.CStat) -> Option<blood.drive_core.ProbeStat> {
     let mode = std.sys.stat_mode(raw)
-    // Reject symlinks (0o120000 = 0xa000), matching `blood.drive_core.ProbeStat.read`.
+    // Reject symlinks (0o120000 = 0xa000), matching `luce.drive_core.ProbeStat.read`.
     if (mode & STAT_V3_TYPE_MASK) == 0xa000u16 { return .None }
     let size = std.sys.stat_size(raw)
     if size < 0 { return .None }
@@ -565,8 +565,8 @@ priv fn capture_dir_probe_close(move p: CaptureDirProbe) needs { std.sys.LuceOs 
 
 /// Reuse V3 observations only for a regular file below checked directories.
 /// A metadata miss always reads bytes before recording its new stamp.
-/// Kept as the live capture entry (`blood.drive.capture_file`) that invokes `capture_dir_probe`,
-/// because `compiler/emit/stage_cone.blood` roots the `query` stage digest here.
+/// Kept as the live capture entry (`luce.drive.capture_file`) that invokes `capture_dir_probe`,
+/// because `compiler/emit/stage_cone.luce` roots the `query` stage digest here.
 fn capture_file(
     mut disk: blood.drive_core.Disk,
     root: str,
@@ -646,7 +646,7 @@ priv fn query_v2_capture(mut disk: blood.drive_core.Disk, root: str, program: bl
 /// Capture `program` using in-memory `overlays` (keyed by canonical checkout-relative path) in
 /// place of disk reads for matching local (non-external) package files, keeping `delta.ops` and
 /// `digests` aligned 1:1 with `program.files` even for unsaved new files not yet written to disk
-/// or files with invalid UTF-8 on disk. Cached external dependencies under `.blood/pkgs/<hash>`
+/// or files with invalid UTF-8 on disk. Cached external dependencies under `.luce/pkgs/<hash>`
 /// always read their locked bytes from disk and never take overlays.
 priv fn query_v2_capture_with_overlays(mut disk: blood.drive_core.Disk, root: str, program: blood.drive_core.PkgProgram, overlays: Map<str, str>, mut stats: StatCacheV3, reuse: bool) -> QueryCapture needs { std.sys.LuceOs } {
     let off = blood.drive_core.RunProfile.off()
@@ -711,7 +711,7 @@ priv fn query_v2_capture_with_ops(mut disk: blood.drive_core.Disk, root: str, pr
 
 /// The code every K2 answer can depend on: the four stage closures K2's phases run (`sig`,
 /// `check`, `access`, `body`) and the record's `query` closure (K2's coordinator, scheduler,
-/// method index, binder and store, and all they call, `compiler/emit/stage_cone.blood`
+/// method index, binder and store, and all they call, `compiler/emit/stage_cone.luce`
 /// `stage_query_roots`). The executable image is not folded, so a compiler rebuilt for an edit
 /// no closure reaches keeps every K2 answer. `Emit` is left out: no K2 phase reaches the
 /// emitter, the native test runner or `CcIdentity` (`.Emit`/`.Behavior` derivers and `.Link`
@@ -768,7 +768,7 @@ priv fn qv2_cache_mode() -> blood.query.CacheMode needs { std.sys.LuceOs } {
 /// Every probe uses the certificate for its own producer: `Contract` is `front_run_sig`'s,
 /// `Check` `front_run_types`', `Access` `body_run_waves`' and `solve_access`', and every phase the
 /// BIR VM or lowering answers (`Expand`, `Members`, derivers, `Bake`, `Instance`, `Unit`, `Link`,
-/// `Test`) the body stage's (`compiler/emit/stage_cone.blood`).
+/// `Test`) the body stage's (`compiler/emit/stage_cone.luce`).
 priv fn qv2_domains(identity: blood.emit.BinaryIdentity, target: str) -> blood.query.StageDomains {
     let options = qv2_target_digest(target)
     let runtime = blood.query.as_digest(identity.query)
@@ -933,7 +933,7 @@ priv fn query_v2_discover_for(mut disk: blood.drive_core.Disk, root: str, includ
     query_v2_discover_with_overlays(mut disk, root, include_tests, [])
 }
 
-/// The manifests as a program with optional unsaved checkout-relative `.blood` overlay paths
+/// The manifests as a program with optional unsaved checkout-relative `.luce` overlay paths
 /// admitted into local packages under the same discovery rules as disk files.
 priv fn query_v2_discover_with_overlays(mut disk: blood.drive_core.Disk, root: str, include_tests: bool, overlays: [str]) -> Result<blood.drive_core.PkgProgram, str> needs { std.sys.LuceOs } {
     try {

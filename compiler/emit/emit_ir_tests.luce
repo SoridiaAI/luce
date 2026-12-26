@@ -638,7 +638,7 @@ test "emit_ir: emit_ir_stage_native reads each source once and matches manifest 
         blood.drive_core.disk_replace(mut disk, "pkg/a.c", a_raw)?
         let before = disk.calls
         let (lines, _) = emit_ir_stage_native(mut disk, "out", NativeLinkSpec { c_sources: ["pkg/a.c"] })?
-        // 1 package.blood size probe + 1 source read + 1 staged write (no separate read to hash).
+        // 1 package.luce size probe + 1 source read + 1 staged write (no separate read to hash).
         assert disk.calls - before == 3u64
         let staged_a = blood.drive_core.disk_read(mut disk, "out/native/p0000/a.c")?
         assert std.bytes.eq(staged_a.view_of(), a_raw.view_of())
@@ -653,7 +653,7 @@ test "emit_ir: emit_ir_stage_native reads each source once and matches manifest 
         blood.drive_core.disk_replace(mut disk2, "pkg/shared.c", shared_raw)?
         let before2 = disk2.calls
         let (lines2, _) = emit_ir_stage_native(mut disk2, "out", NativeLinkSpec { c_sources: ["pkg/main.c", "pkg/shared.c", "pkg/main.c"] })?
-        // 3 package.blood probes + 2 reads + 2 writes + 1 include probe; already-staged sources are not re-read.
+        // 3 package.luce probes + 2 reads + 2 writes + 1 include probe; already-staged sources are not re-read.
         assert disk2.calls - before2 == 8u64
         let staged_main = blood.drive_core.disk_read(mut disk2, "out/native/p0000/main.c")?
         let staged_shared = blood.drive_core.disk_read(mut disk2, "out/native/p0000/shared.c")?
@@ -1040,7 +1040,7 @@ test "emit_ir: embedded resources dedupe in staged_meta, fail closed when missin
         blood.drive_core.disk_replace(mut d1, "pkg/data.bin", std.bytes.of_str("payload"))?
         let before = d1.calls
         let _ = emit_ir_stage_native(mut d1, "out", NativeLinkSpec { c_sources: ["pkg/a.c", "pkg/b.c"] })?
-        // 2 package.blood probes + 3 reads (a.c, data.bin, b.c) + 3 writes (a.c, data.bin, b.c) = 8.
+        // 2 package.luce probes + 3 reads (a.c, data.bin, b.c) + 3 writes (a.c, data.bin, b.c) = 8.
         assert d1.calls - before == 8u64
 
         // 2. Missing #embed fails closed with StoreIo(ENOENT).
@@ -1461,7 +1461,7 @@ test "emit_ir: UNC paths and bare Windows drive roots preserve root boundaries a
         assert !emit_ir_is_under_root("C:\\pkg\\vendor", "C:")
         assert !emit_ir_is_under_root("c:\\pkg\\..\\..\\other", "C:\\pkg")
 
-        // Ancestor walk must stop at the UNC share root and never probe \\server/package.blood.
+        // Ancestor walk must stop at the UNC share root and never probe \\server/package.luce.
         let disk = blood.drive_core.mem_files()
         blood.drive_core.disk_replace(mut disk, "\\\\server/package.blood", std.bytes.of_str("package \"bad\"\n"))?
         blood.drive_core.disk_replace(mut disk, "package.blood", std.bytes.of_str("package \"bad\"\n"))?
@@ -2286,13 +2286,13 @@ test "emit_ir_parent and emit_ir_pkg_root_and_rel preserve filesystem root and d
     assert emit_ir_parent("/dir/a.c") == "/dir"
     assert emit_ir_parent("a.c") == ""
 
-    // Without /package.blood, an absolute file at / stays rooted at / (never "" or cwd's package.blood).
+    // Without /package.luce, an absolute file at / stays rooted at / (never "" or cwd's package.luce).
     let d1 = blood.drive_core.mem_files()
     blood.drive_core.disk_replace(mut d1, "package.blood", std.bytes.of_str("package \"cwd\"\n"))?
     let (r1, rel1) = emit_ir_pkg_root_and_rel(mut d1, "/a.c")?
     assert r1 == "/" && rel1 == "a.c"
 
-    // With /package.blood, /a.c, /sub/a.c, and //a.c keep clean relative paths (note //host/a.c
+    // With /package.luce, /a.c, /sub/a.c, and //a.c keep clean relative paths (note //host/a.c
     // intentionally stops at the UNC-shaped root //host per emit_ir_is_fs_root).
     let d2 = blood.drive_core.mem_files()
     blood.drive_core.disk_replace(mut d2, "/package.blood", std.bytes.of_str("package \"root\"\n"))?

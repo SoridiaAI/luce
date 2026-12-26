@@ -491,7 +491,7 @@ test "pkg fetch refuses a Git subdirectory that escapes the fetched repository" 
     }
 }
 
-/// How many checkout or tree scratch directories (`.<prefix>.blood-tmp-<pid>-<n>`) `cache` holds.
+/// How many checkout or tree scratch directories (`.<prefix>.luce-tmp-<pid>-<n>`) `cache` holds.
 fn pf_scratch_left(cache: str) -> u64 needs { std.sys.LuceOs } fails { std.sys.IoError } {
     provide { std.sys.SystemFs } {
         if !std.sys.Fs.exists(cache.clone())? { return 0 }
@@ -519,7 +519,7 @@ test "a missing Git subdirectory is refused by its own path, never the scratch c
         let _ = pf_fetch(cache, alpha)?
         assert pf_scratch_left(cache)? == 0
         // One whose subdirectory is not in the checkout fails after cloning: the refusal names the
-        // subdirectory, not the removed clone's `.fetch.blood-tmp-<pid>-<n>` path.
+        // subdirectory, not the removed clone's `.fetch.luce-tmp-<pid>-<n>` path.
         let ghost = blood.drive_core.LockedDep { name: "ghost", url: "file://$mono", rev: "v1.0.0", hash: "", path: "pkg/ghost" }
         let why: str = try { let _ = pkg_fetch_one(cache, ghost, true)?; "" } catch { PkgFault { why } => why }
         assert why.starts_with("package subdirectory pkg/ghost in the fetched repository: ") && !why.contains(".blood-tmp-")
@@ -970,7 +970,7 @@ test "pkg lock and fetch preserve the lock when the workspace probe fails" {
         pf_write("$root/workspace.blood", r#"Workspace { members: ["."] }"#)
         let original = "Lock { deps: [] }\n"
         pf_write("$root/package.lock", original)
-        // Pad the same absolute path so only workspace.blood reaches Linux PATH_MAX.
+        // Pad the same absolute path so only workspace.luce reaches Linux PATH_MAX.
         let padding = "/".repeat(4096 - "$root/workspace.blood".len())
         let padded = "$padding$root"
         assert std.os.exists("$padded/package.blood")?
@@ -1100,7 +1100,7 @@ test "pkg fetch selects sibling subtrees at one (url, rev) from a single checkou
         let pass = PkgCheckouts {}
         let a = try { pkg_fetch_in("$root/cache", alpha.clone(), true, mut pass)? } catch { PkgFault { why } => { pkg_checkouts_drop(pass); fail PkgFault { why } } }
         let b = try { pkg_fetch_in("$root/cache", beta.clone(), true, mut pass)? } catch { PkgFault { why } => { pkg_checkouts_drop(pass); fail PkgFault { why } } }
-        // Both subtrees came from one checkout, and each keeps the `blood.pkg.tree.v1` pin it has alone.
+        // Both subtrees came from one checkout, and each keeps the `luce.pkg.tree.v1` pin it has alone.
         assert pass.held.len() == 1
         assert a.hash == alone_a.hash && b.hash == alone_b.hash && a.hash != b.hash
         // The pin is the committed subtree's own digest: copying out of a shared checkout adds nothing.
@@ -1131,10 +1131,10 @@ test "pkg_grant accepts a workspace-only root without package.blood and still re
         let grant = pkg_grant(root)?
         assert grant.name == ""
         assert grant.deps.len() == 1 && grant.deps[0].name == "lib"
-        // A malformed root package.blood beside workspace.blood must still fail cleanly.
+        // A malformed root package.luce beside workspace.luce must still fail cleanly.
         pf_write("$root/package.blood", "Package { broken }\n")
         assert (try pkg_grant(root)) is Result.Err
-        // Removing both workspace.blood and package.blood must fail cleanly.
+        // Removing both workspace.luce and package.luce must fail cleanly.
         blood.drive_core.disk_remove(mut disk, "$root/package.blood")
         blood.drive_core.disk_remove(mut disk, "$root/workspace.blood")
         assert (try pkg_grant(root)) is Result.Err
@@ -1175,7 +1175,7 @@ test "pkg_tree_at streams files across 64 KiB boundaries with exact blood.pkg.tr
         let root = std.os.temp_dir("/tmp", "pkg-stream")?
         defer { pf_cleanup(root) }
         std.sys.Fs.make_dir_all("$root/nested")?
-        // Strictly ascending path order matching `blood.pkg.tree.v1`.
+        // Strictly ascending path order matching `luce.pkg.tree.v1`.
         let specs: Vec<(str, u64, bool)> = [
             ("empty.blood", 0, false)
             ("exact_chunk.blood", 65536, true)
@@ -1342,7 +1342,7 @@ test "exec_pkg_from walks up to enclosing package or workspace root and falls ba
         assert !std.sys.Fs.exists("$solo_sub/.blood")?
         assert exec_pkg_from(solo_sub, PkgRequest.Fetch).code == 0u8
 
-        // Workspace: prefers the ancestor workspace.blood over the member's own package.blood.
+        // Workspace: prefers the ancestor workspace.luce over the member's own package.luce.
         let ws = "$root/ws"
         let ws_sub = "$ws/app/src"
         std.sys.Fs.make_dir_all(ws_sub)?
@@ -1837,7 +1837,7 @@ test "standalone external weather package mirrors pkg/http and pins remaining ph
         assert !std.sys.Fs.exists("$root/git-called")?
 
         // Discovery loads the standalone package plus only the 4 runtime external packages, keeping
-        // http.blood and skipping external `[.Test, .Leaf]` batches (and unloaded files) under both
+        // http.luce and skipping external `[.Test, .Leaf]` batches (and unloaded files) under both
         // LoadPurpose.Ordinary and LoadPurpose.Test even though `verify` is absent.
         for purpose in [blood.drive_core.LoadPurpose.Ordinary, blood.drive_core.LoadPurpose.Test] {
             let program = blood.drive_core.pkg_discover_for(mut disk, weather, purpose)?
@@ -1855,7 +1855,7 @@ test "standalone external weather package mirrors pkg/http and pins remaining ph
             assert !saw_unloaded
         }
 
-        // Slice 0.4: `workspace.blood` resolves cross-directory members (`schedule -> pkg/schedule`).
+        // Slice 0.4: `workspace.luce` resolves cross-directory members (`schedule -> pkg/schedule`).
         assert pkg_resolve_monorepo_member(mono, "schedule")? == .Some("pkg/schedule")
     }
 }
@@ -2484,7 +2484,7 @@ test "approves transitive FFI via virtual workspace grants in pkg lock and fetch
         let denied = exec_pkg_in(ws, PkgRequest.Lock)
         assert denied.code == 1u8 && denied.text.contains("transitive")
 
-        // With workspace grants (no root package.blood), locking, frozen fetch, and native link succeed.
+        // With workspace grants (no root package.luce), locking, frozen fetch, and native link succeed.
         let grant = "Grant { via: [\"mid\", \"leaf\"], allow_ffi: true }"
         pf_write("$ws/workspace.blood", "Workspace { members: [\"app\"], grants: [$grant] }\n")
         let ok = exec_pkg_in(ws, PkgRequest.Lock)
@@ -2946,15 +2946,15 @@ test "workspace sibling under cached symbolic-rev parent stays on parent commit 
         assert missing_receipt_err.ends_with("; run blood pkg fetch")
         assert !missing_receipt_err.contains("run blood pkg lock")
 
-        // A frozen `blood pkg fetch` reports the missing-receipt hint as well.
+        // A frozen `luce pkg fetch` reports the missing-receipt hint as well.
         pf_write("$app_dir/package.lock", blood.drive_core.render_package_lock(resolved))
         let frozen_fetch = exec_pkg_in_with(app_dir.clone(), PkgRequest.Fetch, true, blood.diag.RenderFormat.Compact)
         assert frozen_fetch.code == 1u8
         assert frozen_fetch.text.contains("run blood pkg fetch")
         assert !frozen_fetch.text.contains("run blood pkg lock")
 
-        // Non-frozen `blood pkg fetch` itself resolves and writes receipts, then fails closed on
-        // the unchanged empty-commit lockfile with the `blood pkg lock` remediation hint.
+        // Non-frozen `luce pkg fetch` itself resolves and writes receipts, then fails closed on
+        // the unchanged empty-commit lockfile with the `luce pkg lock` remediation hint.
         pf_write("$app_dir/package.lock", blood.drive_core.render_package_lock(both_empty))
         let fetch_abort = exec_pkg_in(app_dir.clone(), PkgRequest.Fetch)
         assert fetch_abort.code == 1u8
@@ -4775,7 +4775,7 @@ test "remote monorepo workspace edges resolve cross-directory apps/x -> pkg/y vi
         let prog = blood.drive_core.pkg_discover(mut disk, app)?
         assert prog.pkgs.len() == 4u64
 
-        // An unlisted workspace member fails closed referencing `workspace.blood`.
+        // An unlisted workspace member fails closed referencing `workspace.luce`.
         blood.drive_core.host_setenv("LUCE_GIT", "")
         pf_write("$app_bad/package.blood", "Package { name: \"app\", deps: [Dep { name: \"bad\", source: .Git { url: \"file://$mono\", tag: \"v1.0.0\", path: \"apps/bad\" } }] }\n")
         let bad_res = exec_pkg_in(app_bad, PkgRequest.Lock)
@@ -4971,7 +4971,7 @@ test "pkg_caps_gate allows root Grant caps without tainting pure intermediate an
         let _ = try std.sys.Fs.remove("$app/package.lock")
         assert exec_pkg_in(app, PkgRequest.Lock).code == 1u8
 
-        // Virtual workspace `workspace.blood` `Grant` also passes lock and discovery.
+        // Virtual workspace `workspace.luce` `Grant` also passes lock and discovery.
         pf_write("$ws/workspace.blood", "Workspace { members: [\"app\"], grants: [$grant] }\n")
         pf_write("$ws/app/package.blood", "Package { name: \"app\", deps: [Dep { name: \"a\", source: .Git { url: \"file://$pkg_a\", tag: \"v1.0.0\" } }] }\n")
         pf_write("$ws/app/main.blood", "namespace app\npub fn main() -> u64 { a.call() }\n")
@@ -4993,7 +4993,7 @@ test "workspace membership is independently validated against workspace.blood on
         blood.drive_core.host_setenv("LUCE_PKG_ALLOW_LOCAL", "1")
         blood.drive_core.host_setenv("LUCE_GIT", "")
 
-        // Case 1: workspace.blood selects `apps/x` and `pkg/y`, excluding `evil/y` and adjacent `apps/y`.
+        // Case 1: workspace.luce selects `apps/x` and `pkg/y`, excluding `evil/y` and adjacent `apps/y`.
         let mono = "$root/mono"
         let cache = "$root/cache"
         let app = "$root/app"
@@ -5057,7 +5057,7 @@ test "workspace membership is independently validated against workspace.blood on
         assert blood.drive_core.pkg_discover(mut disk, app)?.pkgs.len() == 3u64
 
         // Case 2: without any prior `.ws-*` receipt (only direct `pf_fetch` calls), cached decoys are
-        // rejected offline against the mirror's `workspace.blood`.
+        // rejected offline against the mirror's `workspace.luce`.
         let mono_full = "$root/mono-full"
         let cache2 = "$root/cache2"
         let app2 = "$root/app2"
@@ -5099,7 +5099,7 @@ test "workspace membership is independently validated against workspace.blood on
         let fail_lock = exec_pkg_in(app2, PkgRequest.Lock)
         assert fail_lock.code == 1u8 && fail_lock.text.contains("workspace.blood")
 
-        // Case 3: without `workspace.blood` at the repo root, enforce root-only policy: adjacent
+        // Case 3: without `workspace.luce` at the repo root, enforce root-only policy: adjacent
         // workspace-sibling fallback (`pkg/beta -> pkg/alpha`) is rejected even with valid `.git-*`
         // receipts, while the root package itself succeeds.
         let mono_nows = "$root/mono-nows"
@@ -5142,7 +5142,7 @@ test "workspace membership is independently validated against workspace.blood on
             assert exec_pkg_in_with(app3, PkgRequest.Lock, true, blood.diag.RenderFormat.Compact).code == 1u8
             assert exec_pkg_in(app3, PkgRequest.Fetch).code == 1u8
         }
-        // Root package succeeds with no `workspace.blood`.
+        // Root package succeeds with no `workspace.luce`.
         pf_write("$app3_root/package.blood", "Package { name: \"app\", deps: [Dep { name: \"mono_nows\", source: .Git { url: \"file://$mono_nows\", rev: \"$sha3\" } }] }\n")
         pf_write("$app3_root/main.blood", "namespace app\npub fn main() -> u64 { mono_nows.ok() }\n")
         let root_res = exec_pkg_in(app3_root, PkgRequest.Lock)
@@ -6468,7 +6468,7 @@ test "a Windows-written CRLF package.lock for a monorepo with executable scripts
         let prog = blood.drive_core.pkg_discover(mut disk, app_linux)?
         assert prog.pkgs.len() == 3u64
 
-        // Re-running `blood pkg lock` on the `100755` repo emits canonical LF text with the exact same `http` hash.
+        // Re-running `luce pkg lock` on the `100755` repo emits canonical LF text with the exact same `http` hash.
         let relock_res = exec_pkg_in(app_linux, PkgRequest.Lock)
         assert relock_res.code == 0u8
         let relocked_text = std.bytes.to_str(std.sys.Fs.read("$app_linux/package.lock")?.view_of())?
@@ -6669,7 +6669,7 @@ test "pkg lock collects and replay-verifies all missing Dep and Grant approvals"
         assert !std.sys.Fs.exists("$frz/.blood")?
 
         // 10. Local-to-local caller (`app -> mylib -> logpkg`) with un-edited local edge still
-        // reports `mylib/package.blood`'s external `Dep` hint and round-trips through `pkg lock`
+        // reports `mylib/package.luce`'s external `Dep` hint and round-trips through `pkg lock`
         // (matching `pkg lock`'s normal validation without running local-to-local caps gate).
         let chain = "$root/local-chain"
         std.sys.Fs.make_dir_all("$chain/app")?

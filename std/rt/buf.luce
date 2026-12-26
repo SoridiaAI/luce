@@ -16,7 +16,7 @@ namespace std.rt;
 
 /// The thread's flag word (`TLS_FLAGS`) without its sanitizer bits (0 and 29-31): bits 1-28.
 pub const CACHE_COUNT_MASK: u64 = 536870910u64;
-/// `LUCE_RT_GUARD=1`: every block comes from the page-guarded vault (`std/rt_guard.blood`).
+/// `LUCE_RT_GUARD=1`: every block comes from the page-guarded vault (`std/rt_guard.luce`).
 pub const CACHE_GUARD_ON: u64 = 1u64;
 pub const CACHE_NOCACHE_ON: u64 = 536870912u64;
 pub const CACHE_SCRUB_ON: u64 = 1073741824u64;
@@ -86,7 +86,7 @@ pub fn rt_host_alloc_aligned(bytes: u64, align: u64) -> u64 {
 }
 
 /// The runtime's `malloc`: a 16-byte aligned block of `bytes` bytes, or zero when the host refuses.
-/// `LUCE_RT_GUARD=1` sends it to the page-guarded vault (`std/rt_guard.blood`), which answers
+/// `LUCE_RT_GUARD=1` sends it to the page-guarded vault (`std/rt_guard.luce`), which answers
 /// zero only when the host refused the reservation; every other mode takes the host's `malloc`.
 @overflow(trap)
 pub fn rt_alloc(bytes: u64) -> u64 {
@@ -163,14 +163,14 @@ pub const SHARED_BOX_COUNT: u64 = 8u64;
 /// Whether an aligned cell at `align` is `malloc`'s own block: `cell_alloc_aligned` hands back
 /// `rt_alloc`'s pointer as is, and [[cell_free_aligned]] frees it as is. Wider cells sit inside the
 /// block with the base in the [[CELL_BASE_WORD]] bytes before them. One predicate for both, and for
-/// the emit-time base-word decision in `compiler/llvm/llvm_type_glue.blood`.
+/// the emit-time base-word decision in `compiler/llvm/llvm_type_glue.luce`.
 @inline
 pub fn cell_is_direct(align: u64) -> bool { align <= CELL_DIRECT_ALIGN }
 
 /// An aligned heap cell without a foreign service edge: Shared constructors remain worker-safe.
 /// Charges the thread's heap alloc/byte counters so `@budget(max_heap_allocs)` covers `Shared.new`,
 /// `std.hot.box_new`, and `std.sys.Waker`. Reading `a0`/`b0` before `rt_alloc` and writing `a0 + 1`/`b0 + total`
-/// after matches `@__blood_cell_alloc` (no charge on OOM) and stays idempotent under the BIR VM,
+/// after matches `@__luce_cell_alloc` (no charge on OOM) and stays idempotent under the BIR VM,
 /// where `BirOp.RtAlloc` already advances `clk.allocs` and `clk.heap_bytes`. Wider cells keep malloc's
 /// base in the [[CELL_BASE_WORD]] bytes immediately before the cell.
 @overflow(trap)
@@ -256,12 +256,12 @@ pub fn host_cell_free_from(slot_ptr: u64, slot_off: u64, align: u64) {
     rt_free_host(base)
 }
 
-/// A recursive-enum cell of `bytes` bytes from the same allocator `@__blood_cell_alloc` uses, so a
-/// compiled `__blood_dispose_cell_*` frees it with the host's own `free` (`_aligned_free` on
+/// A recursive-enum cell of `bytes` bytes from the same allocator `@__luce_cell_alloc` uses, so a
+/// compiled `__luce_dispose_cell_*` frees it with the host's own `free` (`_aligned_free` on
 /// Windows): `malloc` up to 16 and `posix_memalign` past it, `_aligned_malloc` with
 /// `max(align, 16)` on Windows. The cell is the block itself, never an interior pointer and never
 /// from the page-guarded vault. Zero-byte requests clamp to 1 byte for both allocation and
-/// accounting, matching `@__blood_cell_alloc`. Charges the thread's heap counters like
+/// accounting, matching `@__luce_cell_alloc`. Charges the thread's heap counters like
 /// [[cell_alloc_aligned]] (no charge on failure); zero for a bad alignment or when the host
 /// refuses. [[cell_free_native]] frees it.
 @overflow(trap)
@@ -281,7 +281,7 @@ pub fn cell_alloc_native(bytes: u64, align: u64) -> u64 {
 /// Frees a cell [[cell_alloc_native]] returned, as a compiled cell disposer would.
 pub fn cell_free_native(cell: u64) { rt_host_free(cell) }
 
-/// Lookup table mirroring `class_of_ext(items_bytes + BUF_GUARD_BYTES)` in `std/rt/mem.blood` for
+/// Lookup table mirroring `class_of_ext(items_bytes + BUF_GUARD_BYTES)` in `std/rt/mem.luce` for
 /// `items_bytes` in `57..=BUF_CACHE_CLASS_MAX - BUF_GUARD_BYTES` (4096), indexed by
 /// `(items_bytes - 1) >> 5`. Every extended-class usable upper bound (`64, 96, 128, 192, 256, 384,
 /// 512, 768, 1024, 1536, 2048, 3072, 4096`) is a multiple of 32; entry 0 is an unused sentinel.
@@ -297,7 +297,7 @@ priv const BUF_EXT_CLASS_LUT: [u8; 128] = [
 ];
 
 /// Whole-block byte sizes for cache classes `0..=14` (entry 15 is `0`), mirroring
-/// `BUF_CACHE_MIN << k` (`k < 2`) and `alloc_size_ext(k)` (`k = 2..=14`) in `std/rt/mem.blood`.
+/// `BUF_CACHE_MIN << k` (`k < 2`) and `alloc_size_ext(k)` (`k = 2..=14`) in `std/rt/mem.luce`.
 priv const BUF_ALLOC_SIZE_LUT: [u16; 16] = [32u16, 64u16, 72u16, 104u16, 136u16, 200u16, 264u16, 392u16, 520u16, 776u16, 1032u16, 1544u16, 2056u16, 3080u16, 4104u16, 0u16];
 
 /// Table-backed class index for `57 <= items_bytes <= BUF_CACHE_CLASS_MAX - BUF_GUARD_BYTES`
@@ -758,7 +758,7 @@ priv fn cache_drain_and_push_small(k: u64, addr: u64, head: u64, table: u64, che
     cache_drain_batch_small(k, table, mut popped, pop_n)
 }
 /// Tail-callable `TRAP_DOUBLE_FREE` sink so hot free paths emit a `jmp` instead of a non-tail
-/// `call __blood_rt_trap` (which prevents LLVM from shrink-wrapping `push %rbp` when multiple
+/// `call __luce_rt_trap` (which prevents LLVM from shrink-wrapping `push %rbp` when multiple
 /// branches share the trap block).
 @cold
 @overflow(wrap)
@@ -1457,7 +1457,7 @@ priv fn linux_sym_multi_threaded(single: u64) -> bool {
 /// masked to `0` when `AT_SECURE`/`issetugid` is set and failing closed to `0` if unavailable,
 /// while sanitizer/profiler/lockdep/guard knobs and `atexit`/`atfork`/`mallopt` stay off. On
 /// Windows there is no `dlsym` single-threaded probe, so checking `pool_state() != POOL_IDLE`
-/// keeps `LUCE_RT_SCRUB=1`/`LUCE_RT_NOCACHE=1` environment reads working before any Blood worker
+/// keeps `LUCE_RT_SCRUB=1`/`LUCE_RT_NOCACHE=1` environment reads working before any Luce worker
 /// thread starts. Runs at most once per thread in `rt_sanitize_init`: a multi-threaded host
 /// latches [[SAN_LATCH_MT]] and skips every sanitizer/profiler/lockdep/guard knob (so
 /// `atexit`/`atfork`/`mallopt` never register), while `LUCE_THREADS` is still published once
@@ -2584,7 +2584,7 @@ priv fn box_flush_16(scrub: bool) {
     let table: u64 = tls_get(TLS_BUF_EXT)
     if table >= 8u64 { box_flush_stash_16(table, scrub) }
 }
-/// Sentinel `buf<u8>` capacity carried by `CStrFrameGuard` so `@__blood_arena_restore` retires
+/// Sentinel `buf<u8>` capacity carried by `CStrFrameGuard` so `@__luce_arena_restore` retires
 /// and `PROT_NONE`-protects an `Arena`-backed `std.ffi.CStr` slot immediately on scope exit.
 pub const FFI_CSTR_RETIRE_CAP: u64 = 0x7FFF_5354_5200_0000u64;
 
@@ -2666,7 +2666,7 @@ priv fn buf_cache_ext_unused(table: u64) -> bool {
 /// Empties every class's list and gives up every slab this thread owns ([[slab_abandon_all]]), so
 /// a thread that ends pins none of its memory. Safe to call repeatedly (a second call sees zeroed
 /// heads and extension and returns immediately); native `RtMode.Library` calls it from
-/// `@__blood_arena_foreign_exit`.
+/// `@__luce_arena_foreign_exit`.
 @overflow(trap)
 pub fn buf_flush() {
     if std.os.target_os() == 3u8 { return () }
@@ -3332,7 +3332,7 @@ priv fn buf_regrow_empty_fast(elem_size: u64, items_bytes: u64, wanted_len: u64,
 /// The two facts the emitter cannot see are stated here and checked at every return: the block is
 /// live (never `0`, the out-of-memory path traps) and its capacity is at least the `target` the
 /// caller asked for (`[[buf_class_span]]` rounds a cached target up to its class and hands an
-/// uncached one back unchanged). `compiler/llvm/buf/resize.blood` states the same two facts as
+/// uncached one back unchanged). `compiler/llvm/buf/resize.luce` states the same two facts as
 /// `@llvm.assume`/`nonnull` on the call's result, which is what lets a reserve keep `len < cap`
 /// and every bounds trap it dominates; a regression here would otherwise be silent LLVM UB rather
 /// than a trap.
@@ -3470,7 +3470,7 @@ priv const PROF_RET_ARENA_REGION_PEAK: u64 = 32u64;
 priv const PROF_RET_DARWIN_RUSAGE_FP: u64 = 40u64;
 /// Cached POSIX `backtrace` fallback resolved and warmed once during init when sites are enabled.
 priv const PROF_RET_BACKTRACE_FP: u64 = 48u64;
-/// Main-image load base (`dli_fbase` of `blood_rt_profile_exit`) resolved once during init.
+/// Main-image load base (`dli_fbase` of `luce_rt_profile_exit`) resolved once during init.
 priv const PROF_RET_IMAGE_BASE: u64 = 56u64;
 /// Encoded caller-sampling mode (`0` or `1` = exact default, `>= 2` = opt-in mean bytes).
 priv const PROF_RET_SAMPLE_BYTES: u64 = 64u64;
@@ -3522,7 +3522,7 @@ priv const PROF_CTL_ACTIVE_MASK: u64 = PROF_CTL_FD_MASK | PROF_CTL_COUNTERS;
 /// (snapshot may be incomplete), bits 32..63 = owner process `getpid()` (guards `fork` without `exec`).
 priv const PROF_EMIT_DONE: u64 = 1u64;
 /// Bit 1 of `ROOT_PROF_EMITTED`: marks the snapshot incomplete (shared with LLVM's weak
-/// `blood_rt_scope_unwind` fallback in `compiler/llvm/runtime/export_frame.blood`).
+/// `luce_rt_scope_unwind` fallback in `compiler/llvm/runtime/export_frame.luce`).
 pub const PROF_EMIT_INCOMPLETE: u64 = 2
 priv const PROF_EMIT_PID_SHIFT: u64 = 32u64;
 priv const PROF_TLS_OWNER: u64 = 1u64;
@@ -3566,7 +3566,7 @@ priv const PROF_SITE_TLS_BYTES: u64 = PROF_SITE_TBL_BYTES + 32u64;
 priv const PROF_OVERFLOW_ROOM: u64 = 64u64 + 16u64;
 /// Max distance above `image_base` treated as an in-image PC (1 GiB; skips libc / dyld).
 priv const PROF_IMAGE_MAX_SPAN: u64 = 0x4000_0000u64;
-/// Frame-pointer walker bounds matching `compiler/llvm/llvm_crash_unwind.blood`
+/// Frame-pointer walker bounds matching `compiler/llvm/llvm_crash_unwind.luce`
 /// (`4096` min address, `16777216` / 16 MiB max step, and `CRASH_MAX_FRAMES = 64`).
 priv const PROF_FP_MIN_ADDR: u64 = 4096u64;
 priv const PROF_FP_MAX_SPAN: u64 = 16_777_216u64;
@@ -3883,7 +3883,7 @@ priv fn rt_prof_set_cloexec(fd: i32) -> bool {
 /// validates POSIX `LUCE_PROFILE_STATS_FD`, verifies optional `LUCE_PROFILE_STATS_PPID` against
 /// `getppid()` (blocking raw `fork`+`execve` grandchildren from writing to a reused fd), sets
 /// `FD_CLOEXEC` on `fd`, and publishes `(fd + 1) | sites_bit` into `ROOT_PROF_CTL`.
-/// Returns `true` when the caller should register [[blood_rt_profile_exit]] via `atexit`.
+/// Returns `true` when the caller should register [[luce_rt_profile_exit]] via `atexit`.
 @overflow(trap)
 priv fn rt_prof_init_env(env: u64) -> bool { rt_prof_init_env_with(env, .Immediate).0 }
 
@@ -3975,7 +3975,7 @@ priv fn rt_prof_register_exit() {
     }
 }
 
-/// Late single-threaded initialization for 0-allocation or `@__blood_cell_alloc`-only programs
+/// Late single-threaded initialization for 0-allocation or `@__luce_cell_alloc`-only programs
 /// that never entered [[rt_sanitize_init]]. Leaves `ROOT_SAN_ONCE` untouched and records
 /// `PROF_CTL_NONE` when disabled so repeated [[buf_flush]] calls skip re-scanning `environ`.
 @overflow(trap)
@@ -4374,8 +4374,8 @@ priv fn prof_pc_in_image(adj: u64, base: u64) -> bool {
     }
 }
 
-/// Pure-Blood, lock-free, allocation-free frame-pointer walker matching
-/// `compiler/llvm/llvm_crash_unwind.blood`'s alignment and monotonicity invariants.
+/// Pure-Luce, lock-free, allocation-free frame-pointer walker matching
+/// `compiler/llvm/llvm_crash_unwind.luce`'s alignment and monotonicity invariants.
 /// Fails closed when `[stack_lo, stack_hi)` is empty/inverted or on null, unaligned (`& 7 != 0`),
 /// out-of-bounds, non-increasing (cyclic), excessive-jump (`>= 16 MiB`), or invalid-PC frames.
 /// Writes up to 6 adjusted (`pc - 1`) in-image PCs into `out` after skipping `skip` raw frames.
@@ -4471,7 +4471,7 @@ priv fn prof_thread_stack_bounds(tbl: u64, rptr: u64) -> (u64, u64) {
     }
 }
 
-/// Captures up to 6 in-image caller PCs using the lock-free pure-Blood FP walker once stack bounds
+/// Captures up to 6 in-image caller PCs using the lock-free pure-Luce FP walker once stack bounds
 /// are cached and [[frame_address]] is available; falls back to prewarmed `backtrace()` when
 /// `frame_address()` is `0` (Stage-1 seeds, `dev_*`, VM), outside `[slo, shi)`, or stack bounds are
 /// unavailable (note: the `backtrace()` fallback and first-time Linux stack lookup are not
@@ -5280,7 +5280,7 @@ priv fn prof_w_str(mut w: ProfWriter, s: str) {
 
 /// Returns the valid RFC 3629 UTF-8 sequence length (`1..=4`) at `ptr + i` within `[0, len)`,
 /// or `0` when the byte starts an invalid, overlong, surrogate, out-of-range, or truncated sequence.
-/// Delegates multi-byte validation to `str_utf8_seq` in `std/rt_str.blood`.
+/// Delegates multi-byte validation to `str_utf8_seq` in `std/rt_str.luce`.
 @overflow(trap)
 pub fn prof_utf8_seq_len(ptr: u64, i: u64, len: u64) -> u64 {
     if i >= len { return 0u64 }
@@ -5626,7 +5626,7 @@ pub fn blood_rt_profile_exit() {
     profile_process_exit()
 }
 
-/// Strictly heap-free, bounded emission of one `blood.profile.stats.v1` snapshot to `fd`.
+/// Strictly heap-free, bounded emission of one `luce.profile.stats.v1` snapshot to `fd`.
 /// Takes `ROOT_PROF_LOCK` (up to `max_spins`) before flushing/reading scalars so the 3 totals and
 /// site table are consistent, then freezes the lock to `2u32`. If contention prevents locking,
 /// omits site rows and appends `incomplete\t1\n` without blocking or touching `ROOT_PROF_SITES`.
@@ -5723,7 +5723,7 @@ priv fn prof_emit_exit_to_fd(fd: i32, ctl: u64, max_spins: u64) {
 }
 
 /// Flushes the calling thread's scalar watermarks inline and writes the one-shot
-/// `blood.profile.stats.v1` record to `LUCE_PROFILE_STATS_FD` using a fixed 4 KiB stack buffer
+/// `luce.profile.stats.v1` record to `LUCE_PROFILE_STATS_FD` using a fixed 4 KiB stack buffer
 /// (zero heap allocation or free during exit — the OS reclaims site tables; `<= 64 KiB` total).
 /// Skips emission in a `fork()` child whose `getpid()` differs from the owner PID that latched
 /// `ROOT_PROF_CTL`. Safe to call repeatedly; no-op when inactive or on non-POSIX targets.

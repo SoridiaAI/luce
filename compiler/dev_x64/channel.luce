@@ -677,7 +677,7 @@ priv fn send_packet_until<T: bind.Pack>(fd: i32, data: T, deadline_ns: u64) need
 /// `O_NONBLOCK` + `POLLOUT` so sends cannot block indefinitely on an unaccepted or stalled
 /// `AF_UNIX` peer (including while the supervisor holds `.busy` or a client submits a request
 /// exceeding the socket buffer). Always restores blocking mode before returning so shared-socket
-/// callers see blocking mode (`blood.dev.receive_bytes` retries `EAGAIN` unless `.PollOnce`).
+/// callers see blocking mode (`luce.dev.receive_bytes` retries `EAGAIN` unless `.PollOnce`).
 priv fn send_packet_timed<T: bind.Pack>(fd: i32, data: T, ms: u64) needs { std.sys.LuceOs } fails { blood.dev.Fallback } {
     try { blood.dev.send_packet_timed(fd, data, ms)? } catch {
         bind.TooLarge { len, limit } => fail decline("dev packet too large ($len > $limit)"),
@@ -771,14 +771,14 @@ priv fn send_observed_reply_with_timeout(
 }
 
 priv fn send_observed_reply_with(fd: i32, seen: ObservedReply, limits: blood.dev.ReplyLimits, entered_chunk: u64) needs { std.sys.LuceOs } fails { blood.dev.Fallback } {
-    // Share one monotonic deadline (`blood.dev.reply_send_ms(3u64)` = 35s: three 10s receiver
+    // Share one monotonic deadline (`luce.dev.reply_send_ms(3u64)` = 35s: three 10s receiver
     // phases plus 5s slack) across the reply stream so a stalled reader cannot hold `.busy`.
     send_observed_reply_with_timeout(fd, seen, limits, entered_chunk, blood.dev.reply_send_ms(3u64))?
 }
 
 /// Stream an `ObservedReply` as an `ObservedReplyHead`, bounded `WorkerCaseHead` and `entered`
 /// witness batches, and raw `<= 4 MiB` coalesced byte chunks so combined captures across a batch
-/// (up to `std.sys.MAX_CAPTURE_BYTES` per stream) never overflow `blood.dev.MAX_PACKET_BYTES`
+/// (up to `std.sys.MAX_CAPTURE_BYTES` per stream) never overflow `luce.dev.MAX_PACKET_BYTES`
 /// (16 MiB).
 priv fn send_observed_reply(fd: i32, seen: ObservedReply) needs { std.sys.LuceOs } fails { blood.dev.Fallback } {
     send_observed_reply_with(fd, seen, blood.dev.default_reply_limits(), REPLY_ENTERED_CHUNK)?
@@ -856,7 +856,7 @@ fn reap_child(pid: i32) -> i32 needs { std.sys.ProcSys } fails { blood.dev.Fallb
 }
 
 /// Accept one client connection. Returns `-1i32` on transient accept failures
-/// (`ECONNABORTED`, `EAGAIN`, `EINTR`, `ECONNRESET` via `blood.dev.accept_error_is_transient`);
+/// (`ECONNABORTED`, `EAGAIN`, `EINTR`, `ECONNRESET` via `luce.dev.accept_error_is_transient`);
 /// callers must check `fd < 0` before reading.
 fn accept_client(listener: i32) -> i32 needs { std.sys.LuceOs } fails { blood.dev.Fallback } {
     if !std.os.linux() { fail decline("Linux worker") }

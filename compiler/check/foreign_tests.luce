@@ -800,7 +800,7 @@ test "CrossingDir.Extern rejects StructRepr.Default structs and admits @repr(C) 
 
 /// Rows: 2 a `@repr(C)` record of a generic C handle, 4 a record of `Option<that handle>`, 6 a
 /// record of a linear handle (5). A `CPtrSafe` record crosses whole; `Option<handle>` inside one
-/// keeps Blood's tagged layout where C reads a nullable pointer, so that record and a linear handle
+/// keeps Luce's tagged layout where C reads a nullable pointer, so that record and a linear handle
 /// inside one stay refused, as does a slice C writes.
 test "@repr(C) records of a non-linear C handle cross whole by value and view, while C never writes one in place" {
     let t: Vec<blood.TyNode> = [
@@ -1113,7 +1113,7 @@ priv fn fo_ti_sig(name: str) -> blood.Sig {
 
 /// `CLong..COff` classify as `FlatClass.Flat` inside `@repr(C)` structs, slices, and arrays
 /// (their 64-bit layout match is enforced per target at emit), while `Ptr<T>`/`MutPtr<T>` over
-/// target-sized ints stay `FlatClass.BloodOnly` (erased to `u64` in BIR, so emit cannot inspect
+/// target-sized ints stay `FlatClass.LuceOnly` (erased to `u64` in BIR, so emit cannot inspect
 /// `T`). Direct `TargetInt` parameters/returns cross `extern service` and `@export`, while `Ptr`,
 /// `Option<CLong>`, `mut CLong` on `@export`, and direct `TargetInt` in C callbacks stay refused.
 test "foreign: target-sized ints are Flat in structs/slices while Ptr, Option, export mut, and callbacks stay refused" {
@@ -1160,7 +1160,7 @@ test "foreign: target-sized ints are Flat in structs/slices while Ptr, Option, e
     let tys = env.sigs[0].types
 
     // All 6 C_TARGET_INTS, arrays of them, and @repr(C) structs holding them are FlatClass.Flat;
-    // Ptr<CLong> stays FlatClass.BloodOnly because BIR erases its pointee to u64.
+    // Ptr<CLong> stays FlatClass.LuceOnly because BIR erases its pointee to u64.
     for r: u32 in 1..7 {
         assert flat_row(env, r, 0, ForeignFlow.ToC) == FlatClass.Flat
         assert flat_row(env, r, 0, ForeignFlow.FromC) == FlatClass.Flat
@@ -1334,7 +1334,7 @@ test "foreign: CSize, CSsize, CLong and CULong cross in CFn parameters and resul
         assert fo_shape_in(env, fo_op("c_symbol:on_word", [], idx, false))? == " -> handle"
     }
     // The u64 control is also a valid bare callback; target-sized integers remain CFn-only here,
-    // so this change does not implicitly extend Blood closure trampolines.
+    // so this change does not implicitly extend Luce closure trampolines.
     assert fo_shape_in(env, fo_op("invoke", [fo_view(6)], 0, false))? == "callback#0 -> void"
     for idx: u32 in 7..11 {
         assert fo_refused_in(env, fo_op("invoke", [fo_view(idx)], 0, false), ForeignAt.Param { index: 0 }, ForeignNeed.Callback)
@@ -1449,7 +1449,7 @@ test "foreign: direct target-sized ints in CFn signatures cross while nested one
 
 /// Regression (Round 24): direct and nested `@repr(C)` struct fields holding `CLong`/`CULong`/
 /// `CSize`/`CSsize`/`CNfds`/`COff` cross `extern service` and `@export` by value and pointer, while
-/// non-`@repr(C)` structs and Blood-only (`str`/`Vec`) nested fields still fail `BloodOnly`.
+/// non-`@repr(C)` structs and Luce-only (`str`/`Vec`) nested fields still fail `LuceOnly`.
 test "foreign: nested CLong/CULong/CSize/CSsize/CNfds/COff struct fields cross extern and @export, negative controls stay BloodOnly" {
     let u8t = blood.TyNode.Int { signed: false, bits: 8 }
     let u32t = blood.TyNode.Int { signed: false, bits: 32 }
@@ -1476,22 +1476,22 @@ test "foreign: nested CLong/CULong/CSize/CSsize/CNfds/COff struct fields cross e
     // row 12: `@repr(C) struct ByteSpan { data: Ptr<u8>, len: CSize }` (CPtrSafe)
     let byte_span = fo_sig([u8t.clone(), fo_named(0, [fo_ty(0)]), fo_named(1, [])],
         blood.SigNode.Struct { origin: fo_origin(275), fields: [fo_field("data", 1), fo_field("len", 2)], ownership: blood.DeclOwnership.Copy, repr: blood.StructRepr.C { nopad: false } }, 0)
-    // row 13: non-`@repr(C)` `struct NativeSize { n: CSize }` -> BloodOnly
+    // row 13: non-`@repr(C)` `struct NativeSize { n: CSize }` -> LuceOnly
     let native_size = fo_sig([fo_named(0, [])],
         blood.SigNode.Struct { origin: fo_origin(276), fields: [fo_field("n", 0)], ownership: blood.DeclOwnership.Copy, repr: blood.StructRepr.Default }, 0)
-    // row 14: `@repr(C) struct OuterBadRepr { inner: NativeSize }` -> BloodOnly
+    // row 14: `@repr(C) struct OuterBadRepr { inner: NativeSize }` -> LuceOnly
     let outer_bad_repr = fo_sig([fo_named(0, [])],
         blood.SigNode.Struct { origin: fo_origin(277), fields: [fo_field("inner", 0)], ownership: blood.DeclOwnership.Copy, repr: blood.StructRepr.C { nopad: false } }, 0)
-    // row 15: `@repr(C) struct BadStr { n: CSize, text: str }` -> BloodOnly
+    // row 15: `@repr(C) struct BadStr { n: CSize, text: str }` -> LuceOnly
     let bad_str = fo_sig([fo_named(0, []), blood.TyNode.Str],
         blood.SigNode.Struct { origin: fo_origin(278), fields: [fo_field("n", 0), fo_field("text", 1)], ownership: blood.DeclOwnership.Affine, repr: blood.StructRepr.C { nopad: false } }, 0)
-    // row 16: `@repr(C) struct OuterBadStr { inner: BadStr }` -> BloodOnly
+    // row 16: `@repr(C) struct OuterBadStr { inner: BadStr }` -> LuceOnly
     let outer_bad_str = fo_sig([fo_named(0, [])],
         blood.SigNode.Struct { origin: fo_origin(279), fields: [fo_field("inner", 0)], ownership: blood.DeclOwnership.Affine, repr: blood.StructRepr.C { nopad: false } }, 0)
-    // row 17: `@repr(C) struct BadVec { n: CLong, xs: Vec<u8> }` -> BloodOnly
+    // row 17: `@repr(C) struct BadVec { n: CLong, xs: Vec<u8> }` -> LuceOnly
     let bad_vec = fo_sig([fo_named(0, []), u8t, fo_named(1, [fo_ty(1)])],
         blood.SigNode.Struct { origin: fo_origin(280), fields: [fo_field("n", 0), fo_field("xs", 2)], ownership: blood.DeclOwnership.Affine, repr: blood.StructRepr.C { nopad: false } }, 0)
-    // row 18: `@repr(C) struct OuterBadVec { inner: BadVec }` -> BloodOnly
+    // row 18: `@repr(C) struct OuterBadVec { inner: BadVec }` -> LuceOnly
     let outer_bad_vec = fo_sig([fo_named(0, [])],
         blood.SigNode.Struct { origin: fo_origin(281), fields: [fo_field("inner", 0)], ownership: blood.DeclOwnership.Affine, repr: blood.StructRepr.C { nopad: false } }, 0)
 
@@ -1560,7 +1560,7 @@ test "foreign: nested CLong/CULong/CSize/CSsize/CNfds/COff struct fields cross e
     let exp_span = export_signature(exp_env, tys, [fo_p(blood.Binder.Move, 3), fo_view(3)], fo_ty(3))?
     assert exp_span.params[0] is ForeignParam.Record && exp_span.params[1] is ForeignParam.C { param: compiler.CParam.StructPtr { writable: false, nullable: false } } && exp_span.ret is ForeignRet.Record
 
-    // Negative controls: non-@repr(C) and Blood-only (str / Vec) nested fields stay BloodOnly.
+    // Negative controls: non-@repr(C) and Luce-only (str / Vec) nested fields stay LuceOnly.
     for r in [13u32, 14u32, 16u32, 18u32] {
         assert flat_row(env, r, 0, ForeignFlow.ToC) == FlatClass.BloodOnly
         assert flat_row(env, r, 0, ForeignFlow.FromC) == FlatClass.BloodOnly
@@ -1608,7 +1608,7 @@ test "foreign: signed TargetInt admits fails Errno, unsigned refuses, and variad
     assert io.params[1] is ForeignParam.C { param: compiler.CParam.TargetInt { kind: compiler.CTargetIntKind.Long, signed: false } }
     assert io.params[2] is ForeignParam.C { param: compiler.CParam.TargetInt { kind: compiler.CTargetIntKind.Long, signed: true } }
 }
-/// S54-P2-1: `std.Option<T>` is a Blood tagged enum (`FlatClass.BloodOnly`), never a flat C type,
+/// S54-P2-1: `std.Option<T>` is a Luce tagged enum (`FlatClass.LuceOnly`), never a flat C type,
 /// so `Ptr<Option<u32>>`, `MutPtr<Option<u32>>`, `mut Vec<Option<u32>>`, nested `Ptr<Ptr<...>>`,
 /// and arrays/structs holding `Option<T>` are all refused while valid flat C types still cross.
 test "foreign: Option<T> is BloodOnly in Ptr/MutPtr, mut Vec, slices, arrays, and structs while flat C types cross" {
@@ -1659,7 +1659,7 @@ test "foreign: Option<T> is BloodOnly in Ptr/MutPtr, mut Vec, slices, arrays, an
     let env = blood.Sigs { slot: [1, 2, 3, 4, 5, 6, 7, 8], defs, sigs: [svc, ptr_s, mut_ptr_s, opt_s, vec_s, flat_s, rec_ptr_opt, rec_ptr_ptr_str, cnfds_u64], edges }
     let tys = env.sigs[0].types
 
-    // Option<T>, arrays of Option<T>, and Ptr/MutPtr to non-C-nameable types are FlatClass.BloodOnly.
+    // Option<T>, arrays of Option<T>, and Ptr/MutPtr to non-C-nameable types are FlatClass.LuceOnly.
     for idx in [5u32, 6u32, 10u32, 11u32, 13u32, 14u32, 15u32, 16u32, 25u32, 26u32] {
         assert flat_class_at(env, 0, tys, fo_ty(idx), 0, ForeignFlow.ToC) == FlatClass.BloodOnly
         assert flat_class_at(env, 0, tys, fo_ty(idx), 0, ForeignFlow.FromC) == FlatClass.BloodOnly
@@ -1716,9 +1716,9 @@ test "foreign: self-referential and mutually recursive @repr(C) structs cross vi
     let rec_a = fo_sig([fo_named(1, []), fo_named(0, [fo_ty(0)])], blood.SigNode.Struct { origin: fo_origin(952), fields: [fo_field("b", 1)], ownership: blood.DeclOwnership.Copy, repr: blood.StructRepr.C { nopad: false } }, 0)
     // row 5: RecB { a: Ptr<RecA> } (edges: 0 -> Ptr(1), 1 -> RecA(4))
     let rec_b = fo_sig([fo_named(1, []), fo_named(0, [fo_ty(0)])], blood.SigNode.Struct { origin: fo_origin(953), fields: [fo_field("a", 1)], ownership: blood.DeclOwnership.Copy, repr: blood.StructRepr.C { nopad: false } }, 0)
-    // row 6: BadByVal { x: BadByVal } (by-value self cycle -> BloodOnly)
+    // row 6: BadByVal { x: BadByVal } (by-value self cycle -> LuceOnly)
     let bad_byval = fo_sig([self_ref.clone()], blood.SigNode.Struct { origin: fo_origin(954), fields: [fo_field("x", 0)], ownership: blood.DeclOwnership.Copy, repr: blood.StructRepr.C { nopad: false } }, 0)
-    // row 7: BadNode { next: Ptr<BadNode>, s: str } (pointer cycle + Blood-only str field -> BloodOnly)
+    // row 7: BadNode { next: Ptr<BadNode>, s: str } (pointer cycle + Luce-only str field -> LuceOnly)
     let bad_node = fo_sig([self_ref, fo_named(0, [fo_ty(0)]), blood.TyNode.Str], blood.SigNode.Struct { origin: fo_origin(955), fields: [fo_field("next", 1), fo_field("s", 2)], ownership: blood.DeclOwnership.Copy, repr: blood.StructRepr.C { nopad: false } }, 0)
 
     // row 0 (service): edges 0->Ptr(1), 1->Option(2), 2->LinkNode(3), 3->RecA(4), 4->BadByVal(6), 5->BadNode(7)
@@ -1771,7 +1771,7 @@ test "foreign: a Ptr<Self> cycle closes only under the flow C reads pointees in,
 
     // row 1: Ptr<T>
     let ptr_s = fo_sig([blood.TyNode.Int { signed: false, bits: 64 }], blood.SigNode.Struct { origin: fo_origin(970), fields: [blood.SigField { name: "addr", ty: fo_ty(0), has_default: false, private: true }], ownership: blood.DeclOwnership.Copy, repr: blood.StructRepr.Transparent }, 1)
-    // row 2: NonZeroU32 (CPtrSafe ToC, BloodOnly FromC)
+    // row 2: NonZeroU32 (CPtrSafe ToC, LuceOnly FromC)
     let nonzero = fo_sig([u32t.clone()], blood.SigNode.Refined { origin: fo_origin(971), base: fo_ty(0), law: blood.SigLaw { clauses: [] } }, 0)
     // row 3: RefNode { nz: NonZeroU32, next: Ptr<RefNode> } (slot 0 -> NonZeroU32, slot 1 -> Ptr)
     let ref_node = fo_sig([fo_named(0, []), self_ref.clone(), fo_named(1, [fo_ty(1)])], blood.SigNode.Struct { origin: fo_origin(972), fields: [fo_field("nz", 0), fo_field("next", 2)], ownership: blood.DeclOwnership.Copy, repr: c_repr }, 0)
@@ -3100,7 +3100,7 @@ test "foreign: recursive repr(C) structs crossing CFn advance and restore ptr_ge
             blood.SigNode.Struct { origin: fo_origin(4013), fields: [fo_field("cb", 3)], ownership: copy, repr: c_repr },
             0,
         ),
-        // 14: BadDirect (must stay BloodOnly even after valid CFn field advances ptr_gen)
+        // 14: BadDirect (must stay LuceOnly even after valid CFn field advances ptr_gen)
         fo_sig(
             [blood.TyNode.Unit, blood.TyNode.Named { slot: blood.SlotPath { slots: [] }, args: [] }, blood.TyNode.Fn { params: [fo_view(1)], ret: fo_ty(0) }, fo_named(0, [fo_ty(2)])],
             blood.SigNode.Struct { origin: fo_origin(4014), fields: [fo_field("cb", 3), fo_field("self_val", 1)], ownership: copy, repr: c_repr },

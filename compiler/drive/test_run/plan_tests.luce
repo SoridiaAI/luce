@@ -157,7 +157,7 @@ test "K2 directory target keeps inline tests beside suite files without pulling 
     assert k2_filter_local(rows, filt, k2_local_args(filt)) is .Some
     assert kp_names(plan(cap, rows, filt, K2Change {})) == ["app.inline_seed"]
     // Inline tests inside a suite-bearing directory keep suite scope while skipping shared
-    // fixture definitions inside `*_tests.blood`; `--all-reaching` on the test file (or naming
+    // fixture definitions inside `*_tests.luce`; `--all-reaching` on the test file (or naming
     // the fixture directly) still reaches deeper callers.
     let fix_rows: Vec<K2TestRoot> = [
         kp_root(1, "app.inline", "pkg/foo.blood", .Plain),
@@ -216,7 +216,7 @@ test "K2 skips test-file helper definitions by default while preserving non-test
             kp_root(21, "app.gone_helper", "pkg/gone_tests.blood", .Definition)
         ]
     }
-    // Explicit `*_tests.blood` file target skips live and retired helper definitions by default.
+    // Explicit `*_tests.luce` file target skips live and retired helper definitions by default.
     let file_req = TestRequest { targets: ["pkg/foo_tests.blood"] }
     let file_sel = k2_targets(rows, file_req, k2_local_args(file_req), change)
     assert file_sel.files.len() == 0 && file_sel.suite
@@ -1375,7 +1375,7 @@ test "K2 prelude shadow rebinds implicit Option but not qualified std.Option" {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             let base = kp_accept(kp_shadow(false))?
             let pin = kp_prepare(kp_shadow(true))?
-            // `shadow.blood -> make -> implicit` is 2 hops, and `make`'s refusal blocks fallback.
+            // `shadow.luce -> make -> implicit` is 2 hops, and `make`'s refusal blocks fallback.
             let req = TestRequest { targets: ["src/shadow.blood"], all_reaching: true }
             let p = kp_select(mut pin, .Some(base), req)?.plan
             assert kp_names(p) == ["app.implicit"]
@@ -1852,7 +1852,7 @@ test "K2 observe answers a spent VM step budget with the native child under Auto
 
 test "K2 receipt a shadowed test cannot hide behind a qualified clean test" {
     provide { std.sys.LuceOs } {
-        // `shadow.blood -> make -> implicit` is 2 hops past `FILE_TEST_DEPTH = 1`.
+        // `shadow.luce -> make -> implicit` is 2 hops past `FILE_TEST_DEPTH = 1`.
         let req = TestRequest { targets: ["src/shadow.blood", "app.qualified"], engine: .Vm, all_reaching: true }
         let r = kp_receipt(kp_shadow(false), kp_shadow(true), req)?
         assert r.exit_code == 2 && !r.ok && r.failed == 0 && r.refused > 0
@@ -2851,7 +2851,7 @@ priv fn host_batch_test(
     }
 }
 
-/// Minimal `blood.dev_arm64.Image` stub for `k2_batch_eligible` dispatch-gate checks.
+/// Minimal `luce.dev_arm64.Image` stub for `k2_batch_eligible` dispatch-gate checks.
 priv fn stub_arm64_image() -> blood.dev_arm64.Image {
     blood.dev_arm64.Image {
         functions: Map.new(),
@@ -3626,7 +3626,7 @@ test "K2 receipt flags passing replay as NON-DETERMINISTIC with scope and adds s
     assert k2_render(plain_pass, .Json).text.contains("\"replay_passed\":false")
 
     // 3. Flake notes appear only in .Tty (never .Compact), use `note:` (never `hint:`, so
-    // `diagnose_cc_failure` in `cli.blood` is not suppressed), and never claim `--seeds 0:64`
+    // `diagnose_cc_failure` in `cli.luce` is not suppressed), and never claim `--seeds 0:64`
     // directly for unseeded replays.
     let plain_fail = K2Receipt {
         source: .Default, ok: false, exit_code: 1, picked: 1, executed: 1, failed: 1
@@ -3920,7 +3920,7 @@ test "K2 restore host sites loads only missing unit files and fails closed on dr
         let target = blood.drive_core.host_target_triple()
 
         // 1. Same-fence presentations-v2 restore touches only the requested missing unit file
-        //    (succeeds with lib = None and unrelated src/c.blood deleted from disk).
+        //    (succeeds with lib = None and unrelated src/c.luce deleted from disk).
         let owner = qv2_open_writer(k2_store_dir(db.clone()), blood.query.K2_WRITER, "main").value()?
         let seal1 = k2_sealed_checkout_digests(db.clone(), owner.owner())
         let q1 = qv2_request(db.clone(), check_inv.cmd, id)
@@ -3953,7 +3953,7 @@ test "K2 restore host sites loads only missing unit files and fails closed on dr
         assert query_context(h_miss.sites, b_val) is .None && h_miss.sites_restored
 
         // 2. Without presentations-v2 pages, single-file checkout_bind restores only the missing
-        //    file (still with lib = None and src/c.blood deleted), and direct full restore is all-or-nothing.
+        //    file (still with lib = None and src/c.luce deleted), and direct full restore is all-or-nothing.
         std.sys.Fs.write("$root/src/b.blood", std.bytes.of_str(orig_b))?
         std.os.remove_all(checkout_text_dir(k2_cache_dir(db.clone())))?
         std.os.remove_all("$root/src/c.blood")?
@@ -3973,8 +3973,8 @@ test "K2 restore host sites loads only missing unit files and fails closed on dr
         k2_restore_host_sites_for(mut disk, owner, owner.view().fence(), mut h_drift, .None)
         assert query_context(h_drift.sites, b_val) is .None && query_context(h_drift.sites, c_val) is .None && h_drift.sites_restored
 
-        // 3. Body-only edit (different fence, same catalog): restores only missing b.blood while
-        //    verifying admitted a.blood and rejecting anchor shifts, partial edits, and reverts.
+        // 3. Body-only edit (different fence, same catalog): restores only missing b.luce while
+        //    verifying admitted a.luce and rejecting anchor shifts, partial edits, and reverts.
         std.sys.Fs.write("$root/src/c.blood", std.bytes.of_str(orig_c))?
         std.os.remove_all(k2_cache_dir(db.clone()))?
         let lib_reseed = kf_open_std(mut disk, dir, id)?
@@ -4015,7 +4015,7 @@ test "K2 restore host sites loads only missing unit files and fails closed on dr
         assert query_context(h_rev.sites, b_val) is .None && h_rev.sites_restored
 
         // 4. Cross-fence partial-coverage revert with the old presentations-v2 page present:
-        //    edit only a_two, keep only unchanged a_one in admitted sites, revert a.blood to
+        //    edit only a_two, keep only unchanged a_one in admitted sites, revert a.luce to
         //    orig_a, and request b_val -> must still reject via owner-form verification.
         std.sys.Fs.write("$root/src/c.blood", std.bytes.of_str(orig_c))?
         let edited_a2 = "namespace app;\npub fn a_one() -> u64 { 1u64 }\npub fn a_two() -> u64 { 20u64 }\n"
@@ -4282,7 +4282,7 @@ test "k2_test_host_obj_cache rejects symlinked ambient cache ancestors and forbi
         assert ambient == "$fake_home/.cache/blood/objs"
         let base_h = K2TestHost { db: "", frozen: true, ..kp_host()? }
 
-        // $db/k2-objects still checks only its leaf, so a database under .blood works.
+        // $db/k2-objects still checks only its leaf, so a database under .luce works.
         let hidden_db = "$dir/.blood"
         std.os.mkdir_all("$hidden_db/k2-objects")?
         let hidden_h = K2TestHost { db: hidden_db.clone(), frozen: true, ..kp_host()? }
@@ -4303,7 +4303,7 @@ test "k2_test_host_obj_cache rejects symlinked ambient cache ancestors and forbi
         bp_unsetenv("XDG_CACHE_HOME")
         assert k2_test_host_obj_cache(base_h, false) == .Some(ambient.clone())
 
-        // A .blood segment in HOME's ambient cache root is rejected even when real.
+        // A .luce segment in HOME's ambient cache root is rejected even when real.
         blood.drive_core.ensure_cache_dir("$hidden_db/.cache/blood/objs")?
         blood.drive_core.host_setenv("HOME", hidden_db)
         assert blood.emit.emit_host_obj_cache_dir() == .Some("$hidden_db/.cache/blood/objs")
@@ -5267,7 +5267,7 @@ test "K2 fresh scoped: cold, repeat, and dirty edit against one db with staged g
         let r_bad = k2_test_checkout(mut disk, inv_bad, req_bad, root, root, mut lib_bad, id, mut prof_bad)?
         assert !r_bad.ok && r_bad.refused > 0u64 && kp_has_incomplete_reach(r_bad.refusals.view_of())
 
-        // Fix the unrelated project gap without running `blood check`; with the broken project
+        // Fix the unrelated project gap without running `luce check`; with the broken project
         // def gone and no accepted prior, the staged head's fresh project walk completes cleanly
         // and persists `reach-project` while `reach` and `reach-scoped` stay absent.
         std.sys.Fs.write("$root/bad/src/bad.blood", std.bytes.of_str("namespace bad;\npub fn broken() -> u64 { 1u64 }\n"))?
@@ -6471,7 +6471,7 @@ test "K2 LLVM test runners emit file:line for failing asserts, refresh on line s
         let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(79), "")?
         let db = "$dir/db"
 
-        // 1. Cached LLVM singleton emits (src/fail_tests.blood:3), not (site N).
+        // 1. Cached LLVM singleton emits (src/fail_tests.luce:3), not (site N).
         blood.drive_core.host_setenv("LUCE_TEST_COHORT", "0")
         blood.drive_core.host_setenv("LUCE_QUERY_V2_COLD", "")
         let req_boom = TestRequest { filter: ["boom"], engine: .Native, show_output: true }
@@ -7603,8 +7603,8 @@ test "K2 test checkout admits with LazySource and restores untouched pages via Q
         let .Some(pol1) = prep1.checkout_policy else { fail NotFound {} }
         let .Some((cat1, _)) = prep1.sites.reuse else { fail NotFound {} }
 
-        // Remove unrelated `src/c.blood`'s cached presentation page: `k2_test_checkout` still
-        // runs `src/app_tests.blood` with zero full-stage fallback because `c.blood` is untouched.
+        // Remove unrelated `src/c.luce`'s cached presentation page: `k2_test_checkout` still
+        // runs `src/app_tests.luce` with zero full-stage fallback because `c.luce` is untouched.
         let c_digest = blood.query.as_digest(blood.ingest.source_digest(orig_c))
         let c_page = checkout_text_file(cache_dir, pol1, cat1, "src/c.blood", c_digest).path
         assert std.sys.Fs.exists(c_page)?
@@ -7619,8 +7619,8 @@ test "K2 test checkout admits with LazySource and restores untouched pages via Q
         assert run_prof.stats[full_idx].calls == 0
 
         // 2. Body edit (cross-fence) with an untouched `@derive(Copy)` + `priv`-helper callee:
-        //    `Qv2LazySites` restores `src/b.blood`'s cached page (including `b_val`) without
-        //    re-reading `src/b.blood`, restoring `c_val`, or falling back.
+        //    `Qv2LazySites` restores `src/b.luce`'s cached page (including `b_val`) without
+        //    re-reading `src/b.luce`, restoring `c_val`, or falling back.
         let edited_a = "namespace app\npub fn a_val() -> u64 { 10 }\n"
         std.sys.Fs.write("$root/src/a.blood", std.bytes.of_str(edited_a))?
         let owner2 = qv2_open_writer(k2_store_dir(db), blood.query.K2_WRITER, "main").value()?
@@ -7680,8 +7680,8 @@ test "K2 test checkout admits with LazySource and restores untouched pages via Q
         assert needs_host_site(h_std, std_name)
 
         // 4. Comment-only edit to a declaration-free file with a pre-edit `sealed_files`:
-        //    `src/c.blood`'s page is gone and sibling `priv fn b_inner` forces full recovery,
-        //    which checks `src/empty.blood` against its admitted `lazy_sites.files` digest (not
+        //    `src/c.luce`'s page is gone and sibling `priv fn b_inner` forces full recovery,
+        //    which checks `src/empty.luce` against its admitted `lazy_sites.files` digest (not
         //    the pre-edit seal) and rejects subsequent post-admission drift.
         std.sys.Fs.write("$root/src/a.blood", std.bytes.of_str(orig_a))?
         let edited_empty = "namespace app\n// edited before admit\n"

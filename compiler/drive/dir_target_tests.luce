@@ -1,4 +1,4 @@
-/// Directory target resolution for `blood build <dir>` and `blood check <dir>`.
+/// Directory target resolution for `luce build <dir>` and `luce check <dir>`.
 namespace blood.drive;
 
 priv fn dt_bytes(s: str) -> Vec<u8> { [s.byte(i) for i in 0..s.len()] }
@@ -66,11 +66,11 @@ test "drive dir target: build <dir> resolves Package.entry, honors -o, and refus
             assert err.contains("$dir/package.blood") && err.contains("entry:") && err.contains("$pkg.main")
         }
 
-        // Workspace root without `package.blood` refuses cleanly.
+        // Workspace root without `package.luce` refuses cleanly.
         let ws_err = dt_build_err(mut mem, "ws", dt_linux_build(".", ""), "ws")
         assert ws_err.contains("workspace.blood") && ws_err.contains("package.blood")
 
-        // Directory without `package.blood` (including a source subdir) refuses without climbing.
+        // Directory without `package.luce` (including a source subdir) refuses without climbing.
         let docs_err = dt_build_err(mut mem, "ws", dt_linux_build("docs", ""), "ws")
         assert docs_err.contains("no package.blood found") && docs_err.contains("docs")
         let src_err = dt_build_err(mut mem, "ws", dt_linux_build("apps/tool/src", ""), "ws")
@@ -211,7 +211,7 @@ test "drive dir target: end-to-end qv2_run check <dir> and build <dir> in a work
         let b_ext = qv2_run(CliInvocation { db: "$tmp/db-ext", branch: "main", format: .Compact, cmd: .Build { entry: "$tmp/ext", out: "$tmp/ext.bin" } }, ws_real.clone(), mut lib, id, mut prof)?
         assert b_ext.code == 2u8 && b_ext.text.contains("outside the current checkout")
 
-        // `build <dir> --emit-ir -o <out>` resolves `apps/good/package.blood` (`good.main`) cleanly.
+        // `build <dir> --emit-ir -o <out>` resolves `apps/good/package.luce` (`good.main`) cleanly.
         let b_ok = qv2_run(CliInvocation { db: "$tmp/db-ok", branch: "main", format: .Compact, cmd: .Build { entry: "apps/good", out: "$tmp/good-ir", emit_ir: true } }, ws_real.clone(), mut lib, id, mut prof)?
         assert b_ok.code == 0u8
         let b_dot_ir = qv2_run(CliInvocation { db: "$tmp/db-ok", branch: "main", format: .Compact, cmd: .Build { entry: "apps/good/", out: "$tmp/good-ir2", emit_ir: true } }, ws_real.clone(), mut lib, id, mut prof)?
@@ -394,7 +394,7 @@ test "drive dir target: check <file.blood> resolves through a symlinked ancestor
         let link_ext = "$link/outside/ext.blood"
         let link_missing = "$link_ws/missing.blood"
 
-        // In-root `.blood` files through a symlinked ancestor re-anchor under `ws_real`.
+        // In-root `.luce` files through a symlinked ancestor re-anchor under `ws_real`.
         for launch in [".", ws_real.clone(), link_ws.clone()] {
             let norm = dt_check_names(mut sys, ws_real, launch, [link_main.clone()])
             assert norm == ["$ws_real/main.blood"]
@@ -404,7 +404,7 @@ test "drive dir target: check <file.blood> resolves through a symlinked ancestor
         assert norm_sub == ["$ws_real/sub/helper.blood"]
         assert qv2_target(ws_real, norm_sub[0]) == "sub/helper.blood"
 
-        // Already-canonical, outside-root, missing `.blood`, and symbol operands stay verbatim.
+        // Already-canonical, outside-root, missing `.luce`, and symbol operands stay verbatim.
         let canon_main = "$ws_real/main.blood"
         assert dt_check_names(mut sys, ws_real, ws_real, [canon_main.clone()]) == [canon_main]
         assert dt_check_names(mut sys, ws_real, ws_real, [link_ext.clone()]) == [link_ext.clone()]
@@ -412,7 +412,7 @@ test "drive dir target: check <file.blood> resolves through a symlinked ancestor
         assert dt_check_names(mut sys, ws_real, ws_real, ["hello.ok", "hello.blood"])
             == ["hello.ok", "hello.blood"]
 
-        // Relative `.blood` operand with a symlinked subdirectory `launch_dir` anchors cleanly.
+        // Relative `.luce` operand with a symlinked subdirectory `launch_dir` anchors cleanly.
         let rel_sub = dt_check_names(mut sys, ws_real, "$link_ws/sub", ["helper.blood"])
         assert rel_sub == ["$ws_real/sub/helper.blood"]
         assert qv2_target(ws_real, rel_sub[0]) == "sub/helper.blood"
@@ -497,18 +497,18 @@ test "drive dir target: check <file.blood> resolves through a symlinked ancestor
         assert ck_abs_sub.code == 0u8
         provide { PfPosixCwd } { let _ = PfPosixCwd.chdir(saved_cwd.clone())? }
 
-        // A symlinked `.blood` file inside the workspace pointing outside `root` stays unanchored.
+        // A symlinked `.luce` file inside the workspace pointing outside `root` stays unanchored.
         std.sys.Fs.symlink("$real/outside/ext.blood", "$ws_real/escape.blood")?
         let link_escape = "$link_ws/escape.blood"
         assert dt_check_names(mut sys, ws_real, ws_real, [link_escape.clone()]) == [link_escape]
 
-        // An in-root `.blood` leaf symlink re-anchors to its resolved `.blood` target.
+        // An in-root `.luce` leaf symlink re-anchors to its resolved `.luce` target.
         std.sys.Fs.symlink("$ws_real/main.blood", "$ws_real/alias.blood")?
         let norm_alias = dt_check_names(mut sys, ws_real, ws_real, ["$link_ws/alias.blood"])
         assert norm_alias == ["$ws_real/main.blood"]
         assert qv2_target(ws_real, norm_alias[0]) == "main.blood"
 
-        // A `.blood` symlink to an extensionless in-root file matching a declaration name stays
+        // A `.luce` symlink to an extensionless in-root file matching a declaration name stays
         // verbatim instead of becoming a bare symbol selector, and a dangling symlink is ignored.
         std.sys.Fs.write("$ws_real/ok", std.bytes.of_str("not blood\n"))?
         let ext_ok = "$real/outside/ok.blood"

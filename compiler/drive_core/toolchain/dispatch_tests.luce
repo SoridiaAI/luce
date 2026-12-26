@@ -108,7 +108,7 @@ test "toolchain field is allowed on standalone package and rejected in workspace
         let solo_prog = pkg_discover(mut disk, "$root/solo")?
         assert solo_prog.pkgs.len() == 1u64
 
-        // Member package.blood declaring toolchain inside a workspace must fail.
+        // Member package.luce declaring toolchain inside a workspace must fail.
         tc_test_write("$root/ws/workspace.blood", "Workspace { toolchain: \"0.0.16\", members: [\"src\"] }\n")?
         tc_test_write("$root/ws/src/package.blood", "Package { name: \"app\", toolchain: \"0.0.16\" }\n")?
         tc_test_write("$root/ws/src/main.blood", "namespace app; pub fn main() {}\n")?
@@ -118,7 +118,7 @@ test "toolchain field is allowed on standalone package and rejected in workspace
         }
         assert member_refused
 
-        // Unlisted root package.blood declaring toolchain beside workspace.blood must fail.
+        // Unlisted root package.luce declaring toolchain beside workspace.luce must fail.
         tc_test_write("$root/ws_both/workspace.blood", "Workspace { members: [\"src\"] }\n")?
         tc_test_write("$root/ws_both/package.blood", "Package { name: \"rootpkg\", toolchain: \"0.0.16\" }\n")?
         tc_test_write("$root/ws_both/src/package.blood", "Package { name: \"app\" }\n")?
@@ -205,19 +205,19 @@ test "toolchain_plan_dispatch handles skip guards, climbing, precedence, miss, a
         let prompt_miss = toolchain_plan_dispatch(mut disk, "$ws/sub/deep", ["check"], "", "", .Some("/old/std-store"), tc_root, "0.0.15", .Prompt)
         assert prompt_miss is .PromptInstall { version: "0.0.99", source: .Manifest { path }, unset_std_store: true } && path == "$ws/workspace.blood"
 
-        // Standalone package.blood pin installs with its own package path as the source.
+        // Standalone package.luce pin installs with its own package path as the source.
         let solo = "$root/solo"
         provide { std.sys.SystemFs } { std.sys.Fs.make_dir_all(solo)? }
         tc_test_write("$solo/package.blood", "Package { name: \"solo\", toolchain: \"0.0.77\" }\n")?
         let solo_install = toolchain_plan_dispatch(mut disk, solo, ["check"], "", "", .None, tc_root, "0.0.15", .Auto)
         assert solo_install is ToolchainDispatchPlan.Install { version: "0.0.77", source: ToolchainPinSource.Manifest { path }, .. } && path == "$solo/package.blood"
 
-        // A Blood source file named workspace.blood inside a subdirectory does not hide the standalone package pin.
+        // A Luce source file named workspace.luce inside a subdirectory does not hide the standalone package pin.
         provide { std.sys.SystemFs } { std.sys.Fs.make_dir_all("$solo/src")? }
         tc_test_write("$solo/src/workspace.blood", "namespace solo\n\npub fn ok() -> u64 { 1 }\n")?
         let solo_sub_ws = toolchain_plan_dispatch(mut disk, "$solo/src", ["check"], "", "", .None, tc_root, "0.0.15", .Auto)
         assert solo_sub_ws is .Install { version: "0.0.77", source: .Manifest { path }, .. } && path == "$solo/package.blood"
-        // A non-Workspace file at checkout-root workspace.blood follows the root contract (not silently treated as package.blood).
+        // A non-Workspace file at checkout-root workspace.luce follows the root contract (not silently treated as package.luce).
         tc_test_write("$solo/workspace.blood", "namespace solo\n\npub fn ok() -> u64 { 1 }\n")?
         assert toolchain_plan_dispatch(mut disk, solo, ["check"], "", "", .None, tc_root, "0.0.15", .Auto) is .RunInPlace { notice: .None }
         provide { std.sys.SystemFs } { std.sys.Fs.remove("$solo/workspace.blood")? }
@@ -228,8 +228,8 @@ test "toolchain_plan_dispatch handles skip guards, climbing, precedence, miss, a
         let env_prompt = toolchain_plan_dispatch(mut disk, "$ws/sub/deep", ["check"], "0.0.88", "", .None, tc_root, "0.0.15", .Prompt)
         assert env_prompt is .PromptInstall { version: "0.0.88", source: .Env, .. }
 
-        // An empty `blood` binary fails on every platform; on POSIX a complete
-        // install also requires a non-empty `std-store/sysroot.k2` (Windows uses `share/blood/std-store*`).
+        // An empty `luce` binary fails on every platform; on POSIX a complete
+        // install also requires a non-empty `std-store/sysroot.k2` (Windows uses `share/luce/std-store*`).
         let bin = toolchain_bin_path(tc_root, "0.0.99")
         provide { std.sys.SystemFs } { std.sys.Fs.make_dir_all(tc_parent_dir(bin))? }
         tc_test_write(bin, "")?
@@ -269,7 +269,7 @@ test "toolchain_plan_dispatch handles skip guards, climbing, precedence, miss, a
         let override_hit = toolchain_plan_dispatch(mut disk, "$ws/sub/deep", ["check"], "0.0.88", "", Option.None, tc_root, "0.0.15")
         assert override_hit is ToolchainDispatchPlan.Exec { version: "0.0.88", bin: b88, .. } && b88 == bin88
 
-        // workspace.blood takes precedence over a sibling package.blood at the root.
+        // workspace.luce takes precedence over a sibling package.luce at the root.
         tc_test_write("$ws/package.blood", "Package { name: \"rootpkg\", toolchain: \"0.0.88\" }\n")?
         let ws_wins = toolchain_plan_dispatch(mut disk, "$ws", ["check"], "", "", Option.None, tc_root, "0.0.15")
         assert ws_wins is ToolchainDispatchPlan.Exec { version: "0.0.99", .. }
@@ -317,7 +317,7 @@ test "toolchain_plan_dispatch rejects symlinked install roots and components" {
         assert toolchain_plan_dispatch(mut disk, ws, ["check"], "", "", Option.None, sym_root, "0.0.15") is ToolchainDispatchPlan.Fail { .. }
         assert toolchain_plan_dispatch(mut disk, ws, ["check"], "", "", .None, sym_root, "0.0.15", .Auto) is .Install
 
-        // Symlinked `blood` binary or `sysroot.k2` inside an otherwise complete install is rejected.
+        // Symlinked `luce` binary or `sysroot.k2` inside an otherwise complete install is rejected.
         let sym_bin = "$root/sym-bin"
         tc_test_make_complete(sym_bin, "0.0.99")?
         provide { std.sys.SystemFs } {

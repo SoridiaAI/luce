@@ -1,4 +1,4 @@
-/// Tests for `AssertlessTest`, `ConditionalAssert` and `SleepInTest` (`test_quality.blood`).
+/// Tests for `AssertlessTest`, `ConditionalAssert` and `SleepInTest` (`test_quality.luce`).
 namespace blood.lint;
 
 test "landmine AssertlessTest flags a test that checks nothing" {
@@ -166,7 +166,7 @@ test "landmine SleepInTest: Tasks.Deterministic only exempts std.tasks.sleep and
     assert ft_site_call_slot(both_sub, both_rep.findings[1].site) == "std.time.sleep"
     assert both_rep.findings[1].suggestion == clock_hint
 
-    // Sealed/checked subjects (as real `blood lint` sees them): direct `std.sys.Clock.sleep`,
+    // Sealed/checked subjects (as real `luce lint` sees them): direct `std.sys.Clock.sleep`,
     // `std.time.sleep`, and `std.tasks.sleep` through `env.names` even without `presentation`.
     let checked_pre = "namespace std.time; pub service std.r#test.Asserts { fn check(site: u64, ok: bool); } pub struct Duration { ns: i64 } pub fn seconds(n: i64) -> Duration { Duration { ns: n } } pub fn sleep(_d: Duration) { () } namespace std.sys; pub service Clock { fn sleep(d: std.time.Duration); } pub layer Clock.Live: Clock { fn sleep(_d: std.time.Duration) { () } } namespace std.tasks; pub fn sleep(_d: std.time.Duration) { () } pub service Tasks { fn fork(ns: u64); } pub layer std.tasks.Tasks.Deterministic: Tasks { fn fork(_ns: u64) { () } } namespace repro; "
     let clk_sub = snippet_subject("${checked_pre}test \"clk\" { provide { std.tasks.Tasks.Deterministic, std.sys.Clock.Live } { std.sys.Clock.sleep(std.time.seconds(1)); assert true } }", 9)?
@@ -372,7 +372,7 @@ test "landmine SleepInTest isolates Clock, Tasks, and raw std.os sleeps across m
     assert LintReport.count_rule(os_svc_rep, RuleId.SleepInTest) == 1
     assert os_svc_rep.findings[0].suggestion == raw_os_hint
 
-    // Draft form with open dot calls (as K2 `blood lint` passes them): `std.os.Posix.sleep` still flags and `Clock.sleep` under `Mixed` stays suppressed.
+    // Draft form with open dot calls (as K2 `luce lint` passes them): `std.os.Posix.sleep` still flags and `Clock.sleep` under `Mixed` stays suppressed.
     let draft_os = snippet_draft_subject("${checked_pre}test \"draft raw os sleep\" { provide { std.sys.Clock.Fixed, std.tasks.Tasks.Deterministic, std.os.Posix.Live } { std.os.Posix.sleep(1u64); assert true } }", 14)?
     let draft_os_rep = lint(LintSubject { presentation: Option<blood.Presentation>.None, ..draft_os }, LintConfig.empty())
     assert LintReport.count_rule(draft_os_rep, RuleId.SleepInTest) == 1
@@ -514,7 +514,7 @@ priv fn ft_verify_walk(dir: str, mut asserting: Set<str>, mut files_checked: u64
     let entries = std.sys.Fs.list(dir)?
     for e: std.sys.DirEntry in entries {
         let path = "$dir/${e.name}"
-        // Match pkg/verify/package.blood's `verify` batch excludes plus manifest filenames.
+        // Match pkg/verify/package.luce's `verify` batch excludes plus manifest filenames.
         if e.kind is std.sys.FileKind.Dir {
             ft_verify_walk(path, mut asserting, mut files_checked)?
         } else if e.kind is .File && e.name.ends_with(".blood") && !e.name.ends_with("_tests.blood") && path != "pkg/verify/verify_walks.blood" && e.name != "package.blood" {

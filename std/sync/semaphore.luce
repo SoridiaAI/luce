@@ -9,7 +9,7 @@
 ///   `release` operate purely via lock-free atomic CAS on `permits` (no internal mutex), so a
 ///   descheduled peer can never park a non-blocking caller or stall a bounded timeout.
 /// - `seq` (`u32`) is updated solely via `fetch_add(1)` (never a plain `store`), so an
-///   `@__blood_mutex_unwind` bump can never be overwritten. Natively (`!fibers_active()`), each
+///   `@__luce_mutex_unwind` bump can never be overwritten. Natively (`!fibers_active()`), each
 ///   individual `park_point` call is bounded to [[SEM_WRAP_SLICE_NS]] (50 ms), and
 ///   `acquire_timeout` captures its monotonic baseline before the first attempt, tracks remaining
 ///   time with `WaitBudget` (debiting completed slices and bounding stalled-clock wake storms), and
@@ -20,7 +20,7 @@
 /// - Under VM fibers (`fibers_active()`), unbounded `acquire` calls `park_point` with `.None`
 ///   without arming recurring synthetic timers, and `acquire_timeout` arms a single
 ///   [[std.rt.vm_wait_arm]] timer fiber for the full `timeout_ns` (never chunked into 50 ms
-///   slices), matching `channel.blood` and `wait_flag.blood`. In cooperative VM execution, `2^32`
+///   slices), matching `channel.luce` and `wait_flag.luce`. In cooperative VM execution, `2^32`
 ///   releases cannot occur between reading `seq` and calling `park_point` within finite step
 ///   budgets (and `@export` trap unwind is inactive under VM fibers), so avoiding recurring timers
 ///   preserves VM deadlock detection and O(1) memory.
@@ -31,7 +31,7 @@
 ///   finishes `wake_all_u32`). `release(n)` checks `u64` overflow before linking its own LIFO
 ///   unwind node around the `permits` CAS and `sem_wake`, so an overflowing standalone `release`
 ///   traps without poisoning while any trap after updating `permits` (or inside `body`) poisons
-///   `poison` and bumps/wakes `seq` via `@__blood_mutex_unwind` before `@__blood_scope_unwind`
+///   `poison` and bumps/wakes `seq` via `@__luce_mutex_unwind` before `@__luce_scope_unwind`
 ///   joins siblings. Normal returns, early returns, and `fail` release permits cleanly via `defer`
 ///   without poisoning. Raw `acquire` / `try_acquire` / `acquire_timeout` cannot attach a guard
 ///   across arbitrary caller code; prefer `with_permit` or `try_with_permit` inside
@@ -140,7 +140,7 @@ pub fn Semaphore.try_acquire_one(s: Semaphore) -> bool {
 // Callers issue a `SeqCst` fence after updating `permits` (pairing with each waiter's `SeqCst`
 // `waiters` increment and `SeqCst` fence before reading `permits`) so `waiters == 0` cannot be
 // observed by a releaser while a waiter misses the new permits. Always bumps `seq` via `fetch_add`
-// (never a plain `store`, so `@__blood_mutex_unwind`'s bump cannot be overwritten) and wakes all
+// (never a plain `store`, so `@__luce_mutex_unwind`'s bump cannot be overwritten) and wakes all
 // waiters so a concurrently arriving weighted waiter cannot steal a single-waiter wake and strand
 // smaller ones.
 priv fn sem_wake(s: Semaphore) {
@@ -152,7 +152,7 @@ priv fn sem_wake(s: Semaphore) {
 
 /// Parks once on `seq_addr` while `*seq_addr == expected`. Under VM fibers (`fibers == true`),
 /// parks directly with `.None` instead of arming recurring synthetic timers (preserving VM
-/// deadlock detection and O(1) memory, matching `channel.blood` and `wait_flag.blood`). Natively,
+/// deadlock detection and O(1) memory, matching `channel.luce` and `wait_flag.luce`). Natively,
 /// bounds each park to [[SEM_WRAP_SLICE_NS]] (50 ms) so a thread suspended across an exact `2^32`
 /// wrap of `seq` re-checks `permits` and `poison` instead of sleeping forever.
 priv fn sem_park_once(seq_addr: u64, expected: u32, fibers: bool) {
@@ -196,7 +196,7 @@ priv fn sem_wait_timed_vm(s: Semaphore, n: u64, timeout_ns: u64) -> bool {
         let _ = s.waiters.fetch_sub(1u64, Ordering.SeqCst);
     }
     // Arm a single virtual-clock timer fiber for the full `timeout_ns` (never chunked into 50 ms
-    // slices), matching `channel.blood` and `wait_flag.blood`.
+    // slices), matching `channel.luce` and `wait_flag.luce`.
     let timer: u64 = std.rt.vm_wait_arm(seq_addr, timeout_ns);
     defer std.rt.vm_wait_disarm(timer);
     loop {

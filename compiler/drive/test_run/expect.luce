@@ -1,7 +1,7 @@
-/// In-source expect snapshot rewriting for `blood test --update` and stderr marker stripping.
+/// In-source expect snapshot rewriting for `luce test --update` and stderr marker stripping.
 ///
-/// Matches the record contract emitted by `std.test.expect_at` in `std/asserts.blood`:
-/// `<file>:<line>: \x1eBLOOD_EXPECT_V1\x1f<byte-len>\x1f<lowercase-utf8-hex>\x1e\n`.
+/// Matches the record contract emitted by `std.test.expect_at` in `std/asserts.luce`:
+/// `<file>:<line>: \x1eLUCE_EXPECT_V1\x1f<byte-len>\x1f<lowercase-utf8-hex>\x1e\n`.
 namespace blood.drive;
 
 /// Line-terminating ASCII RS sentinel written immediately before each expect mismatch record so
@@ -65,7 +65,7 @@ priv struct ExpectSpanEdit {
 
 /// Return true when `text` carries an expect record marker, its begin sentinel, an inline
 /// `std.test.fail_tagged` prefix (raw, native `\x1e`/`\x1f`, or JSON `\u001e`/`\u001f`), or a
-/// `std.test.fail_msg` / `assert_msg` prefix via `blood.runner.has_fail_msg_marker` (raw or
+/// `std.test.fail_msg` / `assert_msg` prefix via `luce.runner.has_fail_msg_marker` (raw or
 /// native `\x1e`/`\x1f`-escaped hex only, not JSON `\u001e`).
 pub fn expect_has_marker(text: str) -> bool {
     text.contains(EXPECT_MARKER) || text.contains(EXPECT_LEAD) || expect_has_fail_tag(text) || blood.runner.has_fail_msg_marker(text)
@@ -102,7 +102,7 @@ priv fn expect_strip_fail_tags(src: str) -> str {
 /// Remove any line containing `EXPECT_MARKER` (and any `EXPECT_LEAD` sentinel), strip every inline
 /// `std.test.fail_tagged` prefix (raw, native `\x1e`/`\x1f`, or JSON `\u001e`/`\u001f`), and
 /// unwrap framed native `std.test.fail_msg` / `assert_msg` comparison payloads
-/// (`"\x1eBLOOD_FAIL_MSG_V1\x1f...\x1e" != ""`) via `blood.runner.strip_fail_msg_markers` from
+/// (`"\x1eLUCE_FAIL_MSG_V1\x1f...\x1e" != ""`) via `luce.runner.strip_fail_msg_markers` from
 /// rendered `stderr` or `detail` text while preserving all other text, lines, and line breaks.
 /// Runs a single intentionally non-idempotent pass (removing `EXPECT_MARKER` lines, then fail tags,
 /// then `EXPECT_LEAD` sentinels, then unwrapping `fail_msg` frames last), so nested or split
@@ -152,7 +152,7 @@ priv fn clean_observation_detail(obs: blood.runner.TestObservation) -> str {
 /// Apply [[expect_strip_markers]] (`EXPECT_MARKER` lines, `EXPECT_LEAD` sentinels, inline
 /// `std.test.fail_tagged` prefixes, and framed native `std.test.fail_msg` / `assert_msg` payloads)
 /// to every observation's `stderr` and non-`.Skipped` `detail` in `receipt` so persisted run logs
-/// (`blood test --last`) and renderers never keep raw markers while preserving out-of-band skip
+/// (`luce test --last`) and renderers never keep raw markers while preserving out-of-band skip
 /// reasons verbatim.
 pub fn expect_sanitize_receipt(mut receipt: K2Receipt) {
     if receipt.sanitized { return }
@@ -210,7 +210,7 @@ pub fn expect_decode_hex_utf8(hex: str) -> Result<str, str> {
     Result.Ok(decoded)
 }
 
-/// Parse one line of stderr for `<file>:<line>: \x1eBLOOD_EXPECT_V1\x1f<byte-len>\x1f<hex>\x1e`.
+/// Parse one line of stderr for `<file>:<line>: \x1eLUCE_EXPECT_V1\x1f<byte-len>\x1f<hex>\x1e`.
 /// Allows a single optional trailing `\r` (from CRLF) and rejects anything after the closing `\x1e`.
 /// Splits backwards from the marker separator so file paths containing colons stay intact.
 pub fn expect_parse_stderr_line(raw_line: str) -> ExpectParseLine {
@@ -367,8 +367,8 @@ pub fn expect_plan_records(records: Vec<ExpectRecord>, initial_warnings: Vec<str
     ExpectPlan { edits, warnings }
 }
 
-/// Encode `s` as a valid plain Blood double-quoted string literal (`"..."`) matching
-/// `compiler/syntax/parse/string/scan.blood`: `\\`, `\"`, `\n`, `\r`, `\t`, `\0`, `$$` (Blood
+/// Encode `s` as a valid plain Luce double-quoted string literal (`"..."`) matching
+/// `compiler/syntax/parse/string/scan.luce`: `\\`, `\"`, `\n`, `\r`, `\t`, `\0`, `$$` (Luce
 /// writes `$$` for a literal `$`, never `\$`), and `\xNN` for other ASCII control bytes.
 pub fn expect_escape_str(s: str) -> str {
     let bytes: [u8] = s

@@ -1,4 +1,4 @@
-/// CPU detection, child-process stdout/regime parsing, and allocation stats for `blood profile`.
+/// CPU detection, child-process stdout/regime parsing, and allocation stats for `luce profile`.
 namespace blood.drive;
 
 priv fn prof_detect_cpu_for(target_os: u8, cpu: std.os.CpuArch) -> Option<str> {
@@ -180,12 +180,12 @@ priv fn prof_sanitize_ctrl(s: str) -> str {
     }
     (try out.to_str()).ok() ?? "?"
 }
-/// Strictly parses a `blood.profile.stats.v1` record emitted to `LUCE_PROFILE_STATS_FD`.
+/// Strictly parses a `luce.profile.stats.v1` record emitted to `LUCE_PROFILE_STATS_FD`.
 /// Rejects oversized (`> 64 KiB`), empty, malformed, >512-site, zero-count, duplicate-overflow,
 /// or malformed/duplicate-`incomplete` inputs. Demangles `fn_name` via `prof_demangle_with` and merges identical `(fn_name, loc, elem_size)`.
 ///
 /// A record is lines of tab-separated fields. The first is
-/// `blood.profile.stats.v1 <heap_allocs> <heap_bytes> <buffer_copies>`. The rest are optional:
+/// `luce.profile.stats.v1 <heap_allocs> <heap_bytes> <buffer_copies>`. The rest are optional:
 /// - `site <count> <bytes> <elem_size> <fn> <loc>`, or `sitec` with a comma-separated list of
 ///   caller addresses at the end, and `overflow <count> <bytes>` for sites past the limit
 /// - for blocks still allocated at exit, `live_total` with four totals, and only with it `live`
@@ -288,7 +288,7 @@ pub fn profile_parse_stats(raw: str, glue_labels: Map<str, ProfGlueLabel>) -> Op
             if seen_pmu { return Option<ProfParsedStats>.None }
             let Option.Some(ins) = prof_parse_u64_dec(parts[1]) else { return Option<ProfParsedStats>.None }
             let Option.Some(cyc) = prof_parse_u64_dec(parts[2]) else { return Option<ProfParsedStats>.None }
-            // Match std/perf.blood: treat 0 on a Darwin rusage PMU counter as unavailable.
+            // Match std/perf.luce: treat 0 on a Darwin rusage PMU counter as unavailable.
             pmu_insns = if ins > 0u64 { Option.Some(ins) } else { Option.None }
             pmu_cycles = if cyc > 0u64 { Option.Some(cyc) } else { Option.None }
             seen_pmu = true
@@ -373,7 +373,7 @@ priv fn prof_fmt_sym_loc(fr: ProfSymLoc) -> Option<str> {
     }
 }
 
-/// Display label for a `__blood_retain_*` / `__blood_buf_cow_*` buffer-copy glue frame from
+/// Display label for a `__luce_retain_*` / `__luce_buf_cow_*` buffer-copy glue frame from
 /// `raw` (already sanitized and stripped of a Mach-O leading underscore), remapping its family
 /// to `clone`. Strips `.cold` / `.cold.<n>` symbol suffixes first, prefers the
 /// `glue_labels` label and aliases for the tag, and falls back to the embedded label body
@@ -394,9 +394,9 @@ priv fn prof_alloc_glue_label(raw: str, glue_labels: Map<str, ProfGlueLabel>) ->
 
 /// Applies pre-symbolized caller PCs to `ps.sites`, setting `caller` (first non-runtime frame
 /// distinct from `fn_name`) and `first_non_std` (first frame outside `std.`), then re-merging
-/// sites that now share `(fn_name, loc, elem_size, caller, first_non_std)`. Raw `__blood_*` glue
+/// sites that now share `(fn_name, loc, elem_size, caller, first_non_std)`. Raw `__luce_*` glue
 /// frames are skipped before demangling so labeled `retain<T>` names neither terminate the walk
-/// nor masquerade as callers. For `<std.rt>` rows, a `__blood_retain_`/`__blood_buf_cow_` glue
+/// nor masquerade as callers. For `<std.rt>` rows, a `__luce_retain_`/`__luce_buf_cow_` glue
 /// frame rewrites `fn_name` to the labeled or embedded-body `clone<T>`; rows with no observed
 /// retain glue frame keep `fn_name == "<std.rt>"` (fresh `site = 0` allocs and inlined flat
 /// buffer copies are indistinguishable there). In both cases an empty `loc` is filled with the

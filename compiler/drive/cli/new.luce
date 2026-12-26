@@ -1,9 +1,9 @@
-/// `blood new [PATH] [--name PKG] [--lib | --workspace]`: scaffold a new standalone Blood package, library, or workspace with NTFS-safe path
+/// `luce new [PATH] [--name PKG] [--lib | --workspace]`: scaffold a new standalone Luce package, library, or workspace with NTFS-safe path
 /// validation, strictly UTF-8 LF files, per-file exclusive file creation, and OS-aware next
 /// steps. Runs under `StorePolicy.NoStore` before any project store or `--db` gate.
 namespace blood.drive;
 
-/// Structured refusal for `blood new`, rendered identically for human and `--json` output.
+/// Structured refusal for `luce new`, rendered identically for human and `--json` output.
 pub enum NewError {
     BadPath { path: str, why: str }
     ReservedName { segment: str, stem: str }
@@ -174,7 +174,7 @@ pub fn new_validate_path(path: str) fails { NewError } {
 }
 
 /// Converts `-` to `_` and lowercases ASCII letters in a directory leaf when deriving a default
-/// Blood package identifier.
+/// Luce package identifier.
 pub fn new_derive_pkg_name(leaf: str) -> str {
     let bs: [u8] = leaf
     let out = std.bytes.Bytes.with_capacity(bs.len())
@@ -185,11 +185,11 @@ pub fn new_derive_pkg_name(leaf: str) -> str {
     try { out.to_str()? } catch { std.Malformed { .. } => leaf.clone() }
 }
 
-/// Validates `raw` as a Blood package identifier (1..=128 ASCII bytes of dot-separated
-/// `[A-Za-z_][A-Za-z0-9_]*` segments, with no leading/trailing/empty `.`, no `_` segment, no Blood
-/// keyword or contextual keyword segment, no reserved root `std`/`blood` first segment, and no
+/// Validates `raw` as a Luce package identifier (1..=128 ASCII bytes of dot-separated
+/// `[A-Za-z_][A-Za-z0-9_]*` segments, with no leading/trailing/empty `.`, no `_` segment, no Luce
+/// keyword or contextual keyword segment, no reserved root `std`/`luce` first segment, and no
 /// Windows reserved device name segment). Binary packages additionally require
-/// `blood.check.provide_entry_name("$raw.main")` (enforced in `new_resolve_pkg_name`).
+/// `luce.check.provide_entry_name("$raw.main")` (enforced in `new_resolve_pkg_name`).
 pub fn new_validate_pkg_name(raw: str) -> str fails { NewError } {
     let bs: [u8] = raw
     if bs.len() == 0u64 || bs.len() > 128u64 {
@@ -238,32 +238,32 @@ pub fn new_validate_pkg_name(raw: str) -> str fails { NewError } {
     raw.clone()
 }
 
-/// Generated `package.blood` content (strictly UTF-8, LF). Model B: no `caps`/`test_caps` ceremony —
+/// Generated `package.luce` content (strictly UTF-8, LF). Model B: no `caps`/`test_caps` ceremony —
 /// the package derives its authority from the `needs {}` graph its code writes.
 pub fn new_package_blood(pkg: str) -> str {
     "Package {\n    name: \"$pkg\"\n    version: \"0.1.0\"\n    entry: \"$pkg.main\"\n}\n"
 }
 
-/// Generated `package.blood` content for a library (`--lib`, strictly UTF-8, LF): omits `entry`
+/// Generated `package.luce` content for a library (`--lib`, strictly UTF-8, LF): omits `entry`
 /// and writes no `caps`/`test_caps` ceremony (Model B).
 pub fn new_lib_package_blood(pkg: str) -> str {
     "Package {\n    name: \"$pkg\"\n    version: \"0.1.0\"\n}\n"
 }
 
-/// Generated `workspace.blood` content (strictly UTF-8, LF).
+/// Generated `workspace.luce` content (strictly UTF-8, LF).
 pub fn new_workspace_blood() -> str {
     "Workspace {\n    members: []\n}\n"
 }
 
-/// Generated `lib.blood` content for a library (`--lib`, strictly UTF-8, LF): canonical
-/// semicolon-free `namespace` header (shared with `new_main_blood`), pure `pub fn` greeting
+/// Generated `lib.luce` content for a library (`--lib`, strictly UTF-8, LF): canonical
+/// semicolon-free `namespace` header (shared with `new_main_luce`), pure `pub fn` greeting
 /// (no `Stdio`, no `main`), and one passing `test` block.
 pub fn new_lib_blood(pkg: str) -> str {
     "namespace $pkg\n\npub fn greet() -> str {\n    \"hello from $pkg\\n\"\n}\n\ntest \"greets\" {\n    assert greet() == \"hello from $pkg\\n\"\n}\n"
 }
 
-/// Generated `main.blood` content (strictly UTF-8, LF): canonical semicolon-free `namespace`
-/// header (shared with `new_lib_blood`), minimal idiomatic package with an
+/// Generated `main.luce` content (strictly UTF-8, LF): canonical semicolon-free `namespace`
+/// header (shared with `new_lib_luce`), minimal idiomatic package with an
 /// auto-wired `Stdio` greeting (`main` declares `needs`/`fails` directly, no `provide` or `run`)
 /// and one passing `test` block. Every public item says `pub`, and the package declares no
 /// `caps`/`test_caps` ceremony.
@@ -277,7 +277,7 @@ pub fn new_gitignore() -> str {
 }
 
 /// Generated `.gitignore` content for a binary package (strictly UTF-8, LF): appends the
-/// anchored default executable name (`/<stem>`) that `blood build` writes beside `main.blood`
+/// anchored default executable name (`/<stem>`) that `luce build` writes beside `main.luce`
 /// when `-o` is omitted, matching `cli_build_default_out_stem("$pkg.main")`.
 pub fn new_bin_gitignore(pkg: str) -> str {
     let base = new_gitignore()
@@ -388,18 +388,18 @@ priv fn new_format_next_steps(header: str, path: str, kind: NewKind, flavor: std
     out
 }
 
-/// OS-aware next-steps instructions rendered after `blood new` succeeds.
+/// OS-aware next-steps instructions rendered after `luce new` succeeds.
 pub fn new_next_steps(path: str, pkg: str, flavor: std.path.PathFlavor, exe_suffix: str) -> str {
     let _ = exe_suffix
     new_format_next_steps("created Luce package '$pkg' in $path", path, .Bin, flavor)
 }
 
-/// OS-aware next-steps instructions rendered after `blood new --lib` succeeds.
+/// OS-aware next-steps instructions rendered after `luce new --lib` succeeds.
 pub fn new_lib_next_steps(path: str, pkg: str, flavor: std.path.PathFlavor) -> str {
     new_format_next_steps("created Luce library '$pkg' in $path", path, .Lib, flavor)
 }
 
-/// OS-aware next-steps instructions rendered after `blood new --workspace` succeeds.
+/// OS-aware next-steps instructions rendered after `luce new --workspace` succeeds.
 pub fn new_workspace_next_steps(path: str, flavor: std.path.PathFlavor) -> str {
     new_format_next_steps("created Luce workspace in $path", path, .Workspace, flavor)
 }
@@ -1028,7 +1028,7 @@ priv fn new_prepare_target(flavor: std.path.PathFlavor, path: str, explicit_name
     (pkg, entries)
 }
 
-/// Scaffolds a new Blood package, library, or workspace (selected by `kind`) at `path` under path
+/// Scaffolds a new Luce package, library, or workspace (selected by `kind`) at `path` under path
 /// flavor `flavor`, refusing to overwrite any existing scaffold file, conflicting manifest, or
 /// symlink, and rejecting reserved/unsafe Windows paths.
 pub fn scaffold_package_in(flavor: std.path.PathFlavor, path: str, explicit_name: Option<str>, kind: NewKind) -> NewPlan needs { std.sys.Fs } fails { NewError } {
@@ -1149,7 +1149,7 @@ priv fn new_error_parts(err: NewError) -> (str, str) {
     }
 }
 
-/// Execute `blood new [PATH] [--name PKG] [--lib | --workspace]` (`StorePolicy.NoStore`).
+/// Execute `luce new [PATH] [--name PKG] [--lib | --workspace]` (`StorePolicy.NoStore`).
 pub fn exec_new(path: str, name: Option<str>, kind: NewKind, fmt: blood.diag.RenderFormat) -> blood.diag.Rendered needs { std.sys.LuceOs } {
     let flavor = std.path.host_flavor()
     let res: Result<NewPlan, NewError> = provide { std.sys.SystemFs } {

@@ -401,7 +401,7 @@ test "provide PKG2 cap denial names missing manifest capabilities while keeping 
     let ext_pkg = blood.PkgMeta { id: blood.PackageId.of_root(ext_root), trust: blood.PackageTrust.User, allow_ffi: false, is_root: false, is_external: true, caps: blood.Cap.Fs.bit(), test_caps: blood.Cap.Net.bit(), root: ext_root.clone(), entry: "" }
     let ext_test = pv_pkg_diag_word(fx_sig([], blood.SigNode.Test { params: [] }), sys_net, sys_clock, ["std.sys.Net.Live", "std.sys.Clock.Live"], "", "$ext_root/t.blood", ext_pkg, false)?
     assert ext_test.contains("`.Net`") && ext_test.contains("external package tests")
-    // Non-entry helper providing a cap the package DOES declare explains layer vs service without blaming package.blood.
+    // Non-entry helper providing a cap the package DOES declare explains layer vs service without blaming package.luce.
     let allowed_cap = pv_pkg_diag_word(cs_fn_sig([]), sys_fs.clone(), sys_fs, ["std.sys.SystemFs", "std.sys.Fs"], "hex.helper", "apps/hex/lib.blood", root_pkg, false)?
     assert !allowed_cap.contains("package does not declare") && allowed_cap.contains("std.sys.SystemFs") && !allowed_cap.contains("needs { std.sys.SystemFs }")
 }
@@ -519,7 +519,7 @@ test "Law S1 --cdylib: @export in non-external package may provide declared pkg.
     assert pv_provide_pkg(exp_sig.clone(), pv_unsafe_service(), tasks_svc.clone(), ["std.Unsafe", "std.tasks.Tasks"], "hex_dsp.mel_par", "libs/hex_dsp/c_abi.blood", [], cdylib_pkg.clone())?
     assert !pv_provide_pkg(exp_sig.clone(), pv_unsafe_service(), tasks_svc.clone(), ["std.Unsafe", "std.tasks.Tasks"], "ext.mel_par", "$ext_root/c_abi.blood", [], blood.PkgMeta { allow_ffi: true, caps: blood.Cap.Scheduler.bit() | blood.Cap.Ffi.bit(), ..ext_pkg.clone() })?
     assert !pv_provide_pkg(exp_sig.clone(), pool_layer, tasks_svc.clone(), ["std.tasks.PoolTasks", "std.tasks.Tasks"], "ext.mel_par", "$ext_root/c_abi.blood", [], ext_pkg)?
-    // Non-root Blood fn in a package cannot call @export (anti-smuggling), while test & @export roots can.
+    // Non-root Luce fn in a package cannot call @export (anti-smuggling), while test & @export roots can.
     let helper_env = Env { d: cs_layer_env(cs_fn_sig([]), exp_sig.clone(), tasks_svc.clone(), Option.None, ["hex_dsp.mel_par", "std.tasks.Tasks"]).d, sigs: cs_layer_env(cs_fn_sig([]), exp_sig.clone(), tasks_svc.clone(), Option.None, ["hex_dsp.mel_par", "std.tasks.Tasks"]).sigs, own: cs_fn_sig([]), subject_kind: SubjectKind.TopFn, home: "hex_dsp.helper", path: "libs/hex_dsp/lib.blood", trust: Option.Some { value: cdylib_pkg.trust }, pkg: Option.Some { value: cdylib_pkg.clone() } }
     let blocked = try { main_callee_guard(helper_env, false, blood.SlotPath { slots: [0] }, blood.Site.Whole)?; false } catch { blood.Rejected { diags } => diags.len() == 1 && diags[0].code is blood.Code.ServiceWiring }
     assert blocked
@@ -693,7 +693,7 @@ test "Law S1 external callback: an approved external @export/@c_fn grants itself
     assert !pv_provide_pkg_rows(cb_zero.clone(), sys_fs.clone(), own_ext.clone(), ["std.sys.SystemFs", "ext.Own"], "ext.cb0", cb_path.clone(), [], ext_ffi.clone(), own_rows.clone())?
 
     // 2. Its needs are its own package's non-@indirect extern services, or nothing; even unused,
-    // std.sys.LuceOs, std.sys.ProcSys, another package's extern service and a Blood service are refused.
+    // std.sys.LuceOs, std.sys.ProcSys, another package's extern service and a Luce service are refused.
     assert pv_cb_needs_ok(cb_needs.clone(), own_ext.clone(), ["l", "ext.Own"], "ext.cb", cb_path.clone(), ext_ffi.clone(), own_rows.clone())?
     assert pv_cb_needs_ok(cb_zero.clone(), own_ext.clone(), ["l", "ext.Own"], "ext.cb0", cb_path.clone(), ext_ffi.clone(), own_rows.clone())?
     assert !pv_cb_needs_ok(cb_needs.clone(), libc.clone(), ["l", "std.sys.LuceOs"], "ext.cb", cb_path.clone(), ext_ffi.clone(), std_rows.clone())?
@@ -775,8 +775,8 @@ priv fn pv_rows_env_trusts(svc: blood.Sig, layer: blood.Sig, names: Vec<str>, pk
 }
 
 /// T0948: a bridge row needs a dotted std or compiler name *and* a std or compiler package. A bare
-/// top-level `extern service compiler` (or `std`, `blood`) is no bridge even where resolve was
-/// bypassed, and a user package that writes `namespace blood.app; layer HostLayer: S needs { Own }`
+/// top-level `extern service compiler` (or `std`, `luce`) is no bridge even where resolve was
+/// bypassed, and a user package that writes `namespace luce.app; layer HostLayer: S needs { Own }`
 /// (or a `std`-rooted package its root never vouched) cannot widen its layer to the platform.
 test "Law S1 T0948: a platform bridge row needs a dotted std or compiler name and a std or compiler package" {
     let bridged = blood.Cap.Ffi.bit()
@@ -799,7 +799,7 @@ test "Law S1 T0948: a platform bridge row needs a dotted std or compiler name an
     let ws = blood.PkgMeta { id: blood.PackageId.of_root("apps/tok"), trust: blood.PackageTrust.User, allow_ffi: true, is_root: true, is_external: false, caps: blood.Cap.Fs.bit() | blood.Cap.Ffi.bit(), test_caps: 0u32, root: "apps/tok", entry: "tok.main" }
     let libc = fx_sig([], blood.SigNode.Service { origin: sn_origin(blood.resolve.origin("std.os", "Libc", 0)), ops: [], foreign: true })
     let names: Vec<str> = ["std.sys.LuceOs", "blood.app.HostLayer"]
-    // (b) The layer is the workspace's own, under a `blood.` name: no bridge, and no Ffi either.
+    // (b) The layer is the workspace's own, under a `luce.` name: no bridge, and no Ffi either.
     let user_layer = pv_rows_env(libc.clone(), ffi_layer.clone(), names.clone(), ws.clone(), "tok.helper", "apps/tok/lib.blood", [std_id, ws.id])
     assert provide_caps_of(user_layer, blood.SlotPath { slots: [0] }, blood.Site.Whole)? == bridged
     assert provide_caps_of(user_layer, blood.SlotPath { slots: [1] }, blood.Site.Whole)? == 0u32
@@ -827,7 +827,7 @@ test "Law S1 T0948: a platform bridge row needs a dotted std or compiler name an
     assert provide_caps_of(vouched, blood.SlotPath { slots: [1] }, blood.Site.Whole)? == bridged
     assert provide_cost(vouched, blood.SlotPath { slots: [0] }, blood.Site.Whole)? == blood.Cap.Ffi.bit()
 
-    // End to end: a helper holding the user `blood.app.HostLayer` (an outer `provide`) cannot
+    // End to end: a helper holding the user `luce.app.HostLayer` (an outer `provide`) cannot
     // provide `std.sys.LuceOs` or its package's `SystemFs` on its strength. Holding std's own opens
     // `std.sys.LuceOs` (its `Ffi`) but still no `SystemFs`: a bridge is not the whole platform.
     let sys_fs = fx_sig([], blood.SigNode.Layer { services: [], self_ty: Option.None, params: [], needs: [], ambient_caps: blood.Cap.Fs.bit() })
@@ -840,9 +840,9 @@ test "Law S1 T0948: a platform bridge row needs a dotted std or compiler name an
 }
 
 /// T0948: a package id never says trust. An unvouched workspace member rooted at `std` or
-/// `compiler` keeps its root's id under `PackageTrust.User`, so its dotted `std.`, `blood.` or
+/// `compiler` keeps its root's id under `PackageTrust.User`, so its dotted `std.`, `luce.` or
 /// `compiler.` rows bridge nothing from another package (`app`). Each vouched tree bridges only
-/// its own names, as `blood.resolve.realm_def_trusted` pairs them: vouched std lends no `Std` to a
+/// its own names, as `luce.resolve.realm_def_trusted` pairs them: vouched std lends no `Std` to a
 /// `compiler.` row, nor the vouched compiler `Compiler` to a `std.` row.
 test "Law S1 T0948: a cross-package row bridges only under its own realm's vouched trust" {
     let bridged = blood.Cap.Ffi.bit()
@@ -864,12 +864,12 @@ test "Law S1 T0948: a cross-package row bridges only under its own realm's vouch
     assert provide_caps_of(unvouched_std, blood.SlotPath { slots: [0] }, blood.Site.Whole)? == 0u32
     assert provide_caps_of(unvouched_std, blood.SlotPath { slots: [1] }, blood.Site.Whole)? == 0u32
     assert (provide_cost(unvouched_std, blood.SlotPath { slots: [0] }, blood.Site.Whole)? & blood.Cap.Unsafe.bit()) != 0u32
-    // (b) An unvouched `compiler` member: `compiler.evil.Raw` and `blood.dsl.HostLayer` likewise.
+    // (b) An unvouched `compiler` member: `compiler.evil.Raw` and `luce.dsl.HostLayer` likewise.
     let unvouched_compiler = pv_rows_env_trusts(raw.clone(), ffi_layer.clone(), compiler_names.clone(), app_pkg.clone(), "app.helper", "app/lib.blood", [compiler_id, compiler_id], [user_t, user_t])
     assert provide_caps_of(unvouched_compiler, blood.SlotPath { slots: [0] }, blood.Site.Whole)? == 0u32
     assert provide_caps_of(unvouched_compiler, blood.SlotPath { slots: [1] }, blood.Site.Whole)? == 0u32
     assert (provide_cost(unvouched_compiler, blood.SlotPath { slots: [0] }, blood.Site.Whole)? & blood.Cap.Unsafe.bit()) != 0u32
-    // (c) Cross-realm: vouched std declaring `compiler.`/`blood.` names, the vouched compiler
+    // (c) Cross-realm: vouched std declaring `compiler.`/`luce.` names, the vouched compiler
     // declaring `std.` names, and each root under the other tree's trust: none bridges.
     let std_claims = pv_rows_env_trusts(raw.clone(), ffi_layer.clone(), compiler_names.clone(), app_pkg.clone(), "app.helper", "app/lib.blood", [std_id, std_id], [std_t, std_t])
     assert provide_caps_of(std_claims, blood.SlotPath { slots: [0] }, blood.Site.Whole)? == 0u32
@@ -916,7 +916,7 @@ test "Law S1 T0948: a cross-package row bridges only under its own realm's vouch
     assert provide_caps_of(no_caller_ok, blood.SlotPath { slots: [0] }, blood.Site.Whole)? == bridged
     assert provide_caps_of(no_caller_ok, blood.SlotPath { slots: [1] }, blood.Site.Whole)? == bridged
 
-    // End to end: a helper in `app` holding the unvouched compiler member's `blood.dsl.HostLayer`
+    // End to end: a helper in `app` holding the unvouched compiler member's `luce.dsl.HostLayer`
     // (an outer `provide`) cannot provide std's `SystemFs` on its strength, and neither can the
     // vouched one: it grants its `Ffi`, which opens `std.sys.LuceOs` and no `Fs`.
     let sys_fs = fx_sig([], blood.SigNode.Layer { services: [], self_ty: Option.None, params: [], needs: [], ambient_caps: blood.Cap.Fs.bit() })
@@ -1152,7 +1152,7 @@ test "D4 P0-1: empty or user layer targeting std.Unsafe is rejected and always c
 /// T0518: the 7 Windows PAL helpers exposed under `std.sys.*` (`win_fstat`, `win_lstat`,
 /// `win_stat`, `enable_vt_fd`, `enable_vt_if_console`, `enable_vt_out`, `win_sleep_ns`) touch
 /// Win32 handles, paths, console modes, or waitable timers, so every one must declare
-/// `needs { std.sys.LuceOs }` in `std/sys/pal/win/{fs,host}.blood` and be unreachable from sandboxed
+/// `needs { std.sys.LuceOs }` in `std/sys/pal/win/{fs,host}.luce` and be unreachable from sandboxed
 /// (`caps: []` / `allow_ffi: false`) and external packages, both directly and via `provide { std.sys.LuceOs }`.
 priv fn pv_surface_fn_needs_libc(tree: blood.Surface, target: str) -> bool {
     for item in tree.items {
@@ -1386,7 +1386,7 @@ test "provide_names_host preserves depth-64 soundness, skewed revisits, cycles, 
 }
 
 /// `term.TermWakeSys` is a non-`std` `shareable extern service` binding the private
-/// `blood_term_wake` hook (`fn wake(gen: u64) -> i32`). Under Law S1 it is not a platform bridge:
+/// `luce_term_wake` hook (`fn wake(gen: u64) -> i32`). Under Law S1 it is not a platform bridge:
 /// holding it grants `0` ambient capabilities (neither `Cap.Ffi` nor `Cap.Poll`), and providing it
 /// outside a root costs `Cap.Ffi | Cap.Unsafe`. Verify that in `ffi`-enabled, `ffi`-less, and
 /// external `allow_ffi` packages:
@@ -1809,7 +1809,7 @@ priv fn pv_reach_refusal(env: Env) -> Option<u32> fails { blood.Rejected, blood.
 
 /// C16: a local `@export`/`@c_fn` with non-empty `needs` is excluded from `provide_is_cdylib_root`
 /// and `provide_entry_allowed` (so it never gains ambient `pkg.caps`), yet C may call it without
-/// a Blood caller. Both `provide_entry_needs_caps` and `reach_require` must still enforce
+/// a Luce caller. Both `provide_entry_needs_caps` and `reach_require` must still enforce
 /// `provide_entry_need_caps` — charging `Cap.Ffi` for direct `extern service`s (and `Cap.Unsafe`
 /// for `@indirect` / `std.Unsafe`) — while preserving platform-home exports and plain helpers.
 test "Law S1 local @export with needs enforces provide_entry_need_caps up front and on reach" {
@@ -1851,7 +1851,7 @@ test "Law S1 local @export with needs enforces provide_entry_need_caps up front 
     let e_none = pv_local_export_env(exp_need, raw_ext, "tok.RawExt", "tok.cb", "apps/tok/abi.blood", Option<blood.PkgMeta>.None, [], SubjectKind.TopFn)
     assert pv_needs_refusal(e_none)? is Option.Some
 
-    // 3. @indirect extern, std.Unsafe, and ungranted Blood service caps (synthetic sig) stay refused.
+    // 3. @indirect extern, std.Unsafe, and ungranted Luce service caps (synthetic sig) stay refused.
     let e_ind = pv_local_export_env(exp_need, ind_ext, "tok.Ind", "tok.cb", "apps/tok/abi.blood", Option.Some(ffi_unsafe.clone()), tok_rows, SubjectKind.TopFn)
     assert pv_needs_refusal(e_ind)? == Option<u32>.Some(blood.Cap.Unsafe.bit())
     assert pv_reach_refusal(e_ind)? == Option<u32>.Some(blood.Cap.Unsafe.bit())
@@ -2212,7 +2212,7 @@ test "defer action guards restore state and cleanup steps abort open defer scope
     }
     let req = Request { expr: fx_e(0), scope: [], ctx: ordinary(Option.None, blood.Site.Whole) }
     let cleanup_err = try { let _ = provide_run(env, mut ps, req, req, plan, 0, Option<u64>.None)?; false } catch {
-        // No reachable checker path emits a non-zero rule yet (default is 0; cf. fails_tests.blood).
+        // No reachable checker path emits a non-zero rule yet (default is 0; cf. fails_tests.luce).
         blood.Unsupported { feature: blood.Feature.Construct { what: blood.Construct.Malformed }, site, rule } => fx_site_is(site, 0) && rule == 0u32
         _ => ?
     }

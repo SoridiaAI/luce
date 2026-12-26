@@ -1,4 +1,4 @@
-/// `--rt-prefix`: two Blood libraries in one process each keep their own five host hooks, both as
+/// `--rt-prefix`: two Luce libraries in one process each keep their own five host hooks, both as
 /// `--cdylib`s loaded `RTLD_GLOBAL` and as `--staticlib`s linked into one app.
 namespace blood.drive_core;
 
@@ -66,8 +66,8 @@ priv fn rpt_ok(argv: Vec<str>) -> bool needs { std.sys.LuceOs } {
     match rpt_run(argv) { Option.Some(o) => exit_code(o.status) == 0, Option.None => false }
 }
 
-/// A stand-in for one Blood library's runtime: the five `blood_*` host hooks over this library's own
-/// thread-local trap record, a hidden runtime symbol every Blood library defines, and one `@export`.
+/// A stand-in for one Luce library's runtime: the five `luce_*` host hooks over this library's own
+/// thread-local trap record, a hidden runtime symbol every Luce library defines, and one `@export`.
 priv fn rpt_lib_c(name: str, id: u64) -> str {
     "__attribute__((visibility(\"hidden\"))) int __blood_rt_shared = $id;\nstatic __thread int code;\nint blood_thread_enter(void) { return 0; }\nvoid blood_thread_leave(void) { }\nint blood_last_trap_code(void) { return code; }\nconst char *blood_last_trap_msg(void) { return \"$name\"; }\nint blood_cdylib_last_trap(void) { return code != 0; }\nint ${name}_go(int x) { code = x; return x + __blood_rt_shared; }\n"
 }
@@ -81,7 +81,7 @@ priv fn rpt_compile(cc: str, host: Target, src: str, obj: str) -> bool needs { s
 }
 
 /// Two `--cdylib`s with distinct prefixes load `RTLD_GLOBAL` side by side and also link into one
-/// host: each prefixed hook answers for its own library, and no `blood_*` hook is left global.
+/// host: each prefixed hook answers for its own library, and no `luce_*` hook is left global.
 test "two --rt-prefix cdylibs load RTLD_GLOBAL and link into one host, each answering its own trap record" {
     let host = host_target()
     if host.is_windows() { return }

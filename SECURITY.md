@@ -26,14 +26,14 @@ We will acknowledge your report, work on a fix with you, and agree with you on w
 
 - The Luce compiler and its native backend.
 - The standard library and the runtime `libluce_rt.a`.
-- The `luce` command-line tool and Luce Audit.
+- The `luce` command-line tool, including the built-in `luce audit` command.
 - Release archives, checksums and install scripts published by Soridia.
 
 ## Binary verification
 
 Luce publishes binaries that anyone can check:
 
-- **Zero LLVM.** `luce audit --strict-zero-llvm <binary>` fails with exit code 3 if the binary has an LLVM library in its `DT_NEEDED` entries, an LLVM symbol, or a `libLLVM` loader string.
+- **Binary verification.** `luce audit --strict-zero-llvm <binary>` reports the dynamic dependencies, size and ELF sections of a binary, and fails with exit code 3 if the binary contains an artifact of an external compiler backend (such a library in its `DT_NEEDED` entries, such a symbol, or a loader string).
 - **Dependencies.** `ldd <binary>` lists the dynamic dependencies. Luce programs link the runtime statically and depend only on the system C library.
 - **Text relocations.** `readelf -d <binary>` must not show a `TEXTREL` entry.
 - **Reproducible compiler.** Rebuilding the compiler from a cold and a warm build store produces byte-identical binaries. See [docs/reproducibility.md](docs/reproducibility.md).

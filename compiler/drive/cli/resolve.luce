@@ -1,9 +1,9 @@
-/// What every `blood` verb shares once the store is open: the `CliEnv` it runs under, the one
+/// What every `luce` verb shares once the store is open: the `CliEnv` it runs under, the one
 /// name-lookup ladder, the branch's load marks and provenance line, and the path and UTF-8 helpers
-/// that read a checkout through `blood.drive_core.Disk`.
+/// that read a checkout through `luce.drive_core.Disk`.
 namespace blood.drive;
 
-/// User cache directory root; defined in `blood.drive_core.resolve_cache_root` so package
+/// User cache directory root; defined in `luce.drive_core.resolve_cache_root` so package
 /// loading and the CLI share one spelling.
 pub fn cli_user_cache_dir() -> str needs { std.sys.LuceOs } {
     blood.drive_core.resolve_cache_root()
@@ -18,9 +18,9 @@ priv fn branch_state_path_in(dir: str, branch: str, leaf: str) -> str fails { bl
 }
 
 /// The checkout root `files` belong to, as a path from the working directory: the workspace root
-/// above the first path that has one (`pkg_root_above`: only the root `workspace.blood` records
-/// the load, never a member's own `package.blood`), else the one above the working directory. From
-/// inside a member (`cd src`) that is `..`, so `foo.blood` keys as `src/foo.blood`. A definition
+/// above the first path that has one (`pkg_root_above`: only the root `workspace.luce` records
+/// the load, never a member's own `package.luce`), else the one above the working directory. From
+/// inside a member (`cd src`) that is `..`, so `foo.luce` keys as `src/foo.luce`. A definition
 /// name among the targets (`app.inc`) is no path and is passed over. On a `System` disk `\` is a
 /// separator only on Windows, so POSIX literal `\` operands stay literal (a `Mem` disk keeps
 /// `cli_dir_of`'s backslash folding).
@@ -168,7 +168,7 @@ priv fn cli_win_strip_trailing_dots_spaces(seg: str) -> str {
     if end == seg.len() { seg.clone() } else { seg[0..end].clone() }
 }
 
-/// Whether `seg` names the `.blood` store directory (ASCII case-insensitive, stripping trailing
+/// Whether `seg` names the `.luce` store directory (ASCII case-insensitive, stripping trailing
 /// ASCII `.` and `' '` first on Windows to match Win32 path normalization; excludes `.` and `..`).
 priv fn cli_is_dot_blood_segment(flavor: std.path.PathFlavor, seg: str) -> bool {
     if flavor is .Windows {
@@ -179,9 +179,9 @@ priv fn cli_is_dot_blood_segment(flavor: std.path.PathFlavor, seg: str) -> bool 
     seg.eq_ignore_ascii_case(".blood")
 }
 
-/// Split `db` at its first `.blood` component (matched via `cli_is_dot_blood_segment`), returning
+/// Split `db` at its first `.luce` component (matched via `cli_is_dot_luce_segment`), returning
 /// `(project_root, tail_segs)` where `tail_segs` starts with the matched segment and omits empty or
-/// harmless `"."` segments inside `.blood/`.
+/// harmless `"."` segments inside `.luce/`.
 priv fn cli_dot_blood_split_for(flavor: std.path.PathFlavor, db: str) -> Option<(str, Vec<str>)> {
     let win = flavor is .Windows
     let pr = cli_split_root_in(flavor, db)
@@ -227,9 +227,9 @@ priv fn cli_dot_blood_root_for(flavor: std.path.PathFlavor, db: str) -> Option<s
     if cli_dot_blood_split_for(flavor, db) is .Some((root, _)) { .Some(root) } else { .None }
 }
 
-/// The directory whose `.blood/` store `db` names: `.` for `.blood/store-main` beside the working
+/// The directory whose `.luce/` store `db` names: `.` for `.luce/store-main` beside the working
 /// directory, a project root read off an absolute path, and None for a store that is not under a
-/// `.blood/` directory (an explicit `--db out/store` is never the implicit store this check guards).
+/// `.luce/` directory (an explicit `--db out/store` is never the implicit store this check guards).
 priv fn cli_dot_blood_root(db: str) -> Option<str> {
     cli_dot_blood_root_for(std.path.host_flavor(), db)
 }
@@ -256,9 +256,9 @@ priv fn cli_argv_names_db(argv: Vec<str>) -> bool {
 @derive(std.Json)
 priv struct NoProjectJson { priv ok: bool, priv error: str, priv message: str }
 
-/// The refusal a store-opening verb gives in a directory that is no Blood project — no
-/// `workspace.blood` or `package.blood` at or above it, and no store at `db` yet — instead of
-/// opening a fresh store and leaving an empty `.blood/` behind. None once the store exists, once the
+/// The refusal a store-opening verb gives in a directory that is no Luce project — no
+/// `workspace.luce` or `package.luce` at or above it, and no store at `db` yet — instead of
+/// opening a fresh store and leaving an empty `.luce/` behind. None once the store exists, once the
 /// invocation names `--db` itself, and for `load`, which creates the store from the tree it names.
 pub fn cli_no_project_refusal(mut disk: blood.drive_core.Disk, db: str, argv: Vec<str>, fmt: blood.diag.RenderFormat, creates_store: bool) -> Option<blood.diag.Rendered> needs { std.sys.LuceOs } {
     if creates_store || cli_argv_names_db(argv) { return Option<blood.diag.Rendered>.None }
@@ -277,9 +277,9 @@ priv fn render_no_project(root: str, fmt: blood.diag.RenderFormat) -> blood.diag
     }
 }
 
-/// Refuse a store path under a lexical `.blood/` directory when `.blood` itself is a symlink,
-/// when the resolved store escapes that lexical parent, or when an uncreated path under `.blood/`
-/// crosses a symlink. Parent-directory symlinks above `.blood` (such as `alias_a -> a`) still match
+/// Refuse a store path under a lexical `.luce/` directory when `.luce` itself is a symlink,
+/// when the resolved store escapes that lexical parent, or when an uncreated path under `.luce/`
+/// crosses a symlink. Parent-directory symlinks above `.luce` (such as `alias_a -> a`) still match
 /// because both sides canonicalize that parent identically.
 priv fn cli_symlinked_store_refusal(disk: blood.drive_core.Disk, db: str, fmt: blood.diag.RenderFormat) -> Option<blood.diag.Rendered> needs { std.sys.LuceOs } {
     if !disk.is_system() { return Option<blood.diag.Rendered>.None }
@@ -323,7 +323,7 @@ priv fn cli_slot_db_conflict_refusal(fmt: blood.diag.RenderFormat) -> blood.diag
     cli_usage_refusal(SLOT_DB_CONFLICT_MSG, fmt)
 }
 
-/// Validates a `--slot NAME` value against [[blood.host.is_valid_slot_name]].
+/// Validates a `--slot NAME` value against [[luce.host.is_valid_slot_name]].
 priv fn parse_slot_value(verb: str, raw: str) -> str fails { CliError } {
     if blood.host.is_valid_slot_name(raw) { return raw.clone() }
     fail .BadOperand {
@@ -345,7 +345,7 @@ priv enum CliStoreMissing {
     AbsentEmpty
 }
 
-/// How [[cli_resolve_invocation_db]] reports an existing `<root>/.blood` entry.
+/// How [[cli_resolve_invocation_db]] reports an existing `<root>/.luce` entry.
 @derive(Copy)
 priv enum DotBloodWarn {
     EmitStderr
@@ -353,7 +353,7 @@ priv enum DotBloodWarn {
     Suppress
 }
 
-/// Resolved store directory plus any deferred `.blood` notice line (without trailing newline).
+/// Resolved store directory plus any deferred `.luce` notice line (without trailing newline).
 priv struct CliResolvedDb {
     priv db: str
     priv warning: Option<str> = .None
@@ -473,7 +473,7 @@ priv fn obj_cache_outside_boundary(
     }
 }
 
-/// Resolves `blood.emit.emit_host_obj_cache_dir()`, returning `None` when the selected directory
+/// Resolves `luce.emit.emit_host_obj_cache_dir()`, returning `None` when the selected directory
 /// lies inside `checkout_root` or the current working directory's enclosing checkout (or enclosing
 /// git work tree for explicit `LUCE_OBJ_CACHE` and `LUCE_CACHE_DIR` overrides).
 priv fn guarded_host_obj_cache_dir(checkout_root: Option<str>) -> Option<str> {
@@ -691,9 +691,9 @@ priv fn lsp_check_env_db(root: str, db: str) -> str needs { std.sys.LuceOs } {
     }
 }
 
-/// Extract the `<suffix>` from a versioned compiler binary (`<dir>/blood-<suffix>` or
-/// `<dir>\blood-<suffix>.exe`, e.g. `/opt/blood/bin/blood-0.1` or `C:\blood\blood-0.2.exe`);
-/// `None` for unversioned `blood` / `blood.exe` or trailing `-`.
+/// Extract the `<suffix>` from a versioned compiler binary (`<dir>/luce-<suffix>` or
+/// `<dir>\luce-<suffix>.exe`, e.g. `/opt/luce/bin/luce-0.1` or `C:\luce\luce-0.2.exe`);
+/// `None` for unversioned `luce` / `luce.exe` or trailing `-`.
 priv fn std_store_exe_suffix(exe_path: str) -> Option<str> {
     let slash: Option<u64> = Option<u64>.None
     for i in 0..exe_path.len() {
@@ -747,7 +747,7 @@ pub fn valid_std_store_leaf(leaf: str) -> bool {
 }
 
 /// Ordered sealed `std-store` probe candidates for `exe_path`: versioned `std-store-<suffix>`
-/// (beside the binary and under `../share/blood/`) take precedence over generic `std-store`.
+/// (beside the binary and under `../share/luce/`) take precedence over generic `std-store`.
 priv fn std_store_candidates(exe_path: str) -> Vec<str> {
     let pref = std_store_prefixes(exe_path)
     let out: Vec<str> = []
@@ -885,7 +885,7 @@ priv fn probe_std_store_current(mut disk: blood.drive_core.Disk, local: str, bas
 }
 
 /// Resolve the sealed `std-store` for `exe_path` in strict precedence order:
-/// 1. `blood-<suffix>[.exe]` -> `{<bin>,<share>}/std-store-<suffix>`
+/// 1. `luce-<suffix>[.exe]` -> `{<bin>,<share>}/std-store-<suffix>`
 /// 2. `{<bin>,<share>}/std-store.current` -> `{<bin>,<share>}/<leaf>` (fail-closed via `valid_std_store_leaf`, target must contain `sysroot.k2`)
 /// 3. `{<bin>,<share>}/std-store`
 /// Fails closed with `IoFailed` when any probed pointer or store exists with permission/I/O errors
@@ -896,7 +896,7 @@ pub fn resolve_std_store_for(mut disk: blood.drive_core.Disk, local_db: str, exe
     if resolved != exe_path { exes.push(exe_path.clone()) }
     let local = provide { std.sys.SystemFs } { std.sys.Fs.resolve(local_db) ?? local_db.clone() }
 
-    // 1. Versioned binary suffix: blood-<suffix>[.exe] -> {<bin>,<share>}/std-store-<suffix>
+    // 1. Versioned binary suffix: luce-<suffix>[.exe] -> {<bin>,<share>}/std-store-<suffix>
     for ep in exes {
         if std_store_exe_suffix(ep) is Option.Some(suffix) {
             let pref = std_store_prefixes(ep)
@@ -947,7 +947,7 @@ pub fn resolve_std_store_for(mut disk: blood.drive_core.Disk, local_db: str, exe
 
 /// Resolve `std-store` given an explicit `LUCE_STD_STORE` env value and executable path.
 /// Surrounding whitespace is trimmed; a blank override or one matching
-/// [[blood.drive_core.env_value_disabled]] disables mounting. Any other override is probed using
+/// [[luce.drive_core.env_value_disabled]] disables mounting. Any other override is probed using
 /// the trimmed path and fails closed if absent or unreadable instead of silently falling back to
 /// an unrelated store.
 pub fn resolve_std_store_with(mut disk: blood.drive_core.Disk, local_db: str, env_override: Option<str>, exe_path: Option<str>) -> Option<str> needs { std.sys.LuceOs } fails { blood.drive_core.IoFailed } {
@@ -991,14 +991,14 @@ pub fn resolve_std_store(mut disk: blood.drive_core.Disk, local_db: str) -> Opti
 priv enum OutStemMode { Plain, StripRaw, BloodFile }
 
 /// Base filename stem derived from a build `entry` when `-o` is omitted:
-/// - `BloodFile`: strips the trailing `.blood` from a single-segment filename (`r#foo.blood` ->
-///   `r#foo`, `foo.blood` -> `foo`), returning `None` if the stem is empty, holds a dot (so files
-///   like `package.blood.blood` require `-o OUT` rather than overwriting a manifest or source file),
+/// - `LuceFile`: strips the trailing `.luce` from a single-segment filename (`r#foo.luce` ->
+///   `r#foo`, `foo.luce` -> `foo`), returning `None` if the stem is empty, holds a dot (so files
+///   like `package.luce.luce` require `-o OUT` rather than overwriting a manifest or source file),
 ///   or names a Windows reserved DOS device.
-/// - `StripRaw` / `Plain`: optionally strips Blood `r#` raw-identifier prefixes (`StripRaw`),
+/// - `StripRaw` / `Plain`: optionally strips Luce `r#` raw-identifier prefixes (`StripRaw`),
 ///   drops a prefixed trailing `.main` (`demo.main` -> `demo`, `app.server.main` -> `server`),
 ///   then takes the last non-empty dotted segment (refusing Windows reserved device names).
-/// Returns `None` for empty, dot-only, bare `.blood`, drive-prefixed (`C:foo.blood`), or
+/// Returns `None` for empty, dot-only, bare `.luce`, drive-prefixed (`C:foo.luce`), or
 /// path-separator strings so a malformed entry can never direct output outside the working directory.
 priv fn cli_build_default_out_stem(entry: str, mode: OutStemMode = .StripRaw) -> Option<str> {
     let trimmed = entry.trim()
@@ -1030,7 +1030,7 @@ priv fn cli_build_default_out_stem(entry: str, mode: OutStemMode = .StripRaw) ->
     .None
 }
 
-/// Default `-o` output path for `blood build` when omitted, reusing `TargetProfile` extensions.
+/// Default `-o` output path for `luce build` when omitted, reusing `TargetProfile` extensions.
 /// `--emit-ir` exports a directory (removing stale shards and `native/`) and requires an explicit
 /// `-o DIR`, so it never gets an implicit path here.
 priv fn cli_build_default_out(entry: str, kind: blood.drive_core.LinkKind, target: str, mode: OutStemMode = .StripRaw) -> Option<str> {
@@ -1058,9 +1058,9 @@ priv fn cli_manifest_display_path(dir: str, file: str) -> str {
     if dir.ends_with("/") { "$dir$file" } else { "$dir/$file" }
 }
 
-/// Starting directory for resolving an omitted `blood build` entry: `.` when the working directory
+/// Starting directory for resolving an omitted `luce build` entry: `.` when the working directory
 /// sits inside the selected checkout `root` (so a workspace member or its subdirectory reads its
-/// own nearest `package.blood`), else `root` (e.g. an explicit `--db` pointing at another checkout).
+/// own nearest `package.luce`), else `root` (e.g. an explicit `--db` pointing at another checkout).
 priv fn cli_build_launch_dir(mut disk: blood.drive_core.Disk, root: str) -> str needs { std.sys.LuceOs } {
     match query_v2_cwd_root_from(mut disk, ".") {
         Option.Some(here) => {
@@ -1078,8 +1078,8 @@ priv fn cli_disk_is_regular_file(disk: blood.drive_core.Disk, path: str) -> bool
     qv2_mem_has_file(disk, path)
 }
 
-/// Whether single-segment `rel` is an active, non-symlink `workspace.blood` member directory
-/// holding a regular (non-symlink) `package.blood` under `base_dir`, matching workspace
+/// Whether single-segment `rel` is an active, non-symlink `workspace.luce` member directory
+/// holding a regular (non-symlink) `package.luce` under `base_dir`, matching workspace
 /// discovery's own rules.
 priv fn cli_is_workspace_member_dir(mut disk: blood.drive_core.Disk, base_dir: str, rel: str) -> bool needs { std.sys.LuceOs } {
     let ws_path = blood.drive_core.pkg_ws_manifest_path(mut disk, base_dir)
@@ -1095,7 +1095,7 @@ priv fn cli_is_workspace_member_dir(mut disk: blood.drive_core.Disk, base_dir: s
     is_real_dir && qv2_has_regular_manifest(disk, mf_path)
 }
 
-/// Normalize an explicit `-o` output path for `blood build`. For a Windows COFF executable link
+/// Normalize an explicit `-o` output path for `luce build`. For a Windows COFF executable link
 /// (not `--emit-ir` and not a library), appends `TargetProfile.exe_ext()` (`.exe`) when the final filename
 /// has no extension so `.\hello` starts the binary on Windows without requiring `-o hello.exe`.
 /// Paths that already have an extension (`hello.exe`, `hello.EXE`, `hello.bin`), trailing
@@ -1115,7 +1115,7 @@ priv fn cli_build_explicit_out(out: str, kind: blood.drive_core.LinkKind, target
     "$out${parsed.profile().exe_ext()}"
 }
 
-/// Fill omitted `entry` (from the nearest enclosing `package.blood`, stopping at `workspace.blood`
+/// Fill omitted `entry` (from the nearest enclosing `package.luce`, stopping at `workspace.luce`
 /// or a `.git` boundary) and omitted `out` (derived from the resolved `entry`, `kind`, and
 /// `target`) on a `Command.Build`. Refuses `--emit-ir` when `out` is omitted so an IR directory
 /// export never writes to or cleans an implicit path. Trims explicit entries. For Windows COFF

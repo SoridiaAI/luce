@@ -137,7 +137,7 @@ priv const RUNNER_FIBERS_ACTIVE_SYM: compiler.SymbolHash =
     compiler.symbol_hash(compiler.public_symbol("std.rt.fibers_active"))
 
 /// `std.rt.vm_wait_arm` and `std.rt.vm_wait_disarm` require callers to have verified
-/// `std.rt.fibers_active()` first (`std/tasks.blood`), so their internal `fiber_now`,
+/// `std.rt.fibers_active()` first (`std/tasks.luce`), so their internal `fiber_now`,
 /// `fiber_spawn`, and `fiber_yield` calls do not request VM fiber execution on their own.
 priv const RUNNER_VM_WAIT_ARM_SYM: compiler.SymbolHash =
     compiler.symbol_hash(compiler.public_symbol("std.rt.vm_wait_arm"))
@@ -191,11 +191,11 @@ priv const RT_PROCESS_BOUNDARY_SYMS: [compiler.SymbolHash; 10] = [
 ]
 
 /// Trusted `std.rt` runtime boundaries listed in `RT_PROCESS_BOUNDARIES` whose
-/// internal `STATE_ENVIRON` probes read only runtime/sanitizer knobs (`BLOOD_*`, already folded
+/// internal `STATE_ENVIRON` probes read only runtime/sanitizer knobs (`LUCE_*`, already folded
 /// into `k2_verdict_env_for`, plus glibc malloc-threshold override checks in `tune_glibc_mmap`),
 /// not user-visible ambient process state. `DevRow.process` on the inner `rt_sanitize_init` /
 /// `guard_fallback_env` / `rt_prof_try_late_init` / `lockdep_probe_env` units stays `true` so emitted
-/// entries still initialize `@__blood_environ` (`EntryProcess.Used`).
+/// entries still initialize `@__luce_environ` (`EntryProcess.Used`).
 pub fn is_rt_process_boundary(id: blood.link.UnitId) -> bool {
     let .Symbol { sym } = id else { return false }
     for s in RT_PROCESS_BOUNDARY_SYMS {
@@ -474,7 +474,7 @@ fn unit_content_digests_with_known(units: [blood.link.LinkUnit], known: Map<bloo
 pub struct FinalConst { id: blood.link.UnitId, row: u64, baked: blood.Baked, slice: blood.link.UnitConstSlice }
 pub struct FinalRuntime { name: str, id: blood.link.UnitId, unit_index: u64 }
 
-/// The shard of `blood.link.unit_fn_syms(id, Option.None).unit_name` (`fn_<32hex>`, or `fn_0` for a
+/// The shard of `luce.link.unit_fn_syms(id, Option.None).unit_name` (`fn_<32hex>`, or `fn_0` for a
 /// content id, its one `BodyGap`), spelled here without building the other six symbol strings
 /// that call validates: their hex-only text always passes `unit_sym_ok`.
 pub fn unit_bucket(id: blood.link.UnitId) -> u8 {
@@ -534,9 +534,9 @@ pub fn summary_with_digest(id: blood.link.UnitId, unit_digest: blood.Hash, abi: 
 }
 /// `fn_symbol` writes only `FN_HEX_DIGITS` (128 bits) of a `SymbolHash`, so the emitted name — not
 /// the full hash — is what two definitions could share here, and a pair that differs past that
-/// prefix must be caught before LLVM merges or rejects both (`link.blood`'s `record_emitted_symbol`).
+/// prefix must be caught before LLVM merges or rejects both (`link.luce`'s `record_emitted_symbol`).
 /// Those 32 hex digits spell the digest's first 16 bytes, which are exactly words `a` and `b`
-/// (`blood.hash_to_bytes`), so `sym_name_key` is the emitted name without allocating its text.
+/// (`luce.hash_to_bytes`), so `sym_name_key` is the emitted name without allocating its text.
 priv fn finish_check_sym_hash(mut seen: Map<(u64, u64), blood.Hash>, sym: compiler.SymbolName, sh: compiler.SymbolHash, id: blood.Hash) -> compiler.SymbolHash fails { CloseFinishFault } {
     let key = sym_name_key(sh)
     if seen.get_cloned(key) is Option.Some(prev) && !prev.eq(id) { fail CloseFinishFault.SymbolCollision { symbol: compiler.symbol_wire_name(sym) } }
@@ -548,7 +548,7 @@ priv fn finish_check_sym(mut seen: Map<(u64, u64), blood.Hash>, sym: compiler.Sy
     finish_check_sym_hash(mut seen, sym, sh, id)?
 }
 
-/// `blood.link.unit_id_of` for every unit in `units`, in order: across `PoolTasks` from `parallel_min`.
+/// `luce.link.unit_id_of` for every unit in `units`, in order: across `PoolTasks` from `parallel_min`.
 priv fn finish_unit_ids(units: [blood.link.LinkUnit], parallel_min: u64) -> Vec<blood.link.UnitId> {
     if units.len() < parallel_min { return [blood.link.unit_id_of(units[i]) for i in 0..units.len()] }
     let parts: Vec<Vec<blood.link.UnitId>> = provide { std.tasks.Tasks = std.tasks.PoolTasks } {
@@ -690,7 +690,7 @@ priv fn finish_nom_has_cells(n: blood.link.NominalLayout) -> Option<bool> {
 }
 
 /// What a fault calls a unit: its source name, else its short content hash (`#1a2b3c4d`), which
-/// `blood show` reads; never the hash's first word in decimal.
+/// `luce show` reads; never the hash's first word in decimal.
 pub fn finish_item(sym: Option<compiler.SymbolName>, h: blood.Hash) -> str {
     let hex = blood.Hash.hex(h)
     let cut: str = hex[0u64..8u64].clone()
@@ -713,7 +713,7 @@ priv fn finish_decode_unit(cu: FinalUnit) -> compiler.BirFunction fails { CloseF
     }
 }
 
-/// The UTF-8 checks C call `op` in unit `cu` (body `f`) runs (`blood.link.rt_op_utf8_bits`),
+/// The UTF-8 checks C call `op` in unit `cu` (body `f`) runs (`luce.link.rt_op_utf8_bits`),
 /// read only while `want` still asks `RtNeed.Utf8`: a bound `std.rt.str_utf8_valid` never
 /// reaches it. A struct out-sink reads its layout from `nominals`, a callback its target's own
 /// decoded parameters; a row the bundle does not hold answers the need.

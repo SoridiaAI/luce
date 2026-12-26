@@ -40,4 +40,4 @@ luce audit --strict-zero-llvm ./sieve
 readelf -d ./sieve | grep TEXTREL
 ```
 
-The audit exits with code 0 when the binary is free of LLVM, and `readelf` prints nothing when there are no text relocations.
+`luce audit` reports the dynamic dependencies of the binary (`libc` and `libm` only for a Luce program), its size and ELF section footprint, and checks that it is self-contained native code. It exits with code 0 when the strict check passes, and `readelf` prints nothing when there are no text relocations (`DT_TEXTREL = 0`).

@@ -51,7 +51,7 @@ priv fn link_scratch_lease_cleanup(move lease: LinkScratchLease) needs { std.sys
 
 /// Exclusively create this attempt's private `0700` scratch directory (and Windows PE stage dir
 /// when targeting COFF) through [[link_create_pinned_stage_dir]], pinning empty directories via
-/// `O_NOFOLLOW` + `FileId`, stamping `.blood-stage-owner` leases, and failing `EEXIST` without
+/// `O_NOFOLLOW` + `FileId`, stamping `.luce-stage-owner` leases, and failing `EEXIST` without
 /// touching pre-existing entries.
 priv fn link_open_scratch(plan: LinkPlan, pid: i32, nonce: u64, inputs: LinkInputs) -> (LinkScratch, LinkScratchLease) needs { std.sys.LuceOs } fails { std.os.Errno } {
     ensure_parent_dir(plan.out_path)?
@@ -197,7 +197,7 @@ priv fn elf_rosetta_push_shdr(
 }
 
 /// Deterministic 592-byte ELF64 `ET_REL` (`EM_X86_64`, `ELFOSABI_GNU`) object carrying a 1-byte
-/// `SHF_WRITE | SHF_ALLOC | SHF_GNU_RETAIN` `.data.__blood_rosetta` section, an 8-byte-aligned
+/// `SHF_WRITE | SHF_ALLOC | SHF_GNU_RETAIN` `.data.__luce_rosetta` section, an 8-byte-aligned
 /// `.note.gnu.property` (`SHT_NOTE`, `SHF_ALLOC`) advertising `GNU_PROPERTY_X86_FEATURE_1_AND =
 /// IBT | SHSTK` (preserving `ld.lld` CET feature intersection and `-z cet-report=error` because
 /// this data-only object contains zero executable code), an empty non-executable `.note.GNU-stack`,
@@ -227,7 +227,7 @@ pub fn elf_rosetta_data_anchor_bytes() -> std.bytes.Bytes {
     out.push_u16_le(6u16)   // e_shnum
     out.push_u16_le(5u16)   // e_shstrndx
 
-    // Offset 64: 1-byte `.data.__blood_rosetta` + 7 bytes padding to 8-byte align `.note.gnu.property`.
+    // Offset 64: 1-byte `.data.__luce_rosetta` + 7 bytes padding to 8-byte align `.note.gnu.property`.
     out.push_byte(1u8)
     for _ in 0u64..7u64 { out.push_byte(0u8) }
 
@@ -424,7 +424,7 @@ priv fn is_ascii_digits(s: str) -> bool {
 
 /// Whether `stderr` contains LLVM's `stack frame size (<N>) exceeds limit (<M>)` diagnostic on
 /// any single line (ordered, with numeric counts inside parentheses to avoid cross-line or
-/// reversed-order false positives). Shared by Clang compile (`blood.emit`) and LTO link steps.
+/// reversed-order false positives). Shared by Clang compile (`luce.emit`) and LTO link steps.
 pub fn stderr_has_stack_frame_overflow(stderr: str) -> bool {
     if !std.text.contains(stderr, "stack frame size (") { return false }
     for line in std.text.split(stderr, "\n") {
@@ -466,7 +466,7 @@ priv fn link_purge_thinlto_dir_fd(move dir_fd: std.os.DirFd) needs { std.sys.Luc
 /// from the verified `DirFd` (`open_dir_nofollow` + `fstat` + `euid` + `list_dir` + `unlink_at`)
 /// without reopening `cache_dir` by path, and leaves timestamps and lock files untouched.
 /// Non-`ENOENT` unlink-error quarantine (`s199`) and caller-owned shared-partition purge
-/// coordination (`compiler/emit/cc.blood`) remain separate.
+/// coordination (`compiler/emit/cc.luce`) remain separate.
 priv fn link_purge_thinlto_cache_files(cache_dir: str) needs { std.sys.LuceOs } {
     let clean = trim_trailing_host_seps(cache_dir)
     if clean == "" { return }
@@ -564,7 +564,7 @@ priv fn link_thinlto_dir_matches_path(expected_id: std.sys.FileId, path: str) ->
 /// is not an euid-owned regular file (`FileKind.File`), is contended by an exclusive lock, or when the
 /// parent or leaf is no longer the directory opened at its path; every check avoids following
 /// symlinks. The euid ownership checks apply only on POSIX hosts. Path aliasing is handled
-/// upstream (`cc.blood` / `artifacts.blood`); on POSIX `tc_ensure_real_dir_fd` handles missing
+/// upstream (`cc.luce` / `artifacts.luce`); on POSIX `tc_ensure_real_dir_fd` handles missing
 /// path tails beneath an existing real ancestor. Never unlinks `<name>.lock`.
 priv fn link_acquire_per_db_thinlto_lock(cache_dir: str) -> PerDbThinLtoLock needs { std.sys.LuceOs } {
     link_acquire_per_db_thinlto_lock_with_hook(cache_dir, |_attempt: u64| { () })
@@ -985,7 +985,7 @@ priv fn link_objects_staged(
             match fault {
                 LinkFault.Cc { at, exit, stderr } => {
                     // Per-DB links released their own sibling lock before this match and purge here.
-                    // Shared-partition callers (e.g. `compiler/emit/cc.blood`) own the shared sibling
+                    // Shared-partition callers (e.g. `compiler/emit/cc.luce`) own the shared sibling
                     // flock across `link_objects_with`; they must release it before calling
                     // `link_purge_thinlto_cache_on_overflow`, never purge under a held shared lock.
                     if active_thinlto_cache is Option.Some { value: cache_dir } && cache_dir != "" && !thinlto_shared {

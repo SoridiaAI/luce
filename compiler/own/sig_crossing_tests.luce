@@ -1,4 +1,4 @@
-/// Unit pins for `sig.blood` and `crossing.blood`: intrinsic element escapes and origins,
+/// Unit pins for `sig.luce` and `crossing.luce`: intrinsic element escapes and origins,
 /// bodiless ceilings, one summarized body, and J7 on hand-built graphs (`Tasks.fork` captures, a
 /// layer a job reaches, slot bounds).
 namespace blood.own;
@@ -1462,7 +1462,7 @@ test "sg_foreign_op: @ptr mut Option<[T]> tracks Option.None flow-sensitively ac
     assert sct_ptr_verdict("fn ok(ro: [i64]) -> i64 needs { Mem } { let o: std.Option<[i64]> = std.Option<[i64]>.None\n let t = Mem.clock(mut o)\n o = std.Option<[i64]>.Some { value: ro }\n t }", ".ok")? == "accepted"
     // A loop back-edge carrying Some(ro) into the call (even later in the same block) is rejected.
     assert sct_ptr_verdict("fn bad(ro: [i64], done: bool) needs { Mem } { let o: std.Option<[i64]> = std.Option<[i64]>.None\n loop { let _ = Mem.clock(mut o)\n o = std.Option<[i64]>.Some { value: ro }\n if done { break } } }", ".bad")? == "cannot_mutate_immutable_borrow"
-    // Passing mut o to a normal Blood fn(mut std.Option<[i64]>) can replace o and is rejected.
+    // Passing mut o to a normal Luce fn(mut std.Option<[i64]>) can replace o and is rejected.
     assert sct_ptr_verdict("const RO: [i64] = [1i64]\nfn mutate_opt(mut o: std.Option<[i64]>) { o = std.Option<[i64]>.Some { value: RO } }\nfn bad() -> i64 needs { Mem } { let o: std.Option<[i64]> = std.Option<[i64]>.None\n mutate_opt(mut o)\n Mem.clock(mut o) }", ".bad")? == "cannot_mutate_immutable_borrow"
     assert sct_ptr_verdict("fn touch_opt(mut o: std.Option<[i64]>) { }\nfn bad() -> i64 needs { Mem } { let o: std.Option<[i64]> = std.Option<[i64]>.None\n touch_opt(mut o)\n Mem.clock(mut o) }", ".bad")? == "cannot_mutate_immutable_borrow"
     // Merging None on one branch with Some(ro) on the other (by assignment or join expr) is rejected.
@@ -2547,9 +2547,9 @@ test "CallbackShareable enforces shareable Blood services while fork keeps struc
     let fn_shared = blood.Callee.Slot { slot: 11u16 }
     let fn_empty = blood.Callee.Slot { slot: 12u16 }
 
-    // Indirect `CallbackShareable` helper rejects unmarked Blood service even when stateless,
+    // Indirect `CallbackShareable` helper rejects unmarked Luce service even when stateless,
     // preserves `LayerState` when pinned, rejects unmarked open `needs`, and rejects a `Tasks`
-    // layer whose own `inner` need is an unmarked Blood service (even backed by `mixed_layer`).
+    // layer whose own `inner` need is an unmarked Luce service (even backed by `mixed_layer`).
     assert sct_worker_is(sct_run_via_cb_helper(env, slot_sigs, types, 8u32, op_unshared, sct_wired(3, []), [], [], false)?, .CaptureNotPortable)
     assert sct_worker_is(sct_run_via_cb_helper(env, slot_sigs, types, 8u32, op_unshared, sct_wired(4, []), [], [], false)?, .LayerState { field: "cell" })
     assert sct_worker_is(sct_run_via_cb_helper(env, slot_sigs, types, 8u32, op_unshared, blood.Evidence.Bound { param: 0u32, bound: 0u32 }, [blood.SlotPath { slots: [0] }], [], false)?, .CaptureNotPortable)
@@ -2563,7 +2563,7 @@ test "CallbackShareable enforces shareable Blood services while fork keeps struc
     assert sct_run_via_cb_helper(env, slot_sigs, types, 8u32, fn_shared, sct_wired(9, []), [], [], false)?.diags.len() == 0
 
     // `Callee.Slot` with empty declared `needs` directly exercises `cx_bound_need_unshareable`
-    // without being masked by `Callee.Op` or `cx_callee_blood_unshareable`, including generic offset.
+    // without being masked by `Callee.Op` or `cx_callee_luce_unshareable`, including generic offset.
     assert sct_worker_is(sct_run_via_cb_helper(env, slot_sigs, types, 8u32, fn_empty, blood.Evidence.Bound { param: 0u32, bound: 0u32 }, [blood.SlotPath { slots: [0] }], [], false)?, .CaptureNotPortable)
     let bound_shared = sct_run_via_cb_helper(env, slot_sigs, types, 8u32, fn_empty, blood.Evidence.Bound { param: 0u32, bound: 0u32 }, [blood.SlotPath { slots: [1] }], [], false)?
     assert bound_shared.diags.len() == 0 && bound_shared.slot_bounds.len() == 1 && bound_shared.slot_bounds[0].kind is blood.SlotBoundKind.ServiceShareable
@@ -2575,7 +2575,7 @@ test "CallbackShareable enforces shareable Blood services while fork keeps struc
     assert sct_run_via_cb_helper(env, slot_sigs, types, 8u32, op_shared, sct_wired(5, []), [], [], false)?.diags.len() == 0
     assert sct_run_via_cb_helper(env, slot_sigs, types, 8u32, op_tasks, sct_wired(6, []), [], [], false)?.diags.len() == 0
 
-    // Direct `Tasks.fork` keeps structural checking (unmarked stateless Blood service still passes).
+    // Direct `Tasks.fork` keeps structural checking (unmarked stateless Luce service still passes).
     assert sct_fork_evidence(env, slot_sigs, sct_wired(3, []), 2u16)?.diags.len() == 0
 
     // `ServiceShareable` bound (`domain == 1u8`) rejects a concrete `Tasks` layer needing an

@@ -1,4 +1,4 @@
-/// Unit tests for `compiler/ingest/stage_v3.blood`: canonical move order,
+/// Unit tests for `compiler/ingest/stage_v3.luce`: canonical move order,
 /// `stage_projected` / `stage_mounted` parity, `SlotForm` / `SourceMap` emission, duplicates,
 /// derive claims, companion dot ordering, and worker determinism.
 namespace blood.ingest;
@@ -835,7 +835,7 @@ test "checkout_index: validity, lookups, duplicate rejection, and frozen bytes m
     let dup_row_existing = make_pub_entry(3, "src/new.blood", "demo", "z", 0)
     assert checkout_index_build([e3.clone(), dup_row_existing]) is .None
 
-    // Rebuilding after replacing src/a.blood, removing src/b.blood, and renaming src/c.blood -> src/d.blood.
+    // Rebuilding after replacing src/a.luce, removing src/b.luce, and renaming src/c.luce -> src/d.luce.
     let e0_edit = make_pub_entry(0, "src/a.blood", "demo.A", "get", 0)
     let e1_edit = make_pub_entry(1, "src/a.blood", "demo", "A", 0)
     let e4_moved = make_priv_entry(4, "src/d.blood", "other", "secret", 0)
@@ -863,12 +863,12 @@ test "checkout_index: differential parity on body edit, line shift, dots, privs,
     let entries = checkout_entries_of(units, [])?
     let no_add = Set.new<str>()
 
-    // Body edit on src/edit.blood.
+    // Body edit on src/edit.luce.
     let edited = sv3_upsert_delta([sv3_unit("src/edit.blood", "namespace cx;\npriv fn local_p() -> u64 { 42 }\npub fn run(a: A, z: Z) -> u64 { z.get() + a.get() + helper(2) + local_p() + caller(a, 3) }\n")])
     let r_edit = assert_checkout_parity(entries.clone(), edited, no_add.clone(), .WhenClean)?
     assert r_edit.bytes is .Some && r_edit.entry_count == 1
 
-    // Line-shift-only comment edit on src/edit.blood (changes anchors while keeping parity).
+    // Line-shift-only comment edit on src/edit.luce (changes anchors while keeping parity).
     let unshifted = sv3_upsert_delta([sv3_unit("src/edit.blood", "namespace cx;\npriv fn local_p() -> u64 { 7 }\npub fn run(a: A, z: Z) -> u64 { a.get() + z.get() + helper(1) + local_p() + caller(a, 2) }\n")])
     let r_same = assert_checkout_parity(entries.clone(), unshifted, no_add.clone(), .WhenClean)?
     let shifted = sv3_upsert_delta([sv3_unit("src/edit.blood", "// line 1\n// line 2\n\nnamespace cx;\npriv fn local_p() -> u64 { 7 }\npub fn run(a: A, z: Z) -> u64 { a.get() + z.get() + helper(1) + local_p() + caller(a, 2) }\n")])
@@ -949,7 +949,7 @@ test "checkout_index: differential parity on admit_added, pending, removed decl,
     let r_rem = assert_checkout_parity(entries.clone(), rem_delta, no_add.clone(), .WhenClean)?
     assert !(r_rem.opened && r_rem.included)
 
-    // Rebuilding without src/drop_me.blood matches streaming without it.
+    // Rebuilding without src/drop_me.luce matches streaming without it.
     let kept: Vec<CheckoutEntry> = [e.clone() for e in entries if e.path != "src/drop_me.blood"]
     let edit_base = sv3_upsert_delta([sv3_unit("src/base.blood", "namespace ca;\npriv fn seed() -> u64 { 8 }\npub fn keep() -> u64 { seed() + 1 }\n")])
     let _ = assert_checkout_parity(kept.clone(), edit_base, no_add, .WhenClean)?
@@ -1144,7 +1144,7 @@ test "stage_mounted: same-delta cross-file move keeps lineage and emits no Move.
     let k_foo = it_pub_key("pm", "foo")
     let k_keep = it_pub_key("pm", "keep")
 
-    // Forward path order: a.blood -> b.blood.
+    // Forward path order: a.luce -> b.luce.
     let a1 = sv3_unit("src/a.blood", "namespace pm;\npub fn foo() -> u64 { 1 }\npub fn keep() -> u64 { 2 }\n")
     let b1 = sv3_unit("src/b.blood", "namespace pm;\n")
     let base = stage_projected(sv3_upsert_delta([a1, b1]), CommitRule.WhenClean, 2)?
@@ -1160,7 +1160,7 @@ test "stage_mounted: same-delta cross-file move keeps lineage and emits no Move.
     assert !sv3_has_remove(moved, "pm.foo")
     assert sv3_remove_count(moved) == 0
 
-    // Reverse path order: b.blood -> a.blood.
+    // Reverse path order: b.luce -> a.luce.
     let a3 = sv3_unit("src/a.blood", "namespace pm;\npub fn keep() -> u64 { 2 }\npub fn foo() -> u64 { 1 }\n")
     let b3 = sv3_unit("src/b.blood", "namespace pm;\n")
     let back = stage_mounted(sv3_upsert_delta([a3, b3]), CommitRule.WhenClean, 2, move moved.index)?
@@ -1252,7 +1252,7 @@ test "stage_mounted: Upsert preserves adopt_binding_key lineage, handles pub/pri
     assert drop_priv.index.privs.len() == 0
     assert sv3_has_remove(drop_priv, priv_name)
 
-    // Reverse path order: src/vis.blood -> src/other.blood.
+    // Reverse path order: src/vis.luce -> src/other.luce.
     let other_priv_name = vis_private_key("src/other.blood", "pv.item")
     let k_other_priv = BindKey.Item { scope: VisScope.Private { unit_path: "src/other.blood" }, ns: "pv", name: "item" }
     let move_priv = stage_mounted(
@@ -1277,7 +1277,7 @@ test "stage_mounted: Upsert preserves adopt_binding_key lineage, handles pub/pri
     assert sv3_remove_count(move_priv) == 1
     assert sv3_diff_has(move_priv.diff, k_priv) && sv3_diff_has(move_priv.diff, k_other_priv)
 
-    // Forward path order: src/other.blood -> src/vis.blood.
+    // Forward path order: src/other.luce -> src/vis.luce.
     let move_priv_back = stage_mounted(
         sv3_upsert_delta([
             sv3_unit("src/other.blood", "namespace pv;\n"),
@@ -1549,7 +1549,7 @@ test "stage_mounted: RemoveFile+Upsert preserves same-package priv lineage and r
     assert lookup_key(replaced.index, k_b) == ProbeHit.Hit { lineage: a_lin }
     assert !sv3_has_remove(replaced, b_name) && sv3_remove_count(replaced) == 0
 
-    // Non-empty base after removal still adopts when moving `b -> a` alongside untouched `src/keep.blood`.
+    // Non-empty base after removal still adopts when moving `b -> a` alongside untouched `src/keep.luce`.
     let with_keep = stage_mounted(
         IngestDelta { ops: [
             DeltaOp.Upsert { unit: sv3_unit("src/keep.blood", "namespace pr;\npub fn keep() -> u64 { 9 }\n") },
@@ -1698,7 +1698,7 @@ test "stage_v3: checkout_bind streaming and indexed keep file_only private compa
     let sub_run = assert_checkout_parity(entries, IngestDelta { ops: [.Upsert { unit: sub_edit }], pkgs: pkgs.clone() }, no_add, .WhenClean)?
     assert sub_run.opened && sub_run.included && sub_run.bytes is .Some(_)
 
-    // Warm edit inside the declaring file `a.blood` itself still resolves `Foo.secret()` on both paths.
+    // Warm edit inside the declaring file `a.luce` itself still resolves `Foo.secret()` on both paths.
     let own_edit = sv3_unit("app/src/a.blood", "namespace a;\npub struct Foo {}\npriv fn Foo.secret() -> u64 { 1u64 }\npriv fn helper() -> u64 { Foo.secret() }\npriv fn a.sub.free_helper() -> u64 { 3u64 }\n")
     let own_run = assert_checkout_parity(entries, IngestDelta { ops: [.Upsert { unit: own_edit }], pkgs: pkgs.clone() }, no_add, .WhenClean)?
     assert own_run.opened && own_run.included && own_run.bytes is .Some(_)
@@ -1951,7 +1951,7 @@ test "stage_v3: detached @derive on private types keeps file_only aligned with p
 
     // Cross-file sibling `priv struct Foo` visible from `namespace a;` but not `namespace other;`:
     // `a.Foo.Ext` in `namespace other;` does not fold, so detached `ExtClient` + forward stay `file_only == false`,
-    // and flip cleanly `false -> true -> false` when `c.blood` changes `Foo` between `priv` and `pub`.
+    // and flip cleanly `false -> true -> false` when `c.luce` changes `Foo` between `priv` and `pub`.
     let u_c_priv = sv3_unit("app/src/c.blood", "namespace a;\npriv struct Foo {}\n")
     let u_c_pub = sv3_unit("app/src/c.blood", "namespace a;\npub struct Foo {}\n")
     let u_q = sv3_unit("app/src/q.blood", "namespace other;\n@derive(std.Eq)\npriv struct a.Foo.Ext {}\nnamespace a.Foo;\n@derive(std.Eq)\npriv struct Stay {}\nnamespace a;\n@derive impl d.R for a.Foo.Ext;\n@derive impl d.R for a.Foo.Stay;\n")
@@ -1969,7 +1969,7 @@ test "stage_v3: detached @derive on private types keeps file_only aligned with p
     assert NameLookup.lookup_priv_pkg(c2.index, "app/src/sib.blood", app.id, "a.Foo", "Eq_for_ExtClient", trust) is .Hit
     assert NameLookup.lookup_priv_pkg(c2.index, "app/src/sib.blood", app.id, "a.Foo", "StayClient", trust) is .Hit
 
-    // Flip `Foo` to `pub` without restaging `q.blood`: `Ext`, `ExtClient`, and `Eq_for_ExtClient` become `file_only`; `StayClient` stays visible.
+    // Flip `Foo` to `pub` without restaging `q.luce`: `Ext`, `ExtClient`, and `Eq_for_ExtClient` become `file_only`; `StayClient` stays visible.
     let c3 = stage_mounted(IngestDelta { pkgs: pkgs.clone(), ops: [.Upsert { unit: u_c_pub }] }, .WhenClean, 1, c2.index)?
     assert c3.faults.len() == 0
     assert NameLookup.lookup_priv_pkg(c3.index, "app/src/sib.blood", app.id, "a.Foo", "Ext", trust) is .Missing
@@ -1986,7 +1986,7 @@ test "stage_v3: detached @derive on private types keeps file_only aligned with p
     assert NameLookup.lookup_priv_pkg(c4.index, "app/src/sib.blood", app.id, "a.Foo", "ExtClient", trust) is .Hit
     assert NameLookup.lookup_priv_pkg(c4.index, "app/src/sib.blood", app.id, "a.Foo", "Eq_for_ExtClient", trust) is .Hit
 
-    // Removing `q.blood` clears all `priv_fold_deps` entries.
+    // Removing `q.luce` clears all `priv_fold_deps` entries.
     let c5 = stage_mounted(IngestDelta { pkgs, ops: [.RemoveFile { path: "app/src/q.blood" }] }, .WhenClean, 1, c4.index)?
     assert c5.faults.len() == 0 && c5.index.priv_fold_deps.len() == 0
 }
@@ -2069,7 +2069,7 @@ test "stage_v3: cold staging refolds non-type_owner comp_parents inside fixed po
     assert_proj_ns(c_cold, "app/src/q.blood", "a.Foo.InnerClient.mkClient.step", "a")
     assert_proj_ns(c_cold, "app/src/q.blood", "a.Foo.InnerClient.mkClient.step_helper", "a")
 
-    // Matches mounting `q.blood` against already-staged `InnerClient`.
+    // Matches mounting `q.luce` against already-staged `InnerClient`.
     let c1 = stage_projected(IngestDelta {
         pkgs: pkgs.clone(),
         ops: [.Upsert { unit: u_der }, .Upsert { unit: u_a }],
@@ -2136,7 +2136,7 @@ test "stage_v3: owner_homes recomputes when derive parent flips between fn and s
     assert c2.index.owner_seeds.get_cloned(foo_lin) == Option<OwnerSeed>.Some(foo_seed.clone())
     assert_pub_proj_ns(c2, "a.Foo.Bar.late", "a")
 
-    // Flipping `Foo` back from `struct` to `fn` restores `Bar`'s home without restaging `b.blood`.
+    // Flipping `Foo` back from `struct` to `fn` restores `Bar`'s home without restaging `b.luce`.
     let c3 = stage_mounted(IngestDelta {
         pkgs,
         ops: [.Upsert { unit: u_a_fn }, .Upsert { unit: u_c }],
@@ -2171,7 +2171,7 @@ test "stage_v3: ~priv hijack via root-namespace test is rejected on cold, increm
     assert lookup_key(cold.index, v_key) is ProbeHit.Hit { .. }
     assert lookup_key(cold.index, e_pub_key) is ProbeHit.Missing
 
-    // 2. Incremental build: base victim entry must remain owned by src/victim.blood with intact lineage and privs/by_file.
+    // 2. Incremental build: base victim entry must remain owned by src/victim.luce with intact lineage and privs/by_file.
     let base = stage_projected(IngestDelta { pkgs: pkgs.clone(), ops: [.Upsert { unit: victim }] }, .WhenClean, 1)?
     assert base.faults.len() == 0
     let .Hit { lineage: v_lin } = lookup_key(base.index, v_key) else { assert false; return }
@@ -2281,7 +2281,7 @@ test "stage_v3: detached @derive impl in sibling file targeting priv struct succ
     let comp_key = BindKey.Item { scope: VisScope.Private { unit_path: "src/target.blood" }, ns: "app", name: "RowPatch" }
     let comp_store = vis_private_key("src/target.blood", "app.RowPatch")
 
-    // Cold two-file stage: detached @derive impl in src/derive.blood targeting priv struct in src/target.blood.
+    // Cold two-file stage: detached @derive impl in src/derive.luce targeting priv struct in src/target.luce.
     let cold = stage_projected(IngestDelta { pkgs: pkgs.clone(), ops: [.Upsert { unit: target }, .Upsert { unit: derive.clone() }] }, .WhenClean, 1)?
     assert cold.faults.len() == 0
     assert cold.index.entries.get_view(comp_key) is Option.Some(ce) && UnitOrigin.path(ce.owner) == "src/derive.blood"
@@ -2399,7 +2399,7 @@ test "stage_v3: moving private target of detached @derive impl blocks partial re
     assert unrelated.faults.len() == 0
     assert unrelated.index.entries.get_view(comp_a) is Option.Some
 
-    // Restaging B alongside moving A -> C drops `~priv:src/a.blood:...`, emits `~priv:src/c.blood:...`, and matches cold staging.
+    // Restaging B alongside moving A -> C drops `~priv:src/a.luce:...`, emits `~priv:src/c.luce:...`, and matches cold staging.
     let moved = stage_mounted(
         IngestDelta { pkgs: pkgs.clone(), ops: [.RemoveFile { path: "src/a.blood" }, .Upsert { unit: u_c.clone() }, .Upsert { unit: u_b.clone() }] },
         .WhenClean, 1, cold.index.clone(),
@@ -2424,7 +2424,7 @@ test "stage_v3: moving private target of detached @derive impl blocks partial re
         assert moved.index.entries.get_view(k) is Option.Some(got) && UnitOrigin.path(got.owner) == want_owner
     }
 
-    // Reverse: editing B to drop the detached derive removes `~priv:src/a.blood:...` and frees A -> C without restaging B.
+    // Reverse: editing B to drop the detached derive removes `~priv:src/a.luce:...` and frees A -> C without restaging B.
     let drop_b = stage_mounted(IngestDelta { pkgs: pkgs.clone(), ops: [.Upsert { unit: u_b_empty }] }, .WhenClean, 1, cold.index)?
     assert drop_b.faults.len() == 0
     assert drop_b.index.entries.get_view(comp_a) is Option.None
@@ -2443,7 +2443,7 @@ test "stage_v3: pathless derive unit cannot claim root-level file private synthe
     let comp_key = BindKey.Item { scope: VisScope.Private { unit_path: "target.blood" }, ns: "app", name: "RowPatch" }
     let comp_store = vis_private_key("target.blood", "app.RowPatch")
 
-    // Pathless derive unit sharing PackageId.of_root("") with root-level `target.blood` is rejected.
+    // Pathless derive unit sharing PackageId.of_root("") with root-level `target.luce` is rejected.
     let bad = stage_projected(IngestDelta { pkgs: [], ops: [.Upsert { unit: u_t.clone() }, .Upsert { unit: u_target.clone() }, .Upsert { unit: u_pathless }] }, .WhenClean, 1)?
     assert bad.faults.len() > 0
     assert bad.index.entries.get_view(comp_key) is Option.None
@@ -2469,7 +2469,7 @@ test "stage_v3: pathless derive unit cannot claim root-level file private synthe
     assert dc_claim_synth(mut ix, mut claim_state, mut diff, mut faults, derive_meta, "derive.blood", snip_key, snip_store) is .None
     assert faults.len() == 2 && ix.entries.get_view(snip_key) is Option.None
 
-    // Control: named root-level `derive.blood` targeting `target.blood` succeeds on cold and mounted stages.
+    // Control: named root-level `derive.luce` targeting `target.luce` succeeds on cold and mounted stages.
     let ok = stage_projected(IngestDelta { pkgs: [], ops: [.Upsert { unit: u_t.clone() }, .Upsert { unit: u_target }, .Upsert { unit: u_derive }] }, .WhenClean, 1)?
     assert ok.faults.len() == 0 && ok.index.entries.get_view(comp_key) is Option.Some
     let ok_inc = stage_mounted(IngestDelta { pkgs: [], ops: [.Upsert { unit: u_other.clone() }] }, .WhenClean, 1, ok.index)?
@@ -2503,7 +2503,7 @@ test "stage_v3: NameIndex.seed preserves same-package std detached private compa
     let ok = stage_mounted(IngestDelta { pkgs: pkgs.clone(), ops: [.Upsert { unit: u_app.clone() }] }, .WhenClean, 1, seeded.clone())?
     assert ok.faults.len() == 0 && ok.index.entries.get_view(std_comp) is Option.Some
 
-    // Removing std/a.blood without restaging std/b.blood orphans the detached companion and fails closed even without derive_shadow_*.
+    // Removing std/a.luce without restaging std/b.luce orphans the detached companion and fails closed even without derive_shadow_*.
     assert sv3_stage_unsupported(pkgs, [.RemoveFile { path: "std/a.blood" }], seeded)
 
     // User package cross-file seed stays strictly rejected.
@@ -2519,7 +2519,7 @@ test "stage_v3: NameIndex.seed preserves same-package std detached private compa
     assert s_notbl.synth_by_file.len() == 0
     assert (stage_mounted(IngestDelta { pkgs: [], ops: [.Upsert { unit: u_app.clone() }] }, .WhenClean, 1, s_notbl)?).faults.len() == 1
 
-    // Cross-package std/sub seed claiming std/a.blood stays strictly rejected.
+    // Cross-package std/sub seed claiming std/a.luce stays strictly rejected.
     let s_xpkg = NameIndex { pkgs: pkgs.clone() }
     s_xpkg.seed(std_comp, Lineage { hi: 1u64, lo: 5u64 }, "std/sub/b.blood")
     assert s_xpkg.synth_by_file.len() == 0
@@ -2779,8 +2779,8 @@ test "stage_v3: cross-file derived dotted private companion checks entry owner f
         "namespace d;\nfn g_leaf(x: u64) -> u64 { x }\n@deriver(g_leaf, outputs: [\"fn {T}.Sub.leaf\"])\npub trait R {}\nfn g_flat(x: u64) -> u64 { x }\n@deriver(g_flat, outputs: [\"struct {T}Client\"])\npub trait RFlat {}\n",
     )
 
-    // 1a. `priv_fold_deps` empty (`m == 0`), `priv struct Foo.Sub` lives in the derive file `b.blood`:
-    // `leaf` is scoped to `a.blood` (target file) but owned/folded from `b.blood`, so it folds to `a`
+    // 1a. `priv_fold_deps` empty (`m == 0`), `priv struct Foo.Sub` lives in the derive file `b.luce`:
+    // `leaf` is scoped to `a.luce` (target file) but owned/folded from `b.luce`, so it folds to `a`
     // and must be `file_only = true` (hidden from sibling `namespace a.Foo.Sub;` files).
     let u_a_only = sv3_unit("app/src/a.blood", "namespace a;\npriv struct Foo {}\n")
     let u_b_with_sub = sv3_unit(
@@ -2796,8 +2796,8 @@ test "stage_v3: cross-file derived dotted private companion checks entry owner f
     assert_priv_file_only_matches_proj(c_b)
     assert NameLookup.lookup_priv_pkg(c_b.index, "app/src/sib.blood", app_id, "a.Foo.Sub", "leaf", trust) is .Missing
 
-    // 1b. `m == 0`, `priv struct Foo.Sub` lives in target file `a.blood` instead of `b.blood`:
-    // `Foo.Sub` is scoped to `a.blood` and invisible from `b.blood` because `owner_ns` (`a.Foo`) !=
+    // 1b. `m == 0`, `priv struct Foo.Sub` lives in target file `a.luce` instead of `b.luce`:
+    // `Foo.Sub` is scoped to `a.luce` and invisible from `b.luce` because `owner_ns` (`a.Foo`) !=
     // lexical (`a`), not solely because of `file_only`, so `leaf` stays at `a.Foo.Sub` and stays sibling-visible.
     let u_a_with_sub = sv3_unit("app/src/a.blood", "namespace a;\npriv struct Foo {}\npriv struct Foo.Sub {}\n")
     let u_b_only = sv3_unit("app/src/b.blood", "namespace a;\n@derive impl d.R for Foo;\n")
@@ -2810,7 +2810,7 @@ test "stage_v3: cross-file derived dotted private companion checks entry owner f
     assert_priv_file_only_matches_proj(c_a)
     assert NameLookup.lookup_priv_pkg(c_a.index, "app/src/sib.blood", app_id, "a.Foo.Sub", "leaf", trust) is .Hit
 
-    // 1c. Incremental refresh without restaging `b.blood`: adding private `Foo.Sub` in `a.blood`
+    // 1c. Incremental refresh without restaging `b.luce`: adding private `Foo.Sub` in `a.luce`
     // keeps `leaf` sibling-visible; making `Foo.Sub` public flips `leaf` to `file_only`.
     let inc0 = stage_projected(IngestDelta {
         pkgs: pkgs.clone(),
@@ -2851,7 +2851,7 @@ test "stage_v3: cross-file derived dotted private companion checks entry owner f
     assert NameLookup.lookup_priv_pkg(m_a.index, "app/src/sib.blood", app_id, "a.Foo.Sub", "leaf", trust) is .Hit
 
     // 3. One cross-file deriver emits both `struct {T}.Sub` and `fn {T}.Sub.leaf`:
-    // `Sub` is scoped to `a.blood` and folds to `a`, while `leaf` stays at `a.Foo.Sub`
+    // `Sub` is scoped to `a.luce` and folds to `a`, while `leaf` stays at `a.Foo.Sub`
     // and `file_only` matches projection (so `leaf` remains sibling-visible).
     let u_der_both = sv3_unit(
         "app/src/der.blood",
@@ -2904,7 +2904,7 @@ test "stage_v3: replacing pathless snippet struct with fn recomputes owner_homes
     assert NameLookup.lookup_priv_pkg(c1.index, "sib.blood", root_id, "a.Foo", "QBar", no_trust) is .Missing
 
     // Replacing the pathless snippet `struct Foo` with `fn Foo` in place reuses `foo_lin` and
-    // must still recompute `owner_homes` for untouched companions in `b.blood`.
+    // must still recompute `owner_homes` for untouched companions in `b.luce`.
     let c2 = stage_mounted(IngestDelta {
         pkgs: [],
         ops: [.Upsert { unit: u_snip_fn.clone() }],
@@ -3079,10 +3079,10 @@ test "stage_v3: a visibility-only file_only flip skips its owner's derive shadow
     sv3_record_changed_key(BindKey.Item { scope: VisScope.Private { unit_path: q.clone() }, ns: "a.Foo", name: "Ext" }, mut no_pub, mut vis)
     let staged = Set.new<str>()
     let stale: Vec<str> = []
-    // `q.blood` owns the key, so a flip of which other files see it leaves both its shadows current.
+    // `q.luce` owns the key, so a flip of which other files see it leaves both its shadows current.
     let (own_hit, _) = sv3_derive_shadow_touched(ix, staged, pkgs, pkgs, no_pub, none, vis, mut stale, false)
     assert !own_hit
-    // The same key as a full change does touch `q.blood`'s shadows.
+    // The same key as a full change does touch `q.luce`'s shadows.
     let (full_hit, _) = sv3_derive_shadow_touched(ix, staged, pkgs, pkgs, no_pub, vis, none, mut stale, false)
     assert full_hit
     // An unstaged sibling that reaches the key still sees the flip.
@@ -3188,7 +3188,7 @@ test "stage_v3: flipping a sibling owner's visibility marks the unstaged file_on
     let q_pkg = pkg_id_of_path(base.index.pkgs, "app/src/q.blood")
     let client_pk = NsShortKey { pkg: q_pkg, ns: "a.Foo", short: "ExtClient" }
     assert base.index.privs.get_view(client_pk) is .Some(owner) && !owner.file_only
-    // Only `c.blood` is restaged: `q.blood`'s companions change visibility without a text edit.
+    // Only `c.luce` is restaged: `q.luce`'s companions change visibility without a text edit.
     let c = stage_mounted(IngestDelta { pkgs, ops: [.Upsert { unit: u_c_pub }] }, .WhenClean, 1, base.index)?
     assert c.faults.len() == 0
     assert c.index.privs.get_view(client_pk) is .Some(owner) && owner.file_only
@@ -3431,7 +3431,7 @@ test "stage_v3: sv3_file_is_std and std-realm checks follow sv3_effective_trust"
     assert sv3_file_is_std(empty, std_user, "std//a.blood")
     assert sv3_file_is_std(std_user, empty, "std//a.blood")
 
-    // End-to-end: under `pkgs = []`, `std//a.blood` is classified `Std` by `record_std_external_derives`
+    // End-to-end: under `pkgs = []`, `std//a.luce` is classified `Std` by `record_std_external_derives`
     // as well as `sv3_partial_trait_outputs_blocked`, so an external derive still blocks partial restage.
     let u_app_p1 = sv3_unit("app/p.blood", "namespace app;\npub fn g() {}\n@deriver(g) pub trait Leaf {}\n@deriver(expand_derives: [Leaf]) pub trait Pack {}\n")
     let u_app_p2 = sv3_unit("app/p.blood", "namespace app;\npub fn g() {}\n@deriver(g, outputs: [\"fn extra() {}\"]) pub trait Leaf {}\n@deriver(expand_derives: [Leaf]) pub trait Pack {}\n")
@@ -3441,7 +3441,7 @@ test "stage_v3: sv3_file_is_std and std-realm checks follow sv3_effective_trust"
     assert base_nn.index.std_external_derives.contains_str("std//a.blood")
     assert sv3_stage_unsupported(empty.clone(), [.Upsert { unit: u_app_p2 }], base_nn.index)
 
-    // Crossing `[std: User] -> []` with `std//a.blood` untouched and no `trait_outputs` records it in `std_external_derives`.
+    // Crossing `[std: User] -> []` with `std//a.luce` untouched and no `trait_outputs` records it in `std_external_derives`.
     let u_plain = SourceUnit { path: "std//a.blood", batch: "std", text: "namespace std;\npub struct Plain {}\n" }
     let recl_base = stage_projected(IngestDelta { pkgs: std_user, ops: [.Upsert { unit: u_plain }] }, .WhenClean, 1)?
     assert recl_base.faults.len() == 0
@@ -3787,8 +3787,8 @@ test "stage_v3: frozen-only base runs any_reclassified across package-table flip
     let frozen_base = NameIndex { pkgs: lib_pkgs.clone(), frozen: frozen.clone() }
     assert frozen_base.entries.len() == 0
 
-    // Splitting `lib/sub` reclassifies only `lib/sub/a.blood` (present solely in `frozen.privs`);
-    // `lib/b.blood` (the `frozen.trait_outputs` row) stays in `lib`. Empty delta must fail closed.
+    // Splitting `lib/sub` reclassifies only `lib/sub/a.luce` (present solely in `frozen.privs`);
+    // `lib/b.luce` (the `frozen.trait_outputs` row) stays in `lib`. Empty delta must fail closed.
     assert sv3_stage_unsupported(split_pkgs.clone(), [], frozen_base)
 
     // Unchanged `pkgs` and adding an unrelated package stay allowed.

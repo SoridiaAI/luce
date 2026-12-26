@@ -1,7 +1,7 @@
-/// Tests for `blood profile`'s shared machinery: CLI parsing, 3-tier `UnitLeaf` + array-place +
+/// Tests for `luce profile`'s shared machinery: CLI parsing, 3-tier `UnitLeaf` + array-place +
 /// runtime helper eviction, ELF64/Mach-O64 `.o` & binary size scan, `llvm-objdump` SIMD hazard
-/// scan, `.opt.yaml` `!Missed` remarks, `blood.profile.v1` JSON & `<=35`-line cap,
-/// `.blood/profile/<TAG>.jsonl` round-trip, and the autoresearch judge.
+/// scan, `.opt.yaml` `!Missed` remarks, `luce.profile.v1` JSON & `<=35`-line cap,
+/// `.luce/profile/<TAG>.jsonl` round-trip, and the autoresearch judge.
 namespace blood.drive;
 
 priv fn pelf_push_shdr(mut b: std.bytes.Bytes, name: u32, ty: u32, flags: u64, off: u64, sz: u64, link: u32, info: u32, align: u64, entsz: u64) {
@@ -1155,7 +1155,7 @@ fn prof_test_sums_unreadable(path: str) -> bool needs { std.sys.LuceOs } {
     }
 }
 
-/// Regression for Round 23: `prof_read_file` and `blood profile --sums` must refuse writerless
+/// Regression for Round 23: `prof_read_file` and `luce profile --sums` must refuse writerless
 /// FIFOs without blocking, refuse `/dev/zero` and oversized files without OOM, and still read
 /// regular `--sums` TSV files, ELF64 binaries, and Linux `/proc/cpuinfo` cleanly.
 test "profile: bounded regular reads refuse FIFOs, /dev/zero, directories, and oversized files while keeping valid --sums and binaries" {
@@ -2071,7 +2071,7 @@ test "profile --static --cdylib and --asm --cdylib inspect multi-export library 
         assert asm_res.code == 0u8
         assert asm_res.text.contains("dsp_beta")
 
-        // `.Test` batch `@export` in `checks/extra.blood` is excluded from `--cdylib` (live).
+        // `.Test` batch `@export` in `checks/extra.luce` is excluded from `--cdylib` (live).
         let p_leak = qv2_test_profile()
         let leak_req = ProfileRequest { entry: "dsp", cdylib: true, mode: ProfileMode.Asm {}, filter: "dsp_test_only" }
         let leak_res = exec_profile_v2(CliInvocation { db: db.clone(), branch: "main", format: .Json, cmd: .Profile { req: leak_req.clone() } }, root.clone(), mut lib, id.clone(), mut p_leak)?
@@ -2098,8 +2098,8 @@ test "profile --static --cdylib and --asm --cdylib inspect multi-export library 
         let pd_res = dispatch_profile_v2(CliInvocation { db, branch: "main", format: .Json, cmd: .Profile { req: pd_req } }, id.clone(), mut p_pd)
         assert pd_res.code != 0u8 && pd_res.text.contains("invalid_request")
 
-        // A production `@export` calling a helper defined only in `.Test` (`checks/extra.blood`)
-        // must fail in BOTH live and `--frozen` `--cdylib` runs (matching `blood build --cdylib`).
+        // A production `@export` calling a helper defined only in `.Test` (`checks/extra.luce`)
+        // must fail in BOTH live and `--frozen` `--cdylib` runs (matching `luce build --cdylib`).
         let droot = "$dir/dsp-dep"
         std.os.mkdir_all("$droot/src")?
         std.os.mkdir_all("$droot/checks")?
@@ -2127,7 +2127,7 @@ test "profile: profile_apply_symbolized_callers fixes <std.rt> retain/COW attrib
     glue.insert(tag.clone(), ProfGlueLabel { label: "Bar", aliases: ["Foo"] })
     let clone_lbl = "clone<Bar> (+1 same-layout: Foo)"
 
-    // 1. Owning buffer via labeled __blood_retain_<tag> (and Mach-O leading underscore mask):
+    // 1. Owning buffer via labeled __luce_retain_<tag> (and Mach-O leading underscore mask):
     // glue frames are skipped before demangling, fn_name becomes clone<Bar> ..., loc is the user
     // frame's file:line, and two PCs resolving to the same user+glue merge.
     let raw1 = std.text.join([
@@ -2188,7 +2188,7 @@ test "profile: profile_apply_symbolized_callers fixes <std.rt> retain/COW attrib
     assert ps_emb.sites[1].caller == Option.Some("app.emb_b")
     assert ps_emb.sites[1].first_non_std == Option.Some("app.emb_b")
 
-    // 3. Drained cell: skips __blood_schedule_clone and __blood_retain_<tag>_cell_1; saves the
+    // 3. Drained cell: skips __luce_schedule_clone and __luce_retain_<tag>_cell_1; saves the
     // innermost clone<Bar> [cell #1] label with caller std.vec.clone and first_non_std app.main.
     let raw3 = "blood.profile.stats.v1\t4\t256\t0\nsitec\t4\t256\t16\t<std.rt>\t-\t400\n"
     let Option.Some(ps3) = profile_parse_stats(raw3, glue.clone()) else { assert false; return }
@@ -2246,8 +2246,8 @@ test "profile: profile_apply_symbolized_callers fixes <std.rt> retain/COW attrib
     assert ps5.sites[1].caller == Option.Some("app.keep") && ps5.sites[1].first_non_std == Option.Some("app.keep")
     assert ps5.sites[2].fn_name == "<std.rt>" && ps5.sites[2].loc == "expr:9" && ps5.sites[2].caller is Option.None
 
-    // 6. __blood_buf_cow_* glue maps to clone through the same labeled tag, while a recognized
-    // non-retain __blood_drop_* frame on <std.rt> is skipped without rewriting fn_name.
+    // 6. __luce_buf_cow_* glue maps to clone through the same labeled tag, while a recognized
+    // non-retain __luce_drop_* frame on <std.rt> is skipped without rewriting fn_name.
     let raw6 = std.text.join([
         "blood.profile.stats.v1\t3\t224\t0",
         "sitec\t2\t128\t8\t<std.rt>\t-\t910",

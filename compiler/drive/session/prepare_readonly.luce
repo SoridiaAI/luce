@@ -71,7 +71,7 @@ fn qv2_b2b_host_fault(text: str, fmt: blood.diag.RenderFormat) -> blood.diag.Ren
     qv2_host_refused(HostRefusal { text: text.clone() }, fmt, 2u8)
 }
 
-/// A refused evaluation, rendered the way `blood check` renders it: the same diagnostics with
+/// A refused evaluation, rendered the way `luce check` renders it: the same diagnostics with
 /// their source spans, and under `--json` the same one report document.
 fn qv2_b2b_verdict(mut read: Qv2Read, fmt: blood.diag.RenderFormat, verb: str) -> blood.diag.Rendered needs { std.sys.Fs } {
     let contexts = query_issue_contexts(mut read.cs, read.sites)
@@ -120,7 +120,7 @@ pub enum Qv2Roots {
     /// in `verb`'s own words, never an empty selection.
     Entry { name: str, verb: str }
     /// All ordered `@export` functions in a package, directory, namespace, or single-symbol
-    /// library scope, matching `blood build --cdylib`. Anchors the link product on the first export
+    /// library scope, matching `luce build --cdylib`. Anchors the link product on the first export
     /// and sets `CloseTarget.exports` so the full `@export` closure is closed.
     Cdylib { target: str }
 }
@@ -272,7 +272,7 @@ priv fn qv2_b2b_cdylib_roots(
 ) -> Result<Vec<V2Root>, blood.diag.Rendered> needs { std.sys.LuceOs, std.sys.Fs } {
     // Under --frozen, discovery kept `.Test` batches so drift validation matches the full head;
     // exclude declarations from `.Test` batch files so test-only `@export` items never enter the
-    // library closure (matching `blood build --cdylib`).
+    // library closure (matching `luce build --cdylib`).
     let prod_decls: Vec<V2Decl> = if blood.drive_core.load_purpose_takes_tests(program.purpose) {
         let test_paths = Set.new<str>()
         for f in program.files.view_of() {
@@ -358,7 +358,7 @@ pub fn qv2_b2b_prepare_at(
     let is_cdylib_profile = roots is Qv2Roots.Cdylib { .. }
     let include_tests = if is_cdylib_profile { inv.frozen } else { qv2_wants_tests(cmd, inv.frozen) }
     let stats = StatCacheV3 {}
-    // Mirror `qv2_run` (`session/execute.blood`): bracket pre/post discovery manifest hashes so a
+    // Mirror `qv2_run` (`session/execute.luce`): bracket pre/post discovery manifest hashes so a
     // concurrent manifest edit yields `None` and fails closed as frozen drift on projection.
     let discovered = match checkout_discover_with_manifest(mut disk, root, mut stats, false, include_tests, inv.frozen && is_cdylib_profile) {
         Result.Ok(value) => value
@@ -476,7 +476,7 @@ pub fn qv2_b2b_prepare_at(
     if policy.is_frozen() && inject is .None && overrides.len() == 0 && records != 0 {
         return Result<Qv2Read, blood.diag.Rendered>.Err(qv2_host_refused(HostRefusal { text: FROZEN_DRIFT_MESSAGE }, fmt, 1u8))
     }
-    // Mirror `qv2_run` (`session/execute.blood`): after frozen drift validation succeeds against the full
+    // Mirror `qv2_run` (`session/execute.luce`): after frozen drift validation succeeds against the full
     // test-bearing head, project `--cdylib` back onto the ordinary snapshot so neither `.Test`
     // `@export` roots nor `.Test`-only helpers are visible to the library graph.
     let allow_staged = true
@@ -548,7 +548,7 @@ pub fn qv2_b2b_prepare_at(
     } }
 }
 
-/// `blood lint`'s read, after the workspace check before it has accepted this checkout:
+/// `luce lint`'s read, after the workspace check before it has accepted this checkout:
 /// the checkout is admitted exactly as `check` and `test` admit it (`qv2_admit_checkout`: stat
 /// reuse, the incremental checkout edit, the mounted library overlay, the full importer last),
 /// then every checkout member's `.Check` and `.Access` products are replayed read-only as `.Roots`
@@ -619,7 +619,7 @@ pub fn qv2_b2b_prepare_lint(
     } } }
 }
 
-/// Outcome of preparing a read-only targeted or bare `blood lint` in one admission pass.
+/// Outcome of preparing a read-only targeted or bare `luce lint` in one admission pass.
 enum Qv2LintPrep {
     /// Ready read-only session; `paths` is `Some` when only a scoped subset was checked/replayed
     /// (with any precomputed reverse-dep `unwired_export` result stored in `read.wiring`),
@@ -758,7 +758,7 @@ priv fn qv2_b2b_reusable_lint_scope(
     Option<blood.query.QueryScope>.None
 }
 
-/// Single-pass read-only preparation for `blood lint` (targeted non-empty `targets` or warm bare
+/// Single-pass read-only preparation for `luce lint` (targeted non-empty `targets` or warm bare
 /// `targets.len() == 0`, no `--dead`, `--entry`, or `--fix`). Admits the checkout with `.Check`
 /// demand first so a warm zero-delta `BranchGreen` hit skips unpacking the full catalog and every
 /// untouched presentation page before probing `k2-lint-cache`. On a cache miss it loads only the
@@ -767,10 +767,10 @@ priv fn qv2_b2b_reusable_lint_scope(
 /// from that single matched `BranchGreen` seal when layout and every file digest match and
 /// `owner.current_on_disk()` holds (never falling back to `Selection`), falls back to the full
 /// check-then-replay path on `HostRefusal` (`Qv2LintPrep.Refused`) so structured admission and
-/// `--frozen` refusals match bare `blood lint`, and restricts `.Check` and `.Access` roots to `paths` whenever
+/// `--frozen` refusals match bare `luce lint`, and restricts `.Check` and `.Access` roots to `paths` whenever
 /// `lint_k2_scope_paths` proves `unwired_export` cannot fire on them. `Qv2LintPrep.Fallback` is
 /// returned on drift / non-reusable bare seal / missing cached bare presentation data; bare
-/// `blood lint` returns `Qv2LintPrep.Fallback` unless admission matches a single verified `BranchGreen` seal
+/// `luce lint` returns `Qv2LintPrep.Fallback` unless admission matches a single verified `BranchGreen` seal
 /// (`exact_seal && !seal.unverified_roots`) with a reusable workspace scope
 /// (`qv2_b2b_reusable_lint_scope`), using `LintScope.Full` instead of calling
 /// `lint_k2_scope_paths([])`.
@@ -793,7 +793,7 @@ priv fn qv2_b2b_prepare_lint_scoped(
 }
 
 /// Same single-pass scoped lint preparation with an optional pre-loaded config. Bare lint passes
-/// `Option.None` so `blood-lint.json` is only read after admission proves an exact verified
+/// `Option.None` so `luce-lint.json` is only read after admission proves an exact verified
 /// `BranchGreen` seal; the resolved config comes back beside the prep so a fallback does not read
 /// it twice.
 priv fn qv2_b2b_prepare_lint_scoped_cfg(
@@ -857,7 +857,7 @@ priv fn qv2_b2b_prepare_lint_scoped_with(
             return Result<(Qv2LintPrep, Option<blood.lint.LintConfig>), blood.diag.Rendered>.Ok((Qv2LintPrep.Fallback, Option<blood.lint.LintConfig>.None))
         }
     }
-    // Bare lint defers reading `blood-lint.json` until after admission proves an exact verified
+    // Bare lint defers reading `luce-lint.json` until after admission proves an exact verified
     // seal, so a drifted or unverified checkout answers its check refusal first. Targeted lint
     // already loaded its config before admission and passes it in.
     let cfg = match cfg_opt {

@@ -1,6 +1,6 @@
 /// std.rt: POSIX terminal exit ABI types, constants, and `extern service` bindings.
 ///
-/// Mirrors `std/rt/term_exit/host.blood` and `std/rt/term_exit/win_exit.blood` conventions:
+/// Mirrors `std/rt/term_exit/host.luce` and `std/rt/term_exit/win_exit.luce` conventions:
 /// - `TermExitSigSys` carries only POSIX async-signal-safe (plus `sched_yield`, used only in the
 ///   non-signal `te_begin` spin loop) `extern` ops with zero `@indirect` ops and exact LLVM IR
 ///   prototype parity against `C_RT_SIGS` and existing `std/` declarations for single-shard
@@ -11,7 +11,7 @@
 namespace std.rt;
 
 /// Transparent raw-pointer wrapper for C `ptr` parameters (`Option.None` = `NULL`,
-/// `Option.Some` = non-null address), matching `WinPtr` in `std/sys/pal/win/kernel.blood`.
+/// `Option.Some` = non-null address), matching `WinPtr` in `std/sys/pal/win/kernel.luce`.
 @derive(Copy)
 @repr(transparent)
 priv struct TePtr {
@@ -55,9 +55,9 @@ priv const TE_PROP_CAP: u64 = 32u64;
 /// Maximum byte length for the replaceable palette replay buffer.
 priv const TE_PAL_CAP: u64 = 8192u64;
 
-/// POSIX `SA_SIGINFO` (`0x4` on Linux, `0x40` on Darwin; pinned in `std/os/sys_abi_tests.blood`).
+/// POSIX `SA_SIGINFO` (`0x4` on Linux, `0x40` on Darwin; pinned in `std/os/sys_abi_tests.luce`).
 priv const TE_SA_SIGINFO: i32 = if std.os.linux() { 0x4i32 } else { 0x40i32 };
-/// POSIX `F_DUPFD_CLOEXEC` (`1030` on Linux, `67` on Darwin; pinned in `std/os/sys_abi_tests.blood`).
+/// POSIX `F_DUPFD_CLOEXEC` (`1030` on Linux, `67` on Darwin; pinned in `std/os/sys_abi_tests.luce`).
 priv const TE_F_DUPFD_CLOEXEC: i32 = if std.os.linux() { 1030i32 } else { 67i32 };
 /// Linux `TIOCGPTN` ioctl request (`_IOR('T', 0x30, unsigned int)`).
 priv const TE_LINUX_TIOCGPTN: u64 = 0x8004_5430u64;
@@ -313,7 +313,7 @@ priv fn te_empty_darwin_sa() -> std.os.DarwinSigaction {
     std.os.DarwinSigaction { handler: 0u64, mask: 0u32, flags: 0i32 }
 }
 
-/// Signal-safe `SIGKILL` ABI probe buffer exclusive to `term_exit/abi.blood`.
+/// Signal-safe `SIGKILL` ABI probe buffer exclusive to `term_exit/abi.luce`.
 @inline
 @overflow(wrap)
 priv fn te_linux_sigaction_probe_buf() -> std.os.LinuxSigaction {
@@ -326,14 +326,14 @@ priv fn te_linux_sigaction_probe_buf() -> std.os.LinuxSigaction {
     }
 }
 
-/// Signal-safe ABI tag decode from a completed `SIGKILL` probe exclusive to `term_exit/abi.blood`.
+/// Signal-safe ABI tag decode from a completed `SIGKILL` probe exclusive to `term_exit/abi.luce`.
 @inline
 @overflow(wrap)
 priv fn te_linux_sigaction_abi_tag(probe: std.os.LinuxSigaction) -> u32 {
     if probe.flags == LINUX_SA_PROBE_SENTINEL { LINUX_SA_ABI_BIONIC } else { LINUX_SA_ABI_GLIBC }
 }
 
-/// Signal-safe Linux/Bionic `sigaction` encode exclusive to `term_exit/abi.blood`.
+/// Signal-safe Linux/Bionic `sigaction` encode exclusive to `term_exit/abi.luce`.
 @inline
 @overflow(wrap)
 priv fn te_linux_sigaction_encode(
@@ -359,7 +359,7 @@ priv fn te_linux_sigaction_encode(
     }
 }
 
-/// Signal-safe Linux/Bionic `sigaction` decode exclusive to `term_exit/abi.blood`.
+/// Signal-safe Linux/Bionic `sigaction` decode exclusive to `term_exit/abi.luce`.
 @inline
 @overflow(wrap)
 priv fn te_linux_sigaction_decode(
@@ -382,7 +382,7 @@ priv fn te_linux_sigaction_decode(
 ///
 /// Calls only `@intrinsic`s, `TermExitSigSys.linux_sigaction`, shared constants, and its own
 /// `te_linux_sigaction_*` helpers (zero `provide` blocks, zero closures, zero `root_at` edges,
-/// and zero `priv fn` calls into `std/rt/linux_sigaction.blood`): `step_cone_ids` is
+/// and zero `priv fn` calls into `std/rt/linux_sigaction.luce`): `step_cone_ids` is
 /// context-insensitive and `emit_direct_leaf_prefilter` rejects counted helpers outright, so
 /// sharing even `@inline` helpers with `linux_sigaction_errno` would pull this signal-handler
 /// path into `StepCount.Shared` TLS step checks whenever any `@budget` caller reaches
@@ -611,7 +611,7 @@ priv fn te_termios_eq(a: std.sys.TtyMode, b: std.sys.TtyMode) -> bool needs { Te
 }
 
 /// Drains a thread-directed `SIGPIPE` raised while `SIGPIPE` was blocked on this thread.
-/// Mirrors `th_drain_sigpipe` in `std/rt/term_exit/host.blood` (Linux non-blocking `sigtimedwait` on
+/// Mirrors `th_drain_sigpipe` in `std/rt/term_exit/host.luce` (Linux non-blocking `sigtimedwait` on
 /// `EPIPE` or short write; Darwin `sigwait` strictly on `EPIPE` with `SIGPIPE` pending).
 @overflow(wrap)
 priv fn te_drain_sigpipe(set: std.sys.SigSet, had: bool, saw_epipe: bool, saw_short: bool) needs { TermExitSigSys, TermExitAuxSys } {

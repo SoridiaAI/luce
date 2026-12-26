@@ -1,11 +1,11 @@
-/// std: the `dbg(x)` diagnostic seam, written in Blood.
+/// std: the `dbg(x)` diagnostic seam, written in Luce.
 ///
 /// `dbg(x)` evaluates `x` once, borrows it to `std.Show.show` into one buffer, writes
 /// `file:line: <x>\n` to stderr, and returns `x` moved unchanged. It needs no `Stdio` capability
 /// and no `needs`: the write is a private extern the runtime provides for itself. The
 /// location is the emitter's located site, which `--dev` and `--symbols` builds carry; a default
 /// test binary writes the value alone. Release builds skip `std.Show.show(x)` and the write (still
-/// evaluating and returning `x` unchanged), and `blood build` / `--emit-ir` emit
+/// evaluating and returning `x` unchanged), and `luce build` / `--emit-ir` emit
 /// `warning[dbg_in_release]`.
 /// The user-facing names sit in `std`; external dependencies may not call or coerce `std.dbg`
 /// (`dbg_in_external`; accept `needs { std.Log }` instead). The raw write sits in `std.rt`,
@@ -14,7 +14,7 @@ namespace std.rt;
 
 /// The C `write` call the runtime's diagnostics make on POSIX. `shareable`: `write(2)` is
 /// MT-Safe, so `dbg` works inside a `fork` or `par_map` worker. `std.rt` is the only namespace
-/// that may name it, and [[blood_rt_diag_write]] provides it itself, so a call site adds no
+/// that may name it, and [[luce_rt_diag_write]] provides it itself, so a call site adds no
 /// `needs`.
 ///
 /// The buffer is a `[u8]` slice, not a `(ptr: u64, len: u64)` pair, so this declaration is the one
@@ -121,7 +121,7 @@ priv struct DiagChunks { ptrs: [u64; 4], lens: [u64; 4], count: u64, buf: u64 }
 /// Writes `<location>: <text>\n` to stderr. The location is `site`'s `file:line` when the emitter
 /// attached a located record (`--dev` and `--symbols` builds carry sources; a release or test
 /// binary's sites are unlocated), and a site with no location writes just `<text>\n`. The formatted
-/// line is coalesced into one buffer and issued as a single [[blood_rt_diag_write]] call, so
+/// line is coalesced into one buffer and issued as a single [[luce_rt_diag_write]] call, so
 /// concurrent `fork` `dbg` lines do not interleave across separate writes; if allocation fails it
 /// falls back to unbuffered writes. `wasm32` has no stderr and writes nothing.
 pub fn std.rt.diag_write(site: u64, text: str) {
@@ -178,7 +178,7 @@ priv fn diag_unbuffered_chunks(lp: u64, ln: u64, tp: u64, tl: u64) -> DiagChunks
 namespace std;
 
 /// The `dbg(..)` call's own site: an `@intrinsic("site_here")` the resolver places at the call's
-/// span, so a located non-release (`--dev` or `blood test --symbols`) build bakes `file:line`
+/// span, so a located non-release (`--dev` or `luce test --symbols`) build bakes `file:line`
 /// there and `dbg` prints it (release builds strip `dbg` even when `--symbols` is passed).
 /// Only an immediate site argument may use this intrinsic; its native address is never a
 /// general-purpose `u64` value.
@@ -188,7 +188,7 @@ pub fn std.dbg_site() -> u64 = @intrinsic("site_here");
 /// `file:line: <x>\n` to stderr, and return `x` moved unchanged. No clone, no `needs`. Only a
 /// `--dev` or `--symbols` build bakes the located site; a default test binary writes `<x>\n`.
 /// Release builds skip `std.Show.show(x)` and the write (preserving evaluation and return value),
-/// and `blood build` / `--emit-ir` warn via `warning[dbg_in_release]`.
+/// and `luce build` / `--emit-ir` warn via `warning[dbg_in_release]`.
 /// Its site must be supplied directly by [[std.dbg_site]]. External dependencies may not call
 /// `std.dbg` (`dbg_in_external`; accept `needs { std.Log }` instead).
 pub fn std.dbg<T: std.Show + ?Discard>(move x: T, site: u64) -> T {

@@ -36,7 +36,7 @@ priv shareable extern service ThreadSys {
     /// `sched_getaffinity`. A target without it never reaches the call ([[affinity_cpus]] asks
     /// `config` there), and the emitter stubs or drops the unused declaration.
     @target(os = "linux") fn affinity(pid: i32, bytes: u64, mask: u64) -> i32 = "sched_getaffinity";
-    /// Installs the calling thread's private 64 KiB `sigaltstack` once after `@__blood_rt_init`
+    /// Installs the calling thread's private 64 KiB `sigaltstack` once after `@__luce_rt_init`
     /// enables crash handling; idempotent, no-op in `--lib` builds and when `LUCE_BACKTRACE=0`.
     fn thread_init() = "__blood_rt_thread_init";
     /// Immediate process termination bypassing recoverable `@export` `_longjmp` handlers when runtime
@@ -103,8 +103,8 @@ priv const POOL_HOOK_ENTER: u64 = 1u64;
 priv const POOL_HOOK_EXIT: u64 = 2u64;
 priv const POOL_HOOK_THREAD_EXIT: u64 = 3u64;
 
-/// Address of `@c_fn("blood_rt_pool_hook")`, stored strictly by [[pool_page]] before the `AcqRel`
-/// CAS publishing `ROOT_POOL_PAGE` (and by synthetic-page unit tests in `std/rt/sync_tests.blood`).
+/// Address of `@c_fn("luce_rt_pool_hook")`, stored strictly by [[pool_page]] before the `AcqRel`
+/// CAS publishing `ROOT_POOL_PAGE` (and by synthetic-page unit tests in `std/rt/sync_tests.luce`).
 /// Zero on WASM, where [[pool_page]] never maps a page.
 @overflow(trap)
 priv fn pool_hook_addr() -> u64 {
@@ -114,7 +114,7 @@ priv fn pool_hook_addr() -> u64 {
     }
 }
 
-/// `@blood_rt_run_job` runs a forked job, `code(env)`, and puts the thread's arena watermark back
+/// `@luce_rt_run_job` runs a forked job, `code(env)`, and puts the thread's arena watermark back
 /// where the job found it: what the job carved there was its own scratch.
 priv shareable extern service JobSys { fn run(code: u64, env: u64) = "blood_rt_run_job"; }
 
@@ -191,7 +191,7 @@ priv const POOL_SPAWN_BACKOFF_MAX_NS: u64 = 1_000_000_000;
 /// never false-shares with `POOL_DEEP_PARKED_OFF`, `POOL_P_MASK_OFF`, or `POOL_SEARCHING_OFF`.
 pub const POOL_PARKED_OFF: u64 = 37376;
 /// One bit per local-only waiter (depth limit or recoverable export): skipped by [[pool_wake_parked_mask_on]] (cannot
-/// steal unrelated work) yet visible to `@__blood_scope_unwind` so deep-parked slots never spin it.
+/// steal unrelated work) yet visible to `@__luce_scope_unwind` so deep-parked slots never spin it.
 /// Isolated on its own 128-byte cache line (`37504..37632`).
 pub const POOL_DEEP_PARKED_OFF: u64 = 37504;
 /// 64-bit bitmask of slots (`0..POOL_SLOTS`) currently holding a runnable token (`1 << slot`).
@@ -261,7 +261,7 @@ priv const POOL_CHUNKS_OFF: u64 = 46464u64;
 /// writes unless an `@export` unwind is checking pool quiescence.
 priv const POOL_UNWINDING_OFF: u64 = 46976u64;
 priv const POOL_WAKE_EPOCH_OFF: u64 = 46984u64;
-/// Function pointer for `@c_fn("blood_rt_pool_hook")` on its own cold 128-byte line past
+/// Function pointer for `@c_fn("luce_rt_pool_hook")` on its own cold 128-byte line past
 /// `POOL_UNWINDING_OFF + 128 = 47104` (`47104..49152`, inside `POOL_PAGE_BYTES = 49152`).
 /// Written strictly once in [[pool_page]] before the `AcqRel` CAS publishing `ROOT_POOL_PAGE`
 /// and never overwritten by [[pool_start_init_body]]. Lets [[enter_blocking]] and [[exit_blocking]]
@@ -509,7 +509,7 @@ pub const TLS_POOL_SLOT_PAGE: u64 = 88u64;
 /// The slot [[pool_slot]] last found for this thread, plus one (`0` = none; RtTls word 12). Only a
 /// hint: it is believed only after the page and the slot's owner are read again.
 pub const TLS_POOL_SLOT_HINT: u64 = 96u64;
-/// 1-based trap kind (`1..=127`) caught by `@blood_rt_run_job` under native `RtMode.Library`, or
+/// 1-based trap kind (`1..=127`) caught by `@luce_rt_run_job` under native `RtMode.Library`, or
 /// `0` when the last job returned normally (RtTls word 19, past `TLS_CANCEL_WAIT` at byte 144 /
 /// word 18).
 pub const TLS_JOB_TRAP_CODE: u64 = 152u64;
@@ -520,8 +520,8 @@ pub const TLS_PENDING_BOX: u64 = 160u64;
 /// Optional typed drop-thunk code address paired with [[TLS_PENDING_BOX]] (RtTls word 21; `0` for
 /// trivial `Result<T, E>` payloads). Runs in [[scope_meta_finish_at]] for DONE-before-trap boxes.
 pub const TLS_PENDING_DROP: u64 = 168u64;
-/// Normalized 1-based trap kind (`1..=127`) copied from `@__blood_trap_code` by
-/// `@__blood_export_unwind` (embedded mode) while unwinding scopes, cleared before returning (RtTls word 22).
+/// Normalized 1-based trap kind (`1..=127`) copied from `@__luce_trap_code` by
+/// `@__luce_export_unwind` (embedded mode) while unwinding scopes, cleared before returning (RtTls word 22).
 pub const TLS_UNWIND_TRAP_CODE: u64 = 176u64;
 /// Thread-local doubly-linked head of pre-handoff / `DeterministicTasks` / custom-provider
 /// `ScopeBoxNode`s owned by this thread while `TLS_EXPORT_DEPTH != 0` (RtTls word 23).
@@ -779,7 +779,7 @@ priv fn pool_arena_cap_set(cap: u64) {
 }
 
 /// Fallible [[worker_enter_with]]: returns `false` with `STATE_ARENA_BASE == 0` on allocation
-/// failure instead of trapping outside a guarded `@blood_rt_run_job` boundary.
+/// failure instead of trapping outside a guarded `@luce_rt_run_job` boundary.
 @overflow(trap)
 priv fn worker_try_enter_with(cap: u64) -> bool {
     let base = arena_block_new(cap);
@@ -1555,7 +1555,7 @@ priv fn pool_width_nudge_narrow(page: u64) {
     }
 }
 
-/// How many pool threads run Blood code at once (its runnable tokens, clamped by live non-dead
+/// How many pool threads run Luce code at once (its runnable tokens, clamped by live non-dead
 /// carrier slots), the caller's included, starting it on first use: `LUCE_THREADS` when set to
 /// a decimal in `1..=POOL_MAX_SLOTS` (clamped by live carrier slots, up to [[POOL_MAX_SLOTS]]
 /// (4096)), or otherwise (`0`, invalid, and `> POOL_MAX_SLOTS` are ignored and fall back to
@@ -2801,7 +2801,7 @@ pub fn pool_retired_push(page: u64, h: u64) -> bool {
 }
 
 /// Joins one retired thread from `page`'s ring (it pushed its handle as its very last act, so
-/// the join waits only for the kernel thread to finish exiting, never on a Blood lock). The reaped
+/// the join waits only for the kernel thread to finish exiting, never on a Luce lock). The reaped
 /// thread's budget unit passes to the caller unchanged, which keeps it (a reservation,
 /// [[shared_budget_try_reserve]]) or gives it back through [[pool_budget_release]]
 /// ([[pool_reap_retired]]). A count token is taken before a handle, and a unit passes on only once
@@ -2924,7 +2924,7 @@ priv fn pool_retired_push_or_make_room(page: u64, h: u64) -> bool {
 /// thread runs: a ring that stays full (or, on Windows, a thread with no creation handle) leaves it
 /// charged (the next reservation still finds room through other reaps). The reap and the push
 /// run under the exit-reap spin word ([[pool_exit_reap_lock]]) so concurrent exits never leave
-/// several threads unjoined. Never blocks on a Blood lock or allocates.
+/// several threads unjoined. Never blocks on a Luce lock or allocates.
 @overflow(wrap)
 priv fn pool_thread_exit_hook(page: u64, owes: bool) {
     let os: u8 = std.os.target_os();
@@ -2968,7 +2968,7 @@ priv fn pool_thread_exit_hook(page: u64, owes: bool) {
 }
 
 /// Takes `page`'s exit-reap lock ([[POOL_EXIT_REAP_OFF]]): a plain spin word held only by an
-/// exiting pool thread across its reap and its own push, never across a Blood lock or a wait on a
+/// exiting pool thread across its reap and its own push, never across a Luce lock or a wait on a
 /// thread that could be waiting for it.
 @overflow(wrap)
 priv fn pool_exit_reap_lock(page: u64) {
@@ -3400,7 +3400,7 @@ priv fn pool_preempt_scan(page: u64, now_ns: u64, queued: bool) {
 }
 
 /// Bare-runtime cooperative preemption slow path called from compiler-emitted loop-backedge
-/// safepoints (`declare void @blood_rt_preempt_poll() cold noinline`).
+/// safepoints (`declare void @luce_rt_preempt_poll() cold noinline`).
 ///
 /// Yields the current OS thread in place via [[enter_blocking]] + `park_u32_timeout` +
 /// [[exit_blocking]] (never migrating the task or interleaving another task onto this stack,
@@ -5601,7 +5601,7 @@ priv fn pool_win_take_start(start_a: u64) -> u64 {
 
 /// Publishes `me` as `slot`'s owner on `page` and records [[TLS_POOL_SLOT_HINT]], first clearing
 /// any stale `me` an exited thread left in another slot (`pool_tid()` is the address of
-/// `@__blood_tls_tid`, unique only among live threads). Keeping each live tid in at most one
+/// `@__luce_tls_tid`, unique only among live threads). Keeping each live tid in at most one
 /// `POOL_TIDS_OFF` entry ensures [[pool_slot]] and [[scope_unwind_wait]]'s linear scan always
 /// agree on slot ownership.
 @overflow(trap)
@@ -5719,7 +5719,7 @@ priv fn pool_worker_unregister(page: u64, slot: u64, me: u64) {
 
 /// Scrubs any stale `me` from all allocated slot tid entries on `page` (`CAS(me -> 0)`) and resets
 /// [[TLS_POOL_SLOT_HINT]], so a `std.rt.OffPoolTasks` worker that recycles an exited slot-0 owner's
-/// `@__blood_tls_tid` never leaves its tid behind on entry or exit.
+/// `@__luce_tls_tid` never leaves its tid behind on entry or exit.
 @overflow(trap)
 pub fn pool_worker_scrub_tid(page: u64, me: u64) {
     if page != 0u64 && me != 0u64 {
@@ -7125,7 +7125,7 @@ priv fn pool_wake_at(page: u64, slot: u64) {
     pool_wake_ext_if_waiting(page)
 }
 
-/// Reads and clears the 1-based trap kind recorded by `@blood_rt_run_job` for the job that just
+/// Reads and clears the 1-based trap kind recorded by `@luce_rt_run_job` for the job that just
 /// returned on this thread (`0` when it returned normally or outside native `RtMode.Library`).
 @inline
 @overflow(wrap)
@@ -7637,7 +7637,7 @@ priv fn scope_meta_publish_trap_chain(page: u64, live: u64, trap_code: u8, pin_o
 /// Publishes the active unwind trap code onto the owning job's `ScopeMeta` (and ancestors) before
 /// Pass 2 drains nested scopes, returning the pinned owner `ScopeMeta` (`0` if none or across an
 /// intervening C `@export` boundary). Matches `TLS_EXPORT_DEPTH == frame.export_depth` because
-/// `@__blood_mutex_unwind` already decremented `TLS_EXPORT_DEPTH` for the frame being unwound.
+/// `@__luce_mutex_unwind` already decremented `TLS_EXPORT_DEPTH` for the frame being unwound.
 @overflow(wrap)
 priv fn unwind_publish_owner_trap(stop: u64, page: u64, pin_owner: bool) -> u64 {
     if std.os.target() is .Wasm || page == 0u64 { return 0u64 }
@@ -9317,7 +9317,7 @@ priv fn blk_gen_invalidate(d: u64) {
     std.rt.atomic_store_at<u64>(d + DQ_BLK_GEN, (bg | 1) + 1, std.sync.Ordering.SeqCst)
 }
 
-/// Stack-pinned out-buffer for [[enter_blocking]] across `@c_fn("blood_rt_pool_hook")`.
+/// Stack-pinned out-buffer for [[enter_blocking]] across `@c_fn("luce_rt_pool_hook")`.
 /// `@repr(C)` fixes word offsets `0`/`8`/`16`; `@interior_mut` matches `atomic_addr` writes.
 @repr(C) @interior_mut priv struct BlockTokenOut { priv page_id: u64 = 0u64, priv slot: u64 = 0u64, priv gen: u64 = 0u64 }
 priv fn block_token_out_addr(o: BlockTokenOut) -> u64 = @intrinsic("atomic_addr");
@@ -9403,7 +9403,7 @@ priv fn enter_blocking_impl(page: u64, kind: BlockKind) -> BlockToken {
     }
     let held = opened && pool_slot_holds_p_seqcst(page, me)
     let page_id = pool_page_id_on(page)
-    // Must stay behind [[pool_block_hint]] (closed-bundle VM-purity barrier in closed_bundle.blood).
+    // Must stay behind [[pool_block_hint]] (closed-bundle VM-purity barrier in closed_bundle.luce).
     pool_block_hint()
     if held {
         BlockToken { page_id, slot: me + 1u64, gen }
@@ -9417,7 +9417,7 @@ priv fn enter_blocking_impl(page: u64, kind: BlockKind) -> BlockToken {
 /// Indirect dispatch target installed at `POOL_HOOK_OFF` by [[pool_page]]. Decouples
 /// [[enter_blocking]], [[exit_blocking]], and dedicated-thread exit from `PoolTasks` reachability
 /// in binaries that never map a pool page; emitted bare (no `setjmp` or export frame) by
-/// `compiler/llvm/unit/export.blood`.
+/// `compiler/llvm/unit/export.luce`.
 @c_fn("blood_rt_pool_hook") @overflow(wrap)
 pub fn pool_hook_entry(op: u64, page: u64, a: u64, b: u64, c: u64) -> u64 {
     if page == 0u64 { return 0u64 }
@@ -9866,7 +9866,7 @@ pub fn pool_scope_unlink(node: u64) {
 /// The `prev` word a scope's node holds until its first fork links it, and again once it is popped.
 pub const SCOPE_NODE_UNLINKED: u64 = 0xFFFF_FFFF_FFFF_FFFFu64;
 /// Bit 0 of a linked node's live address (always 8-byte aligned) marks a `std.rt.OffPoolTasks` scope: its
-/// children run on blocking threads, so `@__blood_scope_unwind` also cancels its queued blocking
+/// children run on blocking threads, so `@__luce_scope_unwind` also cancels its queued blocking
 /// jobs and waits for every blocking thread to go idle, not only the pool's.
 pub const SCOPE_BLOCKING_BIT: u64 = 1u64;
 /// An owned cancellation hub, not a live counter. Linked even for serial work so
@@ -10145,7 +10145,7 @@ priv fn unwind_wake_parked_detached(page: u64, skip_slot: u64) -> bool {
     false
 }
 
-/// Zero-alloc, zero-spawn, `@overflow(wrap)` runnable-token release for `@__blood_export_unwind`
+/// Zero-alloc, zero-spawn, `@overflow(wrap)` runnable-token release for `@__luce_export_unwind`
 /// and worker recovery: callers on detached slots first move `DQ_BUSY` to `DQ_WAITING` (`SeqCst`),
 /// then drop `slot`'s token and wake already-parked live detached carriers.
 @overflow(wrap)
@@ -10470,7 +10470,7 @@ fn unwind_runs_at(node: u64, fallback_page: u64) {
 }
 
 /// Drops completed payloads and frees every TLS-owned outcome box node created inside an export
-/// depth strictly greater than `target_depth` (`TLS_EXPORT_DEPTH` after `@__blood_mutex_unwind`).
+/// depth strictly greater than `target_depth` (`TLS_EXPORT_DEPTH` after `@__luce_mutex_unwind`).
 @overflow(wrap)
 priv fn unwind_tls_box_drop(c: u64, drop_code: u64) {
     if drop_code == 0u64 { return () }
@@ -10590,7 +10590,7 @@ priv fn unwind_cleanups(target_depth: u64) {
 }
 
 /// Unwinds open scopes up to `stop` against pool page `page` (0 when no pool page is mapped).
-/// Zero allocations, zero traps: safe to invoke from `@__blood_export_unwind` on any trap.
+/// Zero allocations, zero traps: safe to invoke from `@__luce_export_unwind` on any trap.
 @overflow(wrap)
 priv fn scope_unwind_with(stop: u64, page: u64) {
     tls_set(TLS_PENDING_BOX, 0u64);

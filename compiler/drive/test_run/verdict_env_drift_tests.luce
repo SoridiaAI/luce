@@ -1,14 +1,14 @@
-/// Anti-drift tests pinning `verdict_blood_env` in `verdicts.blood` to every `BLOOD_*` literal,
-/// `env_knob` suffix call, and dynamic `BLOOD_` prefix site in non-test `compiler/` and `std/`
+/// Anti-drift tests pinning `verdict_luce_env` in `verdicts.luce` to every `LUCE_*` literal,
+/// `env_knob` suffix call, and dynamic `LUCE_` prefix site in non-test `compiler/` and `std/`
 /// sources, so a newly added semantic knob cannot silently skip the test verdict cache key.
-/// Uses the compiler's own lexer and string-frame scanners (`blood.parse_lex`,
-/// `blood.parse_lex_hole`, `blood.string_frame`, `blood.bytes_frame`).
+/// Uses the compiler's own lexer and string-frame scanners (`luce.parse_lex`,
+/// `luce.parse_lex_hole`, `luce.string_frame`, `luce.bytes_frame`).
 namespace blood.drive
 
 priv const VERDICT_ENV_ANCHOR: str = "compiler/drive/test_run/verdicts.blood"
 priv const VERDICT_ENV_MAX_FILE_BYTES: u64 = 4_194_304
 
-/// `BLOOD_*` tokens inside decoded string literals that are wire sentinels or generated C
+/// `LUCE_*` tokens inside decoded string literals that are wire sentinels or generated C
 /// identifiers, not environment variable names.
 priv const NON_ENV_BLOOD_TOKENS: [str; 7] = [
     "LUCE_CDYLIB_H",
@@ -22,7 +22,7 @@ priv const NON_ENV_BLOOD_TOKENS: [str; 7] = [
 
 /// Exact `(file, fn_name)` sites allowed to pass a non-literal suffix to `env_knob(...)`.
 /// Callers of `call_env_knob` and `build_in_process_for` are checked for a literal suffix;
-/// `env_text` only strips `"BLOOD_"` from a full `BLOOD_*` variable name.
+/// `env_text` only strips `"LUCE_"` from a full `LUCE_*` variable name.
 priv const ALLOWED_DYNAMIC_ENV_KNOB_SITES: [(str, str); 3] = [
     ("compiler/diag/telemetry.blood", "call_env_knob"),
     ("compiler/drive_core/host.blood", "env_text"),
@@ -30,8 +30,8 @@ priv const ALLOWED_DYNAMIC_ENV_KNOB_SITES: [(str, str); 3] = [
 ]
 
 /// Exact `(file, qualified_fn_name, prefix)` sites allowed to hold a non-interpolated trailing-`_`
-/// `BLOOD_` / `BLOOD_*_` prefix literal (prefix matchers and the two `concat("BLOOD_", ...)`
-/// helpers), preventing unlisted dynamic `BLOOD_*` name builders.
+/// `LUCE_` / `LUCE_*_` prefix literal (prefix matchers and the two `concat("LUCE_", ...)`
+/// helpers), preventing unlisted dynamic `LUCE_*` name builders.
 priv const ALLOWED_BLOOD_PREFIX_SITES: [(str, str, str); 11] = [
     ("compiler/drive/cli/run.blood", "run_env_is_blood_profile", "LUCE_PROFILE_"),
     ("compiler/drive/daemon/wire.blood", "daemon_env_digest", "BLOOD_"),
@@ -46,7 +46,7 @@ priv const ALLOWED_BLOOD_PREFIX_SITES: [(str, str, str); 11] = [
     ("std/sys/host.blood", "std.sys.env_knob", "BLOOD_"),
 ]
 
-/// Exact `(file, qualified_fn_name, prefix)` sites allowed to place a `BLOOD_*` token directly
+/// Exact `(file, qualified_fn_name, prefix)` sites allowed to place a `LUCE_*` token directly
 /// before a `$name` or `${...}` interpolation hole.
 priv const ALLOWED_BLOOD_INTERP_SITES: [(str, str, str); 2] = [
     ("compiler/emit/cdylib_header/syntax.blood", "cdylib_include_guard", "BLOOD_"),
@@ -84,7 +84,7 @@ priv fn verdict_env_is_upper_ident(b: u8) -> bool {
 }
 
 priv fn verdict_env_is_test_file(rel: str) -> bool {
-    // `compiler/eval/interp_test.blood` is the shipped VM test runner, not a test file
+    // `compiler/eval/interp_test.luce` is the shipped VM test runner, not a test file
     // (`apps/bdev`'s `kaizen_compat_is_test` is outside `compiler/`'s package closure).
     rel != "compiler/eval/interp_test.blood" && blood.drive_core.is_test_file_path(rel)
 }
@@ -111,7 +111,7 @@ priv fn verdict_env_scan_literal_text(rel: str, fn_name: str, text: str, tail: V
         }
         let end = hit + 6
         while end < n && verdict_env_is_upper_ident(text.byte(end)) { end += 1 }
-        // Mixed-case tokens such as `BLOOD_ATOS_DELIM_7f3a9c` are delimiters, not env vars.
+        // Mixed-case tokens such as `LUCE_ATOS_DELIM_7f3a9c` are delimiters, not env vars.
         if end < n && text.byte(end) >= 'a' && text.byte(end) <= 'z' {
             i = end
             continue
@@ -134,8 +134,8 @@ priv fn verdict_env_scan_literal_text(rel: str, fn_name: str, text: str, tail: V
 }
 
 /// Decode a `Tok.Quoted` (at `lo == 0`) or `Tok.CStr` (at `lo == 1`, past `c`) using
-/// `blood.string_frame`, scanning literal segments and re-lexing `${...}` holes with
-/// `blood.parse_lex_hole`.
+/// `luce.string_frame`, scanning literal segments and re-lexing `${...}` holes with
+/// `luce.parse_lex_hole`.
 priv fn verdict_env_scan_quoted(rel: str, fn_name: str, spelling: str, lo: u64, mut report: VerdictEnvScanReport) {
     let frame = match (try blood.string_frame(spelling, lo)) {
         .Ok(f) => f
@@ -167,7 +167,7 @@ priv fn verdict_env_scan_quoted(rel: str, fn_name: str, spelling: str, lo: u64, 
     verdict_env_scan_literal_text(rel, fn_name, decoded, .Closed, mut report)
 }
 
-/// Decode a `Tok.Bytes` literal via `blood.bytes_frame`, mapping non-ASCII bytes to spaces.
+/// Decode a `Tok.Bytes` literal via `luce.bytes_frame`, mapping non-ASCII bytes to spaces.
 priv fn verdict_env_scan_bytes(rel: str, fn_name: str, spelling: str, mut report: VerdictEnvScanReport) {
     let frame = match (try blood.bytes_frame(spelling, 0)) {
         .Ok(f) => f
@@ -333,7 +333,7 @@ priv fn verdict_env_scan_tokens(rel: str, tokens: [blood.LexToken], outer_fn: st
 priv fn verdict_env_scan_source(rel: str, text: str, mut report: VerdictEnvScanReport) {
     report.files += 1
     // Only `\x` and `\u` escapes in `string_escape_bytes` can encode ASCII identifier bytes such
-    // as `B`/`L`/`O`/`D`/`_` (Blood has no line-continuation escapes), so include them too.
+    // as `B`/`L`/`O`/`D`/`_` (Luce has no line-continuation escapes), so include them too.
     if !text.contains("BLOOD_")
         && !text.contains("env_knob")
         && !text.contains("build_in_process_for")
@@ -462,7 +462,7 @@ test "verdict env tables are sorted, disjoint, and classify semantic vs ignored 
 }
 
 test "verdict env row folds ASCII case on Windows and stays exact on POSIX" {
-    // Mixed-case semantic BLOOD_* knobs fold to canonical uppercase under AsciiFold (Windows).
+    // Mixed-case semantic LUCE_* knobs fold to canonical uppercase under AsciiFold (Windows).
     assert verdict_env_row("BLOOD_test_timeout_ms=1", .PureVm, .AsciiFold) == .Some(("LUCE_TEST_TIMEOUT_MS", "1"))
     assert verdict_env_row("BLOOD_test_timeout_ms=1", .Native, .AsciiFold) == .Some(("LUCE_TEST_TIMEOUT_MS", "1"))
     assert verdict_env_row("BLOOD_test_timeout_ms=1", .PureVm, .Exact) is .None
@@ -470,15 +470,15 @@ test "verdict env row folds ASCII case on Windows and stays exact on POSIX" {
     assert verdict_env_row("blood_rt_scrub=1", .Native, .AsciiFold) == .Some(("LUCE_RT_SCRUB", "1"))
     assert verdict_env_row("BLOOD_rt_LOCKDEP=strict", .Native, .Exact) is .None
 
-    // Native-only, ignored, empty, and unknown BLOOD_* entries keep their scope after folding.
+    // Native-only, ignored, empty, and unknown LUCE_* entries keep their scope after folding.
     assert verdict_env_row("Blood_Cpu=native", .PureVm, .AsciiFold) is .None
     assert verdict_env_row("Blood_Cpu=native", .Native, .AsciiFold) == .Some(("LUCE_CPU", "native"))
     assert verdict_env_row("blood_color=1", .Native, .AsciiFold) is .None
     assert verdict_env_row("blood_test_timeout_ms=", .Native, .AsciiFold) is .None
     assert verdict_env_row("blood_example_external_tool=1", .Native, .AsciiFold) is .None
 
-    // Mixed-case non-BLOOD_* entries in NATIVE_LINK_RAW_ENV still match and canonicalize; empty
-    // non-BLOOD_* native variables stay present; Windows hidden drive-cwd entries are skipped.
+    // Mixed-case non-LUCE_* entries in NATIVE_LINK_RAW_ENV still match and canonicalize; empty
+    // non-LUCE_* native variables stay present; Windows hidden drive-cwd entries are skipped.
     assert verdict_env_row(r"VCToolsInstallDir=C:\VC", .Native, .AsciiFold) == .Some(("VCTOOLSINSTALLDIR", r"C:\VC"))
     assert verdict_env_row(r"vctoolsinstalldir=C:\VC", .Native, .AsciiFold) == .Some(("VCTOOLSINSTALLDIR", r"C:\VC"))
     assert verdict_env_row(r"VCToolsInstallDir=C:\VC", .Native, .Exact) == .Some(("VCToolsInstallDir", r"C:\VC"))

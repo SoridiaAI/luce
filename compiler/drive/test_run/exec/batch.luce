@@ -51,7 +51,7 @@ fn k2_exec_validated(exec: K2Exec) -> blood.runner.ValidatedNativeCase {
 /// On macOS, batch both cacheable ARM64 cohorts (routed through the resident MAP_JIT worker in
 /// `k2_flush_native_batch` unless `LUCE_DEV_JIT=0`) and host-effectful cohorts (via `posix_spawn`),
 /// leaving only `!cacheable && policy_jit` (`LUCE_DEV_JIT=1`) to `selected_native_launch` for its
-/// explicit refusal (matching `arm64_direct_route` in `selected_test_exec.blood:301-308`).
+/// explicit refusal (matching `arm64_direct_route` in `selected_test_exec.luce:301-308`).
 fn k2_arm64_batch_eligible(is_macos: bool, cacheable: bool, policy_jit: bool) -> bool {
     is_macos && (cacheable || !policy_jit)
 }
@@ -92,7 +92,7 @@ const K2_ARM64_JIT_DECLINED: str = "the direct arm64 JIT declined"
 /// Decision for the strictly unsubmitted suffix `sub_end..` after a committed ARM64 JIT chunk
 /// `aoff..sub_end` returned a short reply or `.Err`. Per the Darwin no-replay contract,
 /// `aoff..sub_end` is always settled as `.Gap` and never
-/// split or replayed (large outputs are streamed in bounded chunks by `dev_arm64/channel.blood`).
+/// split or replayed (large outputs are streamed in bounded chunks by `dev_arm64/channel.luce`).
 @derive(std.Eq, Copy)
 enum K2Arm64FaultStep {
     /// Continue with the unsubmitted suffix starting at `sub_end` on a fresh worker.
@@ -297,7 +297,7 @@ priv fn k2_run_arm64_jit_batch(
     }
 }
 
-/// Matches `selected_test_exec.blood:345-360` (`SIM_NATIVE_RANGE_BATCH` / `SIM_NATIVE_RANGE_MAX`).
+/// Matches `selected_test_exec.luce:345-360` (`SIM_NATIVE_RANGE_BATCH` / `SIM_NATIVE_RANGE_MAX`).
 fn k2_seed_batch_limit(raw: str) -> u64 {
     if raw != "" {
         if (try std.num.parse_u64(raw)).ok() is .Some(n) {
@@ -311,7 +311,7 @@ fn k2_seed_batch_limit(raw: str) -> u64 {
 
 /// Whether a seed-only cacheable `.Binary` test can run as one `-r <dispatch> <start> <count>`
 /// command inside `k2_flush_native_batch` alongside sibling tests (mirroring the single-chunk fast
-/// path in `selected_test_exec.blood:635-640`). Any non-passing row falls back to `k2_observe` so
+/// path in `selected_test_exec.luce:635-640`). Any non-passing row falls back to `k2_observe` so
 /// `run_native_seed_ranges` bisects the exact first failing seed and `bt1_` replay token.
 fn k2_seed_ring_batch_eligible(
     t: blood.runner.SelectedTest,
@@ -334,7 +334,7 @@ fn k2_seed_ring_args(dispatch: u32, start: u64, count: u64) -> Vec<str> {
 }
 
 /// Extract the initial non-timeout failure/crash detail from a `-r` `SeedRing` child row
-/// (matching `range_outcome_detail` in `selected_test_exec.blood:366-373`).
+/// (matching `range_outcome_detail` in `selected_test_exec.luce:366-373`).
 priv fn k2_seed_ring_non_timeout_detail(t: blood.runner.SelectedTest, row: std.sys.BytesOutput, completion: blood.runner.TestCompletion = .Missing) -> Option<str> {
     if row.spawn is .Some || row.timed_out { return .None }
     let decoded = std.sys.Output {
@@ -356,7 +356,7 @@ priv fn k2_seed_ring_non_timeout_detail(t: blood.runner.SelectedTest, row: std.s
     }
 }
 
-/// Effective guard mode for `t` under `policy`, delegating to [[blood.runner.resolved_guard]].
+/// Effective guard mode for `t` under `policy`, delegating to [[luce.runner.resolved_guard]].
 priv fn k2_batch_guard(
     t: blood.runner.SelectedTest,
     policy: blood.runner.TestPolicy,
@@ -364,7 +364,7 @@ priv fn k2_batch_guard(
     blood.runner.resolved_guard(t, policy)
 }
 
-/// Dispatch one leased window of `cmds[offset..]` via [[blood.runner.run_capture_batch_leased]],
+/// Dispatch one leased window of `cmds[offset..]` via [[luce.runner.run_capture_batch_leased]],
 /// returning the submitted command count paired with captured rows on success.
 priv fn run_leased_window(
     cmds: Vec<std.sys.Command>,
@@ -381,7 +381,7 @@ priv fn run_leased_window(
 }
 
 /// Preserve an initial non-timeout failure/crash as `.Failed` even if the bisection rerun passes
-/// cleanly (matching `bisect_native_range` in `selected_test_exec.blood:528-534`), so intermittent
+/// cleanly (matching `bisect_native_range` in `selected_test_exec.luce:528-534`), so intermittent
 /// or parallel-load failures can never be masked as cached passes.
 fn k2_seed_ring_reconcile_rerun(
     t: blood.runner.SelectedTest,
@@ -576,7 +576,7 @@ fn k2_flush_native_batch(mut disk: blood.drive_core.Disk, owner: blood.store_v2.
     let next_case_id: u64 = 0u64
     defer { if batch_dir != "" { std.os.remove_all(batch_dir) ?? () } }
     // Resolve cwd once before iterating groups so relative cohort executables are absolutized
-    // before `std.sys.in_dir` enters `case-$cid` (matching `selected_test_exec.blood:366-367`).
+    // before `std.sys.in_dir` enters `case-$cid` (matching `selected_test_exec.luce:366-367`).
     let cwd = provide { std.sys.FsSys } { std.sys.cwd() ?? "" }
     for group in groups {
         if r.stopped { break }

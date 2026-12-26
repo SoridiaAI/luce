@@ -1,6 +1,6 @@
 /// K2 lint, bench and profile at their shared prepared boundary: real findings, a real caller
 /// graph, fix validation and the rule that a read-only verb never moves the durable K2 head. Lint
-/// is a check verdict first: its bare check syncs a changed checkout as `blood check` does, and an
+/// is a check verdict first: its bare check syncs a changed checkout as `luce check` does, and an
 /// unchanged lint leaves the head exactly where it found it.
 namespace blood.drive;
 
@@ -44,7 +44,7 @@ fn b2b_head(db: str) -> str needs { std.sys.Fs } {
     out
 }
 
-/// `blood check` on K2: publishes the accepted head a `--frozen` read answers from.
+/// `luce check` on K2: publishes the accepted head a `--frozen` read answers from.
 fn b2b_check(root: str, db: str, id: blood.emit.BinaryIdentity) -> blood.diag.Rendered needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
     blood.dev_x64.enable_test_host_override()
     let prof = blood.drive_core.RunProfile.with_sink(.Off)
@@ -1369,10 +1369,10 @@ test "K2 profile refuses an entry that names nothing or one name in two packages
 test "K2 lint_k2_file never falls back from a subdirectory miss onto an unrelated root file" {
     let observed = Map.new<str, blood_core.ContentDigest>()
     observed.insert("lib.blood", blood.query.as_digest(blood.ingest.source_digest("namespace app;\n")))
-    // From `cwd = /repo/src`, `qv2_target` produces `rel = "src/lib.blood"`: missing there must stay missing.
+    // From `cwd = /repo/src`, `qv2_target` produces `rel = "src/lib.luce"`: missing there must stay missing.
     assert lint_k2_file(observed, "src/lib.blood", "lib.blood") is Option.None
     assert lint_k2_file(observed, "src/lib.blood", "./lib.blood") is Option.None
-    // From the checkout root, `rel == "lib.blood"` still resolves `./lib.blood` and `lib.blood`.
+    // From the checkout root, `rel == "lib.luce"` still resolves `./lib.luce` and `lib.luce`.
     assert lint_k2_file(observed, "lib.blood", "lib.blood") == Option.Some("lib.blood")
     assert lint_k2_file(observed, "lib.blood", "./lib.blood") == Option.Some("lib.blood")
 }
@@ -1450,7 +1450,7 @@ test "K2 lint --fix refuses symlinks and FIFOs before reading and preserves abor
         ]
 
         // Clean rollback via `commit_file_edits_hooked` preserves `"not_a_file"` and `"stale"`
-        // (not `"write_failed"`) and restores `a.blood` bytes and mode.
+        // (not `"write_failed"`) and restores `a.luce` bytes and mode.
         ReplaceFaultGate.arm("", .Pass, .Pass, .None)
         ReplaceFaultGate.arm_before("$root/a.blood", [.Remove { path: "$root/b.blood" }])
         let r_naf = commit_expect_abort(mut disk, root, pair.view_of())
@@ -1476,8 +1476,8 @@ test "K2 lint --fix refuses symlinks and FIFOs before reading and preserves abor
         if std.os.target_os() < 2 { assert k2f_perm("$root/a.blood")? == 384 }
 
         if std.os.target_os() < 2 {
-            // Multi-file commit: `a.blood` (0600) and `b.blood` (0750) are rewritten first
-            // (`DefName` order: `A` < `B` < `C`), then `c.blood` (0444) is refused and rollback
+            // Multi-file commit: `a.luce` (0600) and `b.luce` (0750) are rewritten first
+            // (`DefName` order: `A` < `B` < `C`), then `c.luce` (0444) is refused and rollback
             // restores both earlier files' original bytes and exact modes.
             let root2 = "$dir/app-fail"
             let src_a = "namespace app;\n\nstruct A {\n    x: u64\n    y: u64\n}\n\npub fn pick_a(v: A) -> A { v }\n"
@@ -1504,7 +1504,7 @@ test "K2 lint --fix refuses symlinks and FIFOs before reading and preserves abor
             assert b2b_read(root2, "c.blood") == src_c && k2f_perm("$root2/c.blood")? == 292
 
             // Symlink and FIFO swapped into already-written paths (even pointing to `fixed_a`!)
-            // before rollback are refused, leaving `victim.blood` untouched and both unrestored.
+            // before rollback are refused, leaving `victim.luce` untouched and both unrestored.
             let victim = "$dir/victim.blood"
             std.sys.Fs.write(victim, std.bytes.of_str(fixed_a)) ?? ()
             b2b_put(root, "a.blood", base_a)
@@ -1601,8 +1601,8 @@ test "K2 lint --fix accounts for post-rename publish failure and writes past 16 
         let ext_c = "namespace app;\n\n// concurrent\nstruct C {\n    x: u64\n    y: u64\n}\n\npub fn pick_c(v: C) -> C { v }\n"
         let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 4, b: 5, c: 6, d: 48 }, "")?
 
-        // 1. Transient post-rename failure on `c.blood`: `c.blood` was published before publish
-        //    completion failed, then rollback restores `a.blood`, `b.blood`, and `c.blood`.
+        // 1. Transient post-rename failure on `c.luce`: `c.luce` was published before publish
+        //    completion failed, then rollback restores `a.luce`, `b.luce`, and `c.luce`.
         let r1 = "$dir/app-transient"
         lint_fix_seed_abc(r1, src_a, src_b, src_c)?
         let (out1, calls1) = lint_fix_fault_run(
@@ -1615,7 +1615,7 @@ test "K2 lint --fix accounts for post-rename publish failure and writes past 16 
             assert k2f_perm("$r1/a.blood")? == 384u16 && k2f_perm("$r1/b.blood")? == 488u16 && k2f_perm("$r1/c.blood")? == 416u16
         }
 
-        // 2. Persistent failure on `c.blood`: `a.blood` and `b.blood` roll back, while `c.blood`
+        // 2. Persistent failure on `c.luce`: `a.luce` and `b.luce` roll back, while `c.luce`
         //    keeps `want_c` and is reported unrestored (never "nothing was changed").
         let r2 = "$dir/app-persist"
         lint_fix_seed_abc(r2, src_a, src_b, src_c)?
@@ -1631,8 +1631,8 @@ test "K2 lint --fix accounts for post-rename publish failure and writes past 16 
             assert k2f_perm("$r2/a.blood")? == 384u16 && k2f_perm("$r2/b.blood")? == 488u16 && k2f_perm("$r2/c.blood")? == 416u16
         }
 
-        // 3. External edit on the failing path leaves `ext_c` untouched, rolls back `a.blood` and
-        //    `b.blood`, and names `c.blood` unrestored without attempting a second write.
+        // 3. External edit on the failing path leaves `ext_c` untouched, rolls back `a.luce` and
+        //    `b.luce`, and names `c.luce` unrestored without attempting a second write.
         let r3 = "$dir/app-ext"
         lint_fix_seed_abc(r3, src_a, src_b, src_c)?
         let (out3, calls3) = lint_fix_fault_run(
@@ -1722,7 +1722,7 @@ test "K2 lint --fix rollback treats post-rename publish failure holding base byt
         let disk = blood.drive_core.system_disk()
 
         // 1. Rollback fails after renaming `base_a` into place: verifies the plain file holds
-        //    `base_a` (and matching inode on POSIX), omits `a.blood` from `unrestored`, and
+        //    `base_a` (and matching inode on POSIX), omits `a.luce` from `unrestored`, and
         //    preserves the original abort kind.
         b2b_put(root, "a.blood", base_a)
         b2b_put(root, "b.blood", base_b)
@@ -1738,7 +1738,7 @@ test "K2 lint --fix rollback treats post-rename publish failure holding base byt
         if std.os.target_os() < 2 { assert k2f_perm("$root/a.blood")? == 384 }
 
         // 2. Rollback fails before writing (still `fixed_a`) or after an external overwrite
-        //    (`ext_a`): reports `a.blood` unrestored and leaves the disk bytes alone.
+        //    (`ext_a`): reports `a.luce` unrestored and leaves the disk bytes alone.
         b2b_put(root, "a.blood", base_a)
         b2b_put(root, "b.blood", base_b)
         ReplaceFaultGate.arm("$root/a.blood", .Pass, .FailBefore, .None)
@@ -1757,8 +1757,8 @@ test "K2 lint --fix rollback treats post-rename publish failure holding base byt
         assert r_ext.code == 1 && r_ext.text.contains("\"write_failed\"")
         assert r_ext.text.contains("could not restore a.blood") && b2b_read(root, "a.blood") == ext_a
 
-        // 3. End-to-end: post-rename failure on both commit and rollback of `lib.blood` still
-        //    reports a clean rollback once `lib.blood` holds `src_lib`.
+        // 3. End-to-end: post-rename failure on both commit and rollback of `lib.luce` still
+        //    reports a clean rollback once `lib.luce` holds `src_lib`.
         let r_e2e = "$dir/app-e2e"
         let src_lib = "namespace app;\n\nstruct A {\n    x: u64\n    y: u64\n}\n\npub fn pick_a(v: A) -> A { v }\n"
         b2b_put(r_e2e, "package.blood", "Package { name: \"app\", version: \"0.1.0\" }\n")

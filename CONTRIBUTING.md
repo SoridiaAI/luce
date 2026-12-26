@@ -35,7 +35,7 @@ A pull request is ready for review only when:
 - `readelf -d <program>` shows no `TEXTREL` entry,
 - the examples in [examples/](examples/README.md) still build, run and pass the audit.
 
-## Zero-LLVM policy
+## Native backend policy
 
 Luce generates native code with its own backend. A change must not:
 

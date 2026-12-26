@@ -22,7 +22,7 @@ pub struct EvalClock { steps: u64, max: u64, left: u64, step_synced: u64 = NO_LI
 pub struct RtCells { program: bool = false, root: u64 = 0, tls: Vec<u64> = [] }
 pub struct Reach { reached: Vec<blood.Hash> = [], sealed: Vec<blood.Hash> = [], quotes: QuoteHandles = QuoteHandles {} }
 /// Each module ref's sealed-handle spelling, one row per `m.refs` entry: `quote_handles` fills
-/// a `BirRef.Lineage` row with its lineage handle (`blood.slot_lineage_handle`, lossless) and
+/// a `BirRef.Lineage` row with its lineage handle (`luce.slot_lineage_handle`, lossless) and
 /// leaves every other role None, so eval reads no store and never names a quote by its content.
 pub struct QuoteHandles { rows: Vec<Option<blood.Hash>> = [] }
 
@@ -39,7 +39,7 @@ pub struct EvalPc { bb: u32 = 0, ip: u64 = 0 }
 /// `frame` is the id of the frame that made the closure (`EvalFrame.id`).
 pub struct StackEnvResume { owner_depth: u64, frame: u64, captures: Vec<compiler.BirCallArg> }
 pub struct EvalResume { caller: EvalFrame, pc: EvalPc, dst: u32, has_args: bool, saved_chain: u64 = 0, saved_step_chain: u64 = 0, saved_copy_chain: u64 = 0, stack_env: Option<StackEnvResume> = Option.None }
-/// `Fiber`: a `Park` the scheduler serves (`vm_fibers.blood`).
+/// `Fiber`: a `Park` the scheduler serves (`vm_fibers.luce`).
 priv enum EvalStep { Call { dst: u32, func: u32, has_args: bool, captures: Vec<Val>, stack_env: Option<StackEnvResume> = Option.None }, Return { value: Val, lent: u64 = 0 }, Fiber { act: FiberAct }, Interrupt }
 pub struct EvalAnswer { value: Val, steps: u64, reached: Vec<blood.Hash> = [] }
 /// What one instruction asks of the run loop, one word wide: a call's captures go in its `EvalCallee`.
@@ -665,17 +665,17 @@ priv fn eval_inst_call(m: compiler.BirModule, index: Vec<Option<u32>>, bb: u64, 
 }
 
 /// Clones boxed recursive-enum cells (`BC_CLONE_CELL`) produced by `LoadConstDef` so each read
-/// in a counted frame matches native `retained_load` (`compiler/llvm/body/values.blood`),
+/// in a counted frame matches native `retained_load` (`compiler/llvm/body/values.luce`),
 /// which unconditionally deep-copies `is_cell` variants (including baked/memoized consts; recursive-enum
 /// cells are headerless since #11370) while leaving sealed static `buf<T>` / `buf<u8>` and `cap == 0`
 /// `str` handles shared. Native also detaches a `cap == 0 && len > 0` `buf<T>` holding recursive cells
-/// at retain (`compiler/llvm/llvm_type_glue.blood`). All three
+/// at retain (`compiler/llvm/llvm_type_glue.luce`). All three
 /// `const_memo` writers strip `Val.Str.cap` to `0` at the const boundary (matching native baked
 /// consts), and `want_str = false` stays as defense-in-depth: it avoids cloning and
 /// `native_allocs` for any `cap > 0` string that still reaches here while still billing
 /// `kept_str_bytes` host bytes on rebuilt cells. A baked fixed array copied once into a staged
 /// read-only slot stays shared (`eval_is_staged_const_array`), matching
-/// `compiler/llvm/body/places.blood:plan_staged_consts`.
+/// `compiler/llvm/body/places.luce:plan_staged_consts`.
 priv fn eval_clone_const_cells(m: compiler.BirModule, mut bc: ByteCode, mut h: Heap, move v: Val, dst: u32, k: u64, mut clk: EvalClock, f: EvalFrame) -> Val fails { Trap, Gap } {
     if !h.has_enum_cell || !(v is Val.Cell) || !eval_fn_has_counted(m, f.func) { return v }
     let .Some(ty) = eval_reg_type_of(m, f.func, dst) else { return v }
@@ -698,7 +698,7 @@ priv fn eval_loc_clear(mut loc: compiler.LocalOperands) {
 /// read-only place argument. Shares `compiler.staged_const_slot_use`,
 /// `compiler.staged_const_own_read`, `compiler.staged_array_slot_eligible`,
 /// `compiler.staged_array_reg_eligible`, and ownership helpers with
-/// `compiler/llvm/body/places.blood:plan_staged_consts`, so the loaded `.rodata` array stays
+/// `compiler/llvm/body/places.luce:plan_staged_consts`, so the loaded `.rodata` array stays
 /// shared instead of being cloned. Results are cached per `(func, dst)` in `clk.staged_const_arr`,
 /// and `const_trap` / `bc`'s shared `AbiMemo` build lazily only for a candidate that passes the
 /// per-function staged-slot predicate.
@@ -1769,7 +1769,7 @@ priv fn eval_make_tape_kind_u8(kind: MakeTapeKind) -> u8 {
 }
 
 /// Bounds a repeated tape detachment's total cell delta and its per-call graph work against
-/// `SEQ_MAX_ITEMS`. `vm_fibers.blood` resets its own maps per call; plan reuse across repeats
+/// `SEQ_MAX_ITEMS`. `vm_fibers.luce` resets its own maps per call; plan reuse across repeats
 /// is handled separately.
 priv fn eval_detach_repeat_limit(first_delta: u64, n: u64, what: str) fails { Gap } {
     if first_delta > 0u64 && seq_cap_mul(first_delta, n) > SEQ_MAX_ITEMS { fail Gap { what: what.clone() } }
@@ -3259,7 +3259,7 @@ priv fn eval_atomic(m: compiler.BirModule, op: compiler.BirOp, mut f: EvalFrame,
 }
 
 /// The running fiber's tightest `@budget(max_heap_allocs)` deadline as an absolute allocation
-/// count matching native `@__blood_heap_deadline` (`NO_LIMIT` when unbounded). The VM's own
+/// count matching native `@__luce_heap_deadline` (`NO_LIMIT` when unbounded). The VM's own
 /// `alloc_cap` is excluded because crossing it is a `Gap`, not a `HeapBudgetExceeded` trap.
 priv fn eval_heap_deadline(clk: EvalClock) -> u64 {
     let left: u64 = NO_LIMIT

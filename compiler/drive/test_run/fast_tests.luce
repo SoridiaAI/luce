@@ -165,7 +165,7 @@ test "K2 fast reach: subdirectory cwd, outside-root anchored operands, and symli
         std.os.mkdir_all(repo_b)?
         kf_seed_std(dir)?
         std.sys.Fs.write("$root/package.blood", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\" }\n"))?
-        // Root foo_tests.blood PASSES; sub/foo_tests.blood FAILS.
+        // Root foo_tests.luce PASSES; sub/foo_tests.luce FAILS.
         std.sys.Fs.write("$root/foo_tests.blood", std.bytes.of_str("namespace app; fn root_h() -> u64 { 1 } test \"root_foo\" { assert root_h() == 1u64 }\n"))?
         std.sys.Fs.write("$sub/foo_tests.blood", std.bytes.of_str("namespace app; fn sub_h() -> u64 { 2 } test \"sub_foo\" { assert sub_h() == 99u64 }\n"))?
         std.sys.Fs.write("$gone/retired.blood", std.bytes.of_str("namespace app; fn vanished_fn() -> u64 { 7 }\n"))?
@@ -179,7 +179,7 @@ test "K2 fast reach: subdirectory cwd, outside-root anchored operands, and symli
         let check_inv = CliInvocation { db: "$dir/db", branch: "main", format: .Compact, cmd: .Check { names: [] } }
         assert qv2_run(check_inv, root, mut lib0, id, mut prof)?.code == 0
 
-        // 1. From cwd = /repo_a/sub, `blood test foo_tests.blood` MUST run failing sub/foo_tests.blood.
+        // 1. From cwd = /repo_a/sub, `luce test foo_tests.luce` MUST run failing sub/foo_tests.luce.
         let req_rel = TestRequest { targets: ["foo_tests.blood"] }
         let inv_rel = CliInvocation { db: "$dir/db", branch: "main", format: .Compact, cmd: .Test { req: req_rel.clone() } }
         let lib1 = kf_open_std(mut disk, dir, id)?
@@ -187,14 +187,14 @@ test "K2 fast reach: subdirectory cwd, outside-root anchored operands, and symli
         assert !sub_run.ok && sub_run.exit_code == 1 && sub_run.failed == 1 && sub_run.passed == 0
         assert sub_run.choices.len() == 1 && sub_run.choices[0].name == "app.sub_foo"
 
-        // 2. Immediately running `blood test foo_tests.blood` from cwd = /repo_a on the same warm cache
-        //    must select passing root foo_tests.blood.
+        // 2. Immediately running `luce test foo_tests.luce` from cwd = /repo_a on the same warm cache
+        //    must select passing root foo_tests.luce.
         let lib2 = kf_open_std(mut disk, dir, id)?
         let root_run = k2_test_checkout(mut disk, inv_rel, req_rel, root, root, mut lib2, id, mut prof)?
         assert root_run.ok && root_run.exit_code == 0 && root_run.passed == 1 && root_run.failed == 0
         assert root_run.choices.len() == 1 && root_run.choices[0].name == "app.root_foo"
 
-        // 3. `blood test .` from cwd = /repo_a/sub runs sub/foo_tests.blood; from empty_sub refuses.
+        // 3. `luce test .` from cwd = /repo_a/sub runs sub/foo_tests.luce; from empty_sub refuses.
         let req_dot = TestRequest { targets: ["."] }
         let inv_dot = CliInvocation { db: "$dir/db", branch: "main", format: .Compact, cmd: .Test { req: req_dot.clone() } }
         let lib3 = kf_open_std(mut disk, dir, id)?
@@ -205,8 +205,8 @@ test "K2 fast reach: subdirectory cwd, outside-root anchored operands, and symli
         assert !empty_dot.ok && empty_dot.exit_code == 2 && empty_dot.passed == 0 && empty_dot.refused == 1
 
         // 4. Outside-root cwd (`/dir/repo_b`) with `--db` pointing to `repo_a`:
-        //    explicitly cwd-anchored `./foo_tests.blood` and `.` MUST refuse (never run `repo_a`'s passing test!),
-        //    while unanchored `foo_tests.blood` falls back to `repo_a`.
+        //    explicitly cwd-anchored `./foo_tests.luce` and `.` MUST refuse (never run `repo_a`'s passing test!),
+        //    while unanchored `foo_tests.luce` falls back to `repo_a`.
         let req_anchored_file = TestRequest { targets: ["./foo_tests.blood"] }
         let inv_anchored_file = CliInvocation { db: "$dir/db", branch: "main", format: .Compact, cmd: .Test { req: req_anchored_file.clone() } }
         let lib_out1 = kf_open_std(mut disk, dir, id)?
@@ -222,9 +222,9 @@ test "K2 fast reach: subdirectory cwd, outside-root anchored operands, and symli
         assert out_unanchored.ok && out_unanchored.passed == 1 && out_unanchored.choices[0].name == "app.root_foo"
 
         // 5. Symlinked parent alias (`.alias -> sub/deeper` and `.escape -> repo_b`):
-        //    `.alias/../foo_tests.blood` from `cwd = root` MUST resolve parent via realpath to `sub/foo_tests.blood`
-        //    (failing `app.sub_foo`, never lexically collapsing `.alias/..` to passing `root/foo_tests.blood`),
-        //    and `.escape/foo_tests.blood` MUST refuse.
+        //    `.alias/../foo_tests.luce` from `cwd = root` MUST resolve parent via realpath to `sub/foo_tests.luce`
+        //    (failing `app.sub_foo`, never lexically collapsing `.alias/..` to passing `root/foo_tests.luce`),
+        //    and `.escape/foo_tests.luce` MUST refuse.
         if std.os.target_os() < 2u8 {
             kf_make_symlink("sub/deeper", "$root/.alias")?
             kf_make_symlink(repo_b, "$root/.escape")?
@@ -241,7 +241,7 @@ test "K2 fast reach: subdirectory cwd, outside-root anchored operands, and symli
             let esc_run = k2_test_checkout(mut disk, inv_esc, req_esc, root, root, mut lib_sym2, id, mut prof)?
             assert !esc_run.ok && esc_run.exit_code == 2 && esc_run.passed == 0 && esc_run.refused == 1
 
-            // 5b. Symlink cycle (`ELOOP`: `.loop -> .loop`) and final `ENOTDIR` symlink (`.bad_alias -> package.blood/../foo_tests.blood`)
+            // 5b. Symlink cycle (`ELOOP`: `.loop -> .loop`) and final `ENOTDIR` symlink (`.bad_alias -> package.luce/../foo_tests.luce`)
             //     MUST refuse without falling back to lexical `..` folding.
             kf_make_symlink(".loop", "$root/.loop")?
             kf_make_symlink("package.blood/../foo_tests.blood", "$root/.bad_alias")?
@@ -302,7 +302,7 @@ test "K2 fast reach: subdirectory cwd, outside-root anchored operands, and symli
             assert mkj.status is .Code { code: 0u8 }
             defer { let _ = try std.sys.Process.run_status(std.sys.Command.win_shell("cmd.exe", "rmdir \"$link_win\"")) }
             // On Windows ordinary paths, Win32 collapses `.win_alias/..` BEFORE reparse points,
-            // opening root `foo_tests.blood` (`app.root_foo`), never `sub/foo_tests.blood`.
+            // opening root `foo_tests.luce` (`app.root_foo`), never `sub/foo_tests.luce`.
             for win_spell in [".win_alias/../foo_tests.blood", ".win_alias\\..\\foo_tests.blood", "$root/.win_alias/../foo_tests.blood"] {
                 let req_wj = TestRequest { targets: [win_spell.clone()] }
                 let inv_wj = CliInvocation { db: "$dir/db", branch: "main", format: .Compact, cmd: .Test { req: req_wj.clone() } }
@@ -311,8 +311,8 @@ test "K2 fast reach: subdirectory cwd, outside-root anchored operands, and symli
                 assert wj_run.ok && wj_run.passed == 1 && wj_run.choices.len() == 1 && wj_run.choices[0].name == "app.root_foo"
             }
             // Logical cwd inside the junction (with BOTH absolute root AND relative `root = ".."` matching
-            // `pkg_root_above` on a fresh DB): `../foo_tests.blood` runs `app.root_foo`, while
-            // `../sub/foo_tests.blood` runs failing `app.sub_foo` (never a false green!).
+            // `pkg_root_above` on a fresh DB): `../foo_tests.luce` runs `app.root_foo`, while
+            // `../sub/foo_tests.luce` runs failing `app.sub_foo` (never a false green!).
             for win_rel in ["../foo_tests.blood", "..\\foo_tests.blood"] {
                 let req_wcwd = TestRequest { targets: [win_rel.clone()] }
                 let inv_wcwd = CliInvocation { db: "$dir/db", branch: "main", format: .Compact, cmd: .Test { req: req_wcwd.clone() } }
@@ -325,7 +325,7 @@ test "K2 fast reach: subdirectory cwd, outside-root anchored operands, and symli
                 assert k2_checkout_key(disk, "..", rel_base, "$root/.win_alias", "../sub/foo_tests.blood") == "sub/foo_tests.blood"
             }
             // End-to-end fresh-DB vs post-check flip guard exercising the REAL `k2_checkout_root` /
-            // `pkg_root_above` root-selection boundary for both passing `../foo_tests.blood` and failing `../sub/foo_tests.blood`.
+            // `pkg_root_above` root-selection boundary for both passing `../foo_tests.luce` and failing `../sub/foo_tests.luce`.
             let fresh_db = "$dir/db_win_flip"
             let req_wroot = TestRequest { targets: ["../foo_tests.blood"] }
             let inv_wroot = CliInvocation { db: fresh_db.clone(), branch: "main", format: .Compact, cmd: .Test { req: req_wroot.clone() } }
@@ -356,7 +356,7 @@ test "K2 fast reach: subdirectory cwd, outside-root anchored operands, and symli
             let wf_sub2 = k2_test_checkout(mut disk, inv_wsub, req_wsub, saved_root, "$root/.win_alias", mut lib_wf4, id, mut prof)?
             assert !wf_sub2.ok && wf_sub2.exit_code == 1 && wf_sub2.failed == 1 && wf_sub2.passed == 0 && wf_sub2.choices[0].name == "app.sub_foo"
             // Live Unicode/case-insensitive OS FileId directory identity on NTFS (`ÉCOLE` vs `école`):
-            // cwd under `école/sub` is classified `.Inside` (never falling back to passing `ÉCOLE/foo_tests.blood`).
+            // cwd under `école/sub` is classified `.Inside` (never falling back to passing `ÉCOLE/foo_tests.luce`).
             let uni_upper = "$dir/ÉCOLE"
             let uni_lower_sub = "$dir/école/sub"
             std.os.mkdir_all("$uni_upper/sub")?
@@ -375,7 +375,7 @@ test "K2 fast reach: subdirectory cwd, outside-root anchored operands, and symli
             assert k2_checkout_key(disk, root, root_base_w, "C:sub", "foo_tests.blood").starts_with("/outside/")
         }
 
-        // 5c. Absolute `"$root/.."` and `ENOTDIR` (`package.blood/../foo_tests.blood`) MUST refuse (never fold to `.` or `foo_tests.blood`).
+        // 5c. Absolute `"$root/.."` and `ENOTDIR` (`package.luce/../foo_tests.luce`) MUST refuse (never fold to `.` or `foo_tests.luce`).
         assert k2_checkout_key(disk, root, checkout_dir_key(disk, root), root, "$root/..").starts_with("/outside/")
         let mem_probe = blood.drive_core.mem_files()
         assert k2_checkout_key(mem_probe, "/repo", .Some("/repo"), "/repo", "/repo/..").starts_with("/outside/")
@@ -387,7 +387,7 @@ test "K2 fast reach: subdirectory cwd, outside-root anchored operands, and symli
             assert !bad_run.ok && bad_run.exit_code == 2 && bad_run.passed == 0 && bad_run.refused == 1
         }
 
-        // 6. Delete /repo_a/sub/gone/ and update caller; `blood test gone/` from cwd = /repo_a/sub
+        // 6. Delete /repo_a/sub/gone/ and update caller; `luce test gone/` from cwd = /repo_a/sub
         //    must resolve `sub/gone` against the accepted catalog and select `app.vanished_caller`.
         std.os.remove_all(gone)?
         std.sys.Fs.write("$root/caller_tests.blood", std.bytes.of_str("namespace app; test \"vanished_caller\" { assert 7u64 == 7u64 }\n"))?
@@ -480,7 +480,7 @@ test "K2 fast reach: uncommitted pub enum Option shadow wakes implicit Option vi
             let _ = kf_assert_differential(mut clean, .Some(base.clone()), TestRequest { targets: ["app.make"] }, cache.clone())?
 
             let dirty = kp_prepare(kf_enum_shadow(true))?
-            // `shadow.blood -> make -> implicit` is 2 hops, and `make`'s refusal blocks fallback.
+            // `shadow.luce -> make -> implicit` is 2 hops, and `make`'s refusal blocks fallback.
             let sel = kf_assert_differential(mut dirty, .Some(base), TestRequest { targets: ["src/shadow.blood"], all_reaching: true }, cache)?
             assert kp_names(sel.plan) == ["app.implicit"]
             assert sel.plan.picks[0].why is .AbsenceEdge
@@ -535,7 +535,7 @@ test "K2 fast reach: companion dispatch takeover, impl body vs membership, and r
     provide { std.sys.LuceOs, std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
             let cache = K2ReachCache.Update("/reach")
-            // 1. Companion `std.slice.count` wins over trait `Count`: targeting `src/impl.blood` wakes `app.dot`.
+            // 1. Companion `std.slice.count` wins over trait `Count`: targeting `src/impl.luce` wakes `app.dot`.
             let base_dot = kp_accept(kp_dot(false))?
             let warm_dot = kp_prepare(kp_dot(false))?
             let _ = kf_assert_differential(mut warm_dot, .Some(base_dot.clone()), TestRequest { targets: ["src/impl.blood"] }, cache.clone())?
@@ -703,8 +703,8 @@ test "K2 fast exec: package-level native link memoizes across files and ObjectRe
         assert memo.len() == 1
         assert s1.inputs.libs.contains("memo_lib") && s2.inputs.libs == s1.inputs.libs && s3.inputs.libs == s1.inputs.libs
 
-        // 1b. `src: "src"` FFI isolation: a path outside `src/` (`tests/outside_tests.blood`) resolves to `<none>`
-        //     matching `pkg_home_of` and NEVER poisons `src/inside_tests.blood` (or vice-versa).
+        // 1b. `src: "src"` FFI isolation: a path outside `src/` (`tests/outside_tests.luce`) resolves to `<none>`
+        //     matching `pkg_home_of` and NEVER poisons `src/inside_tests.luce` (or vice-versa).
         let mem_src = blood.drive_core.mem_files()
         blood.drive_core.disk_replace(mut mem_src, "repo2/package.blood", std.bytes.of_str("Package {\n  name: \"split_pkg\"\n  src: \"src\"\n  ffi: .Some { value: Ffi {\n    symbols: [\"sp_*\"]\n    common: Link { libs: [\"split_ffi_lib\"] }\n  } }\n}\n"))?
         blood.drive_core.disk_replace(mut mem_src, "repo2/src/inside_tests.blood", std.bytes.of_str("namespace split_pkg;\ntest \"in1\" {}\n"))?
@@ -749,7 +749,7 @@ test "K2 fast exec: package-level native link memoizes across files and ObjectRe
         assert (std.sys.Fs.exists("$dir/db/k2-objects/object_receipt") ?? false)
 
         // 3. Native C objects are keyed by their `#include` set (direct dev images share `$db/k2-objects`
-        //    with `blood build`): editing an `#include`d header recompiles fresh C code, and restoring it passes.
+        //    with `luce build`): editing an `#include`d header recompiles fresh C code, and restoring it passes.
         let c_root = "$dir/c_app"
         std.os.mkdir_all("$c_root/src")?
         std.sys.Fs.write("$c_root/package.blood", std.bytes.of_str("Package {\n  name: \"c_app\"\n  version: \"0.1.0\"\n  ffi: .Some { value: Ffi {\n    symbols: [\"c_magic_val\"]\n    common: Link { c_sources: [\"src/c_magic.c\"] }\n  } }\n}\n"))?
@@ -821,7 +821,7 @@ test "K2 fast reach: 24-module +fn unused() / -fn unused() benchmark cuts first-
         let seed_ns = std.rt.monotonic_ns() - t0
         assert seed_run.ok && seed_run.passed == 1
 
-        // 2. Append `+ fn unused() {}` to `cli_verdict_test.blood` and measure first-run-after-edit.
+        // 2. Append `+ fn unused() {}` to `cli_verdict_test.luce` and measure first-run-after-edit.
         let edited_verdict = "${base_verdict}fn unused() -> u64 { 0u64 }\n"
         std.sys.Fs.write("$root/src/cli_verdict_test.blood", std.bytes.of_str(edited_verdict))?
 
@@ -931,21 +931,21 @@ test "K2 fast exec: lazy ImportSites recovery restores verified spans and reject
         let lib_seed = kf_open_std(mut disk, dir, id)?
         assert qv2_run(check_inv, root, mut lib_seed, id, mut prof)?.code == 0
 
-        // Edit ONLY `helper.blood` on disk (with 2 sibling defs!) so unchanged `callee.blood` fails to typecheck.
+        // Edit ONLY `helper.luce` on disk (with 2 sibling defs!) so unchanged `callee.luce` fails to typecheck.
         let broken_helper = "namespace app;\npub fn helper_sig() -> bool { false }\npub fn helper_sibling() -> u64 { 9u64 }\n"
         std.sys.Fs.write("$root/src/helper.blood", std.bytes.of_str(broken_helper))?
 
         let req = TestRequest { targets: ["app.reaches_bad"] }
         let inv = CliInvocation { db: "$dir/db", branch: "main", format: .Compact, cmd: .Test { req: req.clone() } }
 
-        // Full checkout run gives reference refusal text with `callee.blood` path/line span.
+        // Full checkout run gives reference refusal text with `callee.luce` path/line span.
         let lib_full = kf_open_std(mut disk, dir, id)?
         let full = k2_test_checkout(mut disk, inv, req, root, root, mut lib_full, id, mut prof)?
         assert !full.ok && full.exit_code == 2 && full.choices.len() == 1
         let full_msg = full.choices[0].refusal ?? fail NotFound {}
         assert full_msg.contains("callee.blood")
 
-        // Simulate a partial warm bind where unchanged `callee.blood` was omitted from `sites`
+        // Simulate a partial warm bind where unchanged `callee.luce` was omitted from `sites`
         // and `sealed_files` was pinned at admission.
         let owner = qv2_open_writer(k2_store_dir(inv.db), blood.query.K2_WRITER, "main").value()?
         let admitted_seal = k2_sealed_checkout_digests(inv.db, owner.owner())
@@ -970,7 +970,7 @@ test "K2 fast exec: lazy ImportSites recovery restores verified spans and reject
         let args = [k2_target_arg(raw, k2_checkout_key(disk, root, checkout_dir_key(disk, root), root, raw)) for raw in req.targets]
         let sel = k2_select_cached(mut owner, .Some(prior), prep_decls, q, req, args, "$dir/plan", .Off, .None, false)?
 
-        // 1. Unchanged disk matches `owner.view()`, complete `helper.blood` anchors, and `pinned_sealed` digests.
+        // 1. Unchanged disk matches `owner.view()`, complete `helper.luce` anchors, and `pinned_sealed` digests.
         let probe_host = K2TestHost {
             db: inv.db.clone(), root: root.clone(), dir: "$dir/plan", target: target.clone(), direct: false,
             identity: id.clone(), policy: blood.runner.TestPolicy { trusted_tape: false },
@@ -995,8 +995,8 @@ test "K2 fast exec: lazy ImportSites recovery restores verified spans and reject
         let rec_msg = recovered.choices[0].refusal ?? fail NotFound {}
         assert rec_msg == full_msg
 
-        // 1b. Omitting a sibling definition (`helper_sibling`) from edited `helper.blood` refuses restoring
-        //     because `helper.blood` is not 100% covered by `sites` and its digest differs from `pinned_sealed`!
+        // 1b. Omitting a sibling definition (`helper_sibling`) from edited `helper.luce` refuses restoring
+        //     because `helper.luce` is not 100% covered by `sites` and its digest differs from `pinned_sealed`!
         let incomplete_edited_sites = partial_sites.clone()
         let _ = incomplete_edited_sites.names.remove(blood_core.DefName { pkg: "app", ns: "app", label: "helper_sibling" })
         let incomplete_host = K2TestHost {
@@ -1010,7 +1010,7 @@ test "K2 fast exec: lazy ImportSites recovery restores verified spans and reject
         k2_restore_host_sites_for(mut disk, owner, sel.plan.fence, mut incomplete_host, .None)
         assert query_context(incomplete_host.sites, callee_name) is .None
 
-        // 2. Concurrent comment shift on omitted `callee.blood` mismatches admission-pinned `pinned_sealed`
+        // 2. Concurrent comment shift on omitted `callee.luce` mismatches admission-pinned `pinned_sealed`
         //    (even if `k2-cache/sites` on disk is deleted/replaced) and refuses stale spans.
         std.sys.Fs.write("$root/src/callee.blood", std.bytes.of_str("// shifted 1\n// shifted 2\n$orig_callee"))?
         let race_host = K2TestHost {
@@ -1026,7 +1026,7 @@ test "K2 fast exec: lazy ImportSites recovery restores verified spans and reject
         let raced_msg = raced.choices[0].refusal ?? fail NotFound {}
         assert !raced_msg.contains("callee.blood")
 
-        // 3. Restore `callee.blood`, then concurrently shift admitted `helper.blood`: anchor mismatch also rejects!
+        // 3. Restore `callee.luce`, then concurrently shift admitted `helper.luce`: anchor mismatch also rejects!
         std.sys.Fs.write("$root/src/callee.blood", std.bytes.of_str(orig_callee))?
         std.sys.Fs.write("$root/src/helper.blood", std.bytes.of_str("// shifted helper\n$broken_helper"))?
         let race_edited_host = K2TestHost {
@@ -1104,7 +1104,7 @@ test "K2 fast exec: >4-test single-batch execution seals BranchGreen with 0 repe
         assert (std.sys.Fs.exists("$dir/db/k2-tests") ?? false)
         assert !(std.sys.Fs.exists("$dir/db/k2-tests-chunks") ?? true)
 
-        // 2. Alternating `--list` (`dev_image = false`) and default `blood test` (`dev_image = true`)
+        // 2. Alternating `--list` (`dev_image = false`) and default `luce test` (`dev_image = true`)
         //    shares `$db/k2-reach` with zero thrashing (`.Replayed` in both directions), and uncached `k2_select` normalizes reach while keeping `dev_image`.
         let req_list = TestRequest { targets: ["src/helper.blood"], list: true }
         let inv_list = CliInvocation { db: "$dir/db", branch: "main", format: .Compact, cmd: .Test { req: req_list.clone() } }
@@ -1206,7 +1206,7 @@ test "K2 fast reach: T14 cold StdGenesis project-only wave checks 0 std defs and
         qv2_pkg_parameters(program.names, capture.delta.pkgs, lib.packages, mut q)
         let target_triple = blood.drive_core.host_target_triple()
         let summary = sites.library.catalog ?? fail NotFound {}
-        // Pin `dev_image: true` (matching ordinary Auto/native `blood test`), and probe `std.front`
+        // Pin `dev_image: true` (matching ordinary Auto/native `luce test`), and probe `std.front`
         // proofs via `k2_reach_request(q)` (`dev_image: false`) so native tests get T14 too.
         let rt_target = blood.query.CloseTarget { triple: target_triple, dev_image: true, runtime: summary.runtime.clone() }
         q.parameters.insert(blood.query.close_target_key(), blood_core.packed(rt_target))
@@ -2382,7 +2382,7 @@ test "K2 fast reach: P9 unfrozen clean and dirty selection reuses StdPrefix k2-c
         let f3 = k2_select_cached(mut o3, .Some(p3), d3, q3, req_h.clone(), a3, "$dir/p9-c3", .Update(reach_dir.clone()), .None, false)?
         assert f3.plan == c1.plan && f3.reach is .Replayed
 
-        // A different target misses the seed-scoped `reach-ws` slot cleanly and never reuses `helper.blood`'s closure.
+        // A different target misses the seed-scoped `reach-ws` slot cleanly and never reuses `helper.luce`'s closure.
         let req_o = TestRequest { targets: ["src/other.blood"] }
         let (oo, po, do_, qo, ao) = kf_p9_prepare(mut disk, dir, root, db, id, req_o.clone(), true)?
         let ooc = oo.clone()
@@ -2394,7 +2394,7 @@ test "K2 fast reach: P9 unfrozen clean and dirty selection reuses StdPrefix k2-c
         assert fo.plan == co.plan && kp_names(fo.plan) == ["app.uses_other"]
         assert fo.reach is .Incremental(0)
 
-        // 2. Dirty body edit without a fresh `blood check` reuses `StdPrefix` `k2-cache` incrementally.
+        // 2. Dirty body edit without a fresh `luce check` reuses `StdPrefix` `k2-cache` incrementally.
         let helper_v2 = "namespace app;\npub trait Meas { fn score(v: Self) -> u64; }\npub struct Boxed { n: u64 }\nimpl Meas for Boxed { fn score(v: Boxed) -> u64 { v.n + 2u64 } }\npub fn leaf(x: u64) -> u64 { (Boxed { n: x }).score() }\n"
         std.sys.Fs.write("$root/src/helper.blood", std.bytes.of_str(helper_v2))?
         let (od, pd, dd, qd, ad) = kf_p9_prepare(mut disk, dir, root, db, id, req_h.clone(), true)?
@@ -3196,7 +3196,7 @@ test "K2 contract traps blame ensures callee across default, native, vm, and rel
         let disk = blood.drive_core.system_disk()
         let id = blood.emit.BinaryIdentity.from_hash(blood.query.cd_hash(536), "")?
 
-        // 1. Default `blood test` (direct arm64 on macOS arm64, LLVM on Linux/Windows).
+        // 1. Default `luce test` (direct arm64 on macOS arm64, LLVM on Linux/Windows).
         let req_def = TestRequest {}
         let inv_def = CliInvocation { db: "$dir/db-def", branch: "main", format: .Compact, cmd: .Test { req: req_def.clone() } }
         let lib_def = kf_open_std(mut disk, dir, id)?
@@ -3204,7 +3204,7 @@ test "K2 contract traps blame ensures callee across default, native, vm, and rel
         let r_def = k2_test_checkout(mut disk, inv_def, req_def, root, root, mut lib_def, id, mut prof_def)?
         verify_kf_contract_blame_native(r_def)?
 
-        // 2. Explicit `blood test --engine native`.
+        // 2. Explicit `luce test --engine native`.
         let req_nat = TestRequest { engine: .Native }
         let inv_nat = CliInvocation { db: "$dir/db-nat", branch: "main", format: .Compact, cmd: .Test { req: req_nat.clone() } }
         let lib_nat = kf_open_std(mut disk, dir, id)?
@@ -3212,7 +3212,7 @@ test "K2 contract traps blame ensures callee across default, native, vm, and rel
         let r_nat = k2_test_checkout(mut disk, inv_nat, req_nat, root, root, mut lib_nat, id, mut prof_nat)?
         verify_kf_contract_blame_native(r_nat)?
 
-        // 3. Explicit `blood test --release`.
+        // 3. Explicit `luce test --release`.
         let req_rel = TestRequest { release: true }
         let inv_rel = CliInvocation { db: "$dir/db-rel", branch: "main", format: .Compact, cmd: .Test { req: req_rel.clone() } }
         let lib_rel = kf_open_std(mut disk, dir, id)?
@@ -3220,7 +3220,7 @@ test "K2 contract traps blame ensures callee across default, native, vm, and rel
         let r_rel = k2_test_checkout(mut disk, inv_rel, req_rel, root, root, mut lib_rel, id, mut prof_rel)?
         verify_kf_contract_blame_native(r_rel)?
 
-        // 4. Explicit `blood test --engine vm`.
+        // 4. Explicit `luce test --engine vm`.
         let req_vm = TestRequest { engine: .Vm }
         let inv_vm = CliInvocation { db: "$dir/db-vm", branch: "main", format: .Compact, cmd: .Test { req: req_vm.clone() } }
         let lib_vm = kf_open_std(mut disk, dir, id)?

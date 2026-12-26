@@ -1,4 +1,4 @@
-/// Deterministic tests for `blood daemon` wire framing, endpoint naming, env allowlist, child env
+/// Deterministic tests for `luce daemon` wire framing, endpoint naming, env allowlist, child env
 /// stripping, `.alive` locking, `--stdio` loop, per-request `cwd` switching, non-project refusal,
 /// UDS backlog multi-client loop, idle-exit retirement, and RSS pressure ladder (`b51` PR-2a).
 namespace blood.drive;
@@ -74,7 +74,7 @@ test "daemon_wire: endpoint determinism, env allowlist, first-wins, eligibility,
     assert daemon_env_digest(["PATH=/usr/bin", "XDG_CONFIG_HOME=/cfg"]) != path_only
 
 
-    // Pin `DAEMON_HASHED_HOST_ENV` against all non-`BLOOD_*` entries of `BUILD_FAST_ENV` and
+    // Pin `DAEMON_HASHED_HOST_ENV` against all non-`LUCE_*` entries of `BUILD_FAST_ENV` and
     // `BUILD_PRODUCT_ENV_KNOBS` so new compiler/linker cache knobs cannot silently drift.
     for k in BUILD_FAST_ENV {
         if !k.starts_with("BLOOD_") { assert daemon_in_slice(DAEMON_HASHED_HOST_ENV, k) }
@@ -89,7 +89,7 @@ test "daemon_wire: endpoint determinism, env allowlist, first-wins, eligibility,
         assert daemon_env_digest(["PATH=/usr/bin", entry]) != path_only
     }
 
-    // Unknown `BLOOD_*`, loader/DYLD overrides, and relative `LUCE_STD_STORE` fail closed with
+    // Unknown `LUCE_*`, loader/DYLD overrides, and relative `LUCE_STD_STORE` fail closed with
     // their exact typed reason.
     let unknown: Vec<str> = ["PATH=/usr/bin", "LUCE_DAEMON=1", "LUCE_RT_SCRUB=1"]
     assert daemon_env_digest(unknown.view_of()) is .Err(.UnknownBloodVar(_))
@@ -459,7 +459,7 @@ test "daemon: decode checks schema version before request kind payload" {
             assert match g_rep { .Error { message } => message == want, _ => false } && !g_exit
         }
 
-        // Truncated and non-canonical LEB128 headers report the exact `blood.dev.decode` offset.
+        // Truncated and non-canonical LEB128 headers report the exact `luce.dev.decode` offset.
         let empty: Vec<u8> = []
         dt_check_malformed(mut srv, empty.view_of(), 0u64)
         let trunc_varint: Vec<u8> = [0x80u8]
@@ -572,7 +572,7 @@ test "daemon: stdio serve, per-request cwd switching, UDS backlog, and idle-exit
 
         // 1. Pre-loaded `--stdio` pipe pair: workspace `check` to accept `HEAD`, then relative
         //    `check`s from `sub_a` and `sub_b` (verifying resident session reuse and per-request
-        //    `cwd` resolution), a non-project refusal (no `.blood` created), `Status`, and `Stop`.
+        //    `cwd` resolution), a non-project refusal (no `.luce` created), `Status`, and `Stop`.
         let in_pipe = blood.dev.open_cloexec_pipe() ?? std.sys.PipePair { read: -1i32, write: -1i32 }
         assert in_pipe.read >= 0i32
         let in_wr = in_pipe.write
@@ -679,7 +679,7 @@ test "daemon: stdio serve, per-request cwd switching, UDS backlog, and idle-exit
         assert (try std.os.lstat(ep)).is_err()
         assert (try std.os.lstat(daemon_alive_path(ep))).is_ok()
 
-        // 3. Two distinct checkouts both sending relative `.blood/store-main` and `.` must land
+        // 3. Two distinct checkouts both sending relative `.luce/store-main` and `.` must land
         //    in separate `DaemonState` slots (`slot_count == 2`) with independent `HEAD` files.
         let p1 = "$dir/p1"
         let p2 = "$dir/p2"
@@ -790,7 +790,7 @@ test "daemon: stdio serve, per-request cwd switching, UDS backlog, and idle-exit
             assert daemon_endpoint_resolve("missing/../.blood/store-main", "main", self_exe.clone(), "env").is_err()
             assert daemon_endpoint_resolve("regfile/../.blood/store-main", "main", self_exe, "env").is_err()
 
-            // Server runs symlinked-`.blood/` refusal on raw `inv.db` before resolving, rejects
+            // Server runs symlinked-`.luce/` refusal on raw `inv.db` before resolving, rejects
             // unresolved `missing/..`, and resolves `alias/..` to `p2`'s existing slot.
             let (r_sym, _) = daemon_handle_request(mut rel_srv, DaemonRequest { kind: .Run { cwd: canon_p1.clone(), root: canon_p1.clone(), default_db: ".blood/store-main", db_explicit: true, format: 0u8, args: ["--db", ".blood/link/../new", "check"] } })
             match r_sym {
@@ -996,7 +996,7 @@ test "daemon_wire: LUCE_CACHE_DIR rejects invalid values and server enforces wor
         let status_inv = parse_args(["daemon", "status"], "", .Compact)?
         assert cli_resolve_invocation_db(mut disk, status_inv, .ReadOnly, .AbsentEmpty, .Suppress) is .Ok(r) && r.db == ""
         {
-            // Hide test-runner `BLOOD_*` / loader vars so `exec_daemon` passes `daemon_env_digest`.
+            // Hide test-runner `LUCE_*` / loader vars so `exec_daemon` passes `daemon_env_digest`.
             let saved_env: Vec<(str, str)> = []
             let live_env = std.sys.inherited_env()
             for entry in live_env {

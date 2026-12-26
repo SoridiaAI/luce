@@ -1,4 +1,4 @@
-// Standalone zero-LLVM static core runtime for Luce native x86-64 binaries.
+// Standalone static core runtime for Luce native x86-64 binaries.
 // Compiled with GNU GCC (-O3 -fPIC -ftls-model=initial-exec -ffunction-sections -fdata-sections).
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -21,7 +21,7 @@ char **__blood_environ = NULL;
 const uint64_t __blood_arena_cap = 1048576ULL; // 1 MiB
 __attribute__((weak)) uint64_t __blood_buf_empty[4] = {0, 0, 0, 0};
 
-// RtRoot: 128 x u64 (1024 B), 64-byte aligned (std/rt/mem.blood)
+// RtRoot: 128 x u64 (1024 B), 64-byte aligned (std/rt/mem.luce)
 __attribute__((aligned(64)))
 uint64_t __blood_rt_root[128] = {0};
 
@@ -67,7 +67,7 @@ void *blood_dev_fail_address(void) { return &__blood_fail; }
 void *blood_dev_dead_head_address(void) { return &__blood_dead_head; }
 void *blood_dev_draining_address(void) { return &__blood_draining; }
 
-// Runtime state table matching std/rt/mem.blood STATE_*
+// Runtime state table matching std/rt/mem.luce STATE_*
 uint64_t blood_dev_rt_state_get(uint8_t slot) {
     switch (slot) {
         case 0: return __blood_arena_base;
@@ -280,7 +280,7 @@ void blood_dev_rt_thread_init(void) {
 }
 
 // 3-word sret ABI thunks for str-returning std.rt functions (Luce returns 24-byte str in rax,rdx,rcx;
-// blood_dev_str_* callers pass sret pointer in rdi).
+// legacy runtime str_* callers pass sret pointer in rdi).
 __attribute__((naked)) void blood_dev_str_copy_bytes(void) {
     __asm__(
         "push %%rbx\n"

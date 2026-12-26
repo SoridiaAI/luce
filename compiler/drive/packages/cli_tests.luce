@@ -1,4 +1,4 @@
-/// Unit and end-to-end tests for Phase 0.5 `blood pkg` CLI (`add`, `remove`, `update`, `why`, `info`).
+/// Unit and end-to-end tests for Phase 0.5 `luce pkg` CLI (`add`, `remove`, `update`, `why`, `info`).
 namespace blood.drive;
 
 priv fn pcli_sha(ch: str) -> str {
@@ -44,7 +44,7 @@ priv fn pcli_norm_fails(req: PkgAddRequest, in_ws: bool, members: Vec<blood.driv
 test "pkg cli: D4 spec normalization covers official, github, git url, local path, and refusals" {
     let empty: Vec<blood.drive_core.PkgFound> = []
 
-    // Official short name -> DepSource.Blood (resolved lockstep with toolchain at lock/fetch time).
+    // Official short name -> DepSource.Luce (resolved lockstep with toolchain at lock/fetch time).
     let official = pkg_normalize_add_spec(PkgAddRequest { spec: "http" }, false, empty, "app")?
     assert official.name == "http"
     assert official.source is blood.drive_core.DepSource.Blood
@@ -194,7 +194,7 @@ test "pkg cli: add, dry-run, repeat no-op, exit-3 authority gate, remove, update
         let orig_manifest = "/// App doc comment.\nPackage {\n    name: \"app\" // keep inline\n    version: \"0.1.0\"\n}\n"
         pf_write("$app/package.blood", orig_manifest)
 
-        // 1. --dry-run touches neither package.blood nor package.lock.
+        // 1. --dry-run touches neither package.luce nor package.lock.
         let dry = exec_pkg_from_with_opts(
             "$app/src",
             PkgRequest.Add { req: PkgAddRequest { spec: "file://$util_repo", tag: Option.Some("v1.0.0"), dry_run: true } },
@@ -642,7 +642,7 @@ test "pkg cli: callback scan uses LoadPurpose.Ordinary and catches spaced/raw ex
             blood.drive_core.host_setenv("LUCE_GIT", old_git)
         }
 
-        // (a) Default-batch package with @c_fn in tests/, *_test.blood, *_spec.blood, and unloaded file.
+        // (a) Default-batch package with @c_fn in tests/, *_test.luce, *_spec.luce, and unloaded file.
         let clean_repo = "$root/cleanlib"
         std.sys.Fs.make_dir_all("$clean_repo/tests")?
         let _ = pkg_process("/usr/bin/env", ["git", "init", "-b", "main", "--", clean_repo.clone()])?
@@ -1097,7 +1097,7 @@ test "pkg cli: commit rejects stale snapshots, preserves external edits on rollb
         } catch { PkgFault { why } => why }
         assert rb_rm.contains("removed externally") && !std.sys.Fs.exists(mp)? && pcli_read(lp) == orig_l
 
-        // (iv) Real commit uses the external `pkg-mutation` lock without creating `.blood`.
+        // (iv) Real commit uses the external `pkg-mutation` lock without creating `.luce`.
         pf_write(mp, orig_m)
         std.sys.Fs.remove(lp)?
         pkg_cli_commit_files(root, mp, Option.Some(pkg_cli_bytes(orig_m)), pkg_cli_bytes(new_m), true, lp, Option.None, pkg_cli_bytes(new_l), true, [], Option.None)?
@@ -1459,7 +1459,7 @@ test "pkg cli: workspace snapshot reads each manifest and wildcard dir once" {
         assert pcli_find_guard(snap.guards, root_pkg) == Option.Some(Option.None)
         assert pcli_find_guard(snap.guards, mb) == Option.Some(Option.Some(pkg_cli_bytes(mb_v1)))
         assert pcli_find_guard(snap.guards, lp) is Option.None
-        // Post-snapshot wildcard addition, workspace.blood edit, and member_b edit are all rejected at commit.
+        // Post-snapshot wildcard addition, workspace.luce edit, and member_b edit are all rejected at commit.
         let c_wild = try { pkg_cli_commit_files(ws, "", Option.None, [], false, lp, Option.Some(pkg_cli_bytes(lock_v1)), pkg_cli_bytes(lock_v2), true, snap.guards, snap.member_dirs)?; "" } catch { PkgFault { why } => why }
         assert c_wild.contains("workspace members") && pcli_read(lp) == lock_v1
         pf_cleanup("$ws/pkg/member_c")
@@ -1469,7 +1469,7 @@ test "pkg cli: workspace snapshot reads each manifest and wildcard dir once" {
         let c_mb = try { pkg_cli_commit_files(ws, "", Option.None, [], false, lp, Option.Some(pkg_cli_bytes(lock_v1)), pkg_cli_bytes(lock_v2), true, snap.guards, snap.member_dirs)?; "" } catch { PkgFault { why } => why }
         assert c_mb.contains("member_b/package.blood") && c_mb.contains("changed") && pcli_read(lp) == lock_v1
 
-        // 2. `pkg_cli_prepare_add_with` reads target manifest, siblings, workspace.blood, root package.blood, lock, and wildcard once.
+        // 2. `pkg_cli_prepare_add_with` reads target manifest, siblings, workspace.luce, root package.luce, lock, and wildcard once.
         pf_write(ws_file, ws_v1)
         pf_write(ma, ma_v1)
         pf_write(mb, mb_v1)
@@ -1519,7 +1519,7 @@ test "pkg cli: workspace snapshot reads each manifest and wildcard dir once" {
         let r_rej = try { pkg_cli_commit_files(ws, ma, Option.Some(rm_prep.orig_manifest), pkg_cli_bytes(rm_prep.outcome.text), true, lp, Option.Some(pkg_cli_bytes(lock_v1)), pkg_cli_bytes(lock_v2), true, rm_prep.ws_guards, rm_prep.exp_dirs)?; "" } catch { PkgFault { why } => why }
         assert r_rej != "" && pcli_read(ma) == ma_v2 && pcli_read(lp) == lock_v1
 
-        // 4. Duplicate wildcard patterns, repeated member, and unlisted root package.blood each read/expand once.
+        // 4. Duplicate wildcard patterns, repeated member, and unlisted root package.luce each read/expand once.
         pf_cleanup("$ws/pkg/member_c")
         pf_write(ws_file, "Workspace { members: [\"pkg/*\", \"./pkg/*\", \"pkg/member_a\"] }\n")
         pf_write(root_pkg, "Package { name: \"root_pkg\", version: \"0.1.0\" }\n")
@@ -1571,7 +1571,7 @@ test "pkg cli: update, multi-member add, and pkg lock reject stale workspace sna
         let a_repo = pcli_init_repo(root, "a", "Package { name: \"a\", version: \"1.0.0\" }\n", "namespace a;\npub fn v() -> u64 { 1u64 }\n", "v1.0.0")?
         let b_repo = pcli_init_repo(root, "b", "Package { name: \"b\", version: \"1.0.0\" }\n", "namespace b;\npub fn w() -> u64 { 2u64 }\n", "v1.0.0")?
 
-        // (a) Interleaved `add` changing `package.blood` + `package.lock` while `update` is resolving ->
+        // (a) Interleaved `add` changing `package.luce` + `package.lock` while `update` is resolving ->
         // `update` rejects without overwriting and keeps the mount pinned by the newer `package.lock`.
         let app = "$root/app-upd"
         defer { pcli_unlink_mutation_lock(app) }
@@ -1609,7 +1609,7 @@ test "pkg cli: update, multi-member add, and pkg lock reject stale workspace sna
         assert pcli_read("$app/package.blood") == added_m && pcli_read("$app/package.lock") == added_l
         assert std.sys.Fs.exists("$app/.blood/pkgs/$b_hex")? && std.sys.Fs.exists("$app/.blood/pkgs/$stale_hex")?
 
-        // Also reject when ONLY `package.blood` changes during `update` while `package.lock` stays identical.
+        // Also reject when ONLY `package.luce` changes during `update` while `package.lock` stays identical.
         let app_m = "$root/app-upd-m"
         defer { pcli_unlink_mutation_lock(app_m) }
         std.sys.Fs.make_dir_all(app_m)?
@@ -1651,7 +1651,7 @@ test "pkg cli: update, multi-member add, and pkg lock reject stale workspace sna
         assert std.sys.Fs.exists(mark_mb)? && add_mb.code == 1u8 && add_mb.text.contains("member_b/package.blood") && add_mb.text.contains("changed")
         assert pcli_read("$ws/member_a/package.blood") == ma_orig && pcli_read("$ws/member_b/package.blood") == mb_edit && !std.sys.Fs.exists("$ws/package.lock")?
 
-        // (b2) Wildcard workspace: adding a new `pkg/member_c/package.blood` during `member_a`'s add is rejected.
+        // (b2) Wildcard workspace: adding a new `pkg/member_c/package.luce` during `member_a`'s add is rejected.
         let ws_w = "$root/ws-wild"
         defer { pcli_unlink_mutation_lock(ws_w) }
         std.sys.Fs.make_dir_all("$ws_w/pkg/member_a")?
@@ -1847,7 +1847,7 @@ test "pkg cli: workspace member caps ceiling blocks external deps on add and upd
         let leaf_repo = pcli_init_repo(root, "leaf", "Package { name: \"leaf\", version: \"0.1.0\", caps: [.Clock] }\n", "namespace leaf;\npub fn now() -> u64 { 1u64 }\n", "v0.1.0")?
         let mid_repo = pcli_init_repo(root, "mid", "Package { name: \"mid\", version: \"0.1.0\", caps: [], deps: [Dep { name: \"leaf\", source: .Git { url: \"file://$leaf_repo\", tag: \"v0.1.0\" }, caps: [.Clock] }] }\n", "namespace mid;\npub fn wrap() -> u64 { leaf.now() }\n", "v0.1.0")?
 
-        // Workspace with NO root package.blood: pure member `a` (`caps: []`) cannot add `netlib`
+        // Workspace with NO root package.luce: pure member `a` (`caps: []`) cannot add `netlib`
         // with or without `--caps Net`, nor under `--test`.
         let ws = "$root/ws-noroot"
         std.sys.Fs.make_dir_all("$ws/a")?
@@ -2827,8 +2827,8 @@ test "pkg cli: multi-member authority prompt emits and replays exact per-manifes
         let b_orig = pcli_read("$ws/b/package.blood")
         let lock_orig = pcli_read("$ws/package.lock")
 
-        // Moving `x` to require `.Net` must emit distinct snippets for both `a/package.blood` and
-        // `b/package.blood` (in both compact text and JSON).
+        // Moving `x` to require `.Net` must emit distinct snippets for both `a/package.luce` and
+        // `b/package.luce` (in both compact text and JSON).
         pcli_commit_repo(x_repo, "Package { name: \"x\", version: \"0.2.0\", caps: [.Net] }\n", "namespace x;\npub fn v() -> u64 { 2u64 }\n", "")?
         let upd_txt = exec_pkg_from_with_opts(ws, PkgRequest.Update { req: PkgUpdateRequest {} }, false, false, blood.diag.RenderFormat.Compact)
         let a_snip = pcli_manifest_snippet(upd_txt.text, "a/package.blood")
@@ -2851,7 +2851,7 @@ test "pkg cli: multi-member authority prompt emits and replays exact per-manifes
         assert sim_found[1].manifest.deps[0].caps.len() == 0u64
         assert !pkg_cli_apply_ext_found(mut sim_found, "missing/package.blood", false, "x", [blood.drive_core.Cap.Net], false, [])
 
-        // Applying only `a`'s snippet leaves only `b/package.blood` in the exit-3 prompt.
+        // Applying only `a`'s snippet leaves only `b/package.luce` in the exit-3 prompt.
         pf_write("$ws/a/package.blood", "Package { name: \"a\", deps: [$a_snip] }\n")
         let only_b = exec_pkg_from_with_opts(ws, PkgRequest.Update { req: PkgUpdateRequest {} }, false, false, blood.diag.RenderFormat.Compact)
         assert only_b.code == 3u8 && only_b.text.contains("b/package.blood") && !only_b.text.contains("a/package.blood")
@@ -2862,7 +2862,7 @@ test "pkg cli: multi-member authority prompt emits and replays exact per-manifes
         let disk = blood.drive_core.system_disk()
         assert blood.drive_core.pkg_discover(mut disk, ws)?.pkgs.len() == 3u64
 
-        // If `b` declares `caps: []`, updating `x` to `.Net` exits 1 naming `b/package.blood`.
+        // If `b` declares `caps: []`, updating `x` to `.Net` exits 1 naming `b/package.luce`.
         let x2_repo = pcli_init_repo(root, "x2", "Package { name: \"x2\", version: \"0.1.0\" }\n", "namespace x2;\npub fn v() -> u64 { 1u64 }\n", "v0.1.0")?
         let ws_ceil = "$root/ws-ceil"
         std.sys.Fs.make_dir_all("$ws_ceil/a")?
@@ -2924,7 +2924,7 @@ test "pkg cli: dry-run and exit-3 replay verify cached packages read-only" {
         let app_m = pcli_read("$app/package.blood")
         let app_l = pcli_read("$app/package.lock")
 
-        // (a) Offline `--dry-run` fails exit 1 on a modified cache tree; no .blood/pkgs created.
+        // (a) Offline `--dry-run` fails exit 1 on a modified cache tree; no .luce/pkgs created.
         let dry_upd = exec_pkg_from_with_opts(app, PkgRequest.Update { req: PkgUpdateRequest { dry_run: true } }, false, true, blood.diag.RenderFormat.Compact)
         assert dry_upd.code == 1 && dry_upd.text.contains("package hash mismatch")
         assert pcli_read(cache_file) == modified && pcli_read("$app/package.blood") == app_m && pcli_read("$app/package.lock") == app_l
@@ -2935,7 +2935,7 @@ test "pkg cli: dry-run and exit-3 replay verify cached packages read-only" {
         pf_write(cache_file, orig_cached)
         assert pkg_cli_offline_manifest(cache, x_hash) is .Some
 
-        // (c) Restoring original bytes passes dry-run and exit-3 replay without .blood/pkgs.
+        // (c) Restoring original bytes passes dry-run and exit-3 replay without .luce/pkgs.
         let ok_dry = exec_pkg_from_with_opts(app, PkgRequest.Update { req: PkgUpdateRequest { dry_run: true } }, false, false, blood.diag.RenderFormat.Compact)
         assert ok_dry.code == 0 && !std.sys.Fs.exists("$app/.blood/pkgs")?
         let ok_prompt = exec_pkg_from_with_opts(app, PkgRequest.Add { req: PkgAddRequest { spec: "file://$y_repo", tag: Option.Some("v1.0.0"), dry_run: true } }, false, false, blood.diag.RenderFormat.Compact)
@@ -3806,14 +3806,14 @@ test "pkg cli: lock --frozen and fetch enforce manifest_check_external_members b
         assert seeded.code == 0u8
         assert std.sys.Fs.exists("$seed/package.lock")?
 
-        // A valid checkout passes frozen lock and fetch without creating .blood/pkgs.
+        // A valid checkout passes frozen lock and fetch without creating .luce/pkgs.
         assert exec_pkg_from_with_opts(seed, PkgRequest.Lock, true, true, blood.diag.RenderFormat.Compact).code == 0u8
         assert !std.sys.Fs.exists("$seed/.blood/pkgs")?
         assert exec_pkg_from_with_opts(seed, PkgRequest.Fetch, false, true, blood.diag.RenderFormat.Compact).code == 0u8
         assert !std.sys.Fs.exists("$seed/.blood/pkgs")?
 
         // Two-pin lock with valid aaa listed first (render_package_lock sorts by name): verifying
-        // pin 1 before pin 2's external-member refusal must never create .blood/pkgs.
+        // pin 1 before pin 2's external-member refusal must never create .luce/pkgs.
         let seed_lock = blood.drive_core.parse_package_lock(pcli_read("$seed/package.lock"))?
         assert seed_lock.deps.len() == 2u64 && seed_lock.deps[0].name == "aaa" && seed_lock.deps[1].name == "app.sub"
         let rendered_lock = blood.drive_core.render_package_lock(seed_lock)
@@ -3843,7 +3843,7 @@ test "pkg cli: lock --frozen and fetch enforce manifest_check_external_members b
         assert !std.sys.Fs.exists("$ws/.blood")? && !std.sys.Fs.exists("$ws/.blood/pkgs")?
 
         // Two-pin authority refusal: need_cap claims .Env, narrowed out of the lock, so pin 1
-        // (aaa) verifies and pin 2 fails with PkgAuthFault without any mount or .blood write.
+        // (aaa) verifies and pin 2 fails with PkgAuthFault without any mount or .luce write.
         let cap_repo = pcli_init_repo(root, "needcap", "Package { name: \"need_cap\", version: \"1.0.0\", caps: [.Env] }\n", "namespace need_cap;\npub fn v() -> u64 { 1u64 }\n", "v1.0.0")?
         let seed_auth = "$root/seed-auth"
         std.sys.Fs.make_dir_all(seed_auth)?
@@ -3937,7 +3937,7 @@ test "pkg cli: readonly preflight and cached gate agree on subpath root and dot-
         assert !std.sys.Fs.exists("$cb_ws/.blood/pkgs")?
 
         // (c) Without the exclude the same unapproved callback is refused by frozen lock and
-        // fetch before any mount or .blood write.
+        // fetch before any mount or .luce write.
         let unex_repo = "$root/unex-repo"
         std.sys.Fs.make_dir_all(unex_repo)?
         let _ = pkg_process("/usr/bin/env", ["git", "init", "-b", "main", "--", unex_repo.clone()])?
@@ -4017,7 +4017,7 @@ test "pkg cli: DepSource.Blood resolves official packages via mirror workspace.b
             blood.drive_core.host_setenv("LUCE_TOOLCHAIN_REPO", old_tc)
         }
 
-        // Fake official Blood monorepo with workspace.blood using pkg/** (both unmigrated underscore and migrated nested dotted names).
+        // Fake official Luce monorepo with workspace.luce using pkg/** (both unmigrated underscore and migrated nested dotted names).
         let mono = "$root/blood-mono"
         provide { std.sys.SystemFs } {
             std.sys.Fs.make_dir_all("$mono/pkg/core")?
@@ -4048,7 +4048,7 @@ test "pkg cli: DepSource.Blood resolves official packages via mirror workspace.b
         pf_write("$app/package.blood", "Package {\n    name: \"app\"\n}\n")
         pf_write("$app/main.blood", "namespace app;\npub fn main() -> u64 { 0u64 }\n")
 
-        // Add nested dotted official package `ui.desktop` (pulls transitive workspace siblings `ui_tokens` and `blood_core`).
+        // Add nested dotted official package `ui.desktop` (pulls transitive workspace siblings `ui_tokens` and `luce_core`).
         let r1 = exec_pkg_add(app, PkgAddRequest { spec: "ui.desktop" }, false, false, blood.diag.RenderFormat.Compact)
         if r1.code != 0u8 { let _ = try std.os.eprint(r1.text) }
         assert r1.code == 0u8
@@ -4057,7 +4057,7 @@ test "pkg cli: DepSource.Blood resolves official packages via mirror workspace.b
         assert !mtext.contains(mono_url)
         assert !mtext.contains(tag)
 
-        // Add unmigrated underscore name living at a non-matching subpath (`blood_grammar` -> `pkg/grammar/bgram`).
+        // Add unmigrated underscore name living at a non-matching subpath (`luce_grammar` -> `pkg/grammar/bgram`).
         let r2 = exec_pkg_add(app, PkgAddRequest { spec: "blood_grammar" }, false, false, blood.diag.RenderFormat.Compact)
         if r2.code != 0u8 { let _ = try std.os.eprint(r2.text) }
         assert r2.code == 0u8
@@ -4103,7 +4103,7 @@ test "pkg cli: DepSource.Blood resolves official packages via mirror workspace.b
         assert url_refused
         blood.drive_core.host_setenv("LUCE_PKG_OFFICIAL_REPO", mono_url)
 
-        // Fresh cache: `blood pkg fetch` materializes `.ws-*` receipts so `pkg_check_cached` succeeds,
+        // Fresh cache: `luce pkg fetch` materializes `.ws-*` receipts so `pkg_check_cached` succeeds,
         // and rejects a tampered `path` in `package.lock`.
         let cache2 = "$root/cache2"
         blood.drive_core.host_setenv("LUCE_PKG_CACHE", cache2)
@@ -4125,7 +4125,7 @@ test "pkg cli: DepSource.Blood resolves official packages via mirror workspace.b
         }
         assert redact_ok
         blood.drive_core.host_setenv("LUCE_PKG_OFFICIAL_REPO", mono_url)
-        // Warm CachedOnly resolution must reuse verified cached .Blood entries without invoking git.
+        // Warm CachedOnly resolution must reuse verified cached .Luce entries without invoking git.
         blood.drive_core.host_setenv("LUCE_GIT", "/nonexistent-blood-git")
         let warm_pass = PkgCheckouts {}
         defer { pkg_checkouts_drop(warm_pass) }

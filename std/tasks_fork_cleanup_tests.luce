@@ -8,7 +8,7 @@
 /// rather than internal `own_cd_*` or BIR shapes, so they remain valid across PRs 2-6.
 ///
 /// The three `(det)` tests use only `Tasks.Deterministic` / `FcCustomTasks` (matching
-/// `std/tasks_det_tests.blood`, without `task_tls_read`, `PoolTasks`, `WaitFlag`, `TrapChild`, or
+/// `std/tasks_det_tests.luce`, without `task_tls_read`, `PoolTasks`, `WaitFlag`, `TrapChild`, or
 /// raw `cell_alloc`) so they run on the BIR VM (and natively under `--engine native`). The five
 /// `(native)` tests cover native TLS, `PoolTasks`/`OffPoolTasks`, `TrapChild` + `scope_unwind`,
 /// and raw `TASK_BOX_INTERRUPTED` boxes.
@@ -42,8 +42,8 @@ priv fn fc_trap(ok: bool) requires ok {}
 priv fn fc_assert(ok: bool) requires ok {}
 
 /// Triggers `std.rt.scope_unwind(0u64)` after lowering `TLS_EXPORT_DEPTH` to `0` (matching
-/// `@__blood_export_unwind` at a recoverable `@export` boundary in `RtMode.Library`, since
-/// `blood test` links `RtMode.Program` where traps skip unwind and call `_exit(101)`), and checks
+/// `@__luce_export_unwind` at a recoverable `@export` boundary in `RtMode.Library`, since
+/// `luce test` links `RtMode.Program` where traps skip unwind and call `_exit(101)`), and checks
 /// that `TLS_UNWIND_BOX_HEAD`, `TLS_PENDING_BOX`, and `TLS_PENDING_DROP` are drained. Callers
 /// must trap immediately after checking post-unwind invariants so normal scope-exit cleanup cannot
 /// run a second time.
@@ -668,7 +668,7 @@ test "fork cleanup (det): custom Tasks layer runs join and cancel without synthe
 
 test "fork cleanup (native): custom Tasks layer, deterministic cancel, and TLS_EXPORT_DEPTH preserve caller TLS sentinels" {
     if std.os.target() is .Wasm || std.perf.steps() != 0u64 { return () }
-    // Force native test routing (matching `std/tasks_tests.blood`): `TLS_EXPORT_DEPTH = 1`
+    // Force native test routing (matching `std/tasks_tests.luce`): `TLS_EXPORT_DEPTH = 1`
     // links boxes via raw runtime memory, which the compile-time BIR VM refuses.
     provide { Tasks = std.tasks.PoolTasks } {
         let _ = scope { 0u64 }
@@ -847,7 +847,7 @@ test "fork cleanup (native): owner export unwind drains boxes and cancels worker
     provide { std.sys.LuceOs, std.test.TrapChild } {
         // 1. Worker self-traps in RtMode.Program (asserts fatal trap reporting; recoverable
         //    worker-trap firewall unwind requires RtMode.Library / --cdylib, tested separately in
-        //    `compiler/drive/build_tests.blood`).
+        //    `compiler/drive/build_tests.luce`).
         std.test.expect_trap_msg("std.tasks.fc_trap", || -> () {
             provide { Tasks = Tasks.Deterministic } {
                 scope {
@@ -871,7 +871,7 @@ test "fork cleanup (native): owner export unwind drains boxes and cancels worker
         })
 
         // 2. Owner export-unwind while unjoined children are already finished (done-first).
-        //    Calls `fc_export_unwind` (matching `@__blood_export_unwind`) before trapping so
+        //    Calls `fc_export_unwind` (matching `@__luce_export_unwind`) before trapping so
         //    `scope_meta_cancel_boxes`, `scope_meta_finish_at`, `unwind_tls_boxes`, and drop
         //    thunks actually run instead of exiting immediately via `_exit(101)`.
         std.test.expect_trap_msg("std.tasks.fc_trap", || -> () {

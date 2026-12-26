@@ -1,4 +1,4 @@
-/// End-to-end tests for the read-only `blood lsp` backend.
+/// End-to-end tests for the read-only `luce lsp` backend.
 namespace blood.drive;
 
 priv fn lt_put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -101,7 +101,7 @@ test "lsp_backend: scratch isolation, diagnostics, Phase.Access, hover/def/symbo
         let id = k2r_identity()?
         let id_rpc = blood.lsp.RpcId.Int { value: 1i64 }
 
-        // 1. Fresh checkout with NO `.blood/` store: strictly read-only on `root`, uses scratch.
+        // 1. Fresh checkout with NO `.luce/` store: strictly read-only on `root`, uses scratch.
         let be = lsp_backend_new(LspBackendConfig { identity: id.clone() })
         defer lsp_backend_close(mut be)
         let init_rep = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(root_uri.clone()), root_path: .None, encoding: .Utf8 })
@@ -117,7 +117,7 @@ test "lsp_backend: scratch isolation, diagnostics, Phase.Access, hover/def/symbo
         let scratch_path = be.scratch_db.clone() ?? ""
         assert scratch_path.len() > 0u64 && (try std.os.lstat(scratch_path.clone())).is_ok()
 
-        // 2. DocumentSymbols on `b.blood`.
+        // 2. DocumentSymbols on `b.luce`.
         let dsym = lsp_backend_handle(mut be, .DocumentSymbols { id: id_rpc.clone(), doc: lt_doc(uri_b.clone(), 1i64, src_b.clone()), token: 1u64 })
         match dsym {
             .DocumentSymbols { result, token, .. } => {
@@ -127,7 +127,7 @@ test "lsp_backend: scratch isolation, diagnostics, Phase.Access, hover/def/symbo
             _ => assert false
         }
 
-        // 3. WorkspaceSymbols finds `demo.a.answer` even while `a.blood` is closed.
+        // 3. WorkspaceSymbols finds `demo.a.answer` even while `a.luce` is closed.
         let wsym = lsp_backend_handle(mut be, .WorkspaceSymbols { id: id_rpc.clone(), query: "ANSW", docs: [], token: 2u64 })
         match wsym {
             .WorkspaceSymbols { result, token, .. } => {
@@ -170,7 +170,7 @@ test "lsp_backend: scratch isolation, diagnostics, Phase.Access, hover/def/symbo
             .None => assert false
         }
 
-        // 6. Restore clean `b.blood`, then introduce a syntax error: emits diagnostic and
+        // 6. Restore clean `b.luce`, then introduce a syntax error: emits diagnostic and
         //    preserves last-good snapshot for Hover via `lookup_mapped` (omitting stale range).
         let _ = lsp_backend_handle(mut be, .DidChange { doc: lt_doc(uri_b.clone(), 4i64, src_b.clone()) })
         let bad_syn_b = "namespace demo.b;\n\npub fn compute() -> u64 {\n    demo.a.answer() +\n}\n"
@@ -185,14 +185,14 @@ test "lsp_backend: scratch isolation, diagnostics, Phase.Access, hover/def/symbo
             _ => assert false
         }
 
-        // 7. Fixing `b.blood` clears diagnostics.
+        // 7. Fixing `b.luce` clears diagnostics.
         let rep_fix = lsp_backend_handle(mut be, .DidChange { doc: lt_doc(uri_b.clone(), 6i64, src_b.clone()) })
         match lt_diags_for(rep_fix, uri_b.clone()) {
             .Some((ver, diags)) => assert ver == .Some(6i64) && diags.len() == 0u64
             .None => assert false
         }
 
-        // 8. Cross-file edit: breaking `answer()` return type in open `a.blood` reports error in `b.blood`.
+        // 8. Cross-file edit: breaking `answer()` return type in open `a.luce` reports error in `b.luce`.
         let _ = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(uri_a.clone(), 1i64, src_a.clone()) })
         let bad_a = "namespace demo.a;\n\npub fn answer() -> str { \"oops\" }\n"
         let rep_xf = lsp_backend_handle(mut be, .DidChange { doc: lt_doc(uri_a.clone(), 2i64, bad_a) })
@@ -200,7 +200,7 @@ test "lsp_backend: scratch isolation, diagnostics, Phase.Access, hover/def/symbo
             .Some((_, diags)) => assert diags.len() >= 1u64
             .None => assert false
         }
-        // Closing `a.blood` reverts to clean disk `a.blood`, clearing `b.blood`'s error.
+        // Closing `a.luce` reverts to clean disk `a.luce`, clearing `b.luce`'s error.
         let rep_close = lsp_backend_handle(mut be, .DidClose { uri: uri_a.clone() })
         match lt_diags_for(rep_close, uri_b.clone()) {
             .Some((_, diags)) => assert diags.len() == 0u64
@@ -309,7 +309,7 @@ test "lsp_backend: symlinked root preserves client URI and UTF-16/UTF-8 non-ASCI
         let src_b = "namespace sym.b;\npub fn run() -> u64 { sym.a.hi() }\n"
         lt_put("$real_root/src/a.blood", src_a)?
         lt_put("$real_root/src/b.blood", src_b.clone())?
-        // Invalid UTF-8 on disk for `c.blood` must be overridden by a valid open overlay.
+        // Invalid UTF-8 on disk for `c.luce` must be overridden by a valid open overlay.
         std.sys.Fs.write("$real_root/src/c.blood", [0xffu8, 0xfeu8])?
         std.sys.Fs.symlink(real_root, link_root.clone())?
 
@@ -872,7 +872,7 @@ test "lsp_backend: warm store with mounted std-store uses checkout_edit without 
         let s0 = blood.query.ResidentState.stats(be.resident)
         assert s0.session_hits == 0u64 && s0.session_misses == 1u64
 
-        // Hover on mounted std direct call and dot call, plus cross-file definition into untouched helper.blood.
+        // Hover on mounted std direct call and dot call, plus cross-file definition into untouched helper.luce.
         let dbl_off = lt_find_byte(main_src, "std.dbl") + 4u64
         match lsp_backend_handle(mut be, .Hover { id: id_rpc.clone(), doc: lt_doc(main_uri.clone(), 1i64, main_src.clone()), byte_offset: dbl_off, token: 1u64 }) {
             .Hover { result: .Some(h), .. } => assert h.contents.value.contains("dbl") && h.contents.value.contains("Doubles a number")
@@ -1581,7 +1581,7 @@ test "lsp_backend: unsaved new file publishes type diagnostics on didOpen/didCha
         let id_rpc = blood.lsp.RpcId.Int { value: 1i64 }
         let _ = lsp_backend_handle(mut be, .Initialize { root_uri: .Some(root_uri), root_path: .None, encoding: .Utf16 })
 
-        // 1. Exact #1425 Helix sequence: didOpen empty unsaved new.blood, then didChange with type error.
+        // 1. Exact #1425 Helix sequence: didOpen empty unsaved new.luce, then didChange with type error.
         let r_open_empty = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(new_uri.clone(), 1i64, "") })
         match lt_diags_for(r_open_empty, new_uri) {
             .Some((ver, diags)) => assert ver == .Some(1i64) && diags.len() == 0u64
@@ -1620,7 +1620,7 @@ test "lsp_backend: unsaved new file publishes type diagnostics on didOpen/didCha
             _ => assert false
         }
 
-        // 4. Sibling file referencing item defined only in unsaved new.blood resolves cleanly.
+        // 4. Sibling file referencing item defined only in unsaved new.luce resolves cleanly.
         let main_calling_new = "namespace repro\npub fn main() -> u8 { bad() }\npub fn from_main() -> u8 { 7 }\n"
         let r_main = lsp_backend_handle(mut be, .DidOpen { doc: lt_doc(main_uri.clone(), 1i64, main_calling_new.clone()) })
         match lt_diags_for(r_main, main_uri) {
@@ -1633,13 +1633,13 @@ test "lsp_backend: unsaved new file publishes type diagnostics on didOpen/didCha
             _ => assert false
         }
 
-        // 5. didClose on unsaved new.blood cleanly evicts its virtual file so main.blood no longer sees ghost symbols.
+        // 5. didClose on unsaved new.luce cleanly evicts its virtual file so main.luce no longer sees ghost symbols.
         let r_after_close = lsp_backend_handle(mut be, .DidClose { uri: new_uri })
         match lt_diags_for(r_after_close, main_uri) {
             .Some((_, diags)) => assert diags.len() >= 1u64
             .None => assert false
         }
-        // Restoring main.blood re-indexes cleanly with zero trace of the closed unsaved file.
+        // Restoring main.luce re-indexes cleanly with zero trace of the closed unsaved file.
         let r_main_clean = lsp_backend_handle(mut be, .DidChange { doc: lt_doc(main_uri.clone(), 2i64, main_disk) })
         match lt_diags_for(r_main_clean, main_uri) {
             .Some((_, diags)) => assert diags.len() == 0u64
@@ -1836,7 +1836,7 @@ test "lsp_backend: overlays never replace cached external dependencies under .bl
         }
         assert cap.digests[1u64] == blood.query.as_digest(blood.ingest.source_digest(dep_disk))
 
-        // Opening a buffer at .blood/pkgs/<hash>/... in LspBackend must not register it as a local overlay.
+        // Opening a buffer at .luce/pkgs/<hash>/... in LspBackend must not register it as a local overlay.
         let id = k2r_identity()?
         let be = lsp_backend_new(LspBackendConfig { identity: id })
         defer lsp_backend_close(mut be)
@@ -2674,20 +2674,20 @@ test "lsp_backend: qualified lookup ignores sibling priv items and resolves publ
         let dep_tag_def = lt_find_byte(dep_sub, "struct Tag") + 7u64
         let priv_tag_def = lt_find_byte(app_sub, "struct Tag") + 7u64
 
-        // In `src/main.blood` (`namespace app`), `sub.Tag` must resolve to public dependency `sub.Tag`,
+        // In `src/main.luce` (`namespace app`), `sub.Tag` must resolve to public dependency `sub.Tag`,
         // not sibling `priv struct app.sub.Tag`.
         let main_sub_tag = lt_find_byte(main_src, "dep_t: sub.Tag") + 11u64
         lt_assert_loc_at(lt_def_at(mut be, main_uri, 1i64, main_src, main_sub_tag), dep_sub_uri, dep_sub, dep_tag_def, 3u64)
 
-        // In sibling `src/sub_peer.blood` (`namespace app.sub`), unqualified `Tag` resolves to
-        // same-namespace sibling `priv struct Tag`, while qualified `sub.Tag` resolves to `dep/src/sub.blood`.
+        // In sibling `src/sub_peer.luce` (`namespace app.sub`), unqualified `Tag` resolves to
+        // same-namespace sibling `priv struct Tag`, while qualified `sub.Tag` resolves to `dep/src/sub.luce`.
         let peer_unqual_tag = lt_find_byte(app_sub_peer, "local_t: Tag") + 9u64
         let peer_dep_tag = lt_find_byte(app_sub_peer, "dep_t: sub.Tag") + 11u64
         lt_assert_loc_at(lt_def_at(mut be, peer_uri, 1i64, app_sub_peer, peer_unqual_tag), app_sub_uri, app_sub, priv_tag_def, 3u64)
         lt_assert_loc_at(lt_def_at(mut be, peer_uri, 1i64, app_sub_peer, peer_dep_tag), dep_sub_uri, dep_sub, dep_tag_def, 3u64)
 
-        // Direct visibility unit check: qualified `app.sub.Tag` resolves only in declaring file `src/sub.blood`,
-        // never from sibling files `src/main.blood` or `src/sub_peer.blood`.
+        // Direct visibility unit check: qualified `app.sub.Tag` resolves only in declaring file `src/sub.luce`,
+        // never from sibling files `src/main.luce` or `src/sub_peer.luce`.
         let r = lsp_type_resolver_new()
         lsp_type_resolver_add(mut r, LspTypeEntry {
             origin: LspNavOrigin { rel: "dep/src/sub.blood", pkg: "dep" },
@@ -4016,7 +4016,7 @@ priv fn lt_assert_sparse_expr_targets(be: LspBackend) {
 }
 
 test "lsp_backend: expr_targets lives on LspBackend, prunes empty maps, and clears with index" {
-    // 64-bit LP64/LLP64 ceiling (matches compiler/codegen/hot_sizes_tests.blood).
+    // 64-bit LP64/LLP64 ceiling (matches compiler/codegen/hot_sizes_tests.luce).
     assert std.mem.size_of<LspDefInfo>() <= 248
     provide { std.sys.LuceOs } {
         let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 9, b: 8, c: 7, d: 6 }, "")?
@@ -4096,7 +4096,7 @@ test "lsp_backend: initialize resolves external workspace store read-only and re
         lt_put("$root/package.blood", "Package { name: \"app\" }\n")?
         let id = k2r_identity()?
 
-        // Absent slot stays empty without creating cache dirs or `.blood`.
+        // Absent slot stays empty without creating cache dirs or `.luce`.
         let be_absent = lsp_backend_new(LspBackendConfig { cache_root: .Some(cache.clone()), identity: id.clone() })
         lsp_handle_initialize(mut be_absent, .None, .Some(root.clone()), .Utf16)
         assert be_absent.cfg.db == ""

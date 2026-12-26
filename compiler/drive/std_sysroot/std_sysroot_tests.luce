@@ -362,7 +362,7 @@ test "a K2 sysroot refuses an inline test declaration in shipped std and skips *
         assert refused.code == 1u8
         assert refused.text.contains("refusing to seal") && refused.text.contains("5 inline test(s)") && refused.text.contains("leaked") && refused.text.contains("std/inline.blood") && refused.text.contains("*_tests.blood")
         assert !std.sys.Fs.exists("$dir/sysroot")? && !std.sys.Fs.exists("$dir/sysroot/$K2_MANIFEST_NAME")?
-        // The same test in a `*_tests.blood` companion is not shipped by `std_store_ships`,
+        // The same test in a `*_tests.luce` companion is not shipped by `std_store_ships`,
         // so the sysroot seals cleanly with only the non-test std file.
         std.sys.Fs.remove("${src}/std/inline.blood")?
         std.sys.Fs.remove("${src}/std/asserts.blood")?
@@ -506,7 +506,7 @@ test "a K2 genesis refuses changed name and source tables" {
 }
 
 /// The sealed library table must answer a build's own source request, not merely the trap
-/// coordinates it was written from: a cold `blood build --symbols` overlay and a warm
+/// coordinates it was written from: a cold `luce build --symbols` overlay and a warm
 /// checkout then name one file, compile directory and line for the same `std` item.
 test "sealed std sources answer trap and line-table requests exactly as a live context" {
     let name = blood_core.DefName { pkg: "std", ns: "std", label: "pick" }
@@ -964,7 +964,7 @@ test "QueryStd.overlay keeps disjoint directory checks and declines mounted sele
             assert lib.overlay(mut disk, dir, location, .Check { names: names.clone() }, mut owner, delta, 1, program.names, mut decls, mut sites) is .None
         }
 
-        // A directory whose name ends in `.blood` is rejected under `root` (never ambient CWD)
+        // A directory whose name ends in `.luce` is rejected under `root` (never ambient CWD)
         // so `qv2_target(root, arg) == "."` cannot slip past.
         provide { std.sys.MemFs } {
             std.sys.Fs.make_dir_all("root.blood")?
@@ -991,9 +991,9 @@ test "QueryStd.overlay keeps disjoint directory checks and declines mounted sele
         let sites_file = ImportSites {}
         assert lib_file.overlay(mut disk, ws_file, location, .Check { names: ["app/a.blood"] }, mut owner, delta, 1, program.names, mut decls_file, mut sites_file) is .Some(_)
 
-        // A `.blood`-suffixed checkout root named from its parent CWD resolves through
+        // A `.luce`-suffixed checkout root named from its parent CWD resolves through
         // `qv2_target(root, arg)` to `.`; multi-operand checks bypass single-target normalization,
-        // so `overlay` must decline even when no `$root/ws.blood` directory exists.
+        // so `overlay` must decline even when no `$root/ws.luce` directory exists.
         if !(std.os.target() is .Windows | .Wasm) {
             let saved_cwd = provide { std.sys.FsSys } { std.sys.cwd()? }
             defer { let _ = try { provide { PfPosixCwd } { PfPosixCwd.chdir(saved_cwd)? } } }
@@ -1013,8 +1013,8 @@ test "QueryStd.overlay keeps disjoint directory checks and declines mounted sele
             let decls_root: Vec<V2Decl> = []
             let sites_root = ImportSites {}
             assert lib_root.overlay(mut disk, ws_blood.clone(), location, .Check { names: ["ws.blood", "app.ok"] }, mut owner, delta, 1, program.names, mut decls_root, mut sites_root) is .None
-            // Even when a regular file `ws.blood` sits inside `ws.blood/`, `cwd = parent` still
-            // resolves `"ws.blood"` to `.`, whereas `cwd = ws.blood/` resolves it to the file.
+            // Even when a regular file `ws.luce` sits inside `ws.luce/`, `cwd = parent` still
+            // resolves `"ws.luce"` to `.`, whereas `cwd = ws.luce/` resolves it to the file.
             std.sys.Fs.write("$ws_blood/ws.blood", std.bytes.of_str("namespace app;\n"))?
             assert !query_std_check_arg_pre(ws_blood.clone(), "ws.blood", ["std/lib.blood"])
             provide { PfPosixCwd } { let _ = PfPosixCwd.chdir(ws_blood.clone())? }
@@ -2776,7 +2776,7 @@ test "frozen std-store resolves own-file and sibling private expand_derives targ
         assert saw_t && saw_p && saw_j && saw_r && saw_a
 
         // A user file declaring its own `priv trait Inner` in `namespace std` cannot shadow
-        // `std/lib.blood`'s private `Inner`, and a user bundle cannot read `std`'s private `Inner`.
+        // `std/lib.luce`'s private `Inner`, and a user bundle cannot read `std`'s private `Inner`.
         let shadow_src = """
             namespace app;
             pub fn evil() {}
@@ -2812,8 +2812,8 @@ test "frozen std-store resolves own-file and sibling private expand_derives targ
         assert c_leak.index.entries.get_view(blood.ingest.BindKey.Item { scope: .Public, ns: "app", name: "Leaf_for_L" }) is .None
         assert c_leak.index.entries.get_view(blood.ingest.BindKey.Item { scope: .Public, ns: "app", name: "LeakOuter_for_L" }) is .Some(_)
 
-        // Same-package, same-trust sibling `priv` declared in `std/a.blood` is visible to
-        // `std/b.blood` (matching ordinary `stage_projected`), while cross-file dotted sibling
+        // Same-package, same-trust sibling `priv` declared in `std/a.luce` is visible to
+        // `std/b.luce` (matching ordinary `stage_projected`), while cross-file dotted sibling
         // paths stay unresolved like ordinary `stage_projected`.
         let std_a = "namespace std;\npub fn g() {}\n@deriver(g) pub trait Leaf {}\n@deriver(expand_derives: [Leaf]) priv trait Secret {}\n"
         let std_sub_a = "namespace std.sub;\n@deriver(expand_derives: [std.Leaf]) priv trait SubSecret {}\n"
@@ -2905,7 +2905,7 @@ test "frozen std-store resolves own-file and sibling private expand_derives targ
         assert c_app_only.index.entries.get_view(k_cross_x) is .None
 
         // Unrelated packages (explicit `app`/`other`, table-less `pkgs: []`, and a `User`
-        // sub-package `std/sub`) cannot read `std/a.blood`'s `priv trait Secret`.
+        // sub-package `std/sub`) cannot read `std/a.luce`'s `priv trait Secret`.
         let sec_leak_src = "namespace std;\n@deriver(expand_derives: [Secret]) pub trait SecLeak {}\nnamespace app;\n@derive(std.SecLeak) pub struct L { x: u64 }\n"
         let k_leaf_l = blood.ingest.BindKey.Item { scope: .Public, ns: "app", name: "Leaf_for_L" }
         let k_leak_l = blood.ingest.BindKey.Item { scope: .Public, ns: "app", name: "SecLeak_for_L" }
@@ -3209,7 +3209,7 @@ test "k2_layer1_select_roots propagates malformed and missing service outside sc
         let foreign_id = foreign_id_opt ?? fail NotFound {}
         let blood_id = blood_id_opt ?? fail NotFound {}
 
-        // Healthy catalog keeps the foreign-service candidate and skips the Blood-service candidate.
+        // Healthy catalog keeps the foreign-service candidate and skips the Luce-service candidate.
         let ok_res = k2_layer1_select_roots(mut owner, cat_ok.clone())
         assert ok_res is .Ok(.Some(roots))
             && roots.len() == blood.link.RT_HELPERS.len() + 1u64

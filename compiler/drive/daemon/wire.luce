@@ -1,14 +1,14 @@
 /// Wire protocol, endpoint naming, `.alive`/`.spawn.lock` coordination, environment allowlist,
-/// and deadline-bounded `[u32 LE <= 16 MiB][bind.Pack]` framing for `blood daemon` (`b51` PR-2a).
+/// and deadline-bounded `[u32 LE <= 16 MiB][bind.Pack]` framing for `luce daemon` (`b51` PR-2a).
 ///
-/// Reuses `blood.dev` (`encode`, `decode`, `private_worker_dir`, `ensure_private_dir`,
+/// Reuses `luce.dev` (`encode`, `decode`, `private_worker_dir`, `ensure_private_dir`,
 /// `worker_uid`, `unlink_if_inode`, `parse_worker_idle_ms`, `clamp_i32_ms`, `deadline_after_ms`).
 /// Every POSIX-only helper guards directly on
 /// `std.os.target_os() > 1u8` so per-function `prune_target_blocks` keeps Windows/Wasm builds
 /// free of foreign-call gaps.
 ///
-/// All items stay `priv` inside `namespace blood.drive` (visible to `daemon/server.blood`,
-/// `daemon/client.blood`, `daemon/daemon_tests.blood`, and PR-2b's CLI wiring) with zero
+/// All items stay `priv` inside `namespace luce.drive` (visible to `daemon/server.luce`,
+/// `daemon/client.luce`, `daemon/daemon_tests.luce`, and PR-2b's CLI wiring) with zero
 /// cross-package exports.
 namespace blood.drive;
 
@@ -29,7 +29,7 @@ priv const DAEMON_RETIRE_LOCK_MS: u64 = 2_000u64
 /// Chunk bound for nonblocking socket writes (4 MiB).
 priv const DAEMON_SOCK_CHUNK_BYTES: u64 = 4u64 * 1024u64 * 1024u64
 
-/// Hidden CLI flag dispatched by `compiler/drive/cli.blood` (PR-2b) before opening any store.
+/// Hidden CLI flag dispatched by `compiler/drive/cli.luce` (PR-2b) before opening any store.
 priv const DAEMON_INTERNAL_FLAG: str = "--internal-daemon"
 
 /// Default daemon idle timeout (5 minutes); `0` selects one-shot mode (exit after one client).
@@ -50,7 +50,7 @@ priv const DAEMON_REPLY_SEND_MS: i32 = 5_000i32
 /// Default client roundtrip timeout (30 minutes; long builds stay alive while idle crashes abort).
 priv const DAEMON_REPLY_TIMEOUT_MS: i32 = 1_800_000i32
 
-/// Default query-cache byte cap before RSS pressure halving (reuses `blood.query`).
+/// Default query-cache byte cap before RSS pressure halving (reuses `luce.query`).
 priv const DAEMON_DEFAULT_CACHE_CAP_BYTES: u64 = blood.query.DEFAULT_QUERY_CACHE_BYTES
 
 /// Floor for RSS-pressure cache-cap halving (16 MiB).
@@ -59,7 +59,7 @@ priv const DAEMON_MIN_CACHE_CAP_BYTES: u64 = 16u64 * 1024u64 * 1024u64
 /// Default daemon RSS ceiling when `LUCE_DAEMON_MAX_MB` is unset (1024 MiB).
 priv const DAEMON_DEFAULT_MAX_RSS_BYTES: u64 = 1024u64 * 1024u64 * 1024u64
 
-/// Fixed child descriptor numbers passed to `blood.dev.spawn_isolated_worker`.
+/// Fixed child descriptor numbers passed to `luce.dev.spawn_isolated_worker`.
 priv const DAEMON_LISTENER_FD: i32 = 3i32
 priv const DAEMON_ALIVE_FD: i32 = 4i32
 priv const DAEMON_READY_FD: i32 = 5i32
@@ -81,11 +81,11 @@ priv const DAEMON_MODE_SOCK: u16 = 0xc000u16
 priv const DAEMON_MODE_PERM_MASK: u16 = 0x0fffu16
 priv const DAEMON_MODE_0700: u16 = 0x01c0u16
 
-/// Allowlisted `BLOOD_*` variables accepted without bypassing the daemon. Any other `BLOOD_*`
+/// Allowlisted `LUCE_*` variables accepted without bypassing the daemon. Any other `LUCE_*`
 /// variable (e.g. `LUCE_RT_SCRUB`, `LUCE_QUERY_PROFILE`, `LUCE_TRACE`, `LUCE_QUERY_MODE`),
 /// any `DYLD_*` variable, any entry of `DAEMON_DENIED_LOADER_ENV`, a relative
 /// `LUCE_STD_STORE`, `LUCE_OBJ_CACHE`, or `LUCE_PKG_OFFICIAL_REPO` path, or a
-/// `LUCE_DEV_BACKEND` value that `blood.emit.dev_backend_of` rejects causes
+/// `LUCE_DEV_BACKEND` value that `luce.emit.dev_backend_of` rejects causes
 /// `daemon_env_digest` to return `.Err` with a typed `DaemonEnvReject` reason so the caller
 /// runs in-process and reports why.
 priv const DAEMON_ALLOWED_BLOOD_ENV: [str; 21] = [
@@ -112,7 +112,7 @@ priv const DAEMON_ALLOWED_BLOOD_ENV: [str; 21] = [
     "LUCE_WORKERS",
 ]
 
-/// Non-`BLOOD_*` host variables whose values affect compilation, linking, caching, git fetches, or
+/// Non-`LUCE_*` host variables whose values affect compilation, linking, caching, git fetches, or
 /// output rendering and are folded into `env_digest` (in addition to any `GIT_*` variable).
 priv const DAEMON_HASHED_HOST_ENV: [str; 44] = [
     "ANDROID_HOME",
@@ -171,19 +171,19 @@ priv const DAEMON_DENIED_LOADER_ENV: [str; 4] = [
     "LD_PRELOAD",
 ]
 
-/// Versioned request envelope sent from a client to `blood daemon`.
+/// Versioned request envelope sent from a client to `luce daemon`.
 @derive(Eq, bind.Pack)
 priv struct DaemonRequest {
     priv schema_version: u32 = DAEMON_SCHEMA_VERSION
     priv kind: DaemonReqKind
 }
 
-/// RPC operations supported by `blood daemon`.
+/// RPC operations supported by `luce daemon`.
 @derive(Eq, bind.Pack)
 priv enum DaemonReqKind {
     /// Run a parsed `check` or `build` invocation with the client's absolute `cwd` and resolved
     /// `root` (never `--frozen`). `format`: `0 = Tty`, `1 = Compact`, `2 = Json`.
-    /// `db_explicit` is `true` when `default_db` originated from `LUCE_DB` (`cli.blood:435`).
+    /// `db_explicit` is `true` when `default_db` originated from `LUCE_DB` (`cli.luce:435`).
     Run {
         cwd: str
         root: str
@@ -215,7 +215,7 @@ priv struct DaemonStatus {
     priv cache_evicted: u64
 }
 
-/// Reply envelope returned by `blood daemon`.
+/// Reply envelope returned by `luce daemon`.
 @derive(Eq, bind.Pack)
 priv enum DaemonReply {
     Ran {
@@ -296,7 +296,7 @@ priv fn daemon_is_truthy_env(val: str) -> bool {
 }
 
 /// Filters `LUCE_DAEMON`, `LUCE_DAEMON_IDLE_MS`, and `LUCE_DAEMON_MAX_MB` out of the spawned
-/// daemon's inherited environment so a nested child `blood` invocation can never reconnect back to
+/// daemon's inherited environment so a nested child `luce` invocation can never reconnect back to
 /// the same single-threaded daemon and deadlock.
 priv fn daemon_filter_child_env(move entries: Vec<str>) -> Vec<str> {
     let out: Vec<str> = Vec.with_capacity(entries.len())
@@ -331,21 +331,21 @@ priv fn daemon_env_reject_reason(reason: DaemonEnvReject) -> str {
     }
 }
 
-/// Computes a deterministic 64-hex BLAKE3 digest over the allowlisted `BLOOD_*`, `GIT_*`, and host
+/// Computes a deterministic 64-hex BLAKE3 digest over the allowlisted `LUCE_*`, `GIT_*`, and host
 /// toolchain variables in `entries` using first-wins semantics (matching POSIX `getenv(3)` and
 /// `std.sys.Env.Snapshot`).
 ///
 /// Fails closed (returns `.Err` with a typed `DaemonEnvReject` reason) on:
-/// - any `BLOOD_*` key outside `DAEMON_ALLOWED_BLOOD_ENV`,
+/// - any `LUCE_*` key outside `DAEMON_ALLOWED_LUCE_ENV`,
 /// - any dynamic-loader override in `DAEMON_DENIED_LOADER_ENV`,
-/// - a non-empty `LUCE_CACHE_DIR` rejected by `blood.host.cache_override_dir` (relative, dot
+/// - a non-empty `LUCE_CACHE_DIR` rejected by `luce.host.cache_override_dir` (relative, dot
 ///   segments, control bytes, or padding),
 /// - a relative `LUCE_STD_STORE` path (non-empty, not `"0"`, and not starting with `"/"`),
 /// - a relative `LUCE_OBJ_CACHE` path (non-empty, not a disabled spelling `"0"`/`"off"`/`"none"`,
 ///   and not starting with `"/"`),
 /// - a relative `LUCE_PKG_OFFICIAL_REPO` path (raw value non-empty, containing no `"://"`,
 ///   and not starting with `"/"`, matching `pkg_official_repo_url()`),
-/// - an unknown `LUCE_DEV_BACKEND` value rejected by `blood.emit.dev_backend_of` (only empty,
+/// - an unknown `LUCE_DEV_BACKEND` value rejected by `luce.emit.dev_backend_of` (only empty,
 ///   `llvm`, `native`, `x64`, and `arm64` are valid, case-insensitively), so the CLI runs
 ///   in-process and reports the unknown-backend warning on the caller's stderr instead of the
 ///   daemon's `/dev/null`.
@@ -540,7 +540,7 @@ priv fn daemon_resolve_path(raw: str) -> Option<str> needs { std.sys.Fs } {
     }
 }
 
-/// The 24 lowercase hex digits identifying the `blood` executable `exe` by path, full file
+/// The 24 lowercase hex digits identifying the `luce` executable `exe` by path, full file
 /// identity, size, and modification time so a rebuilt compiler never reaches a stale daemon.
 /// Follows symlinks and requires a regular file with a file identity.
 priv fn daemon_exe_key(exe: str) -> Option<str> needs { std.sys.Fs } {
@@ -561,11 +561,11 @@ priv fn daemon_exe_key(exe: str) -> Option<str> needs { std.sys.Fs } {
 }
 
 /// Resolves the private `0700` daemon runtime directory and endpoint path, preferring
-/// `$XDG_RUNTIME_DIR/bloodd` when both `$XDG_RUNTIME_DIR` and the `bloodd` leaf are owned by `uid`
+/// `$XDG_RUNTIME_DIR/luced` when both `$XDG_RUNTIME_DIR` and the `luced` leaf are owned by `uid`
 /// with mode `0700` and short enough for `UNIX_PATH_MAX`, falling back to
-/// `blood.dev.private_worker_dir("bloodd")` (`/tmp/bloodd-$uid`). `db` is canonicalized against
+/// `luce.dev.private_worker_dir("luced")` (`/tmp/luced-$uid`). `db` is canonicalized against
 /// the current working directory via `std.sys.Fs.resolve` (expanding symlinks before folding `..`)
-/// so distinct checkouts never collide on `.blood/...` and `symlink/..` or `missing/..` cannot
+/// so distinct checkouts never collide on `.luce/...` and `symlink/..` or `missing/..` cannot
 /// collapse lexically to the wrong store.
 priv fn daemon_endpoint_resolve(
     db: str,

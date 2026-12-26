@@ -45,11 +45,11 @@ strip --strip-all -o luce_stage2_stripped luce_stage2
 # 2. Seal the matching precompiled standard library sysroot
 ./luce_stage2_stripped build --std-store .luce/std_store
 
-# 3. Verify zero LLVM
+# 3. Verify the native binary with luce audit
 python3 tools/luce/luce_audit.py --strict-zero-llvm ./luce_stage2_stripped
 ```
 
-To rebuild the static runtime archive `libluce_rt.a` with GCC (zero LLVM), see `tools/luce/rt_static/pack_rt.py`.
+To rebuild the static runtime archive `libluce_rt.a` with GCC, see `tools/luce/rt_static/pack_rt.py`.
 
 ## First project with `luce new`
 
@@ -119,7 +119,7 @@ luce audit --strict-zero-llvm ./hello
 echo $?
 ```
 
-Exit code `0` means no LLVM dependency, symbol or loader was found. Exit code `3` means the strict check failed.
+`luce audit` is Luce's built-in binary verification command. It reports the dynamic dependencies of the binary (a Luce program depends only on `libc` and `libm`), its size and ELF section footprint, and checks that the binary is self-contained native code with no artifact of an external compiler backend. Exit code `0` means the strict check passed. Exit code `3` means it failed.
 
 Check dynamic dependencies and text relocations:
 
@@ -133,7 +133,7 @@ A Luce program lists only the system C library and dynamic loader, and `readelf`
 ## Next steps
 
 - [Examples](../examples/README.md)
-- [Luce Audit](luce-audit.md)
+- [`luce audit`](luce-audit.md)
 - [Reproducibility](reproducibility.md)
 - [Benchmarks](benchmarks.md)
 - [Guide for AI coding agents](../SKILL.md)

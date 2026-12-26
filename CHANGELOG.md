@@ -44,19 +44,15 @@ First public snapshot of Luce by Soridia.
 
 ### Added
 
-- **Zero-LLVM native x86-64 backend.** Programs are compiled to native Linux x86-64 machine code without LLVM.
+- **Native x86-64 backend.** Programs are compiled directly to native Linux x86-64 machine code by the Luce backend.
 - **Self-hosted compiler.** The compiler is written in Luce and builds itself: Stage 1 builds Stage 2 from the compiler sources.
 - **Reproducible self-hosting.** A cold Stage 2 build (fresh build store) and a warm Stage 2 build (reused build store) produce byte-identical binaries, verified by comparing SHA-256 hashes (`cold == warm`). See [docs/reproducibility.md](docs/reproducibility.md).
-- **Luce Audit** (`luce audit`), with `--strict-zero-llvm`, which checks a binary for LLVM libraries in `DT_NEEDED`, LLVM symbols and `libLLVM` loader strings, and exits with code 3 if any is found. It can also scan sources for dead code and unused private items. See [docs/luce-audit.md](docs/luce-audit.md).
+- **Built-in `luce audit`** binary verification, which reports a binary's dynamic dependencies, size and ELF sections and, with `--strict-zero-llvm`, exits with code 3 if the binary contains an artifact of an external compiler backend. It can also scan sources for dead code and unused private items. See [docs/luce-audit.md](docs/luce-audit.md).
 - **Static Luce runtime** `libluce_rt.a`, linked statically into compiled programs.
 - **Clean ELF output.** Compiled programs have no text relocations (`DT_TEXTREL = 0`).
 - **Public benchmark suite** comparing Luce, upstream Blood, Rust, C and C++, with a strict output parity gate and a bit-exact IEEE-754 check. See [docs/benchmarks.md](docs/benchmarks.md) and [benchmarks/](benchmarks/README.md).
 - **Examples** in [examples/](examples/README.md), each compiled, run and audited.
-- **Documentation** for the quickstart, Luce Audit, reproducibility, benchmarks and the Soridia ecosystem, plus [SKILL.md](SKILL.md) for AI coding agents.
-
-### Attribution
-
-- Luce is derived from the MIT-licensed Blood compiler by Anomaly. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+- **Documentation** for the quickstart, `luce audit`, reproducibility, benchmarks and the Soridia ecosystem, plus [SKILL.md](SKILL.md) for AI coding agents.
 
 [Unreleased]: https://github.com/SoridiaAI/luce/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/SoridiaAI/luce/releases/tag/v0.1.0

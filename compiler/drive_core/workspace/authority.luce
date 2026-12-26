@@ -33,7 +33,7 @@ priv fn pkg_cap_check_edge(
     }
 }
 
-/// Whether a root `Grant` matching `target_dir` (`.blood/pkgs/<64hex>`) along final hop
+/// Whether a root `Grant` matching `target_dir` (`.luce/pkgs/<64hex>`) along final hop
 /// `parent_name -> target_name` covers capability `c` under `root_own`, so a pure intermediate
 /// does not have to hold `c` itself.
 priv fn pkg_grant_covers_cap(
@@ -146,7 +146,7 @@ priv fn pkg_caps_mask(caps: Vec<Cap>) -> u32 {
 }
 
 /// The local derived mask, computed once from the closed manifest vocabulary: every manifest
-/// capability's bit widened one-way via `blood.widen_derived_caps` (adding the internal `Poll`,
+/// capability's bit widened one-way via `luce.widen_derived_caps` (adding the internal `Poll`,
 /// `TlsRoots`, and `Signals` bits), and never `Ffi` (an `ffi: .Some { .. }` declaration, not a cap
 /// word, nor its derived `Caps` and `HostTelemetry` bits) or `Unsafe` (no manifest grants it).
 priv fn pkg_derived_caps_mask() -> u32 {
@@ -166,7 +166,7 @@ pub fn pkg_derived_caps() -> u32 {
     PKG_DERIVED_CAPS
 }
 
-/// Parsed virtual external package key `.blood/pkgs/<64 lowercase hex>[/<inner>]`.
+/// Parsed virtual external package key `.luce/pkgs/<64 lowercase hex>[/<inner>]`.
 @derive(std.Eq, std.Show)
 pub struct ExternalPackagePath {
     pub hash_hex: str
@@ -180,8 +180,8 @@ priv fn pkg_external_inner_ok(inner: str) -> bool {
 
 /// Splits a canonical virtual external package path into its 64-digit lowercase hex digest and
 /// optional inner relative path. Unlike [[pkg_external_dir]] (which folds ASCII case to guard
-/// reserved spellings), this stays strictly lowercase and accepts only exact `.blood/pkgs/<64hex>`
-/// (`inner: .None`) or `.blood/pkgs/<64hex>/<inner>` (`inner: .Some(inner)`). Rejects mixed-case
+/// reserved spellings), this stays strictly lowercase and accepts only exact `.luce/pkgs/<64hex>`
+/// (`inner: .None`) or `.luce/pkgs/<64hex>/<inner>` (`inner: .Some(inner)`). Rejects mixed-case
 /// prefixes, uppercase or wrong-length hex, trailing slashes, empty segments (`//`), `.` or `..`
 /// segments, backslashes, NUL bytes, and leading Windows drive prefixes in `inner`.
 pub fn pkg_external_split(rel: str) -> Option<ExternalPackagePath> {
@@ -215,7 +215,7 @@ priv fn pkg_external_root_key(hash_hex: str) -> str {
     "${blood.host.EXTERNAL_PACKAGE_PREFIX}/$hash_hex"
 }
 
-/// Virtual store key `.blood/pkgs/<64hex>` for a validated `blake3:<64 lowercase hex>` pin.
+/// Virtual store key `.luce/pkgs/<64hex>` for a validated `blake3:<64 lowercase hex>` pin.
 pub fn pkg_external_key(hash: str) -> Option<str> {
     if !pkg_pin_hash_ok(hash) { return .None }
     let tag_len = "blake3:".len()
@@ -239,7 +239,7 @@ pub fn pkg_external_cache_path(cache: str, path: ExternalPackagePath) -> Option<
     }
 }
 
-/// Resolves a canonical external package root key (`.blood/pkgs/<64hex>`) to its directory inside
+/// Resolves a canonical external package root key (`.luce/pkgs/<64hex>`) to its directory inside
 /// an already-resolved package cache root `cache`, failing closed on malformed keys.
 priv fn pkg_external_tree_dir(cache: str, dir: str) -> str fails { WorkspaceFault } {
     let .Some(parsed) = pkg_external_split(dir) else {
@@ -268,11 +268,11 @@ priv fn pkg_prefix_external_paths(prefix: str, move items: Vec<str>) -> Vec<str>
 }
 
 /// Whether a package directory is a fetched, locked dependency: `pkg_check_cached` keys every one
-/// under `.blood/pkgs/<hash>`, the one package class that derives no authority of its own. The test
+/// under `.luce/pkgs/<hash>`, the one package class that derives no authority of its own. The test
 /// folds separators and ASCII case (unlike [[pkg_external_split]], which stays strictly lowercase),
-/// so `.blood\pkgs\x`, `./.blood/pkgs/x`, `.BLOOD/pkgs/x`, and `.blood/pkgs` itself are all
+/// so `.luce\pkgs\x`, `./.luce/pkgs/x`, `.LUCE/pkgs/x`, and `.luce/pkgs` itself are all
 /// recognized: a spelling that dodged this test would hand an external tree the derived local
-/// authority. A workspace member under `.blood` is refused earlier (`pkg_member_cache`).
+/// authority. A workspace member under `.luce` is refused earlier (`pkg_member_cache`).
 pub fn pkg_external_dir(dir: str) -> bool {
     let folded = pkg_fold_dir(dir)
     let prefix = blood.host.EXTERNAL_PACKAGE_PREFIX
@@ -655,7 +655,7 @@ priv fn pkg_id_insert_sorted(mut out: Vec<blood.PackageId>, id: blood.PackageId)
 }
 
 /// The workspace's packages as `PKG2` stamps them, in load order. Trust is root-vouched: a member
-/// a root `workspace.blood` names keeps the `trust` its manifest claims, and a lone package is
+/// a root `workspace.luce` names keeps the `trust` its manifest claims, and a lone package is
 /// `User` whatever it is called. A member with `ffi` may write FFI only when a program root
 /// reaches it over `allow_ffi` edges (`pkg_native_link`'s own walk): a package no link carries is
 /// never symbols-gated, so granting it FFI would bypass both its parent's edge and its `symbols`.
@@ -663,7 +663,7 @@ priv fn pkg_id_insert_sorted(mut out: Vec<blood.PackageId>, id: blood.PackageId)
 /// no other package depends on (a library that is its own program, `pkg/ui` beside `src`).
 /// The root program's `entry`
 /// goes to the member whose name is the longest prefix of it (`ui.desktop.main` to `ui.desktop`
-/// over `ui`, `blood.drive.main` to `blood`), which holds the file defining it. Refuses two members on one root, two members on one name (a dependency edge naming
+/// over `ui`, `luce.drive.main` to `luce`), which holds the file defining it. Refuses two members on one root, two members on one name (a dependency edge naming
 /// it would resolve by first match), and a pathspec that reaches another package's files.
 priv fn pkg_table(found: Vec<PkgFound>, vouched: bool, root: Option<PackageManifest>, grants: Vec<Grant>, mode: DiscoveryPurpose) -> Vec<blood.PkgMeta> fails { blood.drive.ManifestRefusal } {
     let ids = pkg_check_member_entries(found)?
@@ -747,7 +747,7 @@ priv fn pkg_table(found: Vec<PkgFound>, vouched: bool, root: Option<PackageManif
         }
         out[r].allow_ffi_deps = move granted
     }
-    // Non-root external pure-Blood wrappers (no own `ffi` block, `!allow_ffi`) may declare `needs`
+    // Non-root external pure-Luce wrappers (no own `ffi` block, `!allow_ffi`) may declare `needs`
     // on direct non-`@indirect` `extern service`s of a `User` dependency `j` whose own `allow_ffi`
     // is enabled, when the wrapper writes `d.allow_ffi: true` and the root explicitly approved the
     // edge in the ordinary graph (`ord_seen` / `ord_granted`, matching root `allow_ffi_deps` so
@@ -783,7 +783,7 @@ priv struct PkgGrantFfiMatch {
     priv via: Vec<str>
 }
 
-/// The fetched packages the checkout root's `grants` (its `package.blood`'s, whether or not the
+/// The fetched packages the checkout root's `grants` (its `package.luce`'s, whether or not the
 /// root is a workspace member) approve FFI for from member `i`, as `(target, via)` matches into
 /// `found`: each is a root-owned authority edge, so a granted transitive package's C is reached
 /// without every parent on its chain carrying `allow_ffi` itself. A grant applies where member `i`
@@ -820,7 +820,7 @@ priv fn pkg_granted_ffi_matches(found: Vec<PkgFound>, i: u64, grants: Vec<Grant>
 }
 
 /// The fetched packages and matching `via` paths the root's `grants` approve FFI for from every
-/// local member an ordinary `Dep` edge reaches from `starts`, so a pure-Blood member between a
+/// local member an ordinary `Dep` edge reaches from `starts`, so a pure-Luce member between a
 /// program and the member writing a grant's first `Dep` (`apps/app -> pkg/client -> http`) still
 /// carries the approval. The walk never leaves the workspace (a fetched package starts no grant)
 /// and the local members it crosses gain no FFI themselves: only the granted packages join the
@@ -874,7 +874,7 @@ priv fn pkg_grant_via_ok(root: PackageManifest, found: Vec<PkgFound>, via: Vec<s
     true
 }
 
-/// A member's `trust` as the root vouches for it: the claim holds only where a root `workspace.blood`
+/// A member's `trust` as the root vouches for it: the claim holds only where a root `workspace.luce`
 /// named the member and the tree that realm names holds it, and `User` everywhere else.
 priv fn pkg_vouched_trust(root: str, claim: blood.PackageTrust, vouched: bool) -> blood.PackageTrust {
     if vouched && pkg_trust_root_ok(root, claim) { claim } else { blood.PackageTrust.User }
@@ -882,7 +882,7 @@ priv fn pkg_vouched_trust(root: str, claim: blood.PackageTrust, vouched: bool) -
 
 /// A vouched member's `trust` only where the tree that realm names holds it: `Std` under a standard-
 /// library root, `Compiler` under this checkout's `compiler`. A cloned
-/// `workspace.blood` naming any other directory (or a lone package, whatever it is called) mints
+/// `workspace.luce` naming any other directory (or a lone package, whatever it is called) mints
 /// no platform trust, so a peer's manifest alone can never make its code the compiler's.
 priv fn pkg_trust_root_ok(root: str, trust: blood.PackageTrust) -> bool {
     if !blood.is_platform(trust) { return true }

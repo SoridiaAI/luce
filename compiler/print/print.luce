@@ -1,13 +1,13 @@
-/// The printer: canonical Blood source from a sealed Def and its presentation names, with a
+/// The printer: canonical Luce source from a sealed Def and its presentation names, with a
 /// half-open byte span for every expression id (`spans[e.id]`), so a caller slices any nested
-/// expression's text out of `text`. The layout is `blood show`'s: four-space indents, one
+/// expression's text out of `text`. The layout is `luce show`'s: four-space indents, one
 /// field, variant, arm or statement per line, `;`-free line ends. Operator layout and
-/// parentheses come from the derived expression grammar (`blood.PrattExpr`); every other
+/// parentheses come from the derived expression grammar (`luce.PrattExpr`); every other
 /// position's parentheses come from `wraps`, so there is no second table.
 ///
 /// Names: an external reference `DefRef.External { slot }` prints `p.slots[slot]`, the
 /// definition itself (`SelfRef`) prints `p.name`, and local/parameter binders resolve through
-/// `p.locals` in canonical `blood.resolve` preorder (`locals.blood`), falling back to `vN` when
+/// `p.locals` in canonical `luce.resolve` preorder (`locals.luce`), falling back to `vN` when
 /// absent (parameters first, levels 0 to n - 1). A recursive group member reference
 /// (`DefRef.Member { index }`) has no name here and refuses (GroupMember).
 namespace blood.print;
@@ -110,8 +110,8 @@ priv fn namespace_line(ns: str) -> str {
     "${keyword_text(blood.Keyword.Namespace)} ${escape_path(ns)}${punct_text(blood.Punct.Semi)}"
 }
 
-/// `blood.check.Row` → `blood.check`; a test's name is its namespace, `.`, then its text, which may
-/// hold dots after a space (`blood.parser keeps a.b`), so the split is the last dot before a space.
+/// `luce.check.Row` → `luce.check`; a test's name is its namespace, `.`, then its text, which may
+/// hold dots after a space (`luce.parser keeps a.b`), so the split is the last dot before a space.
 priv fn name_space(name: str) -> view str from { name } { name_space_at(name, name_cut(name)) }
 
 /// The name after its namespace: `Row`, or a test's text.
@@ -125,7 +125,7 @@ priv fn short_name_at(name: str, cut: u64) -> view str from { name } {
     if cut == name.len { name } else { name[cut + 1..name.len] }
 }
 
-/// Split `p.name` using `p.leaf` when it matches the `blood.declared_join` shape (either equal to
+/// Split `p.name` using `p.leaf` when it matches the `luce.declared_join` shape (either equal to
 /// `p.name` with no namespace, or preceded by `.` after a non-empty namespace), so dotted test
 /// titles like `test "Sub.foo"` in `namespace app` stay intact; otherwise fall back to `name_cut`.
 priv fn pres_cut(p: blood.Presentation) -> u64 {
@@ -143,8 +143,8 @@ priv fn pres_name_space(p: blood.Presentation) -> view str from { p } { name_spa
 
 priv fn pres_short_name(p: blood.Presentation) -> view str from { p } { short_name_at(p.name, pres_cut(p)) }
 
-/// Split at the last `.` whose preceding segments are all valid Blood identifiers: a test named
-/// `blood.check.KEYS[i].name() ...` stops before `KEYS[` instead of emitting `namespace blood.check.KEYS[i];`.
+/// Split at the last `.` whose preceding segments are all valid Luce identifiers: a test named
+/// `luce.check.KEYS[i].name() ...` stops before `KEYS[` instead of emitting `namespace luce.check.KEYS[i];`.
 priv fn ident_start(b: u8) -> bool { std.text.is_ascii_alpha(b) || b == '_' }
 priv fn ident_cont(b: u8) -> bool { std.text.is_ascii_alnum(b) || b == '_' }
 
@@ -197,7 +197,7 @@ priv fn here(o: Out) -> u32 { o.text.len.to_u32() }
 /// every other fixed word (`_`, `any`, `scope`, `self`, `where`, ...) takes the escape, which
 /// every name position reads as the name itself (`PatNode.Wildcard` emits bare `_` directly).
 /// In member position (after `.`), only `mut` and `move` need an escape, matching
-/// `WordPosition.Member` in `compiler/syntax/parse/words.blood`. Scalar type names are plain
+/// `WordPosition.Member` in `compiler/syntax/parse/words.luce`. Scalar type names are plain
 /// words, so `u64` and `str` spell bare like any other name.
 pub fn escape_ident(seg: str) -> str {
     let bs: [u8] = seg
@@ -240,11 +240,11 @@ pub fn escape_path(path: str) -> str {
 }
 
 /// A reference prints short when it names something in the definition's own namespace: written
-/// Blood never spells the namespace it stands in out loud (`disk_read`, not `blood.drive_core.disk_read`),
+/// Luce never spells the namespace it stands in out loud (`disk_read`, not `luce.drive_core.disk_read`),
 /// and inside one namespace a short name cannot bind anywhere else, so a printout reloads to the
 /// same definition. Everything else keeps its full spelling: another namespace, a name with no
 /// namespace, a test's dotted text, a `~priv:` row, and a name one of the definition's own
-/// binders holds: `blood.drive_core.Disk()` inside `fn f(Disk: u64)` shortens to a call on the parameter.
+/// binders holds: `luce.drive_core.Disk()` inside `fn f(Disk: u64)` shortens to a call on the parameter.
 priv fn slot_short(p: blood.Presentation, name: str) -> Option<u64> {
     let p_cut = pres_cut(p)
     if p_cut == p.name.len { return Option<u64>.None }
@@ -284,7 +284,7 @@ priv fn is_std_owner(d: blood.Def, p: blood.Presentation, target: std.meta.Def, 
 /// Whether `ty.variant { field: .. }` is a canonical single-field stdlib variant (`std.Option.Some`,
 /// `std.Result.Ok`, `std.Result.Err`), whose declaration is guaranteed to hold exactly one field so
 /// Rule P′ `V(x)` is always type-identical without a `Sigs` table. Arbitrary user enums stay braced
-/// when written with braces because Blood allows defaulted enum fields in `EnumInit` and omitted
+/// when written with braces because Luce allows defaulted enum fields in `EnumInit` and omitted
 /// fields without `..` in `PatNode.Variant`; user-written `V(x)` stays positional through `Call`
 /// and positional `"0"` pattern fields.
 priv fn rule_p_prime_variant(d: blood.Def, p: blood.Presentation, ty: std.meta.Def, variant: str, field: str) -> bool {
@@ -349,7 +349,7 @@ priv fn print_gap(what: blood.Construct, site: blood.Site) -> blood.Unsupported 
 }
 
 /// The node at `e`, refused when its id is outside the expression arena, so every printer read
-/// of a decoded id refuses at the read instead of trapping in the vector (`expr_tests.blood`).
+/// of a decoded id refuses at the read instead of trapping in the vector (`expr_tests.luce`).
 priv fn node(d: blood.Def, e: std.meta.Expr) -> std.meta.ExprNode fails { blood.Unsupported } {
     if e.id >= d.exprs.len() { fail print_gap(blood.Construct.Malformed, blood.Site.Expr { id: e.id.to_u32() }) }
     d.exprs[e.id].clone()

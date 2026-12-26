@@ -1,5 +1,5 @@
-/// The host's C system headers against Blood's own numbers: one generated `.c` whose every row is
-/// a `_Static_assert` with a header's symbol on the left and the Blood constant or `@repr(C)`
+/// The host's C system headers against Luce's own numbers: one generated `.c` whose every row is
+/// a `_Static_assert` with a header's symbol on the left and the Luce constant or `@repr(C)`
 /// layout — never a retyped literal — on the right, compiled by the host's own C compiler
 /// (`cc -std=gnu11 -fsyntax-only` on POSIX, `clang -std=c11 -fsyntax-only` on Windows) in ~25 ms.
 /// A socket, `errno`, `open`/`fcntl`/`flock`/`mmap`/`poll`, signal, `termios`, Win32/NT, Winsock2,
@@ -7,39 +7,39 @@
 /// that drifts from the SDK header it is named for refuses to compile naming `drift: <SYM>`: the
 /// bug class that shipped `SOCK_CLOEXEC = O_CLOEXEC` on Darwin.
 ///
-/// The Windows probe generator (`win_abi_probe_source`) is pure Blood and runs on every host OS so
+/// The Windows probe generator (`win_abi_probe_source`) is pure Luce and runs on every host OS so
 /// macOS/Linux CI and Windows SDK cross-checks (`--target=x86_64-pc-windows-msvc` and
 /// `--target=aarch64-pc-windows-msvc`) exercise the exact same `_Static_assert` source. Every
 /// internal Win32/NT constant stays `priv` in its home namespace (`std`, `std.os`, `std.sys`,
 /// `std.rt`) and is read by a namespace-scoped section below without leaking public API.
 namespace std.os.sys_abi_tests;
 
-/// One row: the C header's signed symbol `name` must equal Blood's `v`.
+/// One row: the C header's signed symbol `name` must equal Luce's `v`.
 pub fn row(mut s: str, name: str, v: i64) {
     s.push("_Static_assert((long long)($name) == (long long)($v), \"drift: $name\");\n")
 }
 
-/// One row: the C header's unsigned 32-bit symbol `name` must equal Blood's `v`.
+/// One row: the C header's unsigned 32-bit symbol `name` must equal Luce's `v`.
 pub fn row_u32(mut s: str, name: str, v: u32) {
     s.push("_Static_assert((unsigned int)($name) == ${v}U, \"drift: $name\");\n")
 }
 
-/// One row: the C header's unsigned 64-bit symbol `name` must equal Blood's `v`.
+/// One row: the C header's unsigned 64-bit symbol `name` must equal Luce's `v`.
 pub fn row_u64(mut s: str, name: str, v: u64) {
     s.push("_Static_assert((unsigned long long)($name) == ${v}ULL, \"drift: $name\");\n")
 }
 
-/// One row: `sizeof(ty)` must equal Blood's `sz`.
+/// One row: `sizeof(ty)` must equal Luce's `sz`.
 pub fn row_size(mut s: str, ty: str, sz: u64) {
     s.push("_Static_assert(sizeof($ty) == ${sz}ULL, \"drift: sizeof $ty\");\n")
 }
 
-/// One row: `_Alignof(ty)` must equal Blood's `al`.
+/// One row: `_Alignof(ty)` must equal Luce's `al`.
 pub fn row_align(mut s: str, ty: str, al: u64) {
     s.push("_Static_assert(_Alignof($ty) == ${al}ULL, \"drift: alignof $ty\");\n")
 }
 
-/// One row: `offsetof(ty, field)` must equal Blood's `off`.
+/// One row: `offsetof(ty, field)` must equal Luce's `off`.
 pub fn row_off(mut s: str, ty: str, field: str, off: u64) {
     s.push("_Static_assert(offsetof($ty, $field) == ${off}ULL, \"drift: $ty.$field\");\n")
 }
@@ -55,7 +55,7 @@ pub fn c_align(off: u64, align: u64) -> u64 {
 
 namespace std.os;
 
-/// Appends Winsock2 constants from `std/os/net.blood` (live `std.os.*` on Windows, else
+/// Appends Winsock2 constants from `std/os/net.luce` (live `std.os.*` on Windows, else
 /// `net_consts_for_os(std.os.Os.Windows)` for cross-OS probe generation).
 pub fn std.os.sys_abi_tests.push_win_net_rows(mut s: str) {
     let wn: NetConsts = net_consts_for_os(std.os.Os.Windows)
@@ -134,7 +134,7 @@ pub fn std.os.sys_abi_tests.push_sendmsg_rows(mut s: str) {
 
 namespace std.sys;
 
-/// Appends CryptoAPI (`pal_win_tls_roots.blood`) and WSAPoll (`pal_win_poll.blood`) `priv`
+/// Appends CryptoAPI (`pal_win_tls_roots.luce`) and WSAPoll (`pal_win_poll.luce`) `priv`
 /// constants and `CERT_CONTEXT` / `CERT_ENHKEY_USAGE` layout checks.
 pub fn std.os.sys_abi_tests.push_win_tls_poll_rows(mut s: str) {
     let a64: u64 = std.mem.align_of<u64>()
@@ -171,7 +171,7 @@ pub fn std.os.sys_abi_tests.push_win_tls_poll_rows(mut s: str) {
 namespace std.rt;
 
 /// Appends canonical `std.rt` Win32 structs (`WinFileTime`, `WinSystemInfo`), virtual-memory and
-/// thread constants (`rt_win32.blood`), and `priv` file-mapping flags (`win_fd_table.blood`).
+/// thread constants (`rt_win32.luce`), and `priv` file-mapping flags (`win_fd_table.luce`).
 pub fn std.os.sys_abi_tests.push_win_rt_rows(mut s: str) {
     let s16: u64 = std.mem.size_of<u16>()
     let s32: u64 = std.mem.size_of<u32>()
@@ -477,7 +477,7 @@ priv fn win_abi_probe_source() -> str {
     std.os.sys_abi_tests.row_off(mut s, "OVERLAPPED", "OffsetHigh", s64 * 2u64 + s32)
     std.os.sys_abi_tests.row_off(mut s, "OVERLAPPED", "hEvent", s64 * 2u64 + s32 * 2u64)
 
-    // OVERLAPPED_ENTRY (pinned-buffer layout constants in win_process.blood)
+    // OVERLAPPED_ENTRY (pinned-buffer layout constants in win_process.luce)
     std.os.sys_abi_tests.row_size(mut s, "OVERLAPPED_ENTRY", WINP_OV_BYTES)
     std.os.sys_abi_tests.row_align(mut s, "OVERLAPPED_ENTRY", a64)
     std.os.sys_abi_tests.row_off(mut s, "OVERLAPPED_ENTRY", "lpCompletionKey", WINP_OV_ENTRY_OFF_KEY)
@@ -1054,7 +1054,7 @@ test "win_abi_probe_source covers every Win64 and ARM64 PAL struct and SDK const
     }
     assert all_structs
 
-    // Every real production @repr(C) Blood struct size & alignment matches Win64 LLP64.
+    // Every real production @repr(C) Luce struct size & alignment matches Win64 LLP64.
     assert std.mem.size_of<std.sys.WsaPollFd>() == 16u64 && std.mem.align_of<std.sys.WsaPollFd>() == 8u64
     assert std.mem.size_of<std.sys.WsaData>() == 408u64 && std.mem.align_of<std.sys.WsaData>() == 8u64
     assert std.mem.size_of<std.os.SockAddrIn>() == 128u64

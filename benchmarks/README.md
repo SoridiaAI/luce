@@ -8,7 +8,7 @@ This folder contains the verified `v21_opt` suite:
 
 | Path | Contents |
 |---|---|
-| `run_benchmarks.py` | Runner: compile, output parity gate, bit-exact IEEE-754 check, zero-LLVM audit, 1 warmup pass and 7 interleaved rounds |
+| `run_benchmarks.py` | Runner: compile, output parity gate, bit-exact IEEE-754 check, native binary audit with `luce audit`, 1 warmup pass and 7 interleaved rounds |
 | `src/luce/` | Benchmark sources in Luce (`.luce`), also compiled by the upstream compiler used for comparison |
 | `src/c/` | Same algorithms in C (`gcc -O3`) |
 | `src/cpp/` | Same algorithms in C++ (`g++ -O3`) |

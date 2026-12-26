@@ -21,7 +21,7 @@ priv fn link_hex_u64(v: u64) -> str {
     hex
 }
 
-/// Bounded scratch prefix `.blood-link-<16hex-basename>-<pid>-<16hex-nonce>` inside `out_path`'s
+/// Bounded scratch prefix `.luce-link-<16hex-basename>-<pid>-<16hex-nonce>` inside `out_path`'s
 /// parent directory (or bare when `out_path` has none). Independent of the output basename length
 /// and fixed-width hex for the nonce so derived scratch leaf names stay well under `NAME_MAX`
 /// even for a 255-byte output basename and `nonce = std.u64.MAX`.
@@ -541,7 +541,7 @@ priv fn link_acquire_publish_lock_wait(out_path: str, wait_ms: u64) -> std.os.Fd
             fail std.os.Errno { code: lock_err }
         }
         // Verify the directory entry still refers to the exact locked regular file
-        // (guards against unlink/replacement during backoff, matching jobserver.blood).
+        // (guards against unlink/replacement during backoff, matching jobserver.luce).
         let match_res: std.Result<bool, i32> = try {
             .Ok(link_lock_matches_entry(dir, leaf, want_id)?)
         } catch {
@@ -584,7 +584,7 @@ pub enum LinkStageDirKind {
     Dsym,
 }
 
-/// Internal grammar table covering all four Blood sibling staging directory shapes.
+/// Internal grammar table covering all four Luce sibling staging directory shapes.
 @derive(Eq, Copy)
 priv enum LinkStageKind {
     Proof,
@@ -630,7 +630,7 @@ priv fn link_stage_kind_from_pid_nonce(kind: LinkPidNonceKind) -> LinkStageKind 
 }
 
 /// Single canonical pinned private staging directory shared by proof, dSYM, scratch, and Windows
-/// PE staging. Retains `parent_fd`, `dir_fd`, `FileId`, and the best-effort `.blood-stage-owner`
+/// PE staging. Retains `parent_fd`, `dir_fd`, `FileId`, and the best-effort `.luce-stage-owner`
 /// exclusive lease so teardown always clears through `dir_fd` and re-verifies `parent_fd`/`leaf`.
 priv linear struct PinnedStageDir {
     priv path: str
@@ -643,7 +643,7 @@ priv linear struct PinnedStageDir {
 
 /// Owned private `0700` sibling staging directory pinned by [[PinnedStageDir]]. Staged outputs
 /// live in a dedicated `out/` subdirectory ([[LinkStageDir.payload_path]]) so no user output
-/// basename (including `.blood-stage-owner`) can collide with the metadata file. Release via
+/// basename (including `.luce-stage-owner`) can collide with the metadata file. Release via
 /// [[LinkStageDir.cleanup]].
 pub linear struct LinkStageDir {
     pub path: str
@@ -687,7 +687,7 @@ priv struct LinkBufferedEntry {
 
 /// Buffer non-owner entry names first (never mutating a directory while reading its `getdents`
 /// cursor), remove every buffered entry descriptor-relatively, then confirm via a fresh `"."`
-/// cursor that at most `.blood-stage-owner` remains (catching NFS `.nfs*` silly-rename files or
+/// cursor that at most `.luce-stage-owner` remains (catching NFS `.nfs*` silly-rename files or
 /// concurrent child writes before unlinking the marker).
 priv fn link_clear_non_owner_entries(dir_fd: std.os.DirFd) -> bool needs { std.sys.LuceOs } {
     let entries: Vec<LinkBufferedEntry> = []
@@ -747,7 +747,7 @@ priv fn link_clear_non_owner_entries(dir_fd: std.os.DirFd) -> bool needs { std.s
     all_ok && link_dir_only_has_owner(dir_fd)
 }
 
-/// Confirm via a fresh `"."` cursor that `dir_fd` contains at most `.blood-stage-owner`.
+/// Confirm via a fresh `"."` cursor that `dir_fd` contains at most `.luce-stage-owner`.
 priv fn link_dir_only_has_owner(dir_fd: std.os.DirFd) -> bool needs { std.sys.LuceOs } {
     let scan_res = try dir_fd.open_dir_at(".")
     let scan_fd: std.os.DirFd = match move scan_res {
@@ -769,7 +769,7 @@ priv fn link_dir_only_has_owner(dir_fd: std.os.DirFd) -> bool needs { std.sys.Lu
 }
 
 /// Shared owner-last drain step for both creator cleanup and stale sweeping: clears all non-owner
-/// entries while `owner_lock` stays held, releases `owner_lock`, and unlinks `.blood-stage-owner`
+/// entries while `owner_lock` stays held, releases `owner_lock`, and unlinks `.luce-stage-owner`
 /// only when zero non-owner entries remain.
 priv fn link_drain_and_unlink_owner(
     dir_fd: std.os.DirFd,
@@ -1004,7 +1004,7 @@ priv fn link_linux_host_id() -> Option<str> needs { std.sys.LuceOs } {
     .Some("${link_hex_u64(lo)}${link_hex_u64(hi)}")
 }
 
-/// Host + PID-namespace scope binding a Blood staging directory to the local host and PID space.
+/// Host + PID-namespace scope binding a Luce staging directory to the local host and PID space.
 /// On Linux combines hostname, BLAKE3-derived host-instance token, and `/proc/self/ns/pid`,
 /// failing closed (`None`) if any component is unavailable. On macOS/Windows combines hostname
 /// with `"host"` (paired with the exclusive `flock` lease).
@@ -1090,7 +1090,7 @@ priv fn link_sticky_unlink_safe(is_posix: bool, my_uid: u32, st_p: std.sys.CStat
     is_posix && my_uid != 0 && (std.sys.stat_mode(st_p) & LINK_STICKY_BIT) != 0 && std.sys.stat_uid(st_p) != my_uid
 }
 
-/// Stamp `.blood-stage-owner` inside an already-pinned empty `dir_fd`, acquiring the exclusive
+/// Stamp `.luce-stage-owner` inside an already-pinned empty `dir_fd`, acquiring the exclusive
 /// non-blocking `flock` lease before writing the payload bytes.
 priv fn link_stage_stamp_owner_fd(dir_fd: std.os.DirFd, payload: str) -> Option<std.os.Fd> needs { std.sys.LuceOs } {
     let flags = std.os.O_RDWR | std.os.O_CREAT | std.os.O_EXCL | std.os.o_nofollow() | std.os.O_CLOEXEC
@@ -1111,7 +1111,7 @@ priv fn link_stage_stamp_owner_fd(dir_fd: std.os.DirFd, payload: str) -> Option<
 /// Create `<parent>/<leaf>` through an already-open `parent_fd` (`mkdir_at_bytes`, falling back
 /// to `std.os.mkdir` only if `parent` is not readable), open `dir_fd` with `O_DIRECTORY |
 /// O_NOFOLLOW`, verify it is empty and matches `fstatat(parent, leaf, NOFOLLOW)`, classify
-/// ownership via [[link_classify_stage_ownership]], normalize `0700` and stamp `.blood-stage-owner`
+/// ownership via [[link_classify_stage_ownership]], normalize `0700` and stamp `.luce-stage-owner`
 /// when owned, and return a [[PinnedStageDir]].
 priv fn link_create_pinned_stage_dir_with(
     parent: str,
@@ -1312,7 +1312,7 @@ priv fn link_owner_stat_ok(st: std.sys.CStat, is_posix: bool, my_uid: u32, want_
         && std.sys.stat_size(st).to_u64() == want_len
 }
 
-/// Verify Blood provenance, host/PID-namespace scope, exclusive `flock` lease (`O_RDWR` so Linux
+/// Verify Luce provenance, host/PID-namespace scope, exclusive `flock` lease (`O_RDWR` so Linux
 /// NFSv4 `fcntl`-emulated exclusive locks work), and confirmed dead PID (`ESRCH`). Returns the
 /// held exclusive lease `Fd` so competing sweepers stay serialized across payload removal.
 priv fn link_stage_acquire_verified_owner(
@@ -1438,7 +1438,7 @@ priv fn link_stage_candidate_eligible(
         && link_read_exact_fd(owner_fd, want_payload)
 }
 
-/// Bounded, streaming sweep of verified stale Blood link staging directories in `parent`.
+/// Bounded, streaming sweep of verified stale Luce link staging directories in `parent`.
 /// Filters candidates via read-only eligibility checks before counting toward the 64-entry
 /// removal cap (preventing live/unmarked/foreign dirs from starving dead stages behind them)
 /// and lazily loads host/PID-namespace scope only when at least one dead `0700` candidate exists.
@@ -1513,7 +1513,7 @@ priv fn link_sweep_stale_in_parent(parent: str) needs { std.sys.LuceOs } {
     }
 }
 
-/// Best-effort sweep of verified stale Blood link staging directories beside `out_path`.
+/// Best-effort sweep of verified stale Luce link staging directories beside `out_path`.
 /// Skips nested staging directories, preserves live/same-PID/foreign-host/unmarked/non-`0700`/
 /// symlink/missing-`FileId` entries, and never fails the caller.
 pub fn link_sweep_stale_for_output(out_path: str) needs { std.sys.LuceOs } {
@@ -1572,9 +1572,9 @@ priv fn link_open_stage_dir_in(
 }
 
 /// Create a private `0700` sibling staging directory for `kind` inside `parent`, sweeping
-/// verified stale Blood staging directories in `parent` first, pinning the empty created
+/// verified stale Luce staging directories in `parent` first, pinning the empty created
 /// directory via [[PinnedStageDir]], creating its dedicated `out/` payload subdir through
-/// `dir_fd`, and best-effort stamping an exclusively locked `.blood-stage-owner` lease (if
+/// `dir_fd`, and best-effort stamping an exclusively locked `.luce-stage-owner` lease (if
 /// stamping fails on an unsupported or synthetic-UID filesystem, the build proceeds and future
 /// sweepers fail closed).
 pub fn link_open_stage_dir(parent: str, kind: LinkStageDirKind) -> LinkStageDir needs { std.sys.LuceOs } fails { std.os.Errno } {

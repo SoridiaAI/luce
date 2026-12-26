@@ -1,4 +1,4 @@
-/// Read-only LLVM IR text inspection, per-unit opt levels, and the verify knob for `cc.blood`.
+/// Read-only LLVM IR text inspection, per-unit opt levels, and the verify knob for `cc.luce`.
 namespace blood.emit;
 
 /// Target CPU and feature attributes for LLVM IR `attributes #0` derived from `cc`'s target flags.
@@ -23,7 +23,7 @@ pub fn emit_target_cpu_attrs(cc: CcIdentity) -> compiler.TargetCpuAttrs {
 /// - Under `-Os`/`-Oz` ([[libllvm_level_is_size]]), every remaining unit — including `entry`,
 ///   `glue_shard_*`, and all-cold `shard_*` — keeps `o.level` so cold and glue code also shrinks
 ///   instead of falling back to [[LIBLLVM_LEVEL_COLD]] (`CodeGenLevelNone`) or `-O1`.
-/// - Otherwise, the `EntryShard` holds `@main`, the fail printers and the `.blood` metadata a program
+/// - Otherwise, the `EntryShard` holds `@main`, the fail printers and the `.luce` metadata a program
 ///   reads once at startup, so it takes [[LIBLLVM_LEVEL_COLD]]'s minimal pipeline.
 /// - Otherwise, a `FnShard` whose every defined body is a cold path ([[emit_ir_all_cold]]) runs at most
 ///   once and is never inlined into a hot caller, so it takes [[LIBLLVM_LEVEL_COLD]] too.
@@ -63,8 +63,8 @@ pub fn emit_unit_opt_level(u: EmittedUnit, cc: CcIdentity) -> i32 {
 /// Definitions the shard does not own are not its bodies and never decide its tier
 /// ([[emit_define_is_borrowed]]): an `available_externally` leaf copy emits no code, a
 /// `linkonce_odr` or `weak_odr` glue body is the twin of a `glue_shard_*` helper, and a
-/// `private` body, an `internal` `@__blood_*`/`@blood_*`/`@__b2_*` helper or a `hidden`
-/// `@__blood_*`/`@__b2_*` one is runtime support every shard may carry. A module that defines only
+/// `private` body, an `internal` `@__luce_*`/`@luce_*`/`@__b2_*` helper or a `hidden`
+/// `@__luce_*`/`@__b2_*` one is runtime support every shard may carry. A module that defines only
 /// such bodies still answers `false`.
 pub fn emit_ir_all_cold(ir: str) -> bool {
     let any: bool = false
@@ -92,9 +92,9 @@ priv fn emit_ir_next_define(ir: str, from: u64) -> u64 {
 
 /// Whether the `define` line spanning `from..to` is a body its shard carries but does not own: an
 /// `available_externally`, `linkonce_odr`, `weak_odr` or `private` definition, an `internal` one
-/// whose symbol is a compiler helper (`@__blood_*`, `@blood_*`, `@__b2_*`), or a `hidden` runtime
-/// entry (`@__blood_*`, `@__b2_*`, such as `@__blood_dev_check`). A Blood function's symbol is
-/// `@blood$...` (`$`, never `_`), and a shard-private one is also `internal`, so only these helper
+/// whose symbol is a compiler helper (`@__luce_*`, `@luce_*`, `@__b2_*`), or a `hidden` runtime
+/// entry (`@__luce_*`, `@__b2_*`, such as `@__luce_dev_check`). A Luce function's symbol is
+/// `@luce$...` (`$`, never `_`), and a shard-private one is also `internal`, so only these helper
 /// prefixes let an `internal` or `hidden` body go unjudged.
 priv fn emit_define_is_borrowed(ir: str, from: u64, to: u64) -> bool {
     if std.text.matches_at(ir, from, "define available_externally ") || std.text.matches_at(ir, from, "define linkonce_odr ") { return true }
@@ -143,9 +143,9 @@ priv fn emit_ir_line_end(ir: str, from: u64) -> u64 {
 }
 
 /// Whether the `define` line spanning `from..to` is a cold path: it carries LLVM's `cold` function
-/// attribute ([[emit_define_has_cold_attr]]), or its unquoted `@blood$<label>$<rest>` symbol names
-/// a cold namespace in `compiler.cold_symbol` (including K2's sanitized `blood_` package prefix,
-/// without altering linker spellings). A shard-private `@blood$priv.<stem>.<label>$<rest>` drops
+/// attribute ([[emit_define_has_cold_attr]]), or its unquoted `@luce$<label>$<rest>` symbol names
+/// a cold namespace in `compiler.cold_symbol` (including K2's sanitized `luce_` package prefix,
+/// without altering linker spellings). A shard-private `@luce$priv.<stem>.<label>$<rest>` drops
 /// its `priv.<stem>.` first, matching `emit_direct_is_cold_label`; a `priv.<stem>` with no dot,
 /// a symbol with no closing `$`, or a quoted `@"..."` name is never cold by its name.
 priv fn emit_define_is_cold(ir: str, from: u64, to: u64) -> bool {
@@ -277,7 +277,7 @@ priv fn emit_attr_group_has_token(ir: str, from: u64, to: u64, tok: str) -> bool
 priv enum SizeTier { OptSize, MinSize }
 
 /// Strips call-site `) alwaysinline` hints on `call fastcc` lines before any unquoted `;` comment
-/// (large-switch arms on both tiers, plus loop-site `@__blood_sso_pack` calls under `.MinSize`
+/// (large-switch arms on both tiers, plus loop-site `@__luce_sso_pack` calls under `.MinSize`
 /// where its `#0` definition also drops `alwaysinline`), leaving comments, `define` lines, and
 /// every other line untouched.
 priv fn emit_ir_strip_call_alwaysinline(ir: str, tier: SizeTier) -> str {
@@ -413,10 +413,10 @@ priv fn emit_attr_next_size_cut(
 ///   model governs hinted inlining. (On `-Os`, LLVM treats `inlinehint` as raising the inlining
 ///   threshold above `optsize`; on `-Oz`, `minsize` already suppresses `inlinehint`.)
 /// - `alwaysinline` on attribute groups `#0` and `#6` under `.MinSize` (`-Oz`) only, so forced
-///   inlining (from `@inline(always)`, `InlineAttr.Auto`, `@__blood_sso_pack`, and `#0` glue)
+///   inlining (from `@inline(always)`, `InlineAttr.Auto`, `@__luce_sso_pack`, and `#0` glue)
 ///   yields to `minsize`. `.OptSize` (`-Os`) keeps `define ... alwaysinline`, and both tiers keep
 ///   `noinline` and specialized target-feature groups such as `#3`/`#4` SIMD and crypto helpers.
-/// - `align 64` (loop fetch-line padding added by IR emission; Blood has no source-level function
+/// - `align 64` (loop fetch-line padding added by IR emission; Luce has no source-level function
 ///   `@align`) across all attribute groups, including `#3` and target-feature groups, leaving
 ///   parameter/return attributes, globals, `alloca`/`load`/`store`, and non-64 alignments intact.
 priv fn emit_ir_strip_size_define_attrs(ir: str, tier: SizeTier) -> str {
@@ -486,7 +486,7 @@ priv const EMIT_SIZE_RECIPE: str = "s5"
 /// Return `ir` with `optsize` (for [[LIBLLVM_LEVEL_OS]]) or `minsize` (for [[LIBLLVM_LEVEL_OZ]])
 /// inserted into every module-level `attributes #0 = { ... }` and `attributes #6 = { ... }`
 /// group that does not already carry that attribute or `optnone`, with call-site `alwaysinline`
-/// stripped from `call fastcc` instructions (preserving `@__blood_sso_pack` on `-Os`, stripping it
+/// stripped from `call fastcc` instructions (preserving `@__luce_sso_pack` on `-Os`, stripping it
 /// on `-Oz`), with `inlinehint` stripped from `#0` and `#6` `define` headers (plus `alwaysinline`
 /// on `-Oz`), and with `align 64` stripped from `define` headers across all attribute groups when
 /// no inline `optnone` is present (leaving `-Os` `define ... alwaysinline`, target-feature groups

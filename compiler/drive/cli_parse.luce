@@ -1,4 +1,4 @@
-/// Argv for the `blood` driver: one `VERB_SPECS` table names every verb with its usage, its flags,
+/// Argv for the `luce` driver: one `VERB_SPECS` table names every verb with its usage, its flags,
 /// its profile stage and whether it reads the compiler image, and a single-pass `ArgCursor` turns
 /// argv into a `CliInvocation` whose `Command` carries only the operands valid for its verb.
 namespace blood.drive;
@@ -106,21 +106,21 @@ pub const VERB_SPECS: [VerbSpec; 19] = [
 @derive(Copy)
 pub enum Apply { Commit, DryRun }
 
-/// Whether `blood rewrite --apply` requires a clean git working tree.
+/// Whether `luce rewrite --apply` requires a clean git working tree.
 @derive(Copy, Eq)
 pub enum DirtyPolicy { RequireClean, AllowDirty }
 
-/// What `blood show` prints for each matched definition: full source, signature header only,
+/// What `luce show` prints for each matched definition: full source, signature header only,
 /// signature with full stripped `///` docs and member docs, callers, or `@derive`-generated code.
 @derive(Copy)
 pub enum ShowMode { Full, Sig, Docs, Callers, Expanded }
 
-/// What `blood map` prints for each matched definition: compact one-line signatures (default) or
+/// What `luce map` prints for each matched definition: compact one-line signatures (default) or
 /// bare qualified names (`--names`).
 @derive(Copy)
 pub enum DefsFormat { Signatures, NamesOnly }
 
-/// What `blood new` scaffolds: a binary package (default), a library package (`--lib`), or a
+/// What `luce new` scaffolds: a binary package (default), a library package (`--lib`), or a
 /// workspace (`--workspace`).
 @derive(Copy)
 pub enum NewKind { Bin, Lib, Workspace }
@@ -131,7 +131,7 @@ pub enum Command {
     BuildStdStore { dir: str }
     Load { dir: str, mode: blood.drive_core.LoadMode }
     Check { names: Vec<str> }
-    /// `fix`: apply the machine-applicable findings as one checked rewrite (`blood lint --fix`).
+    /// `fix`: apply the machine-applicable findings as one checked rewrite (`luce lint --fix`).
     Lint { targets: Vec<str>, fix: Option<Apply>, dead: bool = false, entries: Vec<str> = [] }
     Test { req: TestRequest }
     Bench { req: BenchRequest }
@@ -141,19 +141,19 @@ pub enum Command {
     Run { target_entry: str = "", dev: bool = true, symbols: bool = false, target: str = "", args: Vec<str> = [] }
     Profile { req: ProfileRequest }
     Pkg { req: PkgRequest, offline: bool = false }
-    /// `blood cache prune`: trim the shared host cache and the active `--db` project store's
+    /// `luce cache prune`: trim the shared host cache and the active `--db` project store's
     /// rebuildable `k2-objects`, `k2-objects/object_receipt`, `k2-objects/thinlto`,
     /// `k2-cache/presentations-v2`, `k2-cache/build/presentations-v2` and
     /// `k2-cache/targets/<64hex>/build/presentations-v2` caches under one shared byte budget,
     /// honoring `--db DIR`. It opens no `store_v2` session under `k2/`.
     Cache { req: CacheRequest }
-    /// `blood toolchain install|list|default|use`: manage installed compiler toolchains. Reads no store.
+    /// `luce toolchain install|list|default|use`: manage installed compiler toolchains. Reads no store.
     Toolchain { args: Vec<str> }
-    /// `blood update [--check] [--offline]`: check for or install the latest stable compiler toolchain. Reads no store.
+    /// `luce update [--check] [--offline]`: check for or install the latest stable compiler toolchain. Reads no store.
     Update { check: bool = false, offline: bool = false }
-    /// `blood daemon start|stop|status|serve [--stdio]`: control the resident incremental daemon.
+    /// `luce daemon start|stop|status|serve [--stdio]`: control the resident incremental daemon.
     Daemon { req: DaemonCommand }
-    /// `blood lsp`: run the read-only language server over stdio.
+    /// `luce lsp`: run the read-only language server over stdio.
     Lsp
     Query { cmd: QueryCmd }
     Guide { topic: str = "" }
@@ -165,7 +165,7 @@ pub enum Command {
     }
 }
 
-/// Subcommand for `blood daemon start|stop|status|serve [--stdio]`.
+/// Subcommand for `luce daemon start|stop|status|serve [--stdio]`.
 @derive(Copy, Eq)
 pub enum DaemonCommand { Start, Stop, Status, Serve { stdio: bool } }
 
@@ -198,9 +198,9 @@ pub struct CliInvocation {
 /// Structured CLI parse refusal — never an ad-hoc string.
 pub enum CliError {
     HelpRequested
-    /// `blood <verb> -h`: that verb's own synopsis, never the whole everyday screen.
+    /// `luce <verb> -h`: that verb's own synopsis, never the whole everyday screen.
     VerbHelpRequested { verb: str }
-    /// `blood --help-all` / `blood help --all`: every verb, grouped by task.
+    /// `luce --help-all` / `luce help --all`: every verb, grouped by task.
     HelpAllRequested
     VersionRequested
     MissingCommand
@@ -245,8 +245,8 @@ priv fn is_non_numeric_flag_token(tok: str) -> bool {
 
 /// Whether `flag` refuses a separate flag-like next token as its value so a forgotten value reports
 /// `MissingValue` instead of swallowing the following flag; inline `--flag=-foo`, `./-foo`, and
-/// bare `-` remain valid. `--db` and `--profdata` stay exempt because `query_v2_tests.blood` and
-/// `profile/profdata_tests.blood` explicitly test leading-dash paths for them.
+/// bare `-` remain valid. `--db` and `--profdata` stay exempt because `query_v2_tests.luce` and
+/// `profile/profdata_tests.luce` explicitly test leading-dash paths for them.
 priv fn flag_rejects_flag_value(flag: str) -> bool {
     flag != "--db" && flag != "--profdata"
 }
@@ -615,7 +615,7 @@ priv fn parse_verb_operands(kind: CommandVerb, verb: str, split: SplitFlags) -> 
                         if hp.trim() == "" { fail CliError.BadOperand { verb: verb.clone(), arg: hp.clone(), want: "a non-empty path for --emit-header" } }
                     }
                     // `--rt-prefix NAME` renames the library's five host hooks (`NAME_thread_enter` ...),
-                    // so two Blood libraries can share one process; only a library link has them.
+                    // so two Luce libraries can share one process; only a library link has them.
                     let rt_prefix: str = split.values.lookup("--rt-prefix") ?? ""
                     let emit_ir = split.switches.contains("--emit-ir") || emit_val_ir
                     if split.values.lookup("--rt-prefix") is Option.Some {
@@ -989,21 +989,21 @@ priv fn parse_verb_operands(kind: CommandVerb, verb: str, split: SplitFlags) -> 
             let map_paths: Vec<str> = []
             for p in split.positionals {
                 if p.contains("*") && (p.ends_with(".luce") || p.ends_with(".blood")) {
-                    // A `*.blood` / `dir/*.blood` glob names the directory holding the files, never a
+                    // A `*.luce` / `dir/*.luce` glob names the directory holding the files, never a
                     // literal file row: route its literal head (`dir/` -> `dir`, `` -> `.`) to paths.
                     let star = std.text.find_from(p, "*", 0) ?? 0u64
                     let head = p[0u64..star].clone()
                     map_paths.push(map_norm_path(if head == "" { "." } else { head }))
                 }
                 else if p.ends_with(".luce") || p.ends_with(".blood") {
-                    // `--sig` lists a file's signatures: a .blood positional is a location there, not
+                    // `--sig` lists a file's signatures: a .luce positional is a location there, not
                     // a definition source for `defs_mode`.
                     if sig_mode { map_paths.push(map_norm_path(p)) } else { files.push(map_norm_path(p)) }
                 }
                 else if p.contains("*") { patterns.push(p.clone()) }
                 else if !map_is_path(p) && (p.starts_with("#") || p.contains(".")) {
                     // `--sig` takes a definition name (`std.helper`) or a definition hash
-                    // (`#a1b2`) as a pattern, never a location: with no `/` and no `.blood`
+                    // (`#a1b2`) as a pattern, never a location: with no `/` and no `.luce`
                     // tail, a dotted or hash-prefixed word names signatures to list.
                     patterns.push(p.clone())
                 }
@@ -1136,8 +1136,8 @@ pub fn retired_verb_hint(word: str) -> Option<str> {
 
 /// Whether a `map` positional names a filesystem location instead of a symbol glob: `.`, `..`,
 /// a `~` home path, or anything carrying a path separator (`compiler/drive`, `./pkg/a/`,
-/// `compiler\\drive`). A `.blood` file is a location too, but the caller routes that one to
-/// `files` first, and a `*.blood` glob to the directory holding it.
+/// `compiler\\drive`). A `.luce` file is a location too, but the caller routes that one to
+/// `files` first, and a `*.luce` glob to the directory holding it.
 priv fn map_is_path(p: str) -> bool {
     if p == "." || p == ".." { return true }
     if p.starts_with("~") { return true }
@@ -1169,7 +1169,7 @@ pub const HELP_USAGE: str = "usage: luce [options] <verb> [args]\n"
 /// command the parser refuses.
 pub const HELP_MORE_VERBS: str = "rewrite load cache update daemon lsp guide"
 
-/// `blood --help`: the everyday verbs, the common global flags, and where the rest live.
+/// `luce --help`: the everyday verbs, the common global flags, and where the rest live.
 pub fn cli_usage() -> str {
     let out = HELP_USAGE
     for ev in EVERYDAY_VERBS { out.push("  ${help_column(ev.verb, 11)}${ev.blurb}\n") }
@@ -1180,7 +1180,7 @@ pub fn cli_usage() -> str {
     out
 }
 
-/// `blood --help-all`: every verb, grouped by task, one synopsis line each.
+/// `luce --help-all`: every verb, grouped by task, one synopsis line each.
 pub fn cli_help_all() -> str {
     let out = HELP_USAGE
     for g in HELP_GROUPS {
@@ -1287,7 +1287,7 @@ priv fn verb_help_notes(word: str) -> Vec<str> {
     }
 }
 
-/// `blood <verb> -h`: that verb's own concise synopsis, its flags, and the globals it accepts.
+/// `luce <verb> -h`: that verb's own concise synopsis, its flags, and the globals it accepts.
 pub fn verb_help(word: str) -> str {
     let sp = match verb_spec(word) {
         Option.Some(s) => s
@@ -1310,7 +1310,7 @@ pub fn verb_help(word: str) -> str {
     out
 }
 
-/// Parse one trailing output-formatting flag accepted by `blood help` and `blood version`.
+/// Parse one trailing output-formatting flag accepted by `luce help` and `luce version`.
 priv fn parse_trailing_output_flag(
     verb: str,
     tok: str,
@@ -1688,8 +1688,8 @@ pub fn scan_verb(args: Vec<str>) -> str {
 
 /// Parse argv into a validated `CliInvocation` in one cursor pass.
 pub fn parse_args(args: Vec<str>, default_db: str, default_format: blood.diag.RenderFormat) -> CliInvocation fails { CliError } {
-    // Direct script / shebang dispatch (`#!/usr/bin/env blood`): only when argv[0] is not a flag
-    // and ends with `.blood`. Everything after it forwards verbatim to the child with no global
+    // Direct script / shebang dispatch (`#!/usr/bin/env luce`): only when argv[0] is not a flag
+    // and ends with `.luce`. Everything after it forwards verbatim to the child with no global
     // flag scanning so `--json`, `-h`, etc. reach the script untouched.
     if args.len() >= 1u64 && !args[0u64].starts_with("-") && (args[0u64].ends_with(".luce") || args[0u64].ends_with(".blood")) {
         let child_args: Vec<str> = [args[i].clone() for i in 1u64..args.len()]
@@ -1740,8 +1740,8 @@ pub fn parse_args(args: Vec<str>, default_db: str, default_format: blood.diag.Re
         else if tok.starts_with("-") { fail CliError.UnknownFlag { flag: tok } }
         else { break tok }
     }
-    // `blood help [--all | <verb>]` asks for a help tier or one verb's help, after any leading
-    // global flag (`blood --db DIR help`, `blood --json help`). Combining `--all` with a verb,
+    // `luce help [--all | <verb>]` asks for a help tier or one verb's help, after any leading
+    // global flag (`luce --db DIR help`, `luce --json help`). Combining `--all` with a verb,
     // passing extra operands, or naming an unknown verb is a clean rejection.
     if verb_word == "help" {
         let all = false
@@ -1878,8 +1878,8 @@ priv fn parse_format_value(verb: str, word: str) -> blood.diag.RenderFormat fail
     fail CliError.BadOperand { verb: verb.clone(), arg: word.clone(), want: "tty, compact or json for --format" }
 }
 
-/// Selection, cases, execution and observation for `blood test`.
-/// Exact recorded test identity used by `blood test --failed` to bypass path/prefix/suffix resolution.
+/// Selection, cases, execution and observation for `luce test`.
+/// Exact recorded test identity used by `luce test --failed` to bypass path/prefix/suffix resolution.
 @derive(std.Eq)
 pub struct K2ExactTarget {
     name: str
@@ -2375,7 +2375,7 @@ fn test_request(verb: str, split: SplitFlags) -> TestRequest fails { CliError } 
     }
 }
 
-/// A parsed `blood bench` invocation: optional file/dir/def targets, `-k` filter, and tuning flags.
+/// A parsed `luce bench` invocation: optional file/dir/def targets, `-k` filter, and tuning flags.
 pub struct BenchRequest {
     targets: Vec<str> = []
     filter: str = ""

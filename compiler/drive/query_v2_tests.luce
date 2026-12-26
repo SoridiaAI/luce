@@ -1000,7 +1000,7 @@ fn qv2_std_source(dir: str, source: str) -> u8 needs { std.sys.LuceOs } fails { 
     0u8
 }
 
-/// Seal `$dir/seed/std/lib.blood` into `$dir/sysroot` as an uncertified K2 sysroot for `image`.
+/// Seal `$dir/seed/std/lib.luce` into `$dir/sysroot` as an uncertified K2 sysroot for `image`.
 /// Skips `lib.proofs` so tests stay fast and can mount uncertified or intentionally broken uncalled `std` fixtures.
 fn qv2_std_seal(mut disk: blood.drive_core.Disk, dir: str, image: blood.Hash) needs { std.sys.LuceOs } fails { blood.drive_core.IoFailed } {
     provide { std.sys.SystemFs, std.sys.SystemProcess } {
@@ -1534,7 +1534,7 @@ test "a poisoned V1 checkout-root cannot redirect K2 and a moved K2 root follows
         assert k2_checkout_root(mut disk, db, "main") is Option.None
         let ignored = query_v2_root(mut disk, .Check { names: [] }, db, "main", true)
         assert ignored != stale && ignored != db
-        // A nested .blood store records a project-relative root; renaming the whole
+        // A nested .luce store records a project-relative root; renaming the whole
         // project moves the marker with it and resolves against the new project directory.
         let recorded = checkout_root_record(disk, db, nested) ?? fail NotFound {}
         assert recorded == "."
@@ -1771,8 +1771,8 @@ test "copied external, shared parent, and symlinked .blood stores cannot redirec
         assert k2_checkout_root(mut disk, b_nested, "main") == .Some(canon_b.clone())
         assert k2_cache_marker_read(mut disk, b_nested, "main", "checkout-store") is .None
 
-        // A pinned absolute marker inside a project-owned `.blood/` store (e.g. explicit
-        // `--db /B/.blood/custom` loaded against `/A`) stays anchored to `/A` until copied or
+        // A pinned absolute marker inside a project-owned `.luce/` store (e.g. explicit
+        // `--db /B/.luce/custom` loaded against `/A`) stays anchored to `/A` until copied or
         // unpinned, in which case it fails closed to its owning project.
         let b_custom = "$b/.blood/custom"
         let c_custom = "$c/.blood/custom"
@@ -1826,7 +1826,7 @@ test "copied external, shared parent, and symlinked .blood stores cannot redirec
         blood.drive_core.disk_remove(mut disk, "$mem_db/k2-cache/checkout-store.main")
         assert query_v2_root_from(mut disk, .Check { names: [] }, mem_db, "main", true, c) == canon_mem
 
-        // A shared non-project parent `.blood/` store (e.g. `$HOME/.blood/stores/a`) records a
+        // A shared non-project parent `.luce/` store (e.g. `$HOME/.luce/stores/a`) records a
         // canonical absolute root plus `checkout-store.main`; copying it to `stores/b` yields to
         // sibling `work/b`, and an unpinned non-`.` relative marker yields and upgrades on success.
         let parent = "$dir/parent"
@@ -1875,7 +1875,7 @@ test "copied external, shared parent, and symlinked .blood stores cannot redirec
         assert k2_checkout_root_raw(mut disk, shared_a, "main") == .Some(canon_pb)
         assert k2_cache_marker_read(mut disk, shared_a, "main", "checkout-store") == .Some(canon_sa)
 
-        // Symlinked local `.blood/store-main`, `.blood`, or a dangling store symlink is refused
+        // Symlinked local `.luce/store-main`, `.luce`, or a dangling store symlink is refused
         // before opening (preventing both false-greens and mutating A's store), while
         // `query_v2_root_from` also refuses to redirect to A. Parent-dir symlinks (`alias_a -> a`)
         // stay anchored to A, and external symlinks stay authoritative when passed explicitly.
@@ -2060,7 +2060,7 @@ test "explicit --db or LUCE_DB warns on stderr only when redirecting across dist
         assert r_nest == canon_a && out_nest == ""
         assert err_nest.contains("warning: --db '$a_nested'") && err_nest.contains(canon_a) && err_nest.contains(canon_b)
 
-        // Standalone single-package project (package.blood only) also warns.
+        // Standalone single-package project (package.luce only) also warns.
         let (r_pkg, out_pkg, err_pkg) = qv2_capture_root_warn(mut disk, chk, ext, "main", true, argv_flag, pkg_only)?
         assert r_pkg == canon_a && out_pkg == ""
         assert err_pkg.contains("warning: --db '$ext'") && err_pkg.contains(canon_a) && err_pkg.contains(canon_pkg)
@@ -2203,12 +2203,12 @@ test "load hints to run from the workspace root when targeting a declared member
         let .Some(h_abs) = r_abs.1 else { assert false; return }
         assert h_abs == "hint: '$ws/pkg/b' is a member of workspace '.'; run `blood load .` from the workspace root so sibling dependencies resolve"
 
-        // A member directory with its own workspace.blood is a nested standalone workspace, not a member.
+        // A member directory with its own workspace.luce is a nested standalone workspace, not a member.
         std.sys.Fs.write("$ws/workspace.blood", std.bytes.of_str("Workspace { members: [\"pkg/b\"] }\n"))?
         std.sys.Fs.write("$ws/pkg/b/workspace.blood", std.bytes.of_str("Workspace { members: [\".\"] }\n"))?
         assert query_v2_resolve_root_from(mut disk, .Load { dir: "pkg/b", mode: .Full }, db, "main", false, "--db", ws) == ("pkg/b", Option<str>.None)
 
-        // A malformed ancestor workspace.blood never fails the command and yields no hint.
+        // A malformed ancestor workspace.luce never fails the command and yields no hint.
         let bad = "$dir/bad"
         std.os.mkdir_all("$bad/pkg/b")?
         std.sys.Fs.write("$bad/workspace.blood", std.bytes.of_str("Workspace { members: [\"pkg/b\" }\n"))?
@@ -2294,8 +2294,8 @@ test "load member hint rejects special files and symlinked members and sanitizes
         let ws_canon = cli_path_key(checkout_dir_key(disk, ws.clone()) ?? ws.clone())
 
         if std.os.target_os() < 2u8 {
-            // Writerless FIFOs at target package.blood, target workspace.blood, and an ancestor
-            // workspace.blood return .None without opening or blocking.
+            // Writerless FIFOs at target package.luce, target workspace.luce, and an ancestor
+            // workspace.luce return .None without opening or blocking.
             std.os.mkdir_all("$ws/pkg/fifo-pkg")?
             let _ = provide { Qv2HintPosix } { Qv2HintPosix.mkfifo("$ws/pkg/fifo-pkg/package.blood", 384u32)? }
             assert query_v2_resolve_root_from(mut disk, .Load { dir: "pkg/fifo-pkg", mode: .Full }, db, "main", false, "--db", ws) == ("pkg/fifo-pkg", Option<str>.None)
@@ -2339,7 +2339,7 @@ test "load member hint rejects special files and symlinked members and sanitizes
             assert root_bad == bad_dir && out_bad == ""
             assert err_bad == "hint: 'pkg/bad?name?' is a member of workspace '.'; run `blood load .` from the workspace root so sibling dependencies resolve\n"
             // A symlinked package dir pointing outside the workspace is not owned by the workspace,
-            // and a writerless FIFO at an ancestor workspace.blood does not block or mask it.
+            // and a writerless FIFO at an ancestor workspace.luce does not block or mask it.
             let canon_out_pkg = checkout_dir_key(disk, "$dir/outside/pkg") ?? fail NotFound {}
             assert query_v2_resolve_root_from(mut disk, .Check { names: [] }, "$dir/sym-db", "main", false, "--db", "$ws/pkg/sym").0 == canon_out_pkg
             let canon_fifo_anc = checkout_dir_key(disk, fifo_anc) ?? fail NotFound {}
@@ -2381,11 +2381,11 @@ test "query root keeps non-member package as its own root and checks its code" {
         let solo_inv = CliInvocation { db: "$dir/solo-db", branch: "main", db_explicit: true, format: .Compact, cmd: .Check { names: [] } }
         let solo_out = qv2_run(solo_inv, canon_solo.clone(), mut lib, id, mut prof)?
         assert solo_out.code == 1u8 && solo_out.text.contains("type_mismatch") && solo_out.text.contains("x.broken")
-        // A directory literally named `package.blood/` does not hijack root discovery.
+        // A directory literally named `package.luce/` does not hijack root discovery.
         std.os.mkdir_all("$member/src/sub/package.blood")?
         assert query_v2_resolve_root_from(mut disk, .Check { names: [] }, db, "main", true, "--db", "$member/src/sub") == (canon_ws.clone(), Option<str>.None)
         if !std.os.windows() {
-            // A symlinked `package.blood` in an unlisted dir is still surfaced rather than skipped.
+            // A symlinked `package.luce` in an unlisted dir is still surfaced rather than skipped.
             std.os.mkdir_all("$ws/scratch/sympkg")?
             kf_make_symlink("$solo/package.blood", "$ws/scratch/sympkg/package.blood")?
             let canon_sympkg = checkout_dir_key(disk, "$ws/scratch/sympkg") ?? fail NotFound {}
@@ -2411,7 +2411,7 @@ test "query root keeps non-member package as its own root and checks its code" {
             assert blood.drive_core.pkg_root_above(mut disk, slash_dir) == Option.Some(bs_ws.clone())
             assert query_v2_resolve_root_from(mut disk, .Check { names: [] }, db, "main", true, "--db", bs_dir) == (fs_bs.clone(), Option<str>.None)
             assert query_v2_resolve_root_from(mut disk, .Check { names: [] }, db, "main", true, "--db", slash_dir) == (fs_bs_ws.clone(), Option<str>.None)
-            // Marker round-trip, `.blood/` owner check, and downstream comparison/join paths keep `pkg\a` distinct from `pkg/a`.
+            // Marker round-trip, `.luce/` owner check, and downstream comparison/join paths keep `pkg\a` distinct from `pkg/a`.
             let ws_store = "$bs_ws/.blood/store"
             let bs_store = "$bs_dir/.blood/store"
             let fake_store = "$bs_ws/pkg\\.blood/store"
@@ -3141,7 +3141,7 @@ test "build after check uses private build cursor when workspace seal holds test
         assert std.sys.Fs.read("$db/k2/HEAD")? == k2_head_1
         assert std.sys.Fs.read("$db/k2-cache/HEAD")? == ws_seal_1
 
-        // 7. A workspace with an explicit .Test batch (no *_tests.blood file) also uses the private build cursor.
+        // 7. A workspace with an explicit .Test batch (no *_tests.luce file) also uses the private build cursor.
         let ws = "$dir/ws"
         std.os.mkdir_all("$ws/app")?
         std.os.mkdir_all("$ws/th")?
@@ -3632,7 +3632,7 @@ test "an added file that could reach a sealed lookup takes the full stage and re
         let warm = blood.drive_core.env_text("LUCE_QUERY_V2_COLD") != "1"
         assert qv2_run(inv, root, mut lib, id, mut prof)?.code == 0
         let refused: Vec<str> = [
-            // A sealed file binds in this namespace: `helper()` in `use.blood` would see `extra`.
+            // A sealed file binds in this namespace: `helper()` in `use.luce` would see `extra`.
             "namespace app;\npub fn extra() -> u64 { 2 }\n",
             // A sealed name as a namespace makes it a dot owner.
             "namespace app.helper;\npub fn tail() -> u64 { 3 }\n",
@@ -3875,7 +3875,7 @@ test "frozen check rejects missing HEAD or wrong branch before workspace capture
         assert p_std.stats[blood.drive_core.ProfileStage.Dispatch.wire_ordinal()].calls == 0
 
         // With a mounted upstream `std`, bare check seals `.Default(["std"])` skipping uncalled `std/`,
-        // so an explicit `--frozen check std/lib.blood` must NOT falsely short-circuit.
+        // so an explicit `--frozen check std/lib.luce` must NOT falsely short-circuit.
         let mdir = "$dir/mounted-case"
         std.os.mkdir_all("$mdir/app")?
         assert qv2_std_source(mdir, "namespace std;\nfn sink(move s: str) { () }\npub fn uncalled_uam(move x: str) -> str { sink(move x); x }\n")? == 0u8
@@ -4268,7 +4268,7 @@ test "load --stage-only populates a cold head without checking, keeps --frozen s
         assert sc_rep.code == 1u8 && sc_rep.text.contains("cannot replace an existing head")
         std.sys.Fs.write("$root/src/ok.blood", std.bytes.of_str(ok_src))?
 
-        // (b) Before any checked load, a package-capability-only edit in `package.blood` is also rejected.
+        // (b) Before any checked load, a package-capability-only edit in `package.luce` is also rejected.
         std.sys.Fs.write("$root/package.blood", std.bytes.of_str("Package { name: \"app\", version: \"0.1.0\", caps: [.Fs] }\n"))?
         let sp_chk = qv2_run(f_chk_inv.clone(), root, mut lib, id, mut p_f)?
         assert sp_chk.code == 1u8 && sp_chk.text.contains("checkout differs")
@@ -5419,7 +5419,7 @@ test "checkout_edit indexed bind matches streaming across body edit, EOF edit, p
         qv2_assert_probes_match(body_idx, body_str, false)?
         qv2_assert_probes_match(named_idx, body_str, true)?
 
-        // 3. LazySource on `kept is .None` skips untouched helper.blood; edited lib.blood is loaded.
+        // 3. LazySource on `kept is .None` skips untouched helper.luce; edited lib.luce is loaded.
         std.sys.Fs.write(idx_path.clone(), idx_bytes.clone())?
         let lazy_probe = qv2_probe_add(db.clone(), root.clone(), id.clone(), .LazySource)?
         assert lazy_probe.edits is .Some(_) && lazy_probe.sites.reuse is .Some(_)
@@ -5917,7 +5917,7 @@ test "build fails closed with exit 2 without emitting a binary when an untouched
         }
         assert helper_page != "" && std.sys.Fs.exists(helper_page.clone())?
 
-        // Body-edit `main.blood` so `build` keeps `helper.blood` lazy and runs `checkout_edit`.
+        // Body-edit `main.luce` so `build` keeps `helper.luce` lazy and runs `checkout_edit`.
         std.sys.Fs.write("$root/src/main.blood", std.bytes.of_str("namespace app;\npub fn main() -> u8 { helper() + 1u8 }\n"))?
         let out_bin = "$dir/out-fail.bin"
         let bld = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Build { entry: "app.main", out: out_bin.clone() } }
@@ -5960,14 +5960,14 @@ test "unclean borrowed build resolves untouched diagnostic span from cache_root 
         assert qv2_run(chk, root.clone(), mut lib, id.clone(), mut p0)?.code == 0u8
 
         // Change `leaf`'s return type: `checkout_edit` updates `leaf` in place while untouched
-        // `main.blood` stays unloaded under `LazySource` and fails with `type_mismatch`.
+        // `main.luce` stays unloaded under `LazySource` and fails with `type_mismatch`.
         std.sys.Fs.write("$root/src/leaf.blood", std.bytes.of_str("namespace app;\npub fn leaf() -> bool { true }\n"))?
         let out_bin = "$dir/out-bad.bin"
         let bld = CliInvocation { db: db.clone(), branch: "main", format: .Compact, cmd: .Build { entry: "app.main", out: out_bin.clone() } }
         let p1 = qv2_test_profile()
         let pack_path = checkout_file_in(cache, .Accepted).path
         provide { StagedStore } {
-            // Mutate `main.blood` on disk after initial capture (keeping `checkout.pack`) so
+            // Mutate `main.luce` on disk after initial capture (keeping `checkout.pack`) so
             // the recapture fallback would observe `fresh.digests != capture.digests` and skip.
             StagedGate.reset(StagedHookState {
                 marker_path: pack_path,
@@ -6348,7 +6348,7 @@ test "frozen build refuses direct, transitive, const, and trait-impl references 
             "TEST_K", id.clone(),
         )?
 
-        // 4. Transitive helper (`main` -> `mid` in `prod.blood` -> `test_helper` in `foo_tests.blood`).
+        // 4. Transitive helper (`main` -> `mid` in `prod.luce` -> `test_helper` in `foo_tests.luce`).
         qv2_assert_frozen_rejects_test_dep(
             dir.clone(), "transitive", inferred_pkg.clone(),
             [
@@ -6405,7 +6405,7 @@ test "frozen build refuses direct, transitive, const, and trait-impl references 
             "so", "trait_impl", id.clone(),
         )?
 
-        // 7. Positive control with mounted mini-std: `foo_tests.blood` calls `prod_helper()` and
+        // 7. Positive control with mounted mini-std: `foo_tests.luce` calls `prod_helper()` and
         //    holds an unused marker `impl`; `check`, `--frozen build`, and `--frozen test` all pass.
         let disk = blood.drive_core.system_disk()
         let std_src = "$dir/std-src"
@@ -6641,7 +6641,7 @@ test "frozen and ordinary builds preserve overlapping .Test batch claims" {
         let support_src = "namespace app;\npub fn support_only() -> u8 { 9u8 }\n"
 
         // Clean checkout: ordinary `build`, `check -> --frozen build`, and `load --stage-only -> --frozen build`
-        // (with and without `k2-cache`) all succeed without stealing `src/support.blood`.
+        // (with and without `k2-cache`) all succeed without stealing `src/support.luce`.
         let root = "$dir/clean"
         std.os.mkdir_all("$root/src")?
         std.sys.Fs.write("$root/package.blood", std.bytes.of_str(pkg_src.clone()))?
@@ -6668,7 +6668,7 @@ test "frozen and ordinary builds preserve overlapping .Test batch claims" {
         qv2_expect_code("overlap", "stg_frz2", qv2_run(CliInvocation { db: db_stg.clone(), branch: "main", frozen: true, format: .Compact, cmd: .Build { entry: "app.main", out: "$dir/clean-stg-f2.bin" } }, root, mut lib, id.clone(), mut p)?, 0u8)
         assert lc_tree(db_stg) == stg_tree
 
-        // Calling `support_only()` from `src/main.blood` fails in ordinary `build` and `--frozen build`.
+        // Calling `support_only()` from `src/main.luce` fails in ordinary `build` and `--frozen build`.
         qv2_assert_frozen_rejects_test_dep(
             dir, "overlap-leak", pkg_src,
             [
@@ -6753,7 +6753,7 @@ test "qv2_evidence_lazy_names reads only non-skipped files and skips skipped std
             d.name.pkg = "std"
             decls.push(move d)
         }
-        // Put 4 `app` decls at the end across two files, plus keep an empty `app/empty.blood`.
+        // Put 4 `app` decls at the end across two files, plus keep an empty `app/empty.luce`.
         let app_paths: [str; 4] = ["app/a.blood", "app/a.blood", "app/b.blood", "app/b.blood"]
         let want_app = Set.new<blood_core.DefName>()
         for i in 0u64..4u64 {
@@ -7540,17 +7540,17 @@ test "member hint, checkout manifest probe, and dir build entry distinguish sour
         ing_put_text(mut disk, "$ws/pkg/dual/package.blood", "Package { name: \"dual\" }\n")?
         ing_put_text(mut disk, "$ws/pkg/dual/workspace.blood", "Workspace { members: [\".\"] }\n")?
 
-        // Member with source workspace.blood still gets the load-from-workspace-root hint; real workspace suppresses it.
+        // Member with source workspace.luce still gets the load-from-workspace-root hint; real workspace suppresses it.
         let hint_src = query_v2_load_member_hint(mut disk, "$ws/pkg/repro", ws)
         assert hint_src is .Some(msg) && msg.contains("blood load .")
         assert query_v2_load_member_hint(mut disk, "$ws/pkg/dual", ws) is .None
 
-        // checkout_dir_has_manifest rejects a dir holding only a Blood source workspace.blood, and accepts real manifests.
+        // checkout_dir_has_manifest rejects a dir holding only a Luce source workspace.luce, and accepts real manifests.
         assert !checkout_dir_has_manifest("$ws/pkg/repro/src")
         assert checkout_dir_has_manifest(ws)
 
-        // qv2_read_dir_build_entry reports missing package.blood for a dir holding a Blood source workspace.blood,
-        // and reports workspace root without package.blood for a real Workspace manifest (System and Mem "." disks).
+        // qv2_read_dir_build_entry reports missing package.luce for a dir holding a Luce source workspace.luce,
+        // and reports workspace root without package.luce for a real Workspace manifest (System and Mem "." disks).
         match qv2_read_dir_build_entry(mut disk, "$ws/pkg/repro/src", "pkg/repro/src") {
             .Err { error } => assert error.contains("no package.blood found") && !error.contains("workspace root without a package.blood")
             .Ok { .. } => assert false

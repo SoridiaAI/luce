@@ -113,21 +113,21 @@ test "K2 two-phase wired lint settles locally without checking unrelated package
         b2b_put(root, "apps/other/package.blood", "Package { name: \"other\", src: \".\", entry: \"other.main\" }\n")
         b2b_put(root, "apps/other/main.blood", "namespace other;\npub fn main() -> u64 { 0u64 }\npub fn broken_other() -> u64 { \"nope\" }\n")
         let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 9, b: 1, c: 8, d: 61 }, "")?
-        // 1. Preparation settles locally (`paths == Some({apps/app/main.blood})`) with 2 verdict
+        // 1. Preparation settles locally (`paths == Some({apps/app/main.luce})`) with 2 verdict
         //    roots (`helper` and `main` `.Access`) and 5 total scope products (`helper` and `main`
         //    `.Check` + `.Access`, plus sibling `peer_helper` `.Check` — skipping `app_tests`, `other`, `std`).
         let (clean, paths, exact_seal, roots, scope_len) = lsw_prep_paths(root.clone(), db.clone(), ["apps/app/main.blood"], id.clone())?
         assert clean && !exact_seal && roots == 2u64 && scope_len == 5u64
         assert paths is Option.Some(ps) && ps.len() == 1u64 && ps.contains("apps/app/main.blood")
-        // 2. End-to-end lint still runs intrinsic rules on `main.blood` without touching `other` or `app_tests`.
+        // 2. End-to-end lint still runs intrinsic rules on `main.luce` without touching `other` or `app_tests`.
         let out = b2b_lint(root.clone(), b2b_inv(db.clone(), Command.Lint { targets: ["apps/app/main.blood"], fix: Option<Apply>.None }), id.clone())
         assert out.code == 1u8 && out.text.contains("redundant_self_copy") && !out.text.contains("broken_other") && !out.text.contains("broken_test_helper") && !out.text.contains("unwired_export")
         assert lc_count(db.clone()) == 0u64
-        // 3. When `main.blood` itself is clean, lint exits 0 with 0 findings.
+        // 3. When `main.luce` itself is clean, lint exits 0 with 0 findings.
         b2b_put(root, "apps/app/main.blood", "namespace app;\npub fn helper(x: u64) -> u64 { x }\npub fn main() -> u64 { helper(1u64) + peer_helper() }\n")
         let clean_out = b2b_lint(root.clone(), b2b_inv(db.clone(), Command.Lint { targets: ["apps/app/main.blood"], fix: Option<Apply>.None }), id.clone())
         assert clean_out.code == 0u8 && clean_out.text.contains("0 lint findings")
-        // 4. A compile error inside `main.blood` returns directly from Phase 1 without checking `other`.
+        // 4. A compile error inside `main.luce` returns directly from Phase 1 without checking `other`.
         b2b_put(root, "apps/app/main.blood", "namespace app;\npub fn main() -> u64 { \"bad_app\" }\n")
         let err_out = b2b_lint(root, b2b_inv(db, Command.Lint { targets: ["apps/app/main.blood"], fix: Option<Apply>.None }), id)
         assert err_out.code != 0u8 && !err_out.text.contains("broken_other")
@@ -223,8 +223,8 @@ test "K2 two-phase wired lint reads sibling paths via decls when sites only load
         b2b_put(root, "pkg/other/other.blood", "namespace other;\npub fn ok() -> u64 { 1u64 }\n")
         let id = blood.emit.BinaryIdentity.from_hash(blood.Hash { a: 9, b: 1, c: 8, d: 64 }, "")?
         assert b2b_check(root.clone(), db.clone(), id.clone()).code == 0u8
-        // Delete `main.blood`'s cached presentation page and make an unsealed edit in `other.blood`
-        // (with a type error) so admission has no exact seal and `sites.names` omits `main.blood`.
+        // Delete `main.luce`'s cached presentation page and make an unsealed edit in `other.luce`
+        // (with a type error) so admission has no exact seal and `sites.names` omits `main.luce`.
         let main_page = lsw_page_path(k2_cache_dir(db.clone()), "apps/app/main.blood", main_src)?
         assert std.sys.Fs.exists(main_page)?
         std.sys.Fs.remove(main_page)?
@@ -298,7 +298,7 @@ test "K2 two-phase wired lint reuses Phase-1 checks instead of re-checking on Ph
             }
             _ => fail blood.drive_core.Corrupt { what: "expected Ready from reused Phase-2 lint", at: 0 }
         }
-        // Warm escalated lint: edit `orphan_fn`'s return type while leaving `apps/other/main.blood`
+        // Warm escalated lint: edit `orphan_fn`'s return type while leaving `apps/other/main.luce`
         // untouched so Phase 1 stays clean and escalates, and Phase 2 fails on untouched `other.main`.
         let wdb = "$dir/db-warm"
         assert b2b_check(root.clone(), wdb.clone(), id.clone()).code == 0u8

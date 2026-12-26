@@ -1,6 +1,6 @@
 /// Per-store advisory lock (`$db/k2-test.lock`), handle-relative path confinement, ancestor lock
 /// tracking (`LUCE_TEST_LOCKED_STORES` / `LUCE_TEST_LOCKED_IDS`), and the mid-flight hard-link
-/// guard layer for writable `blood test` checkouts.
+/// guard layer for writable `luce test` checkouts.
 namespace blood.drive
 
 priv const K2_TEST_STORE_LOCK_LEAF: str = "k2-test.lock"
@@ -51,12 +51,12 @@ priv struct K2AcquiredStoreLock {
 /// inner `std.sys.Fs.lock` call (`k2.init.lock`, `k2-staged-checkout.lock`, `k2/owner`, `dev_lock`,
 /// `revocation.lock`, execution-cache locks) whose opened descriptor matches any held `FileId` (or
 /// lacks a `FileId`), preventing mid-flight hard-link or rename self-deadlocks even after unlinking
-/// the original lock name. Store-local witness persistence (`witnesses.blood`) explicitly checks
+/// the original lock name. Store-local witness persistence (`witnesses.luce`) explicitly checks
 /// the same held `FileId` set before calling `std.os.flock`, and final receipt logging
-/// (`log.blood`) switches to non-blocking mode whenever ancestor lock IDs are present. Per-DB
-/// ThinLTO locks (`link_exec.blood`) use `SharedNonBlocking` + `nlink == 1` (disabling the
+/// (`log.luce`) switches to non-blocking mode whenever ancestor lock IDs are present. Per-DB
+/// ThinLTO locks (`link_exec.luce`) use `SharedNonBlocking` + `nlink == 1` (disabling the
 /// partition cache on contention instead of blocking), while host-cache compiler locks
-/// (`cc.blood`) remain outside the store.
+/// (`cc.luce`) remain outside the store.
 priv layer K2TestLockGuardFs(held_ids: Vec<std.sys.FileId>): std.sys.Fs needs { std.sys.Fs } {
     fn lock(fd: std.os.Fd, how: std.os.FlockMode) fails { std.sys.IoError } {
         if !(how is .Unlock) && held_ids.len() != 0 {
@@ -209,7 +209,7 @@ priv fn k2_strip_trailing_dot_segs(flavor: std.path.PathFlavor, path: str) -> st
 }
 
 /// Canonicalize the deepest existing ancestor of `trimmed` once (matching `cli_symlinked_store_refusal`
-/// so explicit external `--db` symlinks, parent aliases above `.blood`, and macOS `/tmp`/`/var`
+/// so explicit external `--db` symlinks, parent aliases above `.luce`, and macOS `/tmp`/`/var`
 /// anchors resolve cleanly), skipping harmless `.` segments in uncreated suffixes, and return
 /// `(canon_existing, missing_leaves_reversed, canon_db)`.
 priv fn k2_resolve_store_dir_plan(
@@ -320,9 +320,9 @@ priv fn k2_tail_seg_norm_for(flavor: std.path.PathFlavor, effective_db: str) -> 
     }
 }
 
-/// Reject `..` (and dot/space-only ordinary Win32 segments) in `.blood/` tail segments. Under
+/// Reject `..` (and dot/space-only ordinary Win32 segments) in `.luce/` tail segments. Under
 /// `.Win32` strips trailing ASCII `.` and `' '` before handle-relative `NtCreateFile` traversal so
-/// ordinary Win32 spellings like `.blood.\store` lock the same directory as `.blood\store`; under
+/// ordinary Win32 spellings like `.luce.\store` lock the same directory as `.luce\store`; under
 /// `.Literal` (POSIX and Win32 verbatim `\\?\` paths) preserves trailing dots and spaces verbatim.
 priv fn k2_normalize_confined_tail_segs(norm_mode: K2TailSegNorm, raw_segs: Vec<str>) -> Option<Vec<str>> {
     let out: Vec<str> = []
@@ -342,8 +342,8 @@ priv fn k2_normalize_confined_tail_segs(norm_mode: K2TailSegNorm, raw_segs: Vec<
 
 /// Open (and optionally create under `.CreateMissing`) and pin `effective_db` via `DirFd`,
 /// returning `.None` when the canonical store matches any entry in `ancestors` or
-/// `.Some((pinned_dir_fd, canon_db))` otherwise. For `.blood/` paths, runs pinned confinement
-/// BEFORE checking `ancestors` so internal `.blood/` symlinks still fail closed with `ELOOP`.
+/// `.Some((pinned_dir_fd, canon_db))` otherwise. For `.luce/` paths, runs pinned confinement
+/// BEFORE checking `ancestors` so internal `.luce/` symlinks still fail closed with `ELOOP`.
 /// Pass `[]` and `.OpenExistingOnly` when re-verifying store identity after `flock`.
 priv fn k2_open_confined_store_dir(
     disk: blood.drive_core.Disk,
@@ -423,17 +423,17 @@ priv fn k2_verify_locked_store_identity(
 }
 
 /// Acquire the per-store advisory exclusive lock (`$db/k2-test.lock`) that serializes concurrent
-/// writable CLI `blood test` cache-miss checkouts (and `--update` runs across checkout + expect
+/// writable CLI `luce test` cache-miss checkouts (and `--update` runs across checkout + expect
 /// updates) sharing `db`. Warm `k2-runs` run/list recall hits stay lock-free, and `$db/k2-runs`
 /// record writes rely on their own `k2_run_may_keep` guard.
 ///
 /// Path confinement and symlink policy:
 /// - On Windows, anchors relative paths against logical `call_cwd()` via `k2_win_lock_effective_path`
 ///   so `..` folds lexically before reparse resolution (matching ordinary Win32 store opens).
-/// - For store paths under a lexical `.blood/` directory, runs `cli_symlinked_store_refusal`,
-///   resolves only the project parent above `.blood` once, pins it via `DirFd`, and walks `.blood`
+/// - For store paths under a lexical `.luce/` directory, runs `cli_symlinked_store_refusal`,
+///   resolves only the project parent above `.luce` once, pins it via `DirFd`, and walks `.luce`
 ///   and every descendant segment handle-relatively (open-before-mkdir via `hc_open_child_dir_nofollow`
-///   and `0o700` `mkdir_at_bytes` on `ENOENT`) so any symlink inside `.blood/` fails closed
+///   and `0o700` `mkdir_at_bytes` on `ENOENT`) so any symlink inside `.luce/` fails closed
 ///   atomically with `ELOOP`, even when an ancestor already holds the target store.
 /// - For explicit external `--db` paths, resolves the deepest existing ancestor once (handling
 ///   external symlinks and macOS `/tmp`/`/var`), pins it via `DirFd`, and walks missing leaves

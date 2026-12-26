@@ -1,4 +1,4 @@
-/// Regression tests for concurrent `blood test` store locking and superseded-head retry (#467).
+/// Regression tests for concurrent `luce test` store locking and superseded-head retry (#467).
 namespace blood.drive
 
 @derive(Copy, Eq)
@@ -479,7 +479,7 @@ test "issue 467: test store lock enforces confinement, hard-link guard, ancestor
     // including relative paths anchored against a logical junction cwd.
     assert k2_win_lock_effective_path(.None, "C:\\pkg\\alias\\..\\db") == .Some("C:\\pkg\\db")
     assert k2_win_lock_effective_path(.Some("C:\\pkg\\alias"), "..\\db") == .Some("C:\\pkg\\db")
-    // Case-insensitive `.blood` classification (plus Windows trailing `.`/`' '` stripping,
+    // Case-insensitive `.luce` classification (plus Windows trailing `.`/`' '` stripping,
     // excluding `.` and `..`) and flavor-aware trailing-`.` stripping preserving Windows roots.
     assert cli_is_dot_blood_segment(.Windows, ".BLOOD")
     assert cli_is_dot_blood_segment(.Windows, ".blood.")
@@ -771,14 +771,14 @@ test "issue 467: test store lock enforces confinement, hard-link guard, ancestor
         std.os.mkdir_all("$dir_lock_db/$K2_TEST_STORE_LOCK_LEAF")?
         assert lock_acquire_errno(disk, dir_lock_db) is .Some(_)
 
-        // POSIX confinement: `.blood/` symlink escapes fail closed via `cli_symlinked_store_refusal`,
-        // explicit external `--db` symlinks resolve cleanly (matching `blood check`), and symlinked,
+        // POSIX confinement: `.luce/` symlink escapes fail closed via `cli_symlinked_store_refusal`,
+        // explicit external `--db` symlinks resolve cleanly (matching `luce check`), and symlinked,
         // hard-linked, or FIFO lockfiles fail closed without touching targets or self-deadlocking.
         if std.os.target() is .Linux | .MacOs {
             let outside = "$dir/outside"
             std.os.mkdir_all(outside)?
 
-            // 1. `.blood/` symlink escapes (both missing and pre-existing descendants under a
+            // 1. `.luce/` symlink escapes (both missing and pre-existing descendants under a
             //    symlinked component) fail closed atomically with `ELOOP` without touching outside targets.
             let proj_esc = "$dir/proj-esc"
             std.os.mkdir_all("$proj_esc/.blood")?
@@ -789,20 +789,20 @@ test "issue 467: test store lock enforces confinement, hard-link guard, ancestor
             assert lock_acquire_errno(disk, "$proj_esc/.blood/link/existing-store") == .Some(std.os.ELOOP)
             assert !(std.sys.Fs.exists("$outside/existing-store/$K2_TEST_STORE_LOCK_LEAF") ?? true)
 
-            // Internal `.blood/store -> store-main` symlink passes `cli_symlinked_store_refusal`
+            // Internal `.luce/store -> store-main` symlink passes `cli_symlinked_store_refusal`
             // and directly exercises `k2_walk_dir_pinned_forward` / `hc_open_child_dir_nofollow` -> `ELOOP`.
             let proj_int = "$dir/proj-internal-sym"
             std.os.mkdir_all("$proj_int/.blood/store-main")?
             trl_symlink("$proj_int/.blood", "store-main", "store")?
             assert cli_symlinked_store_refusal(disk, "$proj_int/.blood/store", .Compact) is .None
             assert lock_acquire_errno(disk, "$proj_int/.blood/store") == .Some(std.os.ELOOP)
-            // Even when an ancestor already holds `.blood/store-main`, confinement runs BEFORE
-            // ancestor suppression so `.blood/store` still fails closed with `ELOOP`.
+            // Even when an ancestor already holds `.luce/store-main`, confinement runs BEFORE
+            // ancestor suppression so `.luce/store` still fails closed with `ELOOP`.
             blood.drive_core.host_setenv(blood.runner.WS_TEST_LOCKED_STORES_ENV, std.json.encode<Vec<str>>(["$proj_int/.blood/store-main"]))
             assert lock_acquire_errno(disk, "$proj_int/.blood/store") == .Some(std.os.ELOOP)
             bp_unsetenv(blood.runner.WS_TEST_LOCKED_STORES_ENV)
 
-            // Harmless `.` segment inside `.blood/` and in uncreated external suffixes is accepted cleanly.
+            // Harmless `.` segment inside `.luce/` and in uncreated external suffixes is accepted cleanly.
             let dot_held = k2_acquire_test_store_lock(disk, "$proj_int/.blood/./store-main", .AcquireWritable)?
             assert dot_held is .Some(_)
             k2_close_held_lock(move dot_held)
@@ -814,7 +814,7 @@ test "issue 467: test store lock enforces confinement, hard-link guard, ancestor
             k2_close_held_lock(move dot_ext_held)
             assert std.sys.Fs.exists("$dot_ext_base/new/store/$K2_TEST_STORE_LOCK_LEAF") ?? false
 
-            // Open-before-mkdir: an existing read-only `0o555` parent directory under `.blood/`
+            // Open-before-mkdir: an existing read-only `0o555` parent directory under `.luce/`
             // is traversed via `hc_open_child_dir_nofollow` without issuing a failing `mkdirat`.
             let ro_proj = "$dir/ro-proj"
             std.os.mkdir_all("$ro_proj/.blood/store-main")?
@@ -1500,7 +1500,7 @@ test "issue 467: concurrent POSIX blood test processes and --update lock path su
         defer k2_test_thaw(std_db)
 
         // All `fork()`-using rounds run before any in-process compiler/PoolTasks call so the
-        // parent remains strictly single-threaded (`blood.dev.single_threaded()`) across every
+        // parent remains strictly single-threaded (`luce.dev.single_threaded()`) across every
         // `fork()`, preventing forked children from inheriting a started `PoolTasks` state with
         // vanished worker threads.
         assert blood.dev.single_threaded()
@@ -1524,7 +1524,7 @@ test "issue 467: concurrent POSIX blood test processes and --update lock path su
         write_probe_pkg(root)?
         let targets: [str; 4] = ["src/one", "src/two", "src/three", "src/four"]
 
-        // Round 1: 4 concurrent `blood test` processes released simultaneously via a start barrier
+        // Round 1: 4 concurrent `luce test` processes released simultaneously via a start barrier
         // on a brand-new cold store; all 4 succeed and advance the store past generation 0.
         let db_cold = "$dir/db-cold"
         let barrier1 = "$dir/barrier1"
@@ -1587,8 +1587,8 @@ test "issue 467: concurrent POSIX blood test processes and --update lock path su
         }
         assert disk_head_gen("$db_cold/k2") is .Some(g1) && g1 >= 1
 
-        // Round 2: 3 concurrent `blood test` processes alongside 1 concurrent `blood check` process
-        // after a real source edit on a staged-only store (so `blood check` genuinely advances HEAD
+        // Round 2: 3 concurrent `luce test` processes alongside 1 concurrent `luce check` process
+        // after a real source edit on a staged-only store (so `luce check` genuinely advances HEAD
         // generation while siblings race through the barrier). Stage-only seeding runs in a helper
         // child so the parent stays single-threaded ahead of the racing `fork()`s.
         let db_mixed = "$dir/db-mixed"
@@ -1892,7 +1892,7 @@ test "issue 467: concurrent POSIX blood test processes and --update lock path su
         }
 
         // Round 5: Pre-lock recall probing (`.Auto`, `k2_run_request == true`) in
-        // `k2_test_remembered_with_fs` stays strictly read-only on a cold symlinked `.blood/`
+        // `k2_test_remembered_with_fs` stays strictly read-only on a cold symlinked `.luce/`
         // escape and fails closed with `ELOOP` without creating `k2-cache`, and a true relative
         // `revocation_dir` matches its canonical `expect_runs_dir` in `k2_partial_revocation_ok`.
         let recall_outside = "$dir/recall-outside"

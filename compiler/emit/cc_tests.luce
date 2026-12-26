@@ -1,4 +1,4 @@
-/// Unit tests for `cc.blood`: Release `-O3` + CPU target flags,
+/// Unit tests for `cc.luce`: Release `-O3` + CPU target flags,
 /// `LUCE_CPU` overrides, `CcIdentity` object-key isolation, per-host shared object cache, and
 /// in-process libLLVM test objects.
 namespace blood.emit;
@@ -943,7 +943,7 @@ test "compile_objects populates its EmitConfig host cache, serves another objs_d
     }
 }
 
-/// A fresh `objs_dir` with a warm host cache made `blood build` print `0 objects`: objects already
+/// A fresh `objs_dir` with a warm host cache made `luce build` print `0 objects`: objects already
 /// on disk or served from that cache were skipped without a count. They are reused, never compiled.
 test "compile_objects counts host-cache and on-disk skips as reused, not compiled" {
     provide { std.sys.LuceOs } {
@@ -2425,8 +2425,8 @@ test "emit_cc_digest_libllvm_resolved defaults Release to -O3 and keeps an expli
 }
 
 /// A cold `FnShard` carries bodies it does not own: `available_externally` leaf copies,
-/// `linkonce_odr` glue twins and `internal` `@__blood_*` runtime helpers. None of them decides its
-/// tier, while a shard-private Blood function (also `internal`) and a `hidden` symbol outside the
+/// `linkonce_odr` glue twins and `internal` `@__luce_*` runtime helpers. None of them decides its
+/// tier, while a shard-private Luce function (also `internal`) and a `hidden` symbol outside the
 /// runtime prefixes still do, and a module of borrowed bodies alone is never cold.
 test "emit_ir_all_cold skips borrowed helper bodies and still judges every owned one" {
     let cold = "define internal fastcc i64 @blood$$blood.print.buf$$0f0f0f0f(i64 %x) {\n  ret i64 %x\n}\n"
@@ -2442,7 +2442,7 @@ test "emit_ir_all_cold skips borrowed helper bodies and still judges every owned
     assert emit_ir_all_cold("${leaf}${twin}${cold}${cow}")
     // Borrowed bodies alone define nothing the shard owns: never cold.
     assert !emit_ir_all_cold("${leaf}${twin}${cow}")
-    // A private hot Blood function is `internal` too, and is still judged hot.
+    // A private hot Luce function is `internal` too, and is still judged hot.
     assert !emit_ir_all_cold(hot_priv)
     assert !emit_ir_all_cold("${cold}${cow}${hot_priv}")
     // A `hidden` body outside the runtime prefixes is still judged.
@@ -2512,9 +2512,9 @@ test "emit_ir_all_cold and emit_ir_first_hot_symbol jump between define lines as
     assert checked == 1000u64
     assert emit_ir_all_cold("${parts[4]}${parts[3]}${parts[2]}${parts[0]}") && emit_ir_first_hot_symbol("${parts[4]}${parts[3]}${parts[0]}${parts[1]}") == "@blood$$blood.check.foo$$0f0f0f0f"
 }
-/// A shard-private symbol `@blood$priv.<stem>.<ns>.<item>$<hex>` is judged by the `<ns>.<item>`
-/// after its file stem, as `emit_direct_is_cold_label` reads its label: a private `blood.lint.*`
-/// helper is cold, a private `blood.check.*` one is not, and a bare `priv.<stem>` or a quoted
+/// A shard-private symbol `@luce$priv.<stem>.<ns>.<item>$<hex>` is judged by the `<ns>.<item>`
+/// after its file stem, as `emit_direct_is_cold_label` reads its label: a private `luce.lint.*`
+/// helper is cold, a private `luce.check.*` one is not, and a bare `priv.<stem>` or a quoted
 /// name is never cold.
 test "emit_ir_all_cold judges a shard-private symbol by the namespace after its file stem" {
     let lint = "define internal fastcc i64 @blood$$priv.rules.blood.lint.helper$$abc(i64 %x) {\n  ret i64 %x\n}\n"
@@ -2536,8 +2536,8 @@ test "emit_ir_all_cold judges a shard-private symbol by the namespace after its 
 }
 
 /// Glue, trap and runtime bodies every shard may carry never decide its tier: `weak_odr` glue,
-/// `private` trap bodies, `internal` `@blood_*`/`@__b2_*` helpers and `hidden` `@__blood_*`/`@__b2_*`
-/// runtime entries. A `hidden` `@blood_*` sink and every `@blood$` Blood body are still judged, and
+/// `private` trap bodies, `internal` `@luce_*`/`@__b2_*` helpers and `hidden` `@__luce_*`/`@__b2_*`
+/// runtime entries. A `hidden` `@luce_*` sink and every `@luce$` Luce body are still judged, and
 /// [[emit_ir_first_hot_symbol]] names the first owned body that is not cold.
 test "emit_ir_all_cold skips weak_odr, private and runtime-prefixed helper bodies" {
     let cold = "define internal fastcc i64 @blood$$blood.print.buf$$0f0f0f0f(i64 %x) {\n  ret i64 %x\n}\n"
@@ -3540,8 +3540,8 @@ test "release_build_in_process_with keeps clang children under thin LTO, full LT
     }
 }
 
-/// K2 close prefixes `blood` symbols as `blood:<name>`, which `symbol_fn_label` sanitizes to
-/// `blood_<name>`. `emit_ir_all_cold` recognizes the sanitized prefix through `compiler.cold_label`
+/// K2 close prefixes `luce` symbols as `luce:<name>`, which `symbol_fn_label` sanitizes to
+/// `luce_<name>`. `emit_ir_all_cold` recognizes the sanitized prefix through `compiler.cold_label`
 /// while leaving linker spellings untouched and keeping hot, foreign-prefixed and quoted symbols hot.
 test "emit_ir_all_cold classifies K2 blood_-prefixed cold symbols without renaming them" {
     let k2_cold = "define internal fastcc i64 @blood$$blood_blood.lint.fix$$0f0f(i64 %x) {\n  ret i64 %x\n}\n"
@@ -7880,7 +7880,7 @@ test "b2685: emit_cc_flags_for_cpu includes -Werror=frame-larger-than and stderr
 }
 
 /// Issue #1308: `emit_ir_with_size_attr` strips large-switch call-site `alwaysinline` on `-Os`/`-Oz`
-/// (preserving `define ... alwaysinline` and `@__blood_sso_pack` on `-Os`, stripping both on
+/// (preserving `define ... alwaysinline` and `@__luce_sso_pack` on `-Os`, stripping both on
 /// `-Oz`), and real `clang` inlines switch-arm helpers at `-O3` while keeping both plain and
 /// `inlinehint` helpers out of line at `-Os`/`-Oz`.
 test "issue 1308: emit_ir_with_size_attr strips switch-arm call alwaysinline and clang honors -O3 vs -Os/-Oz" {
@@ -8531,7 +8531,7 @@ test "issue 4191: emit_ir_with_size_attr strips define align 64 and bumps size r
 
 /// Under `-Oz` only, `emit_ir_with_size_attr` strips `alwaysinline` from `#0` and `#6` `define`
 /// headers (including `available_externally`, `linkonce_odr` `comdat`, and `weak_odr` glue) and
-/// from `@__blood_sso_pack` call sites, while preserving `#3`/`#4`/`#17` target-feature helpers,
+/// from `@__luce_sso_pack` call sites, while preserving `#3`/`#4`/`#17` target-feature helpers,
 /// `optnone`, `noinline`, quoted/parenthesized/substring decoys, comments, `-Os`, and non-size
 /// levels; `clang -S` inlines the helper at `-Os` and keeps it out of line at `-Oz`.
 test "emit_ir_with_size_attr strips #0/#6 define alwaysinline only under -Oz" {

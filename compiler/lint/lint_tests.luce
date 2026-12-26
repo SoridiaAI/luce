@@ -1,5 +1,5 @@
-/// Unit tests for `blood.lint`: exercises every semantic rule on real parsed, resolved,
-/// and type-checked Blood snippets (both positive triggers and clean negative cases),
+/// Unit tests for `luce.lint`: exercises every semantic rule on real parsed, resolved,
+/// and type-checked Luce snippets (both positive triggers and clean negative cases),
 /// plus `LintConfig` suppression and deterministic human + JSON rendering.
 namespace blood.lint;
 
@@ -24,7 +24,7 @@ priv fn test_empty_names() -> blood.Names {
 
 priv fn test_hash(k: u64) -> blood.Hash { blood.Hash { a: k + 1, b: 0x51a7, c: 0, d: 0 } }
 
-/// Build a real `blood.Sigs` env mapping each slot of `d` against the preceding signed items.
+/// Build a real `luce.Sigs` env mapping each slot of `d` against the preceding signed items.
 priv fn test_sigs_for(
     d: blood.Def,
     defs: Vec<blood.Hash>,
@@ -42,7 +42,7 @@ priv fn test_sigs_for(
 }
 
 /// Parse, resolve, sign, and check every item in `src`, then lint item `target` using real
-/// `blood.Def` + `blood.Sig` + `blood.Checked` + `blood.Presentation`.
+/// `luce.Def` + `luce.Sig` + `luce.Checked` + `luce.Presentation`.
 priv fn lint_checked_snippet(
     src: str,
     target: u32,
@@ -120,7 +120,7 @@ priv fn snippet_checked_draft(draft: blood.Draft, env: blood.Sigs) -> (blood.Che
 priv enum SnippetForm {
     /// The definition a check sealed: each dot call carries its member word.
     Sealed
-    /// The stored draft beside its checked graph, as `blood lint` reads a definition out of a
+    /// The stored draft beside its checked graph, as `luce lint` reads a definition out of a
     /// store: its dot calls are open, and their words are in `LintSubject.open` when `open` hands
     /// them over.
     Draft { open: bool }
@@ -1425,7 +1425,7 @@ test "lint NeedlessClone: locals assigned 3 or 5 times never toggle back to fres
     assert LintReport.count_rule(five, RuleId.NeedlessClone) == 0
 }
 
-/// The rewrites `blood lint --fix` would make in `subject`: each fixable finding's rule and what
+/// The rewrites `luce lint --fix` would make in `subject`: each fixable finding's rule and what
 /// its match becomes, in report order.
 priv fn fixes_of(subject: LintSubject, cfg: LintConfig) -> str {
     let out: Vec<str> = []
@@ -1458,8 +1458,8 @@ test "lint copy rewrites: view .to_owned() and .clone(), redundant copy structs,
     assert fixes_of(snippet_subject_as(said, 0, SnippetForm.Draft { open: true })?, cfg) == ""
 }
 
-/// `unmarked_copy` is fixed by `blood lint --fix` (it marks the declaration),
-/// yet the report said "fixable": false and counted none, and `blood.lint.lint` itself ignored
+/// `unmarked_copy` is fixed by `luce lint --fix` (it marks the declaration),
+/// yet the report said "fixable": false and counted none, and `luce.lint.lint` itself ignored
 /// the declarations a project keeps unmarked (`LintConfig.affine`); only a kept receipt read them.
 test "lint UnmarkedCopy: reported fixable, and a declaration the config keeps affine is left alone by lint itself" {
     let mode = snippet_subject_as("namespace demo; enum Mode { Fast, Slow }", 0, SnippetForm.Header { env: true })?
@@ -1502,7 +1502,7 @@ test "lint UnmarkedCopy: a fieldless enum and a struct of values that copy are o
     let found = rep.findings[0]
     assert found.def_name == "demo.Mode" && found.site is blood.Site.Whole && found.severity.eq(Severity.Advice)
     assert found.message.contains("`enum`") && found.suggestion is Option.Some(how) && how.contains("`@derive(Copy)`") && !how.contains("`copy enum`")
-    // A declaration's head is no expression: `compiler/rewrite/derive_copy.blood` makes the edit, not a pattern.
+    // A declaration's head is no expression: `compiler/rewrite/derive_copy.luce` makes the edit, not a pattern.
     assert LintFinding.fix(found) is Option.None
     assert LintReport.count_rule(lint(mode, LintConfig.with_allowed([RuleId.UnmarkedCopy])), RuleId.UnmarkedCopy) == 0
 
@@ -1562,7 +1562,7 @@ test "lint UnmarkedCopy: a struct over another declaration follows it, and is no
 }
 
 /// A cursor, a reader, a generator: plain bits whose second use should be a question. A project
-/// lists them in `blood-lint.json` and the sweep leaves them unmarked.
+/// lists them in `luce-lint.json` and the sweep leaves them unmarked.
 test "lint UnmarkedCopy: a declaration the project keeps unmarked on purpose is never offered `copy`, and the list is read when a receipt is applied" {
     let cursor = snippet_subject_as("namespace demo; struct Cursor { at: u64, end: u64 }", 0, SnippetForm.Header { env: true })?
     let rcpt = lint_intrinsic(cursor, LintConfig.empty())
@@ -1592,7 +1592,7 @@ test "lint UnmarkedCopy: a declaration the project keeps unmarked on purpose is 
     assert LintReport.count_rule(other, RuleId.UnmarkedCopy) == 1
 }
 
-/// `LintFront.def` populates `env` for `SigNode.Enum` headers too, so live `blood lint` offers
+/// `LintFront.def` populates `env` for `SigNode.Enum` headers too, so live `luce lint` offers
 /// `@derive(Copy)` on a payload enum wrapping a copy nominal and stays silent on one
 /// wrapping an affine struct.
 test "lint UnmarkedCopy: live blood lint reads nominal payloads of enums via LintFront.def" {
@@ -2409,7 +2409,7 @@ test "lint UnsafeTextPushByte: a guard narrows its fact without widening what wa
 }
 
 /// A checked graph whose call at `0` takes one place argument of type \`types[ty]\`:
-/// what \`blood lint\` reads a dot call's receiver type from.
+/// what \`luce lint\` reads a dot call's receiver type from.
 priv fn push_receiver_checked(d: blood.Def, ty: u64) -> blood.Checked {
     let g = blood.cfg.Cfg { entry: blood.Ordinal.of(0) }
     g.types = blood.Types { nodes: [blood.TyNode.Str, blood.TyNode.Int { signed: false, bits: 8u8 }] }

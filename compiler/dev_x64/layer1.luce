@@ -1,5 +1,5 @@
 /// Layer 1 resident-runtime binding, thin-shim IR, and ELF64 dynamic-table verification for
-/// Linux x64 providers, split out of `provider.blood` so both modules stay bounded and readable.
+/// Linux x64 providers, split out of `provider.luce` so both modules stay bounded and readable.
 namespace blood.dev_x64;
 
 pub const LAYER1_SO_PREFIX: str = "libblood_rt_dev-"
@@ -27,7 +27,7 @@ pub fn layer1_so_name(digest: blood.Hash) -> str {
     "$LAYER1_SO_PREFIX${digest.hex()}$LAYER1_SO_SUFFIX"
 }
 
-/// Parse a canonical `libblood_rt_dev-<64-lowercase-hex>.so` name with a non-zero digest.
+/// Parse a canonical `libluce_rt_dev-<64-lowercase-hex>.so` name with a non-zero digest.
 pub fn layer1_so_name_digest(name: str) -> Option<blood.Hash> {
     if name.len != LAYER1_SO_PREFIX.len + 64u64 + LAYER1_SO_SUFFIX.len { return .None }
     if !name.starts_with(LAYER1_SO_PREFIX) || !name.ends_with(LAYER1_SO_SUFFIX) { return .None }
@@ -94,7 +94,7 @@ pub fn layer1_dir_linkable(dir: str) -> bool {
 }
 
 /// Extra link arguments binding a thin resident shim `.so` to a verified Layer 1 directory and
-/// its digest-bound library name (`libblood_rt_dev-<digest>.so`).
+/// its digest-bound library name (`libluce_rt_dev-<digest>.so`).
 pub fn thin_shim_link_args(dir: str, lib_name: str) -> Vec<str> fails { blood.dev.Fallback } {
     let clean = blood.dev.strip_trailing_slashes(dir)
     if !layer1_dir_linkable(clean) { fail decline("invalid layer 1 directory for rpath") }
@@ -103,14 +103,14 @@ pub fn thin_shim_link_args(dir: str, lib_name: str) -> Vec<str> fails { blood.de
 }
 
 /// Companion LLVM IR for the thin resident shim `.so` linked against Layer 1
-/// (`libblood_rt_dev-<digest>.so`). Exports `@blood_dev_plt`, `@blood_dev_entry`, and the
-/// embedded `@blood_dev_layer1_binding` metadata blob; calls Layer 1 exported bridge hooks
-/// (`blood_dev_rt_init`, `blood_dev_argc_address`, `blood_dev_argv_address`,
-/// `blood_dev_arena_base_address`, `blood_dev_arena_restore`, and optional `blood_dev_arena_release`
-/// / `blood_dev_buf_flush`), dispatches `blood_dev_plt[entry_slot]` as `fastcc i8` (matching
-/// `compiler/llvm/llvm_unit_entry.blood`, discarding the byte when `!ret_u8`), and tears down
-/// via private `@blood_dev_finish`. Emits zero `hidden` or `thread_local` references across the DSO
-/// boundary. `imports` lists shim-local constant symbols to expose via `@blood_dev_ptr_*`.
+/// (`libluce_rt_dev-<digest>.so`). Exports `@luce_dev_plt`, `@luce_dev_entry`, and the
+/// embedded `@luce_dev_layer1_binding` metadata blob; calls Layer 1 exported bridge hooks
+/// (`luce_dev_rt_init`, `luce_dev_argc_address`, `luce_dev_argv_address`,
+/// `luce_dev_arena_base_address`, `luce_dev_arena_restore`, and optional `luce_dev_arena_release`
+/// / `luce_dev_buf_flush`), dispatches `luce_dev_plt[entry_slot]` as `fastcc i8` (matching
+/// `compiler/llvm/llvm_unit_entry.luce`, discarding the byte when `!ret_u8`), and tears down
+/// via private `@luce_dev_finish`. Emits zero `hidden` or `thread_local` references across the DSO
+/// boundary. `imports` lists shim-local constant symbols to expose via `@luce_dev_ptr_*`.
 pub fn thin_shim_ir(
     entry_slot: u32,
     ret_u8: bool,
@@ -185,10 +185,10 @@ priv fn push_dev_epilogue_ir(mut ir: str, arena_base_call: str, arena_restore_fn
     ir.push("  ret i32 %ec\n}\n\n")
 }
 
-/// Companion LLVM IR defining `@blood_dev_start_main` for the decoupled Layer 1 shared library.
+/// Companion LLVM IR defining `@luce_dev_start_main` for the decoupled Layer 1 shared library.
 /// Stores `user_main` and `ret_u8` in plain `private global`s before `__libc_start_main` initializes
-/// TLS, invokes `user_main` as `fastcc i8` (both `()` and `u8` return `i8` in Blood's ABI),
-/// selects `0` when `ret_u8 == 0`, and mirrors `compiler/llvm/llvm_unit_entry.blood`'s exact
+/// TLS, invokes `user_main` as `fastcc i8` (both `()` and `u8` return `i8` in Luce's ABI),
+/// selects `0` when `ret_u8 == 0`, and mirrors `compiler/llvm/llvm_unit_entry.luce`'s exact
 /// startup and teardown order.
 pub fn layer1_start_ir(triple: str, has_arena_release: bool, has_buf_flush: bool) -> str fails { blood.dev.Fallback } {
     if !layer1_target_ok(triple) { fail decline("invalid layer 1 target triple") }
@@ -231,7 +231,7 @@ pub fn layer1_start_ir(triple: str, has_arena_release: bool, has_buf_flush: bool
 }
 
 /// Companion LLVM IR exporting 5-byte `jmp` tail veneers for hidden Layer 1 functions and
-/// `@blood_dev_ptr_*` pointer slots for `exposures`. Emits neither `@main` nor `@blood_dev_plt`.
+/// `@luce_dev_ptr_*` pointer slots for `exposures`. Emits neither `@main` nor `@luce_dev_plt`.
 pub fn layer1_boundary_ir(veneers: Vec<str>, exposures: Vec<str>) -> str fails { blood.dev.Fallback } {
     let ir: str = "source_filename = \"blood_layer1_boundary\"\n"
     if veneers.len() > 0u64 {
@@ -270,7 +270,7 @@ priv fn layer1_link_args_raw(lld_flag: Option<str>, soname: str, objects: Vec<st
 }
 
 /// Link argv for the decoupled Layer 1 shared library with its digest-bound `DT_SONAME`
-/// (`libblood_rt_dev-<digest>.so`).
+/// (`libluce_rt_dev-<digest>.so`).
 pub fn layer1_link_args(lld_flag: Option<str>, digest: blood.Hash, objects: Vec<str>) -> Vec<str> fails { blood.dev.Fallback } {
     if digest == blood.zero_hash() { fail decline("zero layer 1 soname digest") }
     layer1_link_args_raw(lld_flag, layer1_so_name(digest), objects)
@@ -316,7 +316,7 @@ priv fn parse_elf64_dyn_layer1(bytes: [u8], file: binfmt.Elf64File) -> Option<bi
     binfmt.dynamic_info(bytes, file)
 }
 
-/// Extract and validate the digest-bound `DT_SONAME` (`libblood_rt_dev-<digest>.so`) of an
+/// Extract and validate the digest-bound `DT_SONAME` (`libluce_rt_dev-<digest>.so`) of an
 /// ELF64 x86-64 shared object.
 pub fn elf64_layer1_soname(bytes: [u8]) -> Option<str> {
     let file = binfmt.parse_elf64(bytes)?
@@ -327,8 +327,8 @@ pub fn elf64_layer1_soname(bytes: [u8]) -> Option<str> {
 }
 
 /// Inspect a verified provider ELF64 before `dlopen`. Monolithic providers return `None`.
-/// Thin shims must carry `@blood_dev_layer1_binding` and list exactly one matching `DT_NEEDED`
-/// `libblood_rt_dev-<digest>.so`; any unbound or generic `libblood_rt_dev*` dependency fails.
+/// Thin shims must carry `@luce_dev_layer1_binding` and list exactly one matching `DT_NEEDED`
+/// `libluce_rt_dev-<digest>.so`; any unbound or generic `libluce_rt_dev*` dependency fails.
 fn provider_elf_layer1_binding(bytes: [u8]) -> Option<Layer1Binding> fails { blood.dev.Fallback } {
     let file = binfmt.parse_elf64(bytes) ?? fail decline("provider is not a valid ELF64")
     let info = parse_elf64_dyn_layer1(bytes, file) ?? fail decline("provider has invalid ELF64 dynamic table")
@@ -362,7 +362,7 @@ fn provider_elf_layer1_binding(bytes: [u8]) -> Option<Layer1Binding> fails { blo
 }
 
 /// Atomically publish a Layer 1 shared library under its verified digest-bound `DT_SONAME`
-/// (`libblood_rt_dev-<digest>.so`, mode `0755`) and `exports.pack` (mode `0644`) into `dir`,
+/// (`libluce_rt_dev-<digest>.so`, mode `0755`) and `exports.pack` (mode `0644`) into `dir`,
 /// storing `lib_name` and the verified `FILE_DOMAIN` BLAKE3 digest in the returned manifest.
 pub fn publish_layer1_dir(dir: str, so_path: str, move manifest: blood.dev.Layer1Exports) -> blood.dev.Layer1Exports needs { std.sys.LuceOs, std.sys.Fs } fails { blood.dev.Fallback } {
     let flags = std.os.O_RDONLY | std.os.o_nofollow() | std.os.O_NONBLOCK
@@ -449,7 +449,7 @@ pub fn verified_layer1_exports_output_digest(dir: str, want_exports_digest: Opti
     } catch { blood.dev.Fallback { .. } => .None }
 }
 
-/// Open both `dir/exports.pack` and `dir/lib_name` (digest-bound `libblood_rt_dev-<digest>.so`)
+/// Open both `dir/exports.pack` and `dir/lib_name` (digest-bound `libluce_rt_dev-<digest>.so`)
 /// with `O_NOFOLLOW | O_NONBLOCK` through one pinned `O_NOFOLLOW` directory descriptor, read and decode
 /// `exports.pack` once (verifying `want_exports_digest`, `lib_name`, and optional
 /// `want_lib_digest`), verify `dir/lib_name` against `manifest.lib_digest` under `FILE_DOMAIN`,
@@ -472,7 +472,7 @@ pub fn read_verified_layer1_binding_output(dir: str, lib_name: str, want_lib_dig
     } catch { blood.dev.Fallback { .. } => .None }
 }
 
-/// Open both `dir/lib_name` (digest-bound `libblood_rt_dev-<digest>.so`) and `dir/exports.pack`
+/// Open both `dir/lib_name` (digest-bound `libluce_rt_dev-<digest>.so`) and `dir/exports.pack`
 /// with `O_NOFOLLOW | O_NONBLOCK` through one pinned `O_NOFOLLOW` directory descriptor, verify both digests (and
 /// that `exports.pack` decodes cleanly to `(lib_name, want_lib_digest)`), and return their
 /// `(lib_out_digest, exports_out_digest)` under `out_domain`.

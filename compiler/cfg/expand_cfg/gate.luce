@@ -1,4 +1,4 @@
-/// Type and mutation queries, liftability, arena needs, and splice gating for `expand_cfg.blood`.
+/// Type and mutation queries, liftability, arena needs, and splice gating for `expand_cfg.luce`.
 /// Covers `XTyQuery`, `XMutQuery`, `x_body_mutates`, `x_closure_liftable`, `x_*_needs_arena`, and `x_expandable`.
 namespace blood.cfg;
 
@@ -12,7 +12,7 @@ priv fn x_is_interior_mut_origin(origin: blood.NominalOrigin) -> bool {
 /// Number of declared trait bounds on rigid type parameter `index` of the enclosing `Fn` or
 /// `Impl` definition (0 for all other kinds or out-of-range indices; `trait_op_state` gives
 /// trait type parameters empty bounds and appends synthetic `Self` separately). Matches the
-/// evidence-index layout in `blood.check.own_need_evidence`: `param < generics.len()` names a
+/// evidence-index layout in `luce.check.own_need_evidence`: `param < generics.len()` names a
 /// type parameter's trait bounds, while `generics.len() + k` names ambient `needs`.
 priv fn x_param_bound_count(kind: blood.DefKind, index: u32) -> u64 {
     let i = index.to_u64()
@@ -25,8 +25,8 @@ priv fn x_param_bound_count(kind: blood.DefKind, index: u32) -> u64 {
 }
 
 /// Caller rigid type parameters with a `std.Storable` structural grant in `evidence`. The
-/// `std.Storable` grant itself comes from `blood.check.structural_grants` in `caller.evidence`
-/// and is validated via `blood.storable_param_grant` (including `inner.len() == 0`).
+/// `std.Storable` grant itself comes from `luce.check.structural_grants` in `caller.evidence`
+/// and is validated via `luce.storable_param_grant` (including `inner.len() == 0`).
 /// `x_param_bound_count(kind, index) == 0u64` skips `index` when it is out of range or has no
 /// declared bound on the enclosing `Fn` or `Impl` (it does not itself verify `std.Storable`).
 priv fn x_storable_params(types: blood.Types, env: blood.Sigs, evidence: Vec<blood.Evidence>, kind: blood.DefKind) -> Vec<bool> {
@@ -147,7 +147,7 @@ priv fn x_ty_walk_nominal(types: blood.Types, env: blood.Sigs, storable_params: 
 
 /// Whether `Evidence.Bound { param, bound }` names an existing trait bound on the enclosing
 /// definition's own generic parameter (or the synthetic trailing `Self` bound on a trait default
-/// method) rather than an ambient `needs` service (per `blood.check.own_need_evidence`:
+/// method) rather than an ambient `needs` service (per `luce.check.own_need_evidence`:
 /// `param = generics.len() + k`, or `Test`'s synthetic `Asserts` at `param = 0`). Trait and
 /// impl methods cannot declare `needs` in source, and `instantiate_cfg` resolves every trait
 /// bound across closure bodies before `lift_cfg`.
@@ -432,7 +432,7 @@ priv const X_BLOCK_DEPTH_MSG: str = "a block nested too deeply cannot be called 
 /// enclosing recursive `SelfRef`/`Member` (which `lift_cfg` refuses) and no `std.mem.Arena` use
 /// outside a local `Op.Enter .. Op.Leave` region inside the block itself. Unlike
 /// `x_closure_liftable`, `Evidence.Bound` (caller `needs`) and nested capturing closures remain
-/// allowed so `blood.own` and `crossing` check and instantiate them on the enclosing caller.
+/// allowed so `luce.own` and `crossing` check and instantiate them on the enclosing caller.
 priv fn x_block_ok_in_lifted(x: XOut, body: Cfg, depth: u64) -> Option<str> {
     if depth >= 16 { return Option.Some { value: X_BLOCK_DEPTH_MSG } }
     let self_msg = "a block that calls its enclosing recursive function cannot be called inside a closure or forked task"
@@ -497,7 +497,7 @@ priv fn x_block_ok_in_lifted(x: XOut, body: Cfg, depth: u64) -> Option<str> {
 
 /// Whether `body` writes `target` in place (`Op.Fill`, element-writing intrinsic, `Use.Mut`, or
 /// a nested closure mutating `target`), matching `v_captures`'s `Binder.Mut` rule without
-/// upgrading `Use.Move` (which `blood.own` checks against `Binder.View`).
+/// upgrading `Use.Move` (which `luce.own` checks against `Binder.View`).
 priv fn x_capture_needs_mut(x: XOut, body: Cfg, target: blood.LocalId, depth: u64) -> bool {
     x_body_mutates(x, body, target, XMutQuery.CaptureNeedsMut, depth)
 }
@@ -670,7 +670,7 @@ priv fn x_callback_boundary_has(x: XOut, d: XG, cl: CfgClosure, q: XTyQuery) -> 
 }
 
 /// Gate splicing on functions whose signature carries a `SigEscaping.Callback` (`from { f }`)
-/// ceiling: non-`@inline` callees never splice (preserving `Op.Closure`/`Op.Call` for `blood.own`'s
+/// ceiling: non-`@inline` callees never splice (preserving `Op.Closure`/`Op.Call` for `luce.own`'s
 /// `check_made_rules`), and `@inline` callees refuse splicing whenever any callback exit or mutated
 /// boundary may hold a reference (or holds non-bits while the callback is liftable as a closure).
 priv fn x_sig_forwards_fails(sig: blood.Sig) -> bool {
@@ -739,8 +739,8 @@ priv fn x_callback_splice_ok(x: XOut, d: XG, callee: blood.Callee, row: u64, arg
         }
         blood.SigNode.Impl | blood.SigNode.Layer => {
             // Trait and service ops refuse `SigEscaping.Callback` ceilings (`sn_no_ceilings`,
-            // `blood.own.sg_trait_op`); fail closed when one is present or the target op cannot
-            // be resolved so `blood.own` keeps the real call instead of splicing past it.
+            // `luce.own.sg_trait_op`); fail closed when one is present or the target op cannot
+            // be resolved so `luce.own` keeps the real call instead of splicing past it.
             let blood.Callee.Op { op, .. } = callee else { return false }
             x_declared_op_callback_free(x.env, row, op)
         }
@@ -979,7 +979,7 @@ priv fn expand_op_inner(env: blood.Sigs, row: u64, op: u32, inner: Vec<blood.Evi
     Option.Some { value: out }
 }
 
-/// The needs of `needs` that are Blood services with ops: the only ones evidence is passed for.
+/// The needs of `needs` that are Luce services with ops: the only ones evidence is passed for.
 priv fn x_blood_needs(env: blood.Sigs, row: u64, needs: Vec<blood.SlotPath>) -> Vec<blood.SlotPath> {
     let out: Vec<blood.SlotPath> = []
     for p in needs {

@@ -31,7 +31,7 @@ pub struct CloseTarget {
     ffi_packages: Vec<str> = []
     /// Sorted unique `@export`/`@c_fn` C symbol names defined in `ffi_packages` when the native
     /// link carries native code (`c_sources`, `libs`, `frameworks`, or `ld_flags`), so `stage_link`
-    /// keeps C-only callbacks reachable even when no Blood code calls them or takes `@c_symbol`.
+    /// keeps C-only callbacks reachable even when no Luce code calls them or takes `@c_symbol`.
     pub native_callbacks: Vec<str> = []
     /// The `--state-type` member whose layout ABI the image publishes, when a build asks.
     state: Option<blood_core.DefId> = Option<blood_core.DefId>.None
@@ -1679,7 +1679,7 @@ fn cohort_ensure_dev_rows<R: blood_core.Reads + FrontReads>(mut ctx: R, reach: R
 /// taped test. Reuses `is_vm_safe_boundary`, which covers only the VM-safe entries of
 /// `RT_PROCESS_BOUNDARIES` (excluding fiber-only boundaries such as `park_u32_timeout`,
 /// `pool_scope_link`, and `scope_unlink_linked`), so only VM-intercepted runtime helpers (such as
-/// `std.rt.rt_alloc` and `std.rt.rt_free` among `RT_HELPERS`) pass; normal Blood syntax lowers
+/// `std.rt.rt_alloc` and `std.rt.rt_free` among `RT_HELPERS`) pass; normal Luce syntax lowers
 /// to BIR ops rather than direct helper calls, so every other explicit `target.runtime` edge
 /// (clocks, argv, `print_*`, direct `str_*`/`buf_*`/`arena_*`, or unknown helpers) fails closed
 /// for `vm_safe` while leaving `uses_fibers` / `fiber_case` unchanged.
@@ -1688,7 +1688,7 @@ priv fn is_host_runtime_root(name: str) -> bool {
 }
 
 /// Whether a single BIR instruction inside a `UNIT_FLAG_PROCESS` body cannot run safely in the
-/// BIR VM (`blood.eval`): direct `CCall` (including unrewritten `RT_MARKERS` such as `blood_arg`
+/// BIR VM (`luce.eval`): direct `CCall` (including unrewritten `RT_MARKERS` such as `luce_arg`
 /// whose `UNIT_FLAG_CCALL` is skipped in `stage_unit` before `rt_args` rewrites them),
 /// `PerfCounter.NowNs` (rewritten to `std.rt.monotonic_ns` by `rt_args`), `PerfCounter.HeapBytes`
 /// (unconditional VM `Gap`), and every `BirOpFamily.Gap` instruction outside the explicit
@@ -1933,7 +1933,7 @@ fn linked_vm_flags_many<R: blood_core.Reads>(mut ctx: R, units: Vec<DevRow>, sum
     let host_op_keys = Map.new<blood.Hash, DevKey>()
     for row in units {
         let summary = summaries.get_view(close_node(row.key)) ?? fail blood_core.ReadFault.Inconsistent
-        // `prepare_unit` checks the ABI with `blood.eval.vm_string_allocator`, the same predicate
+        // `prepare_unit` checks the ABI with `luce.eval.vm_string_allocator`, the same predicate
         // `vm_fibers` uses to intercept these calls, so skip their native bodies for both fiber
         // dispatch and taped VM safety (and keep them out of `host_op_keys`).
         if (summary.flags.bits & UNIT_FLAG_VM_STRING_ALLOC) != 0 {
@@ -1979,7 +1979,7 @@ fn linked_vm_flags<R: blood_core.Reads>(mut ctx: R, units: Vec<DevRow>, summarie
 /// Per-test `process` bit matching singleton `link_reads_process` over `graph` (which already
 /// excludes runtime-only units). One reverse BFS from `{u in graph : u.id in proc_ids}`, stopping
 /// at `is_rt_process_boundary` so direct calls to `std.rt.rt_alloc`, `std.rt.rt_free`, or
-/// `std.rt.pool_block_hint` do not inherit the allocator's internal `BLOOD_*` sanitizer probe.
+/// `std.rt.pool_block_hint` do not inherit the allocator's internal `LUCE_*` sanitizer probe.
 fn close_test_process(graph: Vec<ClosedNodeEntry>, proc_ids: Set<blood.link.UnitId>, lins: Vec<blood.ingest.Lineage>) -> Vec<bool> {
     if proc_ids.is_empty() || graph.len() == 0 { return Vec.filled(lins.len(), false) }
     close_test_reaches(graph, lins, |s: UnitSummary| -> TestReach {
@@ -2106,7 +2106,7 @@ fn cohort_step_cone_digest(ct: Set<blood.link.UnitId>) -> blood_core.ContentDige
     blood_core.digest("b2.query.counted-set.v1", gd_raw.view_of())
 }
 
-/// Mask-aware `blood.link.step_cone_ids` over borrowed `steps` for the induced subgraph
+/// Mask-aware `luce.link.step_cone_ids` over borrowed `steps` for the induced subgraph
 /// `rt_mask ∪ { u | visit_gen[u] == extra_gen }` (with `extra_gen == 0` meaning `rt_mask` alone).
 /// Preserves exact `step_cone_ids` semantics without cloning `UnitEdges` or building a sub-map.
 fn cohort_step_cone_masked(
@@ -2685,14 +2685,14 @@ priv fn resolve_native_callbacks<R: blood_core.Reads + FrontReads>(
         return NativeCallbackStep {}
     }
     // On Wasm targets, `qv2_wasm_filter_native` strips C sources of unreached packages after
-    // closure and pure-Blood Wasm modules do not link desktop OS hosts. Require at least one root
+    // closure and pure-Luce Wasm modules do not link desktop OS hosts. Require at least one root
     // group to reach a qualifying `UNIT_FLAG_CCALL` seed (skipping trusted `std` units) before
-    // rooting `target.native_callbacks`, so pure-Blood Wasm links do not pull unreferenced
+    // rooting `target.native_callbacks`, so pure-Luce Wasm links do not pull unreferenced
     // desktop `@c_fn` callbacks or unreached `allow_ffi` deps into closure while
-    // Blood-to-C-to-Blood Wasm links still root their `@c_fn` callbacks. Closure runs before C
+    // Luce-to-C-to-Luce Wasm links still root their `@c_fn` callbacks. Closure runs before C
     // objects are compiled, so it cannot inspect native object references; on Wasm, a callback
     // invoked solely from `__wasm_call_ctors`, a C-exported entry, or a `std`-only libc override
-    // with no reachable non-`std` Blood C call is intentionally not rooted unless referenced via
+    // with no reachable non-`std` Luce C call is intentionally not rooted unless referenced via
     // a root-library `@export` (`--cdylib`/`--staticlib`) or a reachable `@c_symbol`.
     let wasm_gate_hit = false
     if target.is_wasm() && native_cb_ids.len() == 0 {
@@ -2758,7 +2758,7 @@ priv fn resolve_native_callbacks<R: blood_core.Reads + FrontReads>(
         if native_seeds.len() != 0 {
             let native_mask = cohort_bfs_mask(fwd, native_seeds, nu)
             // Keep `allowed_pkgs` independent of reachability: strictly `target.ffi_packages ∪
-            // {"std"}`. Calling an ordinary Blood helper in an ungranted dependency never promotes
+            // {"std"}`. Calling an ordinary Luce helper in an ungranted dependency never promotes
             // that dependency into `allowed_pkgs` or `cb_held`, so its separate `@c_fn` cannot
             // be resolved via transitive `@c_symbol`, while granted packages and `std` exports
             // already pulled in by a sibling test still join `native_cb_all`.
@@ -2819,7 +2819,7 @@ priv fn resolve_native_callbacks<R: blood_core.Reads + FrontReads>(
     NativeCallbackStep { changed, added: close_sort_ids(added), attached_to_root }
 }
 
-/// Attach converged `native_cb_all` to each cohort `root_extra[gi]` whose Blood closure reaches
+/// Attach converged `native_cb_all` to each cohort `root_extra[gi]` whose Luce closure reaches
 /// a matching `UNIT_FLAG_CCALL` seed under `close_ccall_seed_filter`. Called strictly after
 /// `resolve_c_symbols` and `resolve_native_callbacks` converge so the unrestricted
 /// `resolve_c_symbols` pass never traverses newly attached native-callback edges.
@@ -3331,7 +3331,7 @@ fn stage_link_with_budget<R: blood_core.Reads + FrontReads>(mut ctx: R, product:
         let (changed, added) = resolve_c_symbols(mut ctx, reach, cached, eff_target, root_groups, mut rt_extra, mut group_extra, mut split_rt_extra)?
         let track_added_steps = close_track_steps(target, roots)
         if !changed && library && target.ffi_packages.len() != 0 && native_cb_ids.len() == 0 {
-            // Plain extern calls have no Blood call edge. Resolve Blood/export-reached names before
+            // Plain extern calls have no Luce call edge. Resolve Luce/export-reached names before
             // native callbacks enter `reach`; once `native_cb_ids` is non-empty, `resolve_native_callbacks`
             // resolves native-callback `c_calls` into `native_cb_all` until convergence.
             let held = close_ffi_held(reach, cached, target.ffi_packages)?

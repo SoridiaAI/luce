@@ -1,5 +1,5 @@
-/// `blood run [--dev | --release] [--symbols] [--target TRIPLE] [ENTRY | FILE.blood] [-- ARGS...]`:
-/// build and execute a workspace entry or a standalone `.blood` script (including `#!/usr/bin/env blood`
+/// `luce run [--dev | --release] [--symbols] [--target TRIPLE] [ENTRY | FILE.luce] [-- ARGS...]`:
+/// build and execute a workspace entry or a standalone `.luce` script (including `#!/usr/bin/env luce`
 /// shebang dispatch). Runs under `StorePolicy.NoStore` so store locks are released strictly before
 /// spawning the child, and cached single-file scripts validate the `std-store` manifest, the
 /// build/toolchain environment, and resolved compiler digests without opening a project store or
@@ -39,7 +39,7 @@ priv const RUN_SWEEP_MAX_REMOVED: u64 = 64
 /// POSIX `EMLINK` (31 on Linux and macOS), absent from `std.os`.
 priv const RUN_ERRNO_EMLINK: i32 = 31
 
-/// Optimization profile selected by `--dev` (default for `blood run`) or `--release`.
+/// Optimization profile selected by `--dev` (default for `luce run`) or `--release`.
 @derive(Copy, std.Eq)
 pub enum RunOptProfile { Dev, Release }
 
@@ -59,7 +59,7 @@ priv struct RunScriptStage {
     priv display_path: str
 }
 
-/// How a `blood run` build resolves its backing standard-library store.
+/// How a `luce run` build resolves its backing standard-library store.
 priv enum RunStdSource {
     /// Use the normal CLI resolution (`LUCE_STD_STORE` or bundled `std-store`).
     Default
@@ -110,7 +110,7 @@ pub fn run_workspace_cache_key(target_entry: str, mode: RunBuildMode, target: st
     blood.Hash.hex(blood.hash_from_bytes(h.finish()))
 }
 
-/// Lock stem in `<db>/run` for the K2 cursor domain an unfrozen `blood run` opens (`--frozen`
+/// Lock stem in `<db>/run` for the K2 cursor domain an unfrozen `luce run` opens (`--frozen`
 /// builds in a scratch directory and never calls this helper). Calls [[qv2_select_image_lane]]
 /// with `frozen = false` to mirror [[qv2_run_in_resident_body]]: an incremental `Shared` run
 /// using `qv2_native` touches only `<target_root>/image/cursor`, while every other unfrozen run
@@ -168,12 +168,12 @@ priv fn run_script_cache_bypassed() -> bool needs { std.sys.LuceOs } {
 /// Domain-separated identity of the emitter, shared build/toolchain environment, and effective
 /// compiler identity for a standalone script cache lookup. Delegates backend selection (Clang vs
 /// in-process `libLLVM`) and binary/library content hashing to
-/// [[blood.emit.emit_cc_digest_for_build]] (matching `build_product`), plus
+/// [[luce.emit.emit_cc_digest_for_build]] (matching `build_product`), plus
 /// [[k2_verdict_env_for]] (`.Native`) and [[build_fast_env]]. Also binds the matched `PATH` entry,
 /// canonical path, and content digest of the `cc_path` driver (via [[observe_link_driver]]) before
 /// probing, for both Clang and `libLLVM`. Returns `None` to fail closed (build in
 /// scratch without reading or publishing the cache) when `TOOLCHAINS` is set on an Apple host, when
-/// [[blood.drive_core.pgo_mode]] is `.Use` (compilation snapshots the profile independently after
+/// [[luce.drive_core.pgo_mode]] is `.Use` (compilation snapshots the profile independently after
 /// lookup), when `LUCE_CPU` asks for the host's native CPU (emission re-probes `clang -###`
 /// independently after lookup, and a transient failure falls back to `generic`) or leaves a raw
 /// `native` CPU flag in `cc.flags`, or when the compiler cannot be resolved and probed.
@@ -340,8 +340,8 @@ priv fn run_script_cache_base(
 }
 
 /// Inspect leading `raw` bytes (after any optional UTF-8 BOM, byte-0 `#!` shebang, and leading
-/// comments/docs) for a `namespace <dotted>` header via Blood's canonical lexer and
-/// `blood.parse_leading_namespace`, returning it when present or `"script"` otherwise (including
+/// comments/docs) for a `namespace <dotted>` header via Luce's canonical lexer and
+/// `luce.parse_leading_namespace`, returning it when present or `"script"` otherwise (including
 /// on invalid UTF-8, leaving encoding diagnostics to the subsequent capture step).
 pub fn run_script_namespace(raw: [u8]) -> str {
     let src = try { std.bytes.to_str(raw)? } catch { std.Malformed { .. } => return RUN_SCRIPT_DEFAULT_NS }
@@ -383,7 +383,7 @@ pub fn run_exit_to_code(exit: std.sys.Exit) -> i32 {
     }
 }
 
-/// Default stream configuration for `blood run`: inherit stdin, stdout, and stderr in the caller's
+/// Default stream configuration for `luce run`: inherit stdin, stdout, and stderr in the caller's
 /// process group with `SIGPIPE` restored to default.
 pub fn run_default_spawn_opts() -> std.sys.SpawnOptions {
     std.sys.SpawnOptions {
@@ -489,7 +489,7 @@ priv fn run_dir_stat_private(st: std.sys.CStat, uid: u32, require_owner_rwx: boo
     true
 }
 
-/// Open `parent` (e.g. `<cache>/blood`) without following a final symlink and verify on POSIX
+/// Open `parent` (e.g. `<cache>/luce`) without following a final symlink and verify on POSIX
 /// that it is owned by `uid`. When `create_missing` is true and `parent` is absent, ensures its
 /// ancestor exists and creates `parent` with mode `0700`.
 priv fn run_open_parent_nofollow(parent: str, uid: u32, create_missing: bool) -> Option<std.os.DirFd> needs { std.sys.LuceOs } {
@@ -696,7 +696,7 @@ priv fn run_try_publish_script_bin_in(cache_base: str, entry_dir: str, key: str,
     if std.os.target() is .Windows | .Wasm {
         // `rename_at_bytes` returns `ENOSYS` on Windows/Wasm; verify both directories match their
         // opened `O_NOFOLLOW` handles and neither endpoint is a symlink/non-regular file before
-        // renaming (matching `compiler/drive/std_sysroot/seal.blood`).
+        // renaming (matching `compiler/drive/std_sysroot/seal.luce`).
         if !k2_std_same_dir(entry_dir, k2_std_fd_id(entry_fd)) || !k2_std_same_dir(stage_dir, k2_std_fd_id(stage_fd)) {
             return false
         }
@@ -770,7 +770,7 @@ priv fn run_read_script_with_cap(script_path: str, max_bytes: u64) -> Result<Vec
 
 /// Resolve `std-store` for a standalone script via `LUCE_STD_STORE` or the running compiler's
 /// bundled store, skipping `resolve_std_store`'s `pkg_root_above(".")` check because the script is
-/// staged into an isolated temporary workspace that has no `std/package.blood` of its own.
+/// staged into an isolated temporary workspace that has no `std/package.luce` of its own.
 priv fn run_resolve_script_std_store(mut disk: blood.drive_core.Disk, local_db: str) -> Option<str> needs { std.sys.LuceOs } fails { blood.drive_core.IoFailed } {
     if !disk.is_system() { return Option.None }
     let env_override = std_store_env_override()
@@ -790,7 +790,7 @@ priv fn run_load_std(
         RunStdSource.Default => if standalone {
             // Standalone scripts stage into an ephemeral scratch store and never open `inv.db`,
             // so pass an empty `local_db` to avoid a spurious `SameAsLocal` when `LUCE_STD_STORE`
-            // matches the caller's cwd `.blood`.
+            // matches the caller's cwd `.luce`.
             match run_resolve_script_std_store(mut disk, "")? {
                 .Some(dir) => query_std(mut disk, dir, image)?
                 .None => QueryStd {}
@@ -1384,7 +1384,7 @@ priv struct RunCacheTarget {
 
 /// Build `<slot.run_dir>/<slot.cache_leaf>` holding the cursor-domain lock and the per-key lock (in
 /// that order), verify `slot.run_dir` still matches `run_id` around the path-based build, and stage
-/// a pinned private binary. Both locks are released before returning so a child calling `blood`
+/// a pinned private binary. Both locks are released before returning so a child calling `luce`
 /// never waits on them. Group/other write bits are stripped inside `link_publish` without touching `umask`.
 priv fn run_build_private_bin(
     inv: CliInvocation,
@@ -1692,7 +1692,7 @@ priv fn run_script_with(
     run_spawn_and_render(stage.out_bin, args, explicit_env, opts)
 }
 
-/// Execute `blood run` (`StorePolicy.NoStore`).
+/// Execute `luce run` (`StorePolicy.NoStore`).
 priv fn exec_run(
     mut disk: blood.drive_core.Disk,
     inv: CliInvocation,

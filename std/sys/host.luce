@@ -17,7 +17,7 @@ pub service std.sys.Env default std.sys.SystemEnv {
     /// layer order. Entries without `=` or with an empty key (such as Windows hidden per-drive
     /// entries `=C:=...`) are omitted.
     fn vars_bytes() -> Vec<std.sys.EnvEntryBytes>;
-    /// The `i`th argument after the program's name (`argv[i + 1]`; under `blood run`, the
+    /// The `i`th argument after the program's name (`argv[i + 1]`; under `luce run`, the
     /// `i`th after the entry), or `None` past the last. The program's own path is
     /// `std.sys.Process.self_path`. Bytes that aren't UTF-8 become `U+FFFD`; `arg_bytes` returns
     /// them unchanged.
@@ -32,7 +32,7 @@ pub service std.sys.Env default std.sys.SystemEnv {
     fn hostname() -> str fails { std.sys.IoError };
 }
 
-/// The value of a tuning knob named `BLOOD_<suffix>` (for example `LUCE_VERIFY` or
+/// The value of a tuning knob named `LUCE_<suffix>` (for example `LUCE_VERIFY` or
 /// `LUCE_DB`), or `None` when it is unset or empty.
 pub fn std.sys.env_knob(suffix: str) -> std.Option<str> needs { std.sys.Env } {
     std.sys.Env.var_non_empty(std.text.concat("BLOOD_", suffix))
@@ -40,7 +40,7 @@ pub fn std.sys.env_knob(suffix: str) -> std.Option<str> needs { std.sys.Env } {
 
 /// Process-global UTF-8 `getenv` extern service (unused by `std.sys.SystemEnv`; on POSIX,
 /// `os_env_raw`, `os_env_bytes_raw`, and `std.sys.SystemEnv` call private `EnvRawSys` in
-/// `std/os.blood` so non-UTF-8 values do not trap at the FFI boundary).
+/// `std/os.luce` so non-UTF-8 values do not trap at the FFI boundary).
 /// Not `shareable`: reading the process environment races a foreign `setenv`, so anything that
 /// reaches this service stays on one thread.
 @target(os = "linux", os = "macos", os = "wasm")
@@ -207,7 +207,7 @@ pub shareable service std.sys.Stdio default std.sys.SystemStdio {
         fail std.sys.io_of(std.os.ENOTSUP, "<stdin>")
     }
     /// Writes all of `bytes` to standard output without letting a closed stdout pipe kill the
-    /// process via `SIGPIPE` when `SIGPIPE` is at `SIG_DFL` (Blood's startup default).
+    /// process via `SIGPIPE` when `SIGPIPE` is at `SIG_DFL` (Luce's startup default).
     ///
     /// On [[std.sys.SystemStdio]], empty `bytes` returns immediately without calling into the OS,
     /// and any failure names `"<stdout>"`. Linux blocks `SIGPIPE` on only the calling thread via
@@ -233,7 +233,7 @@ pub shareable service std.sys.Stdio default std.sys.SystemStdio {
         std.sys.Stdio.write_out(bytes)?
     }
     /// Writes all of `bytes` to standard error without letting a closed stderr pipe kill the
-    /// process via `SIGPIPE` when `SIGPIPE` is at `SIG_DFL` (Blood's startup default).
+    /// process via `SIGPIPE` when `SIGPIPE` is at `SIG_DFL` (Luce's startup default).
     ///
     /// On [[std.sys.SystemStdio]], empty `bytes` returns immediately without calling into the OS;
     /// Linux blocks `SIGPIPE` on only the calling thread via `pthread_sigmask` around the write
@@ -504,7 +504,7 @@ pub fn std.sys.Stdio.read_all_bytes(cap: u64) -> std.bytes.Bytes needs { std.sys
 /// (how the system layer reports `EPIPE`); any other `IoError` propagates with its kind and path.
 ///
 /// Unlike [[std.sys.Stdio.write_out_no_sigpipe]] and [[std.sys.Stdio.write_err_bytes_no_sigpipe]],
-/// `write_out` on `SystemStdio` does not suppress `SIGPIPE`, and Blood does not alter its
+/// `write_out` on `SystemStdio` does not suppress `SIGPIPE`, and Luce does not alter its
 /// inherited disposition at startup (defaulting to `SIG_DFL` unless inherited as `SIG_IGN`). On
 /// POSIX, when `SIGPIPE` has its default disposition, call `std.sys.Process.ignore_sigpipe()`
 /// (on the native `std.sys.SystemProcess` layer) or hold `std.sys.ignore_sigpipe_scoped()` before
@@ -587,7 +587,7 @@ pub const std.os.TCSAFLUSH: i32 = 2;
 
 /// Linux `ioctl(2)` terminal line-discipline requests and `struct termios` offsets/flags
 /// (`<asm-generic/ioctls.h>` and `<termios.h>`, identical on `x86_64` and `aarch64`), pinned by
-/// `_Static_assert` rows in `std/os/sys_abi_tests.blood`.
+/// `_Static_assert` rows in `std/os/sys_abi_tests.luce`.
 priv const LINUX_TCGETS: u64 = 0x5401u64;
 priv const LINUX_TCSETSF: u64 = 0x5404u64;
 priv const LINUX_TIOCGPTN: u64 = 0x8004_5430u64;
@@ -627,7 +627,7 @@ priv const LINUX_RAW_LFLAG_CLEAR: u32 = LINUX_ECHO | LINUX_ECHONL | LINUX_ICANON
     | LINUX_ISIG | LINUX_IEXTEN;
 
 /// Darwin `struct termios` offsets, `NCCS`, and `PENDIN` (`<sys/termios.h>`, identical on
-/// `arm64` and `x86_64`), pinned by `_Static_assert` rows in `std/os/sys_abi_tests.blood`.
+/// `arm64` and `x86_64`), pinned by `_Static_assert` rows in `std/os/sys_abi_tests.luce`.
 priv const DARWIN_TERMIOS_SIZE: u64 = 72u64;
 priv const DARWIN_TERMIOS_IFLAG_OFF: u64 = 0u64;
 priv const DARWIN_TERMIOS_OFLAG_OFF: u64 = 8u64;
@@ -754,7 +754,7 @@ priv shareable extern service TtyPipeSys {
 
 priv const TTY_SIGPIPE_BIT: u64 = 1u64 << 12u64;
 /// Darwin `fcntl(2)` commands (`<sys/fcntl.h>`) to toggle `F_NOSIGPIPE` on a descriptor's open
-/// file description, pinned by `_Static_assert` in `std/os/sys_abi_tests.blood`.
+/// file description, pinned by `_Static_assert` in `std/os/sys_abi_tests.luce`.
 priv const DARWIN_F_SETNOSIGPIPE: i32 = 73i32;
 priv const DARWIN_F_GETNOSIGPIPE: i32 = 74i32;
 
@@ -773,7 +773,7 @@ priv fn tty_sigpipe_pending() -> bool fails { std.os.Errno } {
 
 /// Writes `bytes` to `fd` on Linux while blocking `SIGPIPE` on only the calling thread via
 /// `pthread_sigmask` and draining any broken-pipe signal via zero-timeout `sigtimedwait` before
-/// unblocking (Blood leaves `SIGPIPE` at `SIG_DFL` at startup). Any failure names `label`.
+/// unblocking (Luce leaves `SIGPIPE` at `SIG_DFL` at startup). Any failure names `label`.
 priv fn linux_write_fd_no_sigpipe(fd: i32, label: str, bytes: [u8]) fails { std.sys.IoError } {
     if bytes.len == 0u64 { return }
     if !(std.os.target() is .Linux) {

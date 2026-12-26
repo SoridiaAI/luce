@@ -1,4 +1,4 @@
-/// Unit tests for `compiler/ingest/stage_v3/m1.blood`: snippet-to-file ownership takeover
+/// Unit tests for `compiler/ingest/stage_v3/m1.luce`: snippet-to-file ownership takeover
 /// registers the key in `by_file[file]` (and drops any seeded `by_file[""]` entry) so later
 /// `RemoveFile` and `sv3_prune_upserted_files` leave no stale binding.
 namespace blood.ingest;
@@ -19,7 +19,7 @@ test "stage_v3_m1: snippet takeover registers by_file so RemoveFile and Upsert p
     let bar_key = BindKey.Item { scope: .Public, ns: "snip", name: "bar" }
     let baz_key = BindKey.Item { scope: .Public, ns: "snip", name: "baz" }
 
-    // Staged snippet (`path == ""`) taken over by `a.blood` (with the empty snippet staged),
+    // Staged snippet (`path == ""`) taken over by `a.luce` (with the empty snippet staged),
     // then removed via `RemoveFile`.
     let c1 = stage_projected(IngestDelta {
         ops: [.Upsert { unit: m1t_unit("", "namespace snip;\npub fn foo() -> u64 { 1 }\n") }],
@@ -45,7 +45,7 @@ test "stage_v3_m1: snippet takeover registers by_file so RemoveFile and Upsert p
     assert !c3.index.used_lineages.contains(foo_lin)
     assert c3.index.by_file.get_view("a.blood") is .None
 
-    // Replacing `a.blood` without `foo` prunes `foo` via `sv3_prune_upserted_files`.
+    // Replacing `a.luce` without `foo` prunes `foo` via `sv3_prune_upserted_files`.
     let c4 = stage_mounted(IngestDelta {
         ops: [.Upsert { unit: m1t_unit("a.blood", "namespace snip;\npub fn bar() -> u64 { 3 }\n") }],
     }, .WhenClean, 1, c2.index)?
@@ -74,7 +74,7 @@ test "stage_v3_m1: snippet takeover registers by_file so RemoveFile and Upsert p
     assert s1.index.by_file.get_view("") is .Some(sk1) && sk1.len() == 1 && sk1[0] == other_key
     assert s1.index.by_file.get_view("a.blood") is .Some(sak) && sak.len() == 3 && sak.contains(bar_key) && sak.contains(foo_key) && sak.contains(baz_key)
 
-    // Taking over `other` removes the now-empty `by_file[""]` bucket, and `RemoveFile` drops `a.blood`.
+    // Taking over `other` removes the now-empty `by_file[""]` bucket, and `RemoveFile` drops `a.luce`.
     let s2 = stage_mounted(IngestDelta {
         ops: [
             .Upsert { unit: m1t_unit("", "") },
@@ -95,7 +95,7 @@ test "stage_v3_m1: snippet takeover registers by_file so RemoveFile and Upsert p
     assert s3.index.entries.get_view(other_key) is .Some
     assert s3.index.by_file.get_view("a.blood") is .None
 
-    // A stale duplicate entry already sitting in `by_file["a.blood"]` is not duplicated on takeover.
+    // A stale duplicate entry already sitting in `by_file["a.luce"]` is not duplicated on takeover.
     let dup_ix = NameIndex.empty()
     let _ = dup_ix.used_lineages.insert(foo_lin)
     dup_ix.entries.insert(foo_key.clone(), NameEntry { lineage: foo_lin, owner: sv3_origin("") })

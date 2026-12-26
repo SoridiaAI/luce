@@ -266,12 +266,12 @@ priv fn luce_entry_obj_image(entry_sym: str, ret_u8: bool) -> compiler.ObjImage 
     for b in [0x55u8, 0x48u8, 0x89u8, 0xe5u8, 0x53u8, 0x41u8, 0x54u8, 0x41u8, 0x55u8, 0x48u8, 0x83u8, 0xecu8, 0x08u8] { text.push(b) }
     // mov ebx, edi; mov r12, rsi
     for b in [0x89u8, 0xfbu8, 0x49u8, 0x89u8, 0xf4u8] { text.push(b) }
-    // call blood_dev_argc_address; mov [rax], ebx
+    // call luce_dev_argc_address; mov [rax], ebx
     text.push(0xe8u8)
     relocs.push(compiler.RelocSite { section: compiler.ObjSection.Text, at: text.len(), symbol: "blood_dev_argc_address", kind: compiler.RelocKind.Plt32, addend: -4i64 })
     luce_push_zeros(mut text, 4u64)
     text.push(0x89u8); text.push(0x18u8)
-    // call blood_dev_argv_address; mov [rax], r12
+    // call luce_dev_argv_address; mov [rax], r12
     text.push(0xe8u8)
     relocs.push(compiler.RelocSite { section: compiler.ObjSection.Text, at: text.len(), symbol: "blood_dev_argv_address", kind: compiler.RelocKind.Plt32, addend: -4i64 })
     luce_push_zeros(mut text, 4u64)
@@ -287,7 +287,7 @@ priv fn luce_entry_obj_image(entry_sym: str, ret_u8: bool) -> compiler.ObjImage 
         // xor r13d, r13d
         for b in [0x45u8, 0x31u8, 0xedu8] { text.push(b) }
     }
-    // call blood_dev_buf_flush
+    // call luce_dev_buf_flush
     text.push(0xe8u8)
     relocs.push(compiler.RelocSite { section: compiler.ObjSection.Text, at: text.len(), symbol: "blood_dev_buf_flush", kind: compiler.RelocKind.Plt32, addend: -4i64 })
     luce_push_zeros(mut text, 4u64)
@@ -371,7 +371,7 @@ priv fn luce_scan_std_store_for_rt_so(store_root: str, target: str) -> Option<st
     Option<str>.None
 }
 
-/// Resolve `libblood_rt_dev-*.so` dynamically from env overrides, the active binary's
+/// Resolve `libluce_rt_dev-*.so` dynamically from env overrides, the active binary's
 /// directory, or installed toolchains under `LUCE_HOME`/`LUCE_HOME`/`HOME`.
 priv fn luce_find_dev_runtime_so(target: str) -> str needs { std.sys.LuceOs } fails { EmitFault } {
     // 1. Explicit env overrides
@@ -533,7 +533,7 @@ priv struct LuceShardOut {
 
 /// Pure per-shard lowering + ELF64 encoding worker (safe to run across `PoolTasks`).
 /// Emits only the shard's own functions + unit-local closure thunks/disposers into `elf_bytes`,
-/// and returns newly discovered shared type glue (`__blood_drop_*`, `__blood_retain_*`, etc.)
+/// and returns newly discovered shared type glue (`__luce_drop_*`, `__luce_retain_*`, etc.)
 /// not already in `already_glue` so shared glue is lowered and linked ONCE per build.
 /// Build a shard-local verified inlining leaf pool (zero global RAM, 100% deterministic per-shard cache).
 priv fn luce_build_shard_leaf_pool(ctx: DirectWorkerCtx, units: Vec<(DirectFnUnit, bool)>) -> DevLeafPool {
@@ -994,8 +994,8 @@ priv fn luce_all_shards_glue_key(target: str, emitter: compiler.UnitEmitterId, p
 }
 
 /// Streaming native x86-64 shard emitter with disk-backed content-addressed `.o` caching,
-/// cross-shard shared-glue deduplication (emitting each `__blood_drop_*` / `__blood_retain_*` /
-/// `__blood_buf_cow_*` / `__blood_rehome_*` / `__blood_drop_slice_*` ONCE instead of 28x),
+/// cross-shard shared-glue deduplication (emitting each `__luce_drop_*` / `__luce_retain_*` /
+/// `__luce_buf_cow_*` / `__luce_rehome_*` / `__luce_drop_slice_*` ONCE instead of 28x),
 /// in-shard exact generic ICF & `.rodata` deduplication, and adaptive RAM/CPU-bounded parallel
 /// shard batches. Zero LLVM, zero OOM, real incremental cache hits.
 priv fn luce_emit_native_x64_shards(

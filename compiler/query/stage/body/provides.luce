@@ -22,11 +22,11 @@ priv fn rt_need_is_host_reach_boundary(need: blood.link.RtNeed) -> bool {
 /// `std.rt.monotonic_ns`, while `@intrinsic("monotonic_ns")` and `@intrinsic("wall_ns")` keep
 /// `Cap.Clock` and `deterministic` stays `false`), or stderr-only `diag_write` (`std.dbg`) do not
 /// expose user-visible host capabilities to callers. Shared runtime helpers come from
-/// `blood.link.RT_HELPERS` via `rt_need_is_host_reach_boundary`, and process boundaries listed in
-/// `is_rt_process_boundary` (`closed_bundle.blood`) are shared directly, both without duplicating
+/// `luce.link.RT_HELPERS` via `rt_need_is_host_reach_boundary`, and process boundaries listed in
+/// `is_rt_process_boundary` (`closed_bundle.luce`) are shared directly, both without duplicating
 /// their names. Scheduler entrypoints (`pool_*`/`blocking_*`/`task_native_join`/`cpu_count`),
 /// env/args, wall clock (`wall_ns`), file-backed/raw mmap helpers (including `read_map_close_raw`
-/// and `shared_view_close_raw`), I/O (including `rt_write_fd` and raw `blood_rt_diag_write`),
+/// and `shared_view_close_raw`), I/O (including `rt_write_fd` and raw `luce_rt_diag_write`),
 /// print, and Win32 PAL functions stay outside this allowlist.
 priv fn rt_host_reach_boundary_label(label: str) -> bool {
     if rt_host_reach_only_boundary_label(label) { return true }
@@ -120,8 +120,8 @@ priv fn rt_host_reach_only_boundary_label(label: str) -> bool {
 ///   only on a sealed `UringWake` (only `priv fd`), constructed solely by `std.sys.UringWake.open`.
 /// - `std.ReadMap.close`, `std.ReadMap.advise`: consume (`close`) or borrow (`advise`) a `linear`
 ///   `ReadMap` (only `priv` fields), whose `is_mapped: true` instances are constructed solely by
-///   `priv read_map_from_raw` (declared in `std/mem/mmap_table.blood` under `namespace std;`, called
-///   solely from `std/os/fd.blood` for `PROT_READ`, `MAP_PRIVATE` regular-file mappings), reached only
+///   `priv read_map_from_raw` (declared in `std/mem/mmap_table.luce` under `namespace std;`, called
+///   solely from `std/os/fd.luce` for `PROT_READ`, `MAP_PRIVATE` regular-file mappings), reached only
 ///   via `std.os.mmap_ro*` / `std.os.BorrowedFd.mmap_ro_fd*` and `SystemFs.mmap_ro_os` /
 ///   `SystemFs.mmap_ro_fd` (virtual `Fs` layers return in-memory maps or fail). `advise` accepts only
 ///   the closed `std.MmapAdvice` enum (Linux/Darwin `MADV_*` values `0..=4`), is a no-op on empty/in-memory maps, Windows,
@@ -386,7 +386,7 @@ priv fn body_provide_dep_ffi_allowed<R: blood_core.Reads + FrontReads>(
 /// Checks `cost != 0` (`ambient_caps | host_reach`), covering both host-reaching bridge layers
 /// (including `@intrinsic` layers such as `Clock.Live`, which carry `host_reach` via
 /// `sg_ops_host_reach`) and `ambient_caps`-only bridge layers (`Cap.Unsafe`-only intrinsics,
-/// Blood-`needs` wrappers such as `std.sys.Env.Overlay`, or unloaded-loan fixtures). Fails closed
+/// Luce-`needs` wrappers such as `std.sys.Env.Overlay`, or unloaded-loan fixtures). Fails closed
 /// with `ReadFault.Inconsistent` if `row` lacks a lineage or binding; returns the resolved
 /// bridge display name when refused so `body_check_provides` does not re-read `FrontReads.binding`.
 priv fn body_provide_takes_machine<R: blood_core.Reads + FrontReads>(mut ctx: R, env: blood.Sigs, pc: blood.ProvideCheck, row: u64, cost: u32) -> Option<str> fails { blood_core.ReadFault } {
@@ -461,7 +461,7 @@ priv fn body_check_provides<R: blood_core.Reads + FrontReads>(mut ctx: R, entry_
 /// mask to permit a call into a host-reaching trusted bridge, unresolved paths, out-of-bounds rows,
 /// and non-`Service` entries fail closed with `ReadFault.Inconsistent`. Foreign services with an
 /// active `@indirect` op on `target_os_mask` include `Cap.Unsafe` (matching
-/// `blood.own.foreign_service_host_cap`); a targeted foreign service with no active ops yields `0`, and
+/// `luce.own.foreign_service_host_cap`); a targeted foreign service with no active ops yields `0`, and
 /// `STD_MEM_ARENA_ORIGIN` yields `0`.
 priv fn body_needs_caps(env: blood.Sigs, row: u32, needs: Vec<blood.SlotPath>, target_os_mask: u8) -> u32 fails { blood_core.ReadFault } {
     let caps: u32 = 0u32

@@ -1,4 +1,4 @@
-/// Unit tests for `blood toolchain` install, SHA-256 verification, list, default, use, and auto-install policy.
+/// Unit tests for `luce toolchain` install, SHA-256 verification, list, default, use, and auto-install policy.
 namespace blood.drive_core;
 
 priv fn tcm_write(path: str, text: str) needs { std.sys.LuceOs } fails { std.sys.IoError } {
@@ -162,7 +162,7 @@ test "toolchain_maybe_dispatch rejects symlinked toolchain roots before download
         host_unsetenv(TOOLCHAIN_REPO_ENV)
         host_unsetenv(TOOLCHAIN_RELEASE_REPO_ALIAS_ENV)
 
-        // Symlinked .blood root pointing at a complete install still fails preflight (exit 2).
+        // Symlinked .luce root pointing at a complete install still fails preflight (exit 2).
         let real_blood = "$root/real-blood"
         tcm_make_complete_dir("$real_blood/toolchains/v0.0.99", false)?
         let home_link_root = "$root/home-link-root"
@@ -171,7 +171,7 @@ test "toolchain_maybe_dispatch rejects symlinked toolchain roots before download
             std.sys.Fs.symlink(real_blood, "$home_link_root/.blood")?
         }
 
-        // Symlinked .blood/toolchains directory also fails preflight before any download.
+        // Symlinked .luce/toolchains directory also fails preflight before any download.
         let real_tc = "$root/real-tc"
         tcm_make_complete_dir("$real_tc/v0.0.99", false)?
         let home_link_toolchains = "$root/home-link-toolchains"
@@ -425,7 +425,7 @@ test "toolchain_install_from_local, toolchain_set_default, toolchain_list, and t
         // Second call is idempotent even with empty sums (short-circuits on already installed).
         assert toolchain_install_from_local(tc_root, "0.0.99", "linux-x86_64", archive_path, "", "") == Result.Ok(installed)
 
-        // Set default swaps ~/.blood/default and ~/.blood/bin/blood symlinks.
+        // Set default swaps ~/.luce/default and ~/.luce/bin/luce symlinks.
         assert toolchain_set_default(tc_root, "0.0.100") is Result.Err { .. }
         assert toolchain_set_default(tc_root, "0.0.99") is Result.Ok
         provide { std.sys.SystemFs } {
@@ -456,7 +456,7 @@ test "toolchain_install_from_local, toolchain_set_default, toolchain_list, and t
         let formatted = toolchain_format_list(entries)
         assert formatted == "* 0.0.9\n  0.0.99 (default)\n"
 
-        // toolchain_use updates workspace.blood from a nested member directory.
+        // toolchain_use updates workspace.luce from a nested member directory.
         tcm_write("$root/repo/workspace.blood", "Workspace {\n    members: [\"sub\"]\n}\n")?
         tcm_write("$ws_dir/package.blood", "Package { name: \"sub\" }\n")?
         let real_root = provide { std.sys.SystemFs } { std.sys.Fs.resolve(root.clone())? }
@@ -657,7 +657,7 @@ test "toolchain_set_default pre-checks all swap targets before mutating earlier 
         let root = std.os.temp_dir(host_temp_dir(), "tc-default-precheck")?
         defer tcm_rm_rf(root)
 
-        // Case 1: bin/blood is a regular file -> refused, contents preserved, default absent.
+        // Case 1: bin/luce is a regular file -> refused, contents preserved, default absent.
         let r1 = "$root/r1"
         tcm_make_complete_dir("$r1/toolchains/v0.0.99", true)?
         provide { std.sys.SystemFs } { std.sys.Fs.make_dir_all("$r1/bin")? }
@@ -671,7 +671,7 @@ test "toolchain_set_default pre-checks all swap targets before mutating earlier 
         assert tcm_read("$r1/bin/blood")? == "user-blood"
         assert provide { std.sys.SystemFs } { (try std.sys.Fs.lstat("$r1/default")).ok() is Option.None }
 
-        // Case 2: bin/blood is an existing symlink and default is a regular file -> bin/blood untouched.
+        // Case 2: bin/luce is an existing symlink and default is a regular file -> bin/luce untouched.
         let r2 = "$root/r2"
         tcm_make_complete_dir("$r2/toolchains/v0.0.99", false)?
         provide { std.sys.SystemFs } {
@@ -689,7 +689,7 @@ test "toolchain_set_default pre-checks all swap targets before mutating earlier 
         }
         assert tcm_read("$r2/default")? == "user-default"
 
-        // Case 3: bin/blood absent and default is a directory -> bin/blood remains absent, dir intact.
+        // Case 3: bin/luce absent and default is a directory -> bin/luce remains absent, dir intact.
         let r3 = "$root/r3"
         tcm_make_complete_dir("$r3/toolchains/v0.0.99", false)?
         provide { std.sys.SystemFs } { std.sys.Fs.make_dir_all("$r3/default")? }
@@ -702,7 +702,7 @@ test "toolchain_set_default pre-checks all swap targets before mutating earlier 
         assert provide { std.sys.SystemFs } { (try std.sys.Fs.lstat("$r3/bin/blood")).ok() is Option.None }
         assert tcm_read("$r3/default/keep")? == "stay"
 
-        // Case 4: bin/blood is a symlink, bin/blood-dev is a regular file, toolchain has blood-dev -> untouched.
+        // Case 4: bin/luce is a symlink, bin/luce-dev is a regular file, toolchain has luce-dev -> untouched.
         let r4 = "$root/r4"
         tcm_make_complete_dir("$r4/toolchains/v0.0.99", true)?
         provide { std.sys.SystemFs } {
@@ -722,7 +722,7 @@ test "toolchain_set_default pre-checks all swap targets before mutating earlier 
         assert tcm_read("$r4/bin/blood-dev")? == "user-dev"
         assert provide { std.sys.SystemFs } { (try std.sys.Fs.lstat("$r4/default")).ok() is Option.None }
 
-        // Case 5: bin/blood-dev is a regular file, toolchain has no blood-dev -> succeeds and keeps file.
+        // Case 5: bin/luce-dev is a regular file, toolchain has no luce-dev -> succeeds and keeps file.
         let r5 = "$root/r5"
         tcm_make_complete_dir("$r5/toolchains/v0.0.99", false)?
         provide { std.sys.SystemFs } { std.sys.Fs.make_dir_all("$r5/bin")? }
@@ -748,7 +748,7 @@ test "tc_install_complete checks every component without following symlinks and 
         let ext = "$root/ext"
         tcm_make_complete_dir(ext, false)?
 
-        // Missing, empty, non-executable, or symlinked blood.
+        // Missing, empty, non-executable, or symlinked luce.
         let miss_bin = "$root/miss-bin"
         tcm_make_complete_dir("$miss_bin/toolchains/v0.0.99", false)?
         provide { std.sys.SystemFs } { std.sys.Fs.remove("$miss_bin/toolchains/v0.0.99/blood")? }
@@ -928,7 +928,7 @@ test "toolchain_set_default rejects symlinked blood and incomplete toolchains wi
         let root = std.os.temp_dir(host_temp_dir(), "tc-default-incomplete")?
         defer tcm_rm_rf(root)
 
-        // Symlinked blood pointing at an executable external file is refused.
+        // Symlinked luce pointing at an executable external file is refused.
         let external = "$root/external-install"
         tcm_make_complete_dir(external, false)?
         let sym_root = "$root/sym-blood-home"
@@ -952,7 +952,7 @@ test "toolchain_set_default rejects symlinked blood and incomplete toolchains wi
             assert std.sys.Fs.read_link("$sym_root/bin/blood")? == "../default/blood"
         }
 
-        // Missing std-store/sysroot.k2 is refused even with an executable blood binary.
+        // Missing std-store/sysroot.k2 is refused even with an executable luce binary.
         let inc_root = "$root/incomplete-home"
         tcm_make_complete_dir("$inc_root/toolchains/v0.0.99", false)?
         provide { std.sys.SystemFs } {
@@ -1000,7 +1000,7 @@ test "toolchain_use preserves exact POSIX mode bits and refuses symlinked packag
         assert pkg_decode(tcm_read("$dir600/package.blood")?)?.toolchain == "0.0.99"
         assert pkg_decode(tcm_read("$dir640/package.blood")?)?.toolchain == "0.0.99"
 
-        // Symlinked package.blood is refused and its target stays unchanged.
+        // Symlinked package.luce is refused and its target stays unchanged.
         let sym_dir = "$root/pkg-symlink"
         let target = "$root/real-package.blood"
         provide { std.sys.SystemFs } { std.sys.Fs.make_dir_all(sym_dir.clone())? }
@@ -1135,7 +1135,7 @@ test "toolchain_use chooses the manifest and updates it under the package mutati
         assert path2 == "$expected_pkg/package.blood" && changed2
         assert pkg_decode(tcm_read(path2)?)?.toolchain == "0.0.100"
 
-        // A Blood source file named workspace.blood inside a subdirectory resolves to package.blood.
+        // A Luce source file named workspace.luce inside a subdirectory resolves to package.luce.
         let src_ws = "namespace solo\n\npub fn ok() -> u64 { 1 }\n"
         provide { std.sys.SystemFs } { std.sys.Fs.make_dir_all("$pkg_dir/src")? }
         tcm_write("$pkg_dir/src/workspace.blood", src_ws)?
@@ -1146,8 +1146,8 @@ test "toolchain_use chooses the manifest and updates it under the package mutati
         assert path2b == "$expected_pkg/package.blood" && changed2b
         assert pkg_decode(tcm_read(path2b)?)?.toolchain == "0.0.101"
         assert tcm_read("$pkg_dir/src/workspace.blood")? == src_ws
-        // Checkout-root workspace.blood follows the same root contract as pkg_shape/blood check:
-        // a non-Workspace file at checkout root is refused instead of silently editing package.blood.
+        // Checkout-root workspace.luce follows the same root contract as pkg_shape/luce check:
+        // a non-Workspace file at checkout root is refused instead of silently editing package.luce.
         tcm_write("$pkg_dir/workspace.blood", src_ws)?
         assert toolchain_use(pkg_dir, "0.0.102") is .Err(msg) && msg.contains("workspace.blood") && msg.contains("not a valid Workspace or Package manifest")
         assert pkg_decode(tcm_read("$pkg_dir/package.blood")?)?.toolchain == "0.0.101"
@@ -2978,7 +2978,7 @@ test "toolchain_set_default rejects symlinked bin and lock and leaves no staging
             assert (try std.sys.Fs.lstat("$lock_root/bin")).ok() is Option.None
         }
 
-        // Successful switch with blood-dev leaves no .tc-link* staging entries in root or bin.
+        // Successful switch with luce-dev leaves no .tc-link* staging entries in root or bin.
         let ok_root = "$root/ok-home"
         tcm_make_complete_dir("$ok_root/toolchains/v0.0.99", true)?
         assert toolchain_set_default(ok_root, "0.0.99") is Result.Ok

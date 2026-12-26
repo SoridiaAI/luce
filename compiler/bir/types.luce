@@ -5,7 +5,7 @@ namespace compiler;
 pub struct DefHash { a: u64, b: u64, c: u64, d: u64 }
 
 /// A store lineage's two words, carried losslessly so the seed reads `QuoteDef` without a
-/// `blood.store` dependency.
+/// `luce.store` dependency.
 @derive(Eq, Hash, bind.Pack, Copy)
 pub struct BirLineage { hi: u64, lo: u64 }
 
@@ -67,7 +67,7 @@ pub struct BirConstField { name: str, value: u32 }
 pub struct WrappingRange { start: u64, end: u64 }
 
 /// `align` is the field's written `@align(N)`, 0 when none is written. `private` mirrors
-/// `blood.SigField.private` so BIR verification distinguishes private-field `@repr(transparent)`
+/// `luce.SigField.private` so BIR verification distinguishes private-field `@repr(transparent)`
 /// handles from public-field wrappers.
 @derive(bind.Pack)
 pub struct BirField { name: str, ty: u32, align: u32 = 0, private: bool = false }
@@ -134,7 +134,7 @@ pub fn bir_copy_fieldless_enum(e: BirEnumDef) -> bool {
 }
 
 /// Marker range stamped onto `std.Box<T>`'s private `slot: buf<T>` field by `nominal_struct_def_origin`
-/// when `origin == blood.STD_BOX_ORIGIN` (a `buf<T>` field never carries a scalar `WrappingRange`
+/// when `origin == luce.STD_BOX_ORIGIN` (a `buf<T>` field never carries a scalar `WrappingRange`
 /// otherwise). Keeps `BirStructDef` / `WIRE_VERSION` unchanged while authenticating `std.Box<T>`
 /// across layout hashing, ABI, native emission, and comptime wire tables.
 pub const STD_BOX_FIELD_RANGE: WrappingRange = WrappingRange { start: 16u64, end: 0xFFFF_FFFF_FFFF_FFFFu64 }
@@ -158,7 +158,7 @@ pub fn is_std_box_struct(fields: Vec<BirField>, field_ranges: Vec<Option<Wrappin
 }
 
 /// Marker range stamped onto `std.ffi.Ctx`'s private `ffi_ctx: u64` field by
-/// `nominal_struct_def_origin` when `origin == blood.STD_FFI_CTX_ORIGIN`. Every other
+/// `nominal_struct_def_origin` when `origin == luce.STD_FFI_CTX_ORIGIN`. Every other
 /// `@repr(transparent)` struct keeps `field_ranges` cleared (and `refined_range` never emits
 /// `0..=u64.MAX`), while `0..=u64.MAX` stays zeroable and yields a zero-count `complement` (no
 /// niche). Keeps `BirStructDef` / `WIRE_VERSION` unchanged while authenticating `std.ffi.Ctx`
@@ -186,7 +186,7 @@ pub fn is_std_ffi_ctx_struct(s: BirStructDef, types: Vec<BirTypeNode>) -> bool {
     fty < types.len() && node_has_scalar(types[fty], .U64)
 }
 
-/// One of the 8 `std.Box<T>` primitive functions in `std/mem/box.blood` that access `priv slot: buf<T>`
+/// One of the 8 `std.Box<T>` primitive functions in `std/mem/box.luce` that access `priv slot: buf<T>`
 /// and are lowered directly to tagged-pointer LLVM IR instead of 24-byte `buf<T>` operations.
 @derive(Eq, Copy)
 pub enum StdBoxPrimitive {
@@ -346,7 +346,7 @@ priv fn box_match_sig(f: BirFunction, types: Vec<BirTypeNode>, box_elem_of_def: 
     }
 }
 
-/// Structurally classifies `f` as one of the 8 `std.Box<T>` primitives in `std/mem/box.blood`
+/// Structurally classifies `f` as one of the 8 `std.Box<T>` primitives in `std/mem/box.luce`
 /// using `box_elem_of_def` (`Some(T)` iff `def` is an `is_std_box_struct` row). Independent of
 /// display labels, so `--strip-blame` and generic monomorphizations classify identically.
 ///
@@ -477,7 +477,7 @@ pub fn classify_std_box_primitive_in_module(m: BirModule, f: BirFunction) -> Opt
     })
 }
 
-/// Matches `compiler/codegen/abi.blood` `scalar_newtype` (`depth <= 16`, plain or `@repr(transparent)`,
+/// Matches `compiler/codegen/abi.luce` `scalar_newtype` (`depth <= 16`, plain or `@repr(transparent)`,
 /// `align == 0`, single unaligned field ending in `BirTypeNode.Scalar`), restricted to explicit-`Copy`
 /// non-`linear`, non-`@interior_mut` structs at every wrapper level.
 pub fn reads_by_value_copy_struct(m: BirModule, def: u32, row: |u32| -> Option<u64>) -> bool {
@@ -516,7 +516,7 @@ pub fn reads_by_value_immediate(m: BirModule, ty: u32) -> Option<bool> {
     }
 }
 
-/// Whether a `ParamConvention.Read` parameter of `ty` crosses by value (matching `blood.own.flow_by_value`):
+/// Whether a `ParamConvention.Read` parameter of `ty` crosses by value (matching `luce.own.flow_by_value`):
 /// primitives (`Unit`, `Bool`, `Scalar`), explicit-`Copy` single-scalar newtypes (all `BirScalar`s are
 /// `<= 8` bytes), and explicit-`Copy` non-empty fieldless enums.
 @inline
@@ -578,7 +578,7 @@ pub struct BirPlace { @compiler.BirIds(role: "slot", access: "read") root: u32, 
 @derive(bind.Pack, compiler.BirIds)
 pub enum BirBufRead { Place { @compiler.BirIds(access: "read") place: BirPlace }, Const { @compiler.BirIds(role: "const") def: u32, @compiler.BirIds(role: "plain") fields: Vec<u64> } }
 
-/// `compiler.BirIds` is implemented manually in `operands.blood` so `ParamConvention` drives read vs write.
+/// `compiler.BirIds` is implemented manually in `operands.luce` so `ParamConvention` drives read vs write.
 @derive(bind.Pack)
 pub enum BirCallArg { ByValue { reg: u32, convention: ParamConvention }, ByPlace { place: BirPlace, convention: ParamConvention } }
 
@@ -597,7 +597,7 @@ pub enum BirTrapKind {
     IntegerOverflow, DivisionByZero, ShiftOutOfBounds, BoundsCheck, RequiresViolation,
     EnsuresViolation, ArenaOutOfMemory, StepBudgetExceeded, AssertionFailed, Utf8Boundary,
     HeapBudgetExceeded, CallbackOffThread, HostMemoryLimit, HostDepthLimit,
-    /// Every VM fiber is parked or joining and none sleeps (`blood.eval.fiber_deadlock`).
+    /// Every VM fiber is parked or joining and none sleeps (`luce.eval.fiber_deadlock`).
     Deadlock,
 }
 
@@ -1015,7 +1015,7 @@ priv fn ghost_mem_ok(m: BirMem, n_types: u32, n_slots: u64, n_regs: u64, n_loans
 /// Only loan markers erase to nothing. Refuse a future machine effect rather than
 /// silently dropping it when it first appears before an instruction or on an edge.
 /// Checks external type IDs inline alongside local loan, register, and slot address bounds
-/// matching `own_bounds_ok` / `blood.link.exact_own` for effect sites without allocating scratch.
+/// matching `own_bounds_ok` / `luce.link.exact_own` for effect sites without allocating scratch.
 @overflow(wrap)
 priv fn ghost_effects(ops: Vec<OwnershipOp>, n_types: u32, n_slots: u64, n_regs: u64, n_loans: u32, at: u64) fails { Malformed } {
     let n = ops.len()
@@ -1111,7 +1111,7 @@ priv fn solved_owner_place(access: BirMem, at: u64) -> BirPlace fails { Malforme
 ///
 /// `Address` (`@c_symbol("name")`): no call at all; the result is C function `name`'s address as
 /// a `u64`, which the emitted unit takes from the symbol and the linker resolves.
-/// Zero-RC Objective-C block ownership tier (`compiler/llvm/objc/block.blood`, `pkg/objc/block.blood`).
+/// Zero-RC Objective-C block ownership tier (`compiler/llvm/objc/block.luce`, `pkg/objc/block.luce`).
 @derive(Eq, bind.Pack, Copy)
 pub enum ObjcBlockKind { View, Once, Repeatable }
 
@@ -1133,10 +1133,10 @@ pub enum CParam {
     /// Objective-C `Block_literal_1 *` built from callback `index` under Zero-RC tier `kind`.
     Block { @compiler.BirIds(role: "plain") index: u8, kind: ObjcBlockKind },
     /// A C integer whose width the target picks (`std.ffi.CLong` and kin): one `i64` word on the
-    /// Blood side, cut to the target's width at `Emit`, trapping when the value does not fit.
+    /// Luce side, cut to the target's width at `Emit`, trapping when the value does not fit.
     TargetInt { kind: CTargetIntKind, signed: bool },
     /// `mut` on a `CParam.TargetInt` (`size_t *`, `socklen_t`-style out-words): C reads and writes
-    /// a scratch cell of the target's width; the Blood word is cut into it before the call (trapping
+    /// a scratch cell of the target's width; the Luce word is cut into it before the call (trapping
     /// when it does not fit) and widened back from it after.
     TargetIntPtr { kind: CTargetIntKind, signed: bool },
     /// `@ptr` on a `[T]` of flat elements: its first element's address alone, `const T *` or
@@ -1152,7 +1152,7 @@ pub enum CTargetIntKind { Long, Size, Nfds, Off }
 pub enum CRet {
     Void, Int { scalar: BirScalar }, Float { scalar: BirScalar },
     Handle { nullable: bool }, NullableCStr, StructVal { @compiler.BirIds(role: "layout") def: u32 },
-    /// `CParam.TargetInt`'s result: the target's width, widened back to the Blood word.
+    /// `CParam.TargetInt`'s result: the target's width, widened back to the Luce word.
     TargetInt { kind: CTargetIntKind, signed: bool },
 }
 
@@ -1175,7 +1175,7 @@ pub fn c_ret_supports_errno(ret: CRet) -> bool {
 }
 
 /// Whether a C variadic argument of shape `cp` is already default-argument promoted.
-/// Shared between `blood.check` (`foreign.blood`) and `blood.prove` (`verify_bir.blood`).
+/// Shared between `luce.check` (`foreign.luce`) and `luce.prove` (`verify_bir.luce`).
 @inline
 pub fn c_param_variadic_ok(cp: CParam) -> bool {
     match cp {

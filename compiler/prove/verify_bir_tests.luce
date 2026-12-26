@@ -4881,7 +4881,7 @@ test "atomic cells, str destinations, buffer lengths and enum views refuse shape
     assert vt_ops_rule(m, [vt_slot(0, VT_STAMP)], [VT_STAMP, VT_U32, VT_ORDER], narrow_store) is Option.Some { value: compiler.VerifyRule.StoreType }
     let str_cell_load = compiler.BirOp.AtomicLoad { dst: 0, target: compiler.AtomTarget.Place { place: cell.clone() }, width: compiler.AtomWidth.U64, order: 1 }
     assert vt_ops_rule(m, [vt_slot(0, VT_STR)], [VT_U64, VT_ORDER], [vt_order(1, 2), str_cell_load]) is Option.Some { value: compiler.VerifyRule.LoadType }
-    // `std.sync`'s `blood_tls_tid` cell is an address the emitter turns into the thread's own id: a
+    // `std.sync`'s `luce_tls_tid` cell is an address the emitter turns into the thread's own id: a
     // `U64` load reads it, and neither a narrower width nor a store may name it.
     let tid_m = vt_operand_module()
     tid_m.structs = [
@@ -6314,7 +6314,7 @@ test "CCall ABI enforces R3 soundness invariants" {
     assert vt_ccall_place_conv(m, .Int(.I8), fe_over_ty, .Read) is .Some(.ParamType)
     assert vt_ccall_place_conv(m, .Slice { writable: false }, vt_ccall_add_slice(mut m, fe_over_ty), .Read) is .Some(.ParamType)
 
-    // 7. Depth-17 array rejection (depth-16 scalar leaves allowed, matching foreign.blood) & writable nullable SlicePtr with foreign tags (bool / enum / struct-with-bool).
+    // 7. Depth-17 array rejection (depth-16 scalar leaves allowed, matching foreign.luce) & writable nullable SlicePtr with foreign tags (bool / enum / struct-with-bool).
     let d16 = VT_U8
     for _: u64 in 0..16 {
         let nxt = m.types.len().to_u32(); m.types.push(compiler.BirTypeNode.Array { elem: d16, len: 1 }); d16 = nxt
@@ -6486,7 +6486,7 @@ test "CCall ABI enforces R4 soundness invariants" {
     assert vt_ops_rule(m, [], [VT_UNIT], [compiler.BirOp.CCall { dst: 0, errno: .None, sig: compiler.CSignature { symbol: "c", kind: .Plain, params: [.Callback(0)], ret: .Void, errno: false, variadic_from: .None, callbacks: [compiler.CCallback { params: [.StructPtr { writable: false, nullable: false }], ret: .Void, target: .Some(f_vrec_ro), captures: 0 }] }, args: [] }]) is .Some(.ParamType)
     assert vt_ops_rule(m, [], [VT_UNIT], [compiler.BirOp.CCall { dst: 0, errno: .None, sig: compiler.CSignature { symbol: "c", kind: .Plain, params: [.Callback(0)], ret: .Void, errno: false, variadic_from: .None, callbacks: [compiler.CCallback { params: [.StructPtr { writable: true, nullable: false }], ret: .Void, target: .Some(f_rec_rw), captures: 0 }] }, args: [] }]) is .None
 
-    // 5. Depth-16 scalar/bool leaves match foreign.blood (16 nested arrays ok; 17 nested or Simd at depth 16 rejected; Struct/Enum require depth < 15).
+    // 5. Depth-16 scalar/bool leaves match foreign.luce (16 nested arrays ok; 17 nested or Simd at depth 16 rejected; Struct/Enum require depth < 15).
     let (_, cu8_ty) = vt_ccall_add_struct(mut m, "vt.r4.cu8", [compiler.BirField { name: "x", ty: VT_U8 }], .C { nopad: false }, false)
     let d16 = VT_U8
     let d16_bool = VT_BOOL
@@ -6639,7 +6639,7 @@ test "CCall ABI enforces R5 soundness invariants" {
     assert vt_ccall_direct_rule(d_u.clone())? is .Some(.ParamType)
     assert vt_ccall_direct_rule(compiler.UnitInput { leaves: [compiler.UnitLeaf { sym: "@vt_r5_leaf", function: d_fp }], ..d_u })? is .None
 
-    // 3. Exact foreign.blood depth parity: Struct/Enum require depth < 15 (14 arrays ok, 15 rejected); Array/Simd require depth < 16; scalars ok at depth 16.
+    // 3. Exact foreign.luce depth parity: Struct/Enum require depth < 15 (14 arrays ok, 15 rejected); Array/Simd require depth < 16; scalars ok at depth 16.
     let (_, cu8_ty) = vt_ccall_add_struct(mut m, "vt.r5.cu8", [compiler.BirField { name: "x", ty: VT_U8 }], .C { nopad: false }, false)
     let arr_u8_ty = m.types.len().to_u32(); m.types.push(compiler.BirTypeNode.Array { elem: VT_U8, len: 1 })
     let (_, st_arr_ty) = vt_ccall_add_struct(mut m, "vt.r5.sta", [compiler.BirField { name: "a", ty: arr_u8_ty }], .C { nopad: false }, false)
@@ -6736,7 +6736,7 @@ test "CCall ABI enforces R6 soundness invariants" {
         fault => fail fault
     }
 
-    // 2. Same-call duplicate plain callbacks targeting the same function may not share the per-target TLS slot @__blood_cbctx_*.
+    // 2. Same-call duplicate plain callbacks targeting the same function may not share the per-target TLS slot @__luce_cbctx_*.
     let m = vt_operand_module()
     let (_, ctx_ty) = vt_ccall_add_struct(mut m, "vt.r6.ctx", [compiler.BirField { name: "ffi_ctx", ty: VT_U64, private: true }], .Transparent, false)
     let ctx_row = m.structs.len() - 1
@@ -6920,7 +6920,7 @@ test "b915: writable slices admit public @repr(transparent) u64 wrappers and rej
     assert vt_ccall_place_conv(m, .HandlePtr { nullable: false }, priv_ty, .Inout) is .None
     assert vt_ccall_ret(m, .Handle { nullable: false }, priv_ty) is .None
 
-    // Parity with blood.check.foreign_signature on mut [PubId], mut [PrivHandle], and [PrivHandle].
+    // Parity with luce.check.foreign_signature on mut [PubId], mut [PrivHandle], and [PrivHandle].
     let u64_nodes: Vec<blood.TyNode> = [blood.TyNode.Int { signed: false, bits: 64 }]
     let s_pub = blood.Sig {
         hash: blood.Hash { a: 0, b: 0, c: 0, d: 0 }, generics: [], types: blood.Types { nodes: u64_nodes.clone() },

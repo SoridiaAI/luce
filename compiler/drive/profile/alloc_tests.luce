@@ -745,7 +745,7 @@ test "profile_alloc: e2e 4-thread program ignores fake stdout and reports cross-
         assert p0.heap_bytes == p1.heap_bytes
         assert p0.buffer_copies == p1.buffer_copies
 
-        // 5. Blood child spawning Blood grandchildren (cmd.env = None and inherited env) neither corrupts
+        // 5. Luce child spawning Luce grandchildren (cmd.env = None and inherited env) neither corrupts
         //    the parent's stats file nor writes stats into a freshly opened file in the grandchild.
         let gc1 = "$dir/gc1.txt"
         let gc2 = "$dir/gc2.txt"
@@ -1008,7 +1008,7 @@ test "profile_parse_stats parses and validates live_total, live, and live_overfl
     let Option.Some(ps) = profile_parse_stats(raw, glue.clone()) else { assert false; return }
     assert ps.live_total == Option.Some((3u64, 384u64, 512u64, 0u64))
     assert ps.live_sites.len() == 2u64
-    // Identical (app.leak_b, src/b.blood:10, 8) merged to 256 bytes and sorted first.
+    // Identical (app.leak_b, src/b.luce:10, 8) merged to 256 bytes and sorted first.
     assert ps.live_sites[0].fn_name == "app.leak_b" && ps.live_sites[0].count == 2u64 && ps.live_sites[0].bytes == 256u64 && ps.live_sites[0].loc == "src/b.blood:10"
     assert ps.live_sites[1].fn_name == "app.leak_a" && ps.live_sites[1].count == 1u64 && ps.live_sites[1].bytes == 128u64 && ps.live_sites[1].loc == ""
     assert ps.live_overflow_count == 2u64 && ps.live_overflow_bytes == 64u64
@@ -1230,9 +1230,9 @@ test "profile_alloc: standalone project with sealed std-store resolves std DWARF
         let dir = blood.drive_core.scratch_work_dir("prof-alloc-sealed-std")?
         defer { let _ = try { std.os.remove_all(dir)?; true } catch { std.os.Errno { .. } => false } }
 
-        // 1. Seal a minimal K2 `std-store` whose `std/tasks.blood` emits two `sitec` rows with
+        // 1. Seal a minimal K2 `std-store` whose `std/tasks.luce` emits two `sitec` rows with
         //    real runtime PCs: one inside `std.tasks.alloc_probe` (sealed `std-store` CU) and one
-        //    inside the standalone user project's `src/main.blood`.
+        //    inside the standalone user project's `src/main.luce`.
         let std_src = "$dir/std_src"
         std.sys.Fs.make_dir_all("$std_src/std")?
         b2b_put(std_src, "workspace.blood", "Workspace { members: [\"std\"] }\n")
@@ -1267,7 +1267,7 @@ test "profile_alloc: standalone project with sealed std-store resolves std DWARF
         assert sealed_out.code == 0u8
         k2_test_thaw(sysroot)
 
-        // 2. Standalone user project outside the blood repo with NO `std/` directory.
+        // 2. Standalone user project outside the luce repo with NO `std/` directory.
         let app_root = "$dir/user_app"
         b2b_put(app_root, "package.blood", std.text.join([
             "Package {",
@@ -1364,8 +1364,8 @@ test "profile_alloc: standalone project with sealed std-store resolves std DWARF
         assert lib.k2 && lib.dir != ""
         let db = "$dir/app_db"
 
-        // 3. `blood profile --alloc --json`: sealed std frame resolves to canonical `std/tasks.blood:<line>`
-        //    (never under `<user_app>/std/...`), while the user frame resolves under `<user_app>/src/main.blood:<line>`.
+        // 3. `luce profile --alloc --json`: sealed std frame resolves to canonical `std/tasks.luce:<line>`
+        //    (never under `<user_app>/std/...`), while the user frame resolves under `<user_app>/src/main.luce:<line>`.
         let req_alloc = ProfileRequest { entry: "user_app.main", release_only: true, alloc: true, runs: 1u64, warmup: 0u64, no_checksum: true }
         let prof1 = blood.drive_core.RunProfile.with_sink(.Off)
         let inv_json = CliInvocation { format: blood.diag.RenderFormat.Json, ..b2b_inv(db, Command.Profile { req: req_alloc.clone() }) }
@@ -1387,7 +1387,7 @@ test "profile_alloc: standalone project with sealed std-store resolves std DWARF
         }
         assert saw_std && saw_user
 
-        // 4. Default text rendering (`blood profile --alloc`) also reports canonical `std/tasks.blood:<line>`.
+        // 4. Default text rendering (`luce profile --alloc`) also reports canonical `std/tasks.luce:<line>`.
         let prof2 = blood.drive_core.RunProfile.with_sink(.Off)
         let inv_tty = CliInvocation { format: blood.diag.RenderFormat.Tty, ..b2b_inv(db, Command.Profile { req: req_alloc }) }
         let out_tty = exec_profile_v2(inv_tty, app_root, mut lib, id, mut prof2)?
@@ -1396,9 +1396,9 @@ test "profile_alloc: standalone project with sealed std-store resolves std DWARF
         assert out_tty.text.contains("($resolved_root/src/main.blood:")
         assert !out_tty.text.contains(bad_std_prefix) && !out_tty.text.contains(bad_std_dot_prefix)
 
-        // 5. Ordinary `blood profile --asm` on both the sealed `std` function and the user function
+        // 5. Ordinary `luce profile --asm` on both the sealed `std` function and the user function
         //    (which inlines `std.tasks.inlined_step` from the sealed `std-store`) emits canonical
-        //    `std/tasks.blood:` and never `<user_app>/std/...`.
+        //    `std/tasks.luce:` and never `<user_app>/std/...`.
         let req_asm = ProfileRequest { entry: "user_app.main", mode: ProfileMode.Asm {}, filter: "std.tasks.alloc_probe", limit: 1u64, limit_explicit: true }
         let prof3 = blood.drive_core.RunProfile.with_sink(.Off)
         let inv_asm = CliInvocation { format: blood.diag.RenderFormat.Tty, ..b2b_inv(db, Command.Profile { req: req_asm }) }
