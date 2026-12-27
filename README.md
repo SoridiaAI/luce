@@ -15,43 +15,120 @@
 </p>
 
 <p align="center">
-  <a href="docs/quickstart.md">Quickstart</a> &middot;
+  <a href="#install">Install</a> &middot;
   <a href="#the-built-in-toolchain">Toolchain</a> &middot;
   <a href="docs/luce-audit.md"><code>luce audit</code></a> &middot;
-  <a href="docs/reproducibility.md">Reproducibility</a> &middot;
+  <a href="#compile-speed">Compile speed</a> &middot;
   <a href="docs/benchmarks.md">Benchmarks</a> &middot;
-  <a href="examples/README.md">Examples</a> &middot;
-  <a href="docs/ecosystem.md">Ecosystem</a> &middot;
+  <a href="docs/reproducibility.md">Reproducibility</a> &middot;
   <a href="CHANGELOG.md">Changelog</a>
 </p>
+
+**Luce v0.2.0** is a systems language by [Soridia](https://soridia.com) with its own compiler, written in Luce. It compiles programs to native x86-64 executables, checks memory safety at compile time, and ships its tools in one command: build, run, test, lint and the built-in `luce audit`. MIT license.
+
+| | v0.2.0 |
+|---|---|
+| Rebuild after a 1-function edit (`sieve`) | **0.53 s** |
+| Rebuild with no change (`sieve`) | **0.02 s** |
+| Cold build (`sieve`, empty cache) | **3.40 s** compiler time, 7.34 s total elapsed |
+| Self-hosted | Stage 2 and Stage 3 binaries identical, SHA-256 `2c6dcf70…` |
+| Memory safety | Ownership and borrow checking, no garbage collector |
+
+Medians of 3 runs on Linux x86-64. Linux x86-64 is the first target available in v0.2.0.
 
 > [!NOTE]
 > Luce is pre-alpha. Commands, output and layout can still change before 1.0.
 
-Luce is a systems programming language made by [Soridia](https://soridia.com). It comes with its own compiler, written in Luce itself, that turns Luce programs directly into native x86-64 machine code and Linux ELF executables. The same command-line tool also creates projects, checks, tests and runs programs, and audits the binaries it produces.
+## Install
 
-## How the compiler works
+One command installs the compiler, the static runtime, the precompiled standard library (`std_store/` and `libluce_std.a`) and the built-in tools:
 
-The Luce compiler does the whole job from source code to executable with its own components:
+```sh
+curl -fsSL https://github.com/SoridiaAI/luce/releases/download/v0.2.0/luce-0.2.0-linux-x86_64.tar.gz | tar -xz
+./luce-0.2.0-linux-x86_64/install.sh
+export PATH="$HOME/.local/luce/bin:$PATH"
+luce --version
+# luce 0.2.0 (Soridia; ...)
+```
 
-1. **Front end.** The compiler reads the `.luce` sources of a workspace, parses them, resolves names, and checks types, ownership and effects before any code is generated.
-2. **Own intermediate representation (IR).** Checked programs are lowered to the Luce IR (BIR), which is verified before code generation.
-3. **Optimizer.** The IR is optimized before it reaches the native backend.
-4. **Register allocator.** The native backend assigns processor registers to values and lays out stack frames.
-5. **Native ELF emitter.** The backend writes x86-64 machine code and produces the ELF executable directly. The Luce runtime `libluce_rt.a` is linked statically, so a compiled program depends only on the system C library (`libc` and `libm`).
-6. **Self-hosted.** The compiler is written in Luce and builds itself from the sources in this repository. A cold rebuild and a warm rebuild produce byte-identical binaries (`cold == warm`, checked with SHA-256). See [Reproducibility](docs/reproducibility.md).
+`install.sh` installs to `~/.local/luce` (`PREFIX=/your/path` to change it). The compiler finds its standard library and runtime next to its own binary, so no other variable is needed. You need Linux x86-64 and `binutils` (`readelf`, `nm`, `strings`) for `luce audit`.
 
-As one technical detail: code generation uses the Luce native backend rather than an external compiler backend, and the emitted binaries link only against `libc` and `libm`.
+## First program
 
-## Language features
+```sh
+luce new hello_ws --workspace
+cd hello_ws
+luce new app
+```
 
-### Explicit services and effects
+Add `"app"` to the members in `workspace.luce`:
 
-Luce uses explicit services and effects. A function signature says which services it uses and which errors it can raise:
+```text
+Workspace {
+    members: ["app"]
+}
+```
 
-- `needs { std.sys.Stdio }` declares the services (effects) a function needs, such as standard output, the file system, the clock or the environment. The caller, usually `main` or a test, provides them with `provide { ... }`. This makes input/output and resource access visible in the code, and lets tests provide fixed versions of a service, for example a fixed clock.
-- `fails { E }` declares the error types a function can raise. `?` passes an error to the caller, `??` gives a default value, and `try { ... } catch { ... }` handles errors where they are expected.
-- `defer` and `errdefer` release resources, such as an open file, when a function exits, including when it exits with an error.
+`luce new app` already writes a working `app/main.luce`. Build, run, test and audit it:
+
+```sh
+luce build app.main -o hello
+./hello
+# hello from app
+
+luce test
+luce audit ./hello
+luce audit --source app
+```
+
+Details: [docs/quickstart.md](docs/quickstart.md). More programs: [examples/](examples/README.md).
+
+## The built-in toolchain
+
+| Command | What it does |
+|---|---|
+| `luce new PATH` | Creates a package, library (`--lib`) or workspace (`--workspace`). |
+| `luce check` | Checks types, ownership and effects without producing a binary. |
+| `luce build ENTRY -o OUT` | Compiles a native x86-64 binary. `--stats`, `--memory-report` and `--explain-rebuild` show what the build did. |
+| `luce run ENTRY` | Builds and runs a program. |
+| `luce test` | Builds and runs the `test "..." { ... }` blocks of the project. |
+| `luce lint` | Reports soundness, style and dead-code issues. `--fix` applies fixes, `--dry-run` previews them, `--json` prints machine-readable output. |
+| `luce audit` | Built-in audit of binaries and sources (see below). |
+
+`luce <command> -h` shows the options of one command. `luce guide` opens the built-in language guide.
+
+## `luce audit`: built-in
+
+`luce audit` is part of Luce itself. It checks:
+
+- **Binary footprint.** File size and the size of each ELF section group (code, read-only data, writable data, debug and symbol tables).
+- **Dependencies.** The dynamic libraries the binary needs. A Luce program links its runtime statically and depends only on `libc` (and `libm` for math).
+- **Native code.** That the binary is self-contained native code, with no dependency, symbol or loader from an external compiler backend.
+- **Dead and unused code.** With `--source PATH`, dead branches, loops that never run, unreachable code, and unused private functions and constants.
+
+```sh
+luce audit ./hello
+```
+
+```text
+Luce Audit Report
+=================
+Binary: ./hello
+  Size:        410 KiB (420096 bytes)
+  Libraries:   libc.so.6
+  Sections:    .text=363 KiB, .rodata=31 KiB, .got=344 B (lean), .eh_frame=0 KiB, .symtab=1 KiB, .debug=0 KiB
+  Symbols:     total=41, luce=0, llvm=0
+  Native:      PASS (0 LLVM dependencies, 0 LLVM symbols)
+Verdict: PASS
+```
+
+Details: [docs/luce-audit.md](docs/luce-audit.md).
+
+## Language
+
+- **Memory safety without a garbage collector.** Each value has one owner. Other code reads or modifies it only through a checked borrow (`mut` for exclusive access, `move` to transfer ownership). Errors are refused at compile time, and programs never pause for garbage collection.
+- **Visible effects.** A function lists the services it needs in `needs { ... }` (output, files, clock) and the errors it can raise in `fails { ... }`. The caller supplies services with `provide { ... }`, so a test can use a fixed clock.
+- **Errors and cleanup.** `?` passes an error to the caller, `??` gives a default, `try`/`catch` handles it. `defer` and `errdefer` release resources on exit.
 
 ```luce
 namespace hello;
@@ -63,113 +140,27 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
 }
 ```
 
-### Compile-time ownership and borrow checking
+## How the compiler works
 
-Luce checks memory ownership and borrows at compile time, with no garbage collector:
+1. **Front end.** Parses the `.luce` sources and checks names, types, ownership and effects.
+2. **Own IR.** Lowers checked programs to the Luce IR, verified before code generation.
+3. **Optimizer and register allocator.** Optimizes the IR, assigns CPU registers and lays out stack frames.
+4. **Native ELF emitter.** Writes x86-64 machine code and the ELF executable directly. The runtime `libluce_rt.a` is linked statically.
+5. **Self-hosted.** The compiler builds itself from this repository. Stage 2 and Stage 3 are byte-identical. See [docs/reproducibility.md](docs/reproducibility.md).
 
-- Every value has one owner, which frees it. Passing a value to a function borrows it by default; `mut` borrows it exclusively so the function can modify it, and `move` transfers ownership.
-- Borrowed views cannot outlive the value they point to, and a value cannot be modified while a view of it is still in use.
-- Linear types, such as file descriptors and tasks, must be released exactly once.
-- There is no garbage collector and no hidden reference counting, so programs do not pause for garbage collection and memory use stays predictable.
+## Compile speed
 
-## The built-in toolchain
+| `sieve` build | Time | Peak memory |
+|---|---:|---:|
+| Cold, empty cache | 3.40 s compiler time (7.34 s total elapsed) | 267 MiB |
+| After a 1-function edit | 0.53 s | 135 MiB |
+| No change | 0.02 s | 69 MiB |
 
-One `luce` command covers the whole workflow:
+Medians of 3 runs, Linux x86-64, with the precompiled standard library shipped in the release.
 
-| Command | What it does |
-|---|---|
-| `luce new PATH` | Creates a new package, library (`--lib`) or workspace (`--workspace`) with its `package.luce` and source files. |
-| `luce check` | Checks types, ownership and effects without producing a binary, and reports errors with their location. |
-| `luce test` | Builds and runs the `test "..." { ... }` blocks in the project. |
-| `luce run ENTRY` | Builds an entry and runs it right away. |
-| `luce build ENTRY -o OUT` | Compiles a native x86-64 binary (`--db DIR` selects the build store). |
-| `luce lint` | Reports soundness, style and dead-code issues. |
-| `luce audit BINARY` | Built-in binary verification: inspects an emitted native binary and reports its integrity and cleanliness (see below). |
+## Runtime benchmarks
 
-Run `luce <command> -h` for the options of one command, and `luce guide` for the built-in language guide.
-
-## `luce audit`: built-in binary verification
-
-`luce audit` is part of Luce itself. It inspects a compiled native binary and reports what it contains:
-
-```sh
-luce audit --strict-zero-llvm ./hello
-```
-
-The report shows:
-
-- **Dynamic library dependencies.** The `DT_NEEDED` entries of the binary. A Luce program links the runtime statically and depends only on `libc` and `libm`.
-- **Binary footprint and ELF sections.** The binary size and the size of each group of sections: code, read-only data, unwind data, writable data, and debug and symbol tables, including the sizes of `.text`, `.rodata`, the GOT and `.data`.
-- **Self-contained native verification.** In strict mode, the audit checks that the binary contains no artifact of an external compiler backend: no such library in `DT_NEEDED`, no such symbol, and no loader string that would load one at runtime. It exits with code 3 if any is found.
-- **Unused and dead source code.** With `--src PATH`, it also scans Luce sources for unused private items and dead code.
-
-`DT_TEXTREL = 0` (no text relocations) is verified alongside the audit with `readelf -d ./hello | grep TEXTREL`: no output means the binary has no text relocations. Details: [docs/luce-audit.md](docs/luce-audit.md).
-
-## Quickstart
-
-Luce runs on Linux x86-64. `luce audit` also uses `binutils` (`readelf`, `nm`, `strings`).
-
-### Install the prebuilt Linux x86-64 release (`v0.1.2`)
-
-Download and install the compiler, the static runtime (`libluce_rt.a`), the precompiled standard library (`std_store`) and `luce audit` in one command:
-
-```sh
-curl -fsSL https://github.com/SoridiaAI/luce/releases/download/v0.1.2/luce-0.1.2-linux-x86_64.tar.gz | tar -xz
-./luce-0.1.2-linux-x86_64/install.sh
-```
-
-By default `install.sh` installs to `~/.local/luce` (override with `PREFIX=/your/path`) and prints the two lines to add to your shell profile (`PATH` and `LUCE_STD_STORE`).
-
-### Start a project
-
-```sh
-luce --version
-luce new my_workspace --workspace
-```
-
-A Luce program is a package inside a workspace. With the precompiled standard library (`LUCE_STD_STORE`), the workspace only needs the package:
-
-```text
-my_workspace/
-  workspace.luce        Workspace { members: ["app"] }
-  app/
-    package.luce        Package { name: "hello" ... }
-    main.luce           your program
-```
-
-Build, run and audit it:
-
-```sh
-cd my_workspace
-luce check
-luce build hello.main -o hello
-./hello
-# Hello from Luce
-
-luce audit --strict-zero-llvm ./hello
-```
-
-The complete walkthrough, including the workspace files, is in [docs/quickstart.md](docs/quickstart.md). Runnable programs are in [examples/](examples/README.md).
-
-### Build the compiler from source (`.luce`)
-
-This repository contains the complete self-hosted Luce compiler (`compiler/`), standard library (`std/`), workspace dependencies (`pkg/`) and static C runtime (`tools/luce/rt_static/`) as `.luce` and C sources. With an existing `luce` binary (for example from the `v0.1.2` release):
-
-```sh
-git clone https://github.com/SoridiaAI/luce.git
-cd luce
-luce build luce.drive.main --db .luce/selfhost_db -o luce_stage2
-strip --strip-all -o luce_stage2_stripped luce_stage2
-./luce_stage2_stripped build --std-store .luce/std_store
-```
-
-See [docs/quickstart.md](docs/quickstart.md) for the full walkthrough.
-
-## Benchmarks
-
-The public suite compares five compilers on the same machine with the same algorithms: Luce (native x86-64 backend), upstream Blood (LLVM backend), Rust (`rustc -C opt-level=3`), C (`gcc -O3`) and C++ (`g++ -O3`). Every benchmark must print byte-identical output across all five compilers before any timing is recorded, and the floating-point workload is checked sample by sample for bit-exact IEEE-754 results. Timings are medians of 7 interleaved rounds after 1 warmup pass.
-
-The protocol, hardware, compiler versions and reproduction commands are in [docs/benchmarks.md](docs/benchmarks.md).
+The public suite compares five compilers on the same machine with the same algorithms: Luce (native x86-64 backend), upstream Blood (LLVM backend), Rust (`rustc -C opt-level=3`), C (`gcc -O3`) and C++ (`g++ -O3`). Every benchmark must print byte-identical output across all five before any timing is recorded. Timings are medians of 7 interleaved rounds after 1 warmup pass. These results were measured with Luce v0.1.
 
 | Benchmark | Luce | Blood v0.0.23 | Rust 1.85.1 | C (gcc -O3) | C++ (g++ -O3) |
 |---|---:|---:|---:|---:|---:|
@@ -186,41 +177,35 @@ The protocol, hardware, compiler versions and reproduction commands are in [docs
 
 Median execution time in milliseconds, lower is better. Bold marks the fastest result in each row. Luce is faster than Blood v0.0.23 on 7 of 10 benchmarks, faster than Rust 1.85.1 on 8 of 10, faster than gcc -O3 on 5 of 10 and faster than g++ -O3 on 6 of 10. On `sha256_1mb` and `stream_parse`, Luce is still about 3 to 4 times slower than gcc -O3.
 
-With the precompiled standard library (`LUCE_STD_STORE`), a clean Luce build of these benchmarks takes 4.71 to 5.32 s, and a warm rebuild takes 0.83 to 0.94 s. The Stage 2 compiler is 146.26 MiB, and its cold and warm self-builds are byte-identical (SHA-256 `57ee65f47f7618a0b7430cda9ff81a092338cd7067e44d840f100cfd638096af`).
-
-### Reproduce the benchmarks
-
 ```sh
 cd benchmarks
 export LUCE_BIN=/path/to/luce
-export LUCE_STD_STORE=/path/to/luce/std-store
-export LUCE_STATIC_RUNTIME=/path/to/luce/libluce_rt.a
+export LUCE_STD_STORE=/path/to/luce/std_store
+export LUCE_STATIC_RUNTIME=/path/to/luce/lib/libluce_rt.a
 export UPSTREAM_COMPILER=/path/to/blood
 python3 run_benchmarks.py
 ```
 
-You need Linux x86-64, `python3`, `gcc`, `g++`, `rustc` and `binutils`. The new measurements go to `benchmarks/out/`, so the verified `results.json` is not overwritten. The protocol, hardware, compiler versions and full tables are in [docs/benchmarks.md](docs/benchmarks.md) and [benchmarks/](benchmarks/README.md).
+Protocol, hardware and full tables: [docs/benchmarks.md](docs/benchmarks.md).
 
-## Examples
+## Build the compiler from source
 
-| Example | Shows |
-|---|---|
-| [hello.luce](examples/hello.luce) | Minimal program that writes to standard output |
-| [cli_args.luce](examples/cli_args.luce) | Reading command-line arguments |
-| [dsp_sine.luce](examples/dsp_sine.luce) | Floating-point audio buffer and IEEE-754 bit output |
-| [sieve.luce](examples/sieve.luce) | Loops and arrays: prime sieve |
+```sh
+git clone https://github.com/SoridiaAI/luce.git
+cd luce
+luce build luce.drive.main --db .luce/selfhost_db -o luce_stage2
+```
 
-Each example was compiled with Luce, run, and checked with `luce audit`.
+See [docs/reproducibility.md](docs/reproducibility.md) for the three-stage bootstrap.
 
 ## Ecosystem
 
-<table>
-  <tr><th></th><th>Project</th><th>What it is</th><th>Status</th></tr>
-  <tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/luce-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/icons/luce-light.svg"><img src="assets/icons/luce-light.svg" alt="Luce" width="28" height="28"></picture></td><td><strong>Luce</strong></td><td>Self-hosted native x86-64 systems language and compiler, with built-in <code>luce audit</code> binary verification</td><td>Pre-alpha, in this repository</td></tr>
-  <tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/reluce-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/icons/reluce-light.svg"><img src="assets/icons/reluce-light.svg" alt="Reluce" width="28" height="28"></picture></td><td><strong>Reluce</strong></td><td><em>Bring your code to Luce.</em> Verified migration tool (<code>luce migrate</code>, <code>luce verify</code>)</td><td>Planned</td></tr>
-  <tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/coluce-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/icons/coluce-light.svg"><img src="assets/icons/coluce-light.svg" alt="Coluce" width="28" height="28"></picture></td><td><strong>Coluce</strong></td><td><em>Build together.</em> Official Luce package manager and registry</td><td>Planned</td></tr>
-  <tr><td><picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/facette-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/icons/facette-light.svg"><img src="assets/icons/facette-light.svg" alt="Facette" width="28" height="28"></picture></td><td><strong>Facette</strong></td><td>Visual interactive binary explorer written in Luce</td><td>Planned</td></tr>
-</table>
+| Project | What it is | Status |
+|---|---|---|
+| **Luce** | Self-hosted native x86-64 systems language and compiler, with built-in `luce audit` | Pre-alpha, in this repository |
+| **Reluce** | *Bring your code to Luce.* Migration tool | Planned |
+| **Coluce** | *Build together.* Official Luce package manager and registry | Planned |
+| **Facette** | Visual binary explorer written in Luce | Planned |
 
 See [docs/ecosystem.md](docs/ecosystem.md).
 
@@ -229,26 +214,21 @@ See [docs/ecosystem.md](docs/ecosystem.md).
 | Path | Contents |
 |---|---|
 | [`compiler/`](compiler/) | Self-hosted Luce compiler sources (`.luce`) |
-| [`std/`](std/) | Luce standard library sources (`.luce`) |
-| [`pkg/`](pkg/) | Core workspace packages used by the compiler (`core`, `verify`, `diff`, `binfmt`) |
-| [`tools/luce/rt_static/`](tools/luce/rt_static/) | Standalone static C runtime (`luce_rt_core.c`, `pack_rt.py`) |
-| [`tools/luce/luce_audit.py`](tools/luce/luce_audit.py) | The `luce audit` binary and source verification script |
+| [`std/`](std/) | Standard library sources (`.luce`) |
+| [`pkg/`](pkg/) | Workspace packages used by the compiler |
+| [`tools/luce/rt_static/`](tools/luce/rt_static/) | Static C runtime sources |
 | [`docs/`](docs/quickstart.md) | Quickstart, `luce audit`, reproducibility, benchmarks, ecosystem |
 | [`examples/`](examples/README.md) | Small runnable programs |
-| [`benchmarks/`](benchmarks/README.md) | Public `v21_opt` benchmark suite: runner, sources for Luce, C, C++ and Rust, verified results and audit reports |
+| [`benchmarks/`](benchmarks/README.md) | Public benchmark suite and verified results |
 | [`SKILL.md`](SKILL.md) | Guide for AI coding agents |
 | [`CHANGELOG.md`](CHANGELOG.md) | Release notes |
-| [`assets/`](assets/) | Banner, icons and badges |
-| [`LICENSE`](LICENSE), [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) | MIT license and third-party notices |
-
-The Luce v0.1 repository contains the full open-source `.luce` compiler, standard library, static runtime sources, the `luce audit` script, `.luce` examples, public `v21_opt` benchmark suite, documentation and MIT license.
 
 ## Contributing and security
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and the binary verification checks. Report vulnerabilities privately to [security@soridia.com](mailto:security@soridia.com); see [SECURITY.md](SECURITY.md). General questions: [luce@soridia.com](mailto:luce@soridia.com). Luce on X: [@Luce_Lang](https://x.com/Luce_Lang).
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately to [security@soridia.com](mailto:security@soridia.com); see [SECURITY.md](SECURITY.md). Questions: [luce@soridia.com](mailto:luce@soridia.com). X: [@Luce_Lang](https://x.com/Luce_Lang).
 
 ## License
 
-Luce is released under the [MIT License](LICENSE). The copyright notices are kept in [LICENSE](LICENSE), and the third-party works included in the sources are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Luce is released under the [MIT License](LICENSE). Third-party works are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 <p align="center"><sub>Luce is made by <a href="https://soridia.com">Soridia</a>. Code, built lean.</sub></p>

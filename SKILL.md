@@ -11,7 +11,7 @@ Read [docs/quickstart.md](docs/quickstart.md) for the full setup and [README.md]
 
 ## Project layout
 
-A program is a package inside a workspace. With the precompiled standard library (`LUCE_STD_STORE`), the workspace only needs the package:
+A program is a package inside a workspace. With the precompiled standard library shipped in the release, the workspace only needs the package:
 
 ```text
 my_workspace/
@@ -47,9 +47,8 @@ Run these from the workspace root:
 ```sh
 luce build hello.main -o hello
 ./hello
-luce audit --strict-zero-llvm ./hello
-# or, from a source checkout:
-python3 tools/luce/luce_audit.py --strict-zero-llvm ./hello
+luce audit ./hello
+luce audit --source app
 ```
 
 - `luce check` type-checks and runs the ownership checker.
@@ -89,11 +88,11 @@ See [examples/](examples/README.md) for complete programs.
 ## Rules for agents
 
 1. Keep the native backend. Never add LLVM, Clang code generation or an LLVM-based linker step to a Luce build.
-2. After building a binary, run `luce audit --strict-zero-llvm` on it and check the exit code.
+2. After building a binary, run `luce audit` on it and check that the report ends with `Verdict: PASS`.
 3. Do not claim performance numbers that are not in [docs/benchmarks.md](docs/benchmarks.md).
 4. Keep changes small, and run `luce check` and `luce test` on what you changed.
 5. Never commit build stores (`.luce-db`, `.luce/`, `*.db`), compiled binaries or secrets.
 6. Follow [CONTRIBUTING.md](CONTRIBUTING.md) for commits and pull requests.
 7. Use `LUCE_STD_STORE=/path/to/std-store` to build against the precompiled standard library. Do not document or rely on older environment variable names.
-8. Treat exit code 3 from `luce audit --strict-zero-llvm` as a failed gate. Exit code 2 means the binary or source path was not found.
+8. Treat a failed `luce audit` verdict as a failed gate. Exit code 1 means the binary or source path was not found, or a flag is unknown.
 9. Do not publish performance numbers that differ from the verified tables in [docs/benchmarks.md](docs/benchmarks.md).

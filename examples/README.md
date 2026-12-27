@@ -1,6 +1,6 @@
 # Examples
 
-Small Luce programs. Each one was compiled with Luce, run, and checked with `luce audit --strict-zero-llvm`.
+Small Luce programs. Each one was compiled with Luce, run, and checked with the built-in `luce audit`.
 
 | Example | Shows | Output |
 |---|---|---|
@@ -11,12 +11,11 @@ Small Luce programs. Each one was compiled with Luce, run, and checked with `luc
 
 ## Build an example
 
-Each example is a package whose name matches its file name and namespace. Put it in a workspace and point `LUCE_STD_STORE` at the precompiled standard library, as described in the [Quickstart](../docs/quickstart.md):
+Each example is a package whose name matches its file name and namespace. Put it in a workspace, with `luce` from the release in `PATH`, as described in the [Quickstart](../docs/quickstart.md):
 
 ```sh
 example=sieve
 mkdir -p ws/app
-export LUCE_STD_STORE=/path/to/luce/std-store
 printf 'Workspace { members: ["app"] }\n' > ws/workspace.luce
 printf 'Package {\n    name: "%s"\n    batches: [\n        Batch { name: "app", include: ["app/main.luce"] }\n    ]\n}\n' "$example" > ws/app/package.luce
 cp "examples/$example.luce" ws/app/main.luce
@@ -36,8 +35,8 @@ cd ..
 # arg 0: alpha
 # arg 1: beta
 
-luce audit --strict-zero-llvm ./sieve
+luce audit ./sieve
 readelf -d ./sieve | grep TEXTREL
 ```
 
-`luce audit` reports the dynamic dependencies of the binary (`libc` and `libm` only for a Luce program), its size and ELF section footprint, and checks that it is self-contained native code. It exits with code 0 when the strict check passes, and `readelf` prints nothing when there are no text relocations (`DT_TEXTREL = 0`).
+`luce audit` reports the dynamic dependencies of the binary (`libc` and `libm` only for a Luce program), its size and ELF section footprint, and checks that it is self-contained native code. The report ends with `Verdict: PASS` when the checks pass, and `readelf` prints nothing when there are no text relocations (`DT_TEXTREL = 0`).

@@ -6,30 +6,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Added
+Nothing yet.
 
-- **Precompiled standard library.** `LUCE_STD_STORE` points to a precompiled `std-store`. On the benchmark suite, cold builds take 4.71 to 5.32 s and warm rebuilds take 0.83 to 0.94 s.
-- **Native backend tuning** for byte and bit oriented loops. Compared with the previous build, `sha256_1mb` is 2.46 times faster (524.27 ms to 213.31 ms) and `stream_parse` is 1.31 times faster (129.16 ms to 98.23 ms).
-- **Luce Audit in English.** The human-readable audit report is now in English. Command-line flags and JSON keys are unchanged.
+## [0.2.0] - 2026-12-27
+Self-hosted native x86-64 compiler. Faster rebuilds, built-in `luce audit`, native `luce test`. MIT.
 
-### Benchmarks
+### Highlights
 
-| Benchmark | Luce | Blood v0.0.23 | Rust 1.85.1 | C (gcc -O3) | C++ (g++ -O3) |
-|---|---:|---:|---:|---:|---:|
-| `sha256_1mb` | 213.31 | 76.61 | 71.25 | 68.93 | **68.93** |
-| `stream_parse` | 98.23 | 28.50 | 25.12 | **23.71** | 28.29 |
-| `f64_dsp` | 46.05 | 48.48 | 48.17 | **44.04** | 46.46 |
-| `sieve` | **63.82** | 141.38 | 99.64 | 73.56 | 74.54 |
-| `dot_u64` | 31.75 | **28.05** | 38.16 | 33.56 | 37.65 |
-| `vec1m50_fair` | **18.54** | 19.77 | 19.11 | 22.21 | 19.68 |
-| `sum_fair` | **66.46** | 68.81 | 70.89 | 72.81 | 74.03 |
-| `fib` | 78.81 | 139.31 | 110.40 | 52.92 | **52.34** |
-| `comb` | 340.82 | 391.98 | 366.46 | 317.27 | **316.99** |
-| `inline_helpers` | **237.93** | 343.30 | 352.57 | 351.78 | 351.75 |
+- **Fast rebuilds.** `sieve`: 0.53 s after a 1-function edit, 0.02 s with no change, 3.40 s compiler time on a cold build (7.34 s total elapsed).
+- **Precompiled standard library.** `libluce_std.a` (3.99 MiB) and `std_store/` ship in the archive. The compiler finds them next to its own binary: no `LUCE_STD_STORE` needed.
+- **Built-in `luce audit`.** Binary footprint, dynamic dependencies, symbols, native-code check, and dead or unused source code with `--source`.
+- **`luce test`** resolves the standard library natively. Reluce test suite: 9/9 passed.
+- **`luce lint --fix --dry-run --json`.** Preview and machine-readable fixes.
+- **Build reports.** `luce build --stats`, `--memory-report`, `--explain-rebuild`.
+- **Self-hosted, bit for bit.** Stage 2 and Stage 3 are identical, SHA-256 `2c6dcf7007e414b9b5182cbb2b5bf49b83d59e90facfdea30f94bdecade9a78f`.
+- **Memory safety** checked at compile time (ownership and borrows), no garbage collector. Explicit `needs`, `fails` and `provide` effects.
 
-Median execution time in milliseconds, lower is better. Bold marks the fastest result in each row. Luce is faster than Blood v0.0.23 on 7 of 10 benchmarks, faster than Rust 1.85.1 on 8 of 10, faster than gcc -O3 on 5 of 10 and faster than g++ -O3 on 6 of 10. On `sha256_1mb` and `stream_parse`, Luce is still about 3 to 4 times slower than gcc -O3.
+Linux x86-64 is the first target available in v0.2.0.
 
-See [docs/benchmarks.md](docs/benchmarks.md).
+### Install
+
+```sh
+curl -fsSL https://github.com/SoridiaAI/luce/releases/download/v0.2.0/luce-0.2.0-linux-x86_64.tar.gz | tar -xz
+./luce-0.2.0-linux-x86_64/install.sh
+export PATH="$HOME/.local/luce/bin:$PATH"
+luce --version
+```
+
+### Archive
+
+`luce-0.2.0-linux-x86_64.tar.gz`: `bin/luce`, `lib/libluce_std.a`, `lib/libluce_rt.a`, `std_store/`, `install.sh`, `README.md`, `LICENSE`, `THIRD-PARTY-NOTICES.md`. Checksums in `SHA256SUMS.txt`.
 
 ## [0.1.2] - 2026-12-26
 
@@ -68,7 +74,8 @@ First public snapshot of Luce by Soridia.
 - **Examples** in [examples/](examples/README.md), each compiled, run and audited.
 - **Documentation** for the quickstart, `luce audit`, reproducibility, benchmarks and the Soridia ecosystem, plus [SKILL.md](SKILL.md) for AI coding agents.
 
-[Unreleased]: https://github.com/SoridiaAI/luce/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/SoridiaAI/luce/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/SoridiaAI/luce/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/SoridiaAI/luce/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/SoridiaAI/luce/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/SoridiaAI/luce/releases/tag/v0.1.0

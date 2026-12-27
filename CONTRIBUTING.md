@@ -25,13 +25,13 @@ luce check
 luce test
 luce lint
 luce build <package>.main --db .luce-db -o <program>
-luce audit --strict-zero-llvm <program>
+luce audit <program>
 ```
 
 A pull request is ready for review only when:
 
 - the build succeeds and the tests pass,
-- every binary produced by the change passes `luce audit --strict-zero-llvm` (exit code 0),
+- every binary produced by the change passes `luce audit` (`Verdict: PASS`),
 - `readelf -d <program>` shows no `TEXTREL` entry,
 - the examples in [examples/](examples/README.md) still build, run and pass the audit.
 
@@ -41,7 +41,7 @@ Luce generates native code with its own backend. A change must not:
 
 - add a dependency on LLVM, `libLLVM` or an LLVM-based code generator,
 - add a runtime loader that opens an LLVM library,
-- weaken or skip the `luce audit --strict-zero-llvm` gate in CI.
+- weaken or skip the `luce audit` gate in CI.
 
 If a change needs a new code generation path, describe it in the pull request and show the audit output.
 

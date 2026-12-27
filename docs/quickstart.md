@@ -1,6 +1,6 @@
 # Quickstart
 
-This guide installs Luce (or builds it from source), then builds, runs and audits a first Luce program on Linux x86-64.
+Install Luce v0.2.0, then build, run and audit a first program. Linux x86-64 is the first target available in v0.2.0.
 
 ## Requirements
 
@@ -8,20 +8,19 @@ This guide installs Luce (or builds it from source), then builds, runs and audit
 - `binutils` for audits and inspection (`readelf`, `nm`, `strings`, `strip`).
 - `gcc` (only needed if rebuilding the static C runtime `libluce_rt.a` from source).
 
-## Option A: Install prebuilt `v0.1.2` release (Linux x86-64)
+## Option A: Install the prebuilt `v0.2.0` release
 
-Install the prebuilt compiler (`bin/luce`), static runtime (`lib/libluce_rt.a`), precompiled standard library (`std_store/`), and `luce_audit.py` in one command:
+One command installs the compiler (`bin/luce`), the static runtime (`lib/libluce_rt.a`), the precompiled standard library (`std_store/` and `lib/libluce_std.a`) and the built-in `luce audit`:
 
 ```sh
-curl -fsSL https://github.com/SoridiaAI/luce/releases/download/v0.1.2/luce-0.1.2-linux-x86_64.tar.gz | tar -xz
-./luce-0.1.2-linux-x86_64/install.sh
+curl -fsSL https://github.com/SoridiaAI/luce/releases/download/v0.2.0/luce-0.2.0-linux-x86_64.tar.gz | tar -xz
+./luce-0.2.0-linux-x86_64/install.sh
 ```
 
-By default this installs to `~/.local/luce` (set `PREFIX=/custom/dir` to change it). Add the two lines printed by `install.sh` to your shell profile:
+By default this installs to `~/.local/luce` (set `PREFIX=/custom/dir` to change it). Add the line printed by `install.sh` to your shell profile. The compiler finds its standard library and runtime next to its own binary, so no other variable is needed:
 
 ```sh
 export PATH="$HOME/.local/luce/bin:$PATH"
-export LUCE_STD_STORE="$HOME/.local/luce/std_store"
 ```
 
 Check the installation:
@@ -32,7 +31,7 @@ luce --version
 
 ## Option B: Build from the `.luce` source tree
 
-The repository includes the full self-hosted compiler (`compiler/`), standard library (`std/`), compiler support packages (`pkg/`), and static C runtime (`tools/luce/rt_static/`). With a bootstrap `luce` binary (such as the `v0.1.2` release above):
+The repository includes the full self-hosted compiler (`compiler/`), standard library (`std/`), compiler support packages (`pkg/`), and static C runtime (`tools/luce/rt_static/`). With a bootstrap `luce` binary (such as the `v0.2.0` release above):
 
 ```sh
 git clone https://github.com/SoridiaAI/luce.git
@@ -46,14 +45,14 @@ strip --strip-all -o luce_stage2_stripped luce_stage2
 ./luce_stage2_stripped build --std-store .luce/std_store
 
 # 3. Verify the native binary with luce audit
-python3 tools/luce/luce_audit.py --strict-zero-llvm ./luce_stage2_stripped
+./luce_stage2_stripped audit ./luce_stage2_stripped
 ```
 
 To rebuild the static runtime archive `libluce_rt.a` with GCC, see `tools/luce/rt_static/pack_rt.py`.
 
 ## First project with `luce new`
 
-With `luce` in `PATH` and `LUCE_STD_STORE` set:
+With `luce` in `PATH`:
 
 ```sh
 luce new my_app
@@ -65,7 +64,7 @@ luce build my_app.main -o my_app
 
 ## Manual workspace layout
 
-Luce builds packages inside a workspace. With the precompiled standard library (`LUCE_STD_STORE`), a workspace only needs your package:
+Luce builds packages inside a workspace. With the precompiled standard library shipped in the release, a workspace only needs your package:
 
 ```text
 my_workspace/
@@ -115,11 +114,11 @@ luce build hello.main -o hello
 ## Audit
 
 ```sh
-luce audit --strict-zero-llvm ./hello
+luce audit ./hello
 echo $?
 ```
 
-`luce audit` is Luce's built-in binary verification command. It reports the dynamic dependencies of the binary (a Luce program depends only on `libc` and `libm`), its size and ELF section footprint, and checks that the binary is self-contained native code with no artifact of an external compiler backend. Exit code `0` means the strict check passed. Exit code `3` means it failed.
+`luce audit` is built into Luce. It reports the binary size and ELF section footprint, its dynamic dependencies (a Luce program depends only on `libc` and `libm`), and checks that it is self-contained native code. With `--source PATH`, it points out dead and unused code. The report ends with `Verdict: PASS` or a failure.
 
 Check dynamic dependencies and text relocations:
 

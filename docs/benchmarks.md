@@ -10,7 +10,7 @@ This page describes how the public Luce benchmark suite is run, so that anyone c
 - **Output parity first.** Before any timing, every benchmark is run with all five compilers, and the standard output must be byte-identical across all of them. A mismatch stops the run.
 - **Bit-exact floating point.** The `f64_dsp_dump` program writes 1,000,000 floating-point samples. The SHA-256 hash of its output must be identical for all five compilers, which proves the IEEE-754 results are bit-exact.
 - **Interleaved timing.** After 1 warmup pass, 7 rounds run all five compilers, and the starting compiler rotates each round to spread out thermal and load effects. The reported time is the median, with the minimum and maximum.
-- **Native binary verification.** Every Luce binary is checked with `luce audit --strict-zero-llvm`, `ldd` and `readelf -d` (`DT_TEXTREL`).
+- **Native binary verification.** Every Luce binary is checked with `luce audit`, `ldd` and `readelf -d` (`DT_TEXTREL`).
 
 ## Compilers
 
@@ -125,7 +125,7 @@ With the precompiled standard library, cold builds take 4.71 to 5.32 s and warm 
 
 - Output parity: 10 of 10 benchmarks print identical standard output with all five compilers.
 - Bit-exact IEEE-754: the 1,000,000 samples of `f64_dsp_dump` have the same SHA-256 hash for all five compilers.
-- Native binary verification: 11 of 11 Luce benchmark binaries, the 6 end-to-end test binaries and the Stage 2 compiler pass `luce audit --strict-zero-llvm`, with `DT_TEXTREL = 0`.
+- Native binary verification: 11 of 11 Luce benchmark binaries, the 6 end-to-end test binaries and the Stage 2 compiler pass `luce audit`, with `DT_TEXTREL = 0`.
 - Stage 2 compiler: 153,360,640 bytes (146.26 MiB). The cold and warm Stage 2 builds have the same SHA-256 hash (`cold == warm`): `57ee65f47f7618a0b7430cda9ff81a092338cd7067e44d840f100cfd638096af`.
 
 ### Compiler versions
@@ -160,7 +160,7 @@ cat results.json
 Check one Luce binary by hand:
 
 ```sh
-python3 tools/luce/luce_audit.py benchmarks/out/sieve_luce --strict-zero-llvm
+luce audit benchmarks/out/sieve_luce
 ldd benchmarks/out/sieve_luce
 readelf -d benchmarks/out/sieve_luce | grep TEXTREL
 ```

@@ -4,7 +4,7 @@ Luce is self-hosted: the compiler is written in Luce and compiles itself. The re
 
 ## Three-stage bootstrap
 
-The compiler entry is `luce.drive.main`. Starting from an existing Luce compiler (for example the `v0.1.2` release), the self-build has three stages:
+The compiler entry is `luce.drive.main`. Starting from an existing Luce compiler (for example the `v0.1.2` release or an earlier build of this repository), the self-build has three stages:
 
 1. **Stage 1.** The existing compiler builds the compiler from the sources in this repository. The result is the Stage 1 compiler.
 2. **Stage 2.** The Stage 1 compiler builds the compiler again from the same sources, with a fresh, empty build store.
@@ -44,22 +44,21 @@ The check passes when both files have the same SHA-256 hash and `cmp` reports no
 Then check the result:
 
 ```sh
-python3 tools/luce/luce_audit.py /tmp/luce_s3 --strict-zero-llvm
+/tmp/luce_s3 audit /tmp/luce_s3
 readelf -d /tmp/luce_s3 | grep TEXTREL
 ldd /tmp/luce_s3
 ```
 
 ## What was verified
 
-For the Luce `0.2.0` development compiler (`0.2-dev.1`) built from this repository, the Stage 2 and Stage 3 binaries are identical byte for byte, the strict `luce audit` binary verification passes, `DT_TEXTREL` is absent, and `ldd` lists only `libm.so.6` and `libc.so.6`.
+For the Luce `0.2.0` compiler built from this repository, the Stage 2 and Stage 3 binaries are identical byte for byte, `luce audit` reports `Verdict: PASS`, `DT_TEXTREL` is absent, and `ldd` lists only `libm.so.6` and `libc.so.6`.
 
 | Item | Value |
 |---|---|
-| Version | `luce 0.2.0 (Soridia; #1a1da13d, store vintage #6f597df3)` |
-| Stage 1 SHA-256 | `ba9d5cf198763b467c12913e185788c971fcddc7693c1677ecc4c970d48f21ad` |
-| Stage 2 SHA-256 | `4f9f82468c01e3f50a0f36168434031cf8a543d8573cbf5af68bb20d98c525c4` |
-| Stage 3 SHA-256 | `4f9f82468c01e3f50a0f36168434031cf8a543d8573cbf5af68bb20d98c525c4` |
-| Stage 2 / Stage 3 size | 153,323,776 bytes (146.22 MiB) |
+| Version | `luce 0.2.0 (Soridia; #f06acad4, store vintage #6f597df3)` |
+| Stage 2 SHA-256 | `2c6dcf7007e414b9b5182cbb2b5bf49b83d59e90facfdea30f94bdecade9a78f` |
+| Stage 3 SHA-256 | `2c6dcf7007e414b9b5182cbb2b5bf49b83d59e90facfdea30f94bdecade9a78f` |
+| Stage 2 / Stage 3 size | 153,725,184 bytes (146.61 MiB), stripped |
 
 Stage 1 differs from Stage 2 and Stage 3 because it is produced by the bootstrap compiler; Stage 2 and Stage 3 are produced by compilers built from these sources.
 
