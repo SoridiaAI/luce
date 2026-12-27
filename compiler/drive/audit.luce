@@ -1,0 +1,554 @@
+/// Built-in `luce audit` command: native ELF64 binary audit + Luce source dead-code audit.
+/// Zero external tools required (reads ELF64 headers, sections, dynamic NEEDED libraries, and
+/// symbol tables directly from disk; scans Luce source trees for dead branches, dead loops,
+/// unreachable statements, and unused private definitions).
+namespace luce.drive;
+
+@derive(std.Json)
+pub struct AuditSectionJson {
+    name: str
+    bytes: u64
+}
+
+@derive(std.Json)
+pub struct AuditBinaryJson {
+    path: str
+    size_bytes: u64
+    is_elf64: bool
+    needed: Vec<str>
+    llvm_needed: Vec<str>
+    text_bytes: u64
+    rodata_bytes: u64
+    got_bytes: u64
+    data_rw_bytes: u64
+    eh_unwind_bytes: u64
+    debug_bytes: u64
+    symtab_bytes: u64
+    other_bytes: u64
+    total_symbols: u64
+    llvm_symbols: u64
+    luce_symbols: u64
+    top_sections: Vec<AuditSectionJson>
+    native_self_contained: bool
+    got_lean: bool
+    pass: bool
+}
+
+@derive(std.Json)
+pub struct AuditSourceFindingJson {
+    file: str
+    line: u64
+    kind: str
+    detail: str
+}
+
+@derive(std.Json)
+pub struct AuditSourceJson {
+    root: str
+    files_scanned: u64
+    dead_branches: u64
+    dead_loops: u64
+    unreachable_stmts: u64
+    unused_priv_fns: u64
+    unused_priv_consts: u64
+    findings: Vec<AuditSourceFindingJson>
+}
+
+@derive(std.Json)
+pub struct AuditReportJson {
+    ok: bool
+    pass: bool
+    binaries: Vec<AuditBinaryJson>
+    sources: Vec<AuditSourceJson>
+    errors: Vec<str>
+}
+
+priv fn audit_u16_le(b: [u8], off: u64) -> u64 {
+    if off + 2u64 > b.len { return 0u64 }
+    b[off].to_u64() | (b[off + 1u64].to_u64() << 8u64)
+}
+
+priv fn audit_u32_le(b: [u8], off: u64) -> u64 {
+    if off + 4u64 > b.len { return 0u64 }
+    std.bytes.load_u32_le(b, off).to_u64()
+}
+
+priv fn audit_u64_le(b: [u8], off: u64) -> u64 {
+    if off + 8u64 > b.len { return 0u64 }
+    std.bytes.load_u64_le(b, off)
+}
+
+priv fn audit_cstr(b: [u8], table_off: u64, table_sz: u64, idx: u64) -> str {
+    if idx >= table_sz || table_off >= b.len { return "" }
+    let start = table_off + idx
+    if start >= b.len { return "" }
+    let limit = if table_off + table_sz < b.len { table_off + table_sz } else { b.len }
+    let end = start
+    while end < limit && b[end] != 0u8 { end += 1u64 }
+    std.bytes.to_str(b[start..end]) ?? ""
+}
+
+priv fn audit_is_llvm_name(s: str) -> bool {
+    let low = std.text.lower(s)
+    low.contains("libllvm") || low.contains("llvm") || low.contains("clang")
+}
+
+priv fn audit_is_llvm_sym(s: str) -> bool {
+    s.starts_with("_ZN4llvm") || s.starts_with("_ZNK4llvm") || s.starts_with("LLVM") || s.contains("llvm::")
+}
+
+priv fn audit_fmt_mib(bytes: u64) -> str {
+    let kb = bytes / 1024u64
+    if kb < 1024u64 { return "${kb} KiB" }
+    let mib_x100 = (bytes * 100u64) / (1024u64 * 1024u64)
+    let whole = mib_x100 / 100u64
+    let frac = mib_x100 % 100u64
+    let frac_str = if frac < 10u64 { "0${frac}" } else { "${frac}" }
+    "${whole}.${frac_str} MiB"
+}
+
+priv fn audit_elf64_binary(path: str) -> Result<AuditBinaryJson, str> needs { std.sys.LuceOs, std.sys.Fs } {
+    let st = (try std.sys.Fs.stat(path)).ok() ?? return .Err("cannot stat '${path}'")
+    if !(st.kind is .File) { return .Err("'${path}' is not a regular file") }
+    let max_read: u64 = 512u64 * 1024u64 * 1024u64
+    let raw = provide { std.sys.SystemFs } {
+        (try std.sys.Fs.read_regular_bounded_nofollow(path, max_read)).ok()
+    } ?? return .Err("cannot read '${path}'")
+    let b = raw.view_of()
+    let sz = b.len
+    if sz < 64u64 || b[0] != 0x7fu8 || b[1] != 0x45u8 || b[2] != 0x4cu8 || b[3] != 0x46u8 || b[4] != 2u8 {
+        return .Ok(AuditBinaryJson {
+            path: path.clone(), size_bytes: sz, is_elf64: false,
+            needed: [], llvm_needed: [],
+            text_bytes: 0u64, rodata_bytes: 0u64, got_bytes: 0u64, data_rw_bytes: 0u64,
+            eh_unwind_bytes: 0u64, debug_bytes: 0u64, symtab_bytes: 0u64, other_bytes: 0u64,
+            total_symbols: 0u64, llvm_symbols: 0u64, luce_symbols: 0u64,
+            top_sections: [], native_self_contained: false, got_lean: false, pass: false,
+        })
+    }
+
+    let e_shoff = audit_u64_le(b, 40u64)
+    let e_shentsize = audit_u16_le(b, 58u64)
+    let e_shnum = audit_u16_le(b, 60u64)
+    let e_shstrndx = audit_u16_le(b, 62u64)
+
+    let shstr_off: u64 = 0u64
+    let shstr_sz: u64 = 0u64
+    if e_shstrndx < e_shnum && e_shentsize >= 64u64 && e_shoff + e_shnum * e_shentsize <= sz {
+        let s = e_shoff + e_shstrndx * e_shentsize
+        shstr_off = audit_u64_le(b, s + 24u64)
+        shstr_sz = audit_u64_le(b, s + 32u64)
+    }
+
+    let text_bytes: u64 = 0u64
+    let rodata_bytes: u64 = 0u64
+    let got_bytes: u64 = 0u64
+    let data_rw_bytes: u64 = 0u64
+    let eh_unwind_bytes: u64 = 0u64
+    let debug_bytes: u64 = 0u64
+    let symtab_bytes: u64 = 0u64
+    let other_bytes: u64 = 0u64
+    let sections: Vec<AuditSectionJson> = []
+
+    let dyn_off: u64 = 0u64
+    let dyn_sz: u64 = 0u64
+    let dyn_link: u64 = 0u64
+    let sym_off: u64 = 0u64
+    let sym_sz: u64 = 0u64
+    let sym_entsize: u64 = 0u64
+    let sym_link: u64 = 0u64
+    let dynsym_off: u64 = 0u64
+    let dynsym_sz: u64 = 0u64
+    let dynsym_entsize: u64 = 0u64
+    let dynsym_link: u64 = 0u64
+
+    if e_shentsize >= 64u64 && e_shoff + e_shnum * e_shentsize <= sz {
+        for i in 0u64..e_shnum {
+            let s = e_shoff + i * e_shentsize
+            let sh_name = audit_u32_le(b, s)
+            let sh_type = audit_u32_le(b, s + 4u64)
+            let sh_offset = audit_u64_le(b, s + 24u64)
+            let sh_size = audit_u64_le(b, s + 32u64)
+            let sh_link = audit_u32_le(b, s + 40u64)
+            let sh_entsize = audit_u64_le(b, s + 56u64)
+            let name = audit_cstr(b, shstr_off, shstr_sz, sh_name)
+
+            if sh_type == 6u64 { // SHT_DYNAMIC
+                dyn_off = sh_offset; dyn_sz = sh_size; dyn_link = sh_link
+            } else if sh_type == 2u64 { // SHT_SYMTAB
+                sym_off = sh_offset; sym_sz = sh_size; sym_entsize = sh_entsize; sym_link = sh_link
+            } else if sh_type == 11u64 { // SHT_DYNSYM
+                dynsym_off = sh_offset; dynsym_sz = sh_size; dynsym_entsize = sh_entsize; dynsym_link = sh_link
+            }
+
+            if sh_type == 8u64 || sh_size == 0u64 { continue } // skip SHT_NOBITS (.bss) and empty
+            sections.push(AuditSectionJson { name: name.clone(), bytes: sh_size })
+            if name.starts_with(".text") || name == ".init" || name == ".fini" || name == ".plt" || name == ".plt.got" {
+                text_bytes += sh_size
+            } else if name.starts_with(".rodata") {
+                rodata_bytes += sh_size
+            } else if name.starts_with(".got") {
+                got_bytes += sh_size
+                data_rw_bytes += sh_size
+            } else if name.starts_with(".eh_frame") || name.starts_with(".gcc_except") {
+                eh_unwind_bytes += sh_size
+            } else if name.starts_with(".data") || name.starts_with(".init_array") || name.starts_with(".fini_array") || name == ".dynamic" {
+                data_rw_bytes += sh_size
+            } else if name.starts_with(".debug") {
+                debug_bytes += sh_size
+            } else if name == ".symtab" || name == ".strtab" || name == ".shstrtab" || name == ".dynsym" || name == ".dynstr" {
+                symtab_bytes += sh_size
+            } else {
+                other_bytes += sh_size
+            }
+        }
+    }
+
+    // Parse DT_NEEDED from .dynamic
+    let needed: Vec<str> = []
+    let llvm_needed: Vec<str> = []
+    if dyn_sz >= 16u64 && dyn_off + dyn_sz <= sz && dyn_link < e_shnum {
+        let ds = e_shoff + dyn_link * e_shentsize
+        let dstr_off = audit_u64_le(b, ds + 24u64)
+        let dstr_sz = audit_u64_le(b, ds + 32u64)
+        let pos: u64 = 0u64
+        while pos + 16u64 <= dyn_sz {
+            let d_tag = audit_u64_le(b, dyn_off + pos)
+            let d_val = audit_u64_le(b, dyn_off + pos + 8u64)
+            if d_tag == 0u64 { break }
+            if d_tag == 1u64 { // DT_NEEDED
+                let lib = audit_cstr(b, dstr_off, dstr_sz, d_val)
+                if lib != "" {
+                    needed.push(lib.clone())
+                    if audit_is_llvm_name(lib) { llvm_needed.push(lib) }
+                }
+            }
+            pos += 16u64
+        }
+    }
+
+    // Scan symbol table (.symtab preferred, fallback .dynsym)
+    let total_symbols: u64 = 0u64
+    let llvm_symbols: u64 = 0u64
+    let luce_symbols: u64 = 0u64
+    let scan_off = if sym_sz > 0u64 { sym_off } else { dynsym_off }
+    let scan_sz = if sym_sz > 0u64 { sym_sz } else { dynsym_sz }
+    let scan_ent = if sym_sz > 0u64 { sym_entsize } else { dynsym_entsize }
+    let scan_link = if sym_sz > 0u64 { sym_link } else { dynsym_link }
+    if scan_ent >= 24u64 && scan_off + scan_sz <= sz && scan_link < e_shnum {
+        let ss = e_shoff + scan_link * e_shentsize
+        let str_off = audit_u64_le(b, ss + 24u64)
+        let str_sz = audit_u64_le(b, ss + 32u64)
+        let pos: u64 = 0u64
+        while pos + scan_ent <= scan_sz {
+            let st_name = audit_u32_le(b, scan_off + pos)
+            if st_name != 0u64 {
+                let sname = audit_cstr(b, str_off, str_sz, st_name)
+                if sname != "" {
+                    total_symbols += 1u64
+                    if audit_is_llvm_sym(sname) { llvm_symbols += 1u64 }
+                    else if sname.starts_with("luce$") || sname.starts_with("__luce_") || sname.starts_with("luce_dev_") {
+                        luce_symbols += 1u64
+                    }
+                }
+            }
+            pos += scan_ent
+        }
+    }
+
+    // Top 8 sections by size (simple selection sort)
+    let top_sections: Vec<AuditSectionJson> = []
+    let used = Vec.filled(sections.len(), false)
+    let limit = if sections.len() < 8u64 { sections.len() } else { 8u64 }
+    for _ in 0u64..limit {
+        let best_i: Option<u64> = .None
+        let best_sz: u64 = 0u64
+        for j in 0u64..sections.len() {
+            if !used[j] && (best_i is .None || sections[j].bytes > best_sz) {
+                best_i = .Some(j)
+                best_sz = sections[j].bytes
+            }
+        }
+        if best_i is .Some(bi) {
+            used[bi] = true
+            top_sections.push(sections[bi].clone())
+        }
+    }
+
+    let native_self_contained = llvm_needed.len() == 0u64 && llvm_symbols == 0u64
+    let got_lean = got_bytes <= 65536u64
+    let pass = native_self_contained
+
+    .Ok(AuditBinaryJson {
+        path: path.clone(), size_bytes: sz, is_elf64: true,
+        needed, llvm_needed,
+        text_bytes, rodata_bytes, got_bytes, data_rw_bytes,
+        eh_unwind_bytes, debug_bytes, symtab_bytes, other_bytes,
+        total_symbols, llvm_symbols, luce_symbols,
+        top_sections, native_self_contained, got_lean, pass,
+    })
+}
+
+priv fn audit_is_ident_char(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+}
+
+priv fn audit_extract_ident(s: str, start: u64) -> str {
+    let i = start
+    while i < s.len() && (s.byte(i) == ' ' || s.byte(i) == '\t') { i += 1u64 }
+    let lo = i
+    while i < s.len() && audit_is_ident_char(s.byte(i)) { i += 1u64 }
+    if i <= lo { "" } else { s[lo..i].clone() }
+}
+
+priv fn audit_count_word(haystack: str, word: str) -> u64 {
+    if word.len() == 0u64 || haystack.len() < word.len() { return 0u64 }
+    let count: u64 = 0u64
+    let i: u64 = 0u64
+    let n = haystack.len()
+    let w = word.len()
+    let first = word.byte(0u64)
+    while i + w <= n {
+        if haystack.byte(i) == first && haystack[i..i + w] == word {
+            let left_ok = i == 0u64 || !audit_is_ident_char(haystack.byte(i - 1u64))
+            let right_ok = i + w == n || !audit_is_ident_char(haystack.byte(i + w))
+            if left_ok && right_ok { count += 1u64 }
+            i += w
+        } else {
+            i += 1u64
+        }
+    }
+    count
+}
+
+priv fn audit_strip_comment(line: str) -> str {
+    let in_str = false
+    let esc = false
+    for i in 0u64..line.len() {
+        let c = line.byte(i)
+        if in_str {
+            if esc { esc = false }
+            else if c == '\\' { esc = true }
+            else if c == '"' { in_str = false }
+        } else if c == '"' {
+            in_str = true
+        } else if c == '/' && i + 1u64 < line.len() && line.byte(i + 1u64) == '/' {
+            return line[0u64..i].clone()
+        }
+    }
+    line.clone()
+}
+
+priv fn audit_leading_ws(line: str) -> u64 {
+    let n: u64 = 0u64
+    while n < line.len() && (line.byte(n) == ' ' || line.byte(n) == '\t') { n += 1u64 }
+    n
+}
+
+priv fn audit_collect_luce_files(root: str, mut out: Vec<str>, depth: u64) needs { std.sys.LuceOs, std.sys.Fs } {
+    if depth > 24u64 { return }
+    let st = (try std.sys.Fs.lstat(root)).ok() ?? return
+    if st.kind is .File {
+        if root.ends_with(".luce") { out.push(root.clone()) }
+        return
+    }
+    if !(st.kind is .Dir) { return }
+    let entries = (try std.os.list_dir(root)).ok() ?? return
+    for e in entries {
+        if e.name == ".git" || e.name == ".luce" || e.name == "target" || e.name == "build" || e.name == "dist" || e.name == "node_modules" {
+            continue
+        }
+        let child = if root == "/" { "/${e.name}" } else { "${root}/${e.name}" }
+        audit_collect_luce_files(child, mut out, depth + 1u64)
+    }
+}
+
+priv fn audit_source_tree(root: str) -> AuditSourceJson needs { std.sys.LuceOs, std.sys.Fs } {
+    let files: Vec<str> = []
+    audit_collect_luce_files(root, mut files, 0u64)
+    files.sort()
+
+    let dead_branches: u64 = 0u64
+    let dead_loops: u64 = 0u64
+    let unreachable_stmts: u64 = 0u64
+    let unused_priv_fns: u64 = 0u64
+    let unused_priv_consts: u64 = 0u64
+    let findings: Vec<AuditSourceFindingJson> = []
+
+    for fpath in files {
+        let raw = provide { std.sys.SystemFs } {
+            (try std.sys.Fs.read_regular_bounded_nofollow(fpath, 16u64 * 1024u64 * 1024u64)).ok()
+        } ?? continue
+        let text = std.bytes.to_str(raw.view_of()) ?? continue
+        let lines = text.split("\n")
+        let stripped_lines: Vec<str> = Vec.with_capacity(lines.len())
+        for l in lines { stripped_lines.push(audit_strip_comment(l)) }
+        let stripped_all = std.text.join(stripped_lines, "\n")
+
+        let prev_term_indent: Option<u64> = .None
+        for idx in 0u64..stripped_lines.len() {
+            let line_no = idx + 1u64
+            let code = stripped_lines[idx]
+            let trim = code.trim()
+            if trim == "" { continue }
+            let indent = audit_leading_ws(code)
+
+            if prev_term_indent is .Some(pi) {
+                if indent == pi && !trim.starts_with("}") && !trim.starts_with("else") && !trim.starts_with("catch") {
+                    unreachable_stmts += 1u64
+                    if findings.len() < 100u64 {
+                        findings.push(AuditSourceFindingJson { file: fpath.clone(), line: line_no, kind: "unreachable", detail: trim.clone() })
+                    }
+                }
+                prev_term_indent = .None
+            }
+
+            if trim.contains("if false ") || trim.contains("if false{") || trim.contains("if true ") || trim.contains("if true{")
+                || trim.contains("if 0 == 1") || trim.contains("if 1 == 0") || trim.contains("if 1 == 1") || trim.contains("if 0 != 0")
+            {
+                dead_branches += 1u64
+                if findings.len() < 100u64 {
+                    findings.push(AuditSourceFindingJson { file: fpath.clone(), line: line_no, kind: "dead_branch", detail: trim.clone() })
+                }
+            }
+
+            if trim.contains("while false ") || trim.contains("while false{") {
+                dead_loops += 1u64
+                if findings.len() < 100u64 {
+                    findings.push(AuditSourceFindingJson { file: fpath.clone(), line: line_no, kind: "dead_loop", detail: trim.clone() })
+                }
+            }
+
+            if trim.starts_with("priv fn ") {
+                let name = audit_extract_ident(trim, 8u64)
+                if name != "" && !name.contains(".") && audit_count_word(stripped_all, name) <= 1u64 {
+                    unused_priv_fns += 1u64
+                    if findings.len() < 100u64 {
+                        findings.push(AuditSourceFindingJson { file: fpath.clone(), line: line_no, kind: "unused_priv_fn", detail: name })
+                    }
+                }
+            } else if trim.starts_with("priv const ") {
+                let name = audit_extract_ident(trim, 11u64)
+                if name != "" && audit_count_word(stripped_all, name) <= 1u64 {
+                    unused_priv_consts += 1u64
+                    if findings.len() < 100u64 {
+                        findings.push(AuditSourceFindingJson { file: fpath.clone(), line: line_no, kind: "unused_priv_const", detail: name })
+                    }
+                }
+            }
+
+            if (trim.starts_with("return ") || trim == "return" || trim == "break" || trim == "continue")
+                && !trim.contains("{") && !trim.ends_with("}")
+            {
+                prev_term_indent = .Some(indent)
+            }
+        }
+    }
+
+    AuditSourceJson {
+        root: root.clone(), files_scanned: files.len(),
+        dead_branches, dead_loops, unreachable_stmts, unused_priv_fns, unused_priv_consts,
+        findings,
+    }
+}
+
+priv fn audit_is_elf_file(path: str) -> bool needs { std.sys.Fs } {
+    let raw = provide { std.sys.SystemFs } {
+        (try std.sys.Fs.read_regular_bounded_nofollow(path, 8u64)).ok()
+    } ?? return false
+    raw.len() >= 4u64 && raw.byte(0u64) == 0x7fu8 && raw.byte(1u64) == 0x45u8 && raw.byte(2u64) == 0x4cu8 && raw.byte(3u64) == 0x46u8
+}
+
+priv fn exec_audit(targets: Vec<str>, binary: Option<str>, source: Option<str>, fmt: luce.diag.RenderFormat) -> luce.diag.Rendered needs { std.sys.LuceOs } {
+    provide { std.sys.SystemFs } {
+    exec_audit_fs(targets, binary, source, fmt)
+    }
+}
+
+priv fn exec_audit_fs(targets: Vec<str>, binary: Option<str>, source: Option<str>, fmt: luce.diag.RenderFormat) -> luce.diag.Rendered needs { std.sys.LuceOs, std.sys.Fs } {
+    let bin_paths: Vec<str> = []
+    let src_paths: Vec<str> = []
+    let errors: Vec<str> = []
+
+    if binary is .Some(b) { bin_paths.push(b.clone()) }
+    if source is .Some(s) { src_paths.push(s.clone()) }
+    let work: Vec<str> = if targets.len() == 0u64 && bin_paths.len() == 0u64 && src_paths.len() == 0u64 { ["."] } else { targets.clone() }
+    for t in work {
+        let st_opt = (try std.sys.Fs.stat(t)).ok()
+        match st_opt {
+            .None => errors.push("target not found: '${t}'")
+            .Some(st) => {
+                if st.kind is .Dir {
+                    src_paths.push(t.clone())
+                } else if st.kind is .File {
+                    if t.ends_with(".luce") { src_paths.push(t.clone()) }
+                    else if audit_is_elf_file(t) { bin_paths.push(t.clone()) }
+                    else { bin_paths.push(t.clone()) }
+                } else {
+                    errors.push("unsupported target type: '${t}'")
+                }
+            }
+        }
+    }
+
+    let binaries: Vec<AuditBinaryJson> = []
+    let sources: Vec<AuditSourceJson> = []
+    let all_pass = errors.len() == 0u64
+
+    for bp in bin_paths {
+        match audit_elf64_binary(bp) {
+            .Ok(res) => {
+                if !res.pass { all_pass = false }
+                binaries.push(res)
+            }
+            .Err(why) => {
+                all_pass = false
+                errors.push(why)
+            }
+        }
+    }
+    for sp in src_paths {
+        sources.push(audit_source_tree(sp))
+    }
+
+    let report = AuditReportJson { ok: errors.len() == 0u64, pass: all_pass, binaries, sources, errors }
+    let code: u8 = if all_pass { 0u8 } else { 1u8 }
+    if fmt is .Json {
+        return luce.diag.Rendered { text: "${std.json.encode(report)}\n", code }
+    }
+
+    let out: Vec<str> = []
+    out.push("Luce Audit Report")
+    out.push("=================")
+    for b in report.binaries {
+        out.push("Binary: ${b.path}")
+        out.push("  Size:        ${audit_fmt_mib(b.size_bytes)} (${b.size_bytes} bytes)")
+        if !b.is_elf64 {
+            out.push("  Format:      not an ELF64 binary [FAIL]")
+            continue
+        }
+        let deps = if b.needed.len() == 0u64 { "(static)" } else { std.text.join(b.needed, ", ") }
+        out.push("  Libraries:   ${deps}")
+        out.push("  Sections:    .text=${audit_fmt_mib(b.text_bytes)}, .rodata=${audit_fmt_mib(b.rodata_bytes)}, .got=${b.got_bytes} B (${if b.got_lean { "lean" } else { "large" }}), .eh_frame=${audit_fmt_mib(b.eh_unwind_bytes)}, .symtab=${audit_fmt_mib(b.symtab_bytes)}, .debug=${audit_fmt_mib(b.debug_bytes)}")
+        out.push("  Symbols:     total=${b.total_symbols}, luce=${b.luce_symbols}, llvm=${b.llvm_symbols}")
+        out.push("  Native:      ${if b.native_self_contained { "PASS (0 LLVM dependencies, 0 LLVM symbols)" } else { "FAIL (LLVM dependency or symbol detected)" }}")
+    }
+    for s in report.sources {
+        out.push("Source: ${s.root} (${s.files_scanned} .luce files)")
+        out.push("  Findings:    dead_branches=${s.dead_branches}, dead_loops=${s.dead_loops}, unreachable=${s.unreachable_stmts}, unused_priv_fn=${s.unused_priv_fns}, unused_priv_const=${s.unused_priv_consts}")
+        let shown = if s.findings.len() < 10u64 { s.findings.len() } else { 10u64 }
+        for i in 0u64..shown {
+            let f = s.findings[i]
+            out.push("    - ${f.file}:${f.line} [${f.kind}] ${f.detail}")
+        }
+        if s.findings.len() > shown {
+            out.push("    ... and ${s.findings.len() - shown} more findings (use --json for full list)")
+        }
+    }
+    for err in report.errors {
+        out.push("Error: ${err}")
+    }
+    out.push("Verdict: ${if all_pass { "PASS" } else { "FAIL" }}")
+    let text = "${std.text.join(out, "\n")}\n"
+    render_command_output("audit", text, code, all_pass, fmt)
+}

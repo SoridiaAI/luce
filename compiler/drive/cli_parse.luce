@@ -13,7 +13,7 @@ pub const DRIVE_DEFAULT_BRANCH: str = "main"
 @derive(Copy)
 pub enum CommandVerb {
     New, Load, Check, Lint, Test, Bench, Show, Build, Run, Profile, Pkg, Cache,
-    Toolchain, Update, Daemon, Lsp, Map, Guide, Rewrite,
+    Toolchain, Update, Daemon, Lsp, Map, Guide, Rewrite, Audit,
 }
 
 /// How a verb interacts with the project store:
@@ -69,7 +69,7 @@ pub struct VerbSpec {
     accepts_frozen: bool = true
 }
 
-pub const VERB_SPECS: [VerbSpec; 19] = [
+pub const VERB_SPECS: [VerbSpec; 20] = [
     VerbSpec { kind: CommandVerb.New, verb: "new", args_help: "[PATH] [--name PKG] [--lib | --workspace]", flags: "--name= --lib --workspace", store_policy: StorePolicy.NoStore, stage: luce.drive_core.ProfileStage.StoreCommit, identity: false, accepts_db: false, accepts_store_branch: false, accepts_frozen: false },
     VerbSpec { kind: CommandVerb.Pkg, verb: "pkg", args_help: "add|remove|update|lock|fetch|why|info", flags: "--name= --test --path= --tag= --branch= --rev= --hash= --caps=+ --allow-ffi --allow-callback=+ --dry-run --offline", store_policy: StorePolicy.NoStore, stage: luce.drive_core.ProfileStage.StoreCommit, identity: false, accepts_db: false, accepts_store_branch: false },
     VerbSpec { kind: CommandVerb.Cache, verb: "cache", args_help: "prune [--max-gb N] [--dry-run]", flags: "--max-gb= --dry-run", store_policy: StorePolicy.NoStore, stage: luce.drive_core.ProfileStage.StoreCommit, identity: false, accepts_store_branch: false },
@@ -88,6 +88,7 @@ pub const VERB_SPECS: [VerbSpec; 19] = [
     VerbSpec { kind: CommandVerb.Profile, verb: "profile", args_help: "[ENTRY|TARGET...] [--bin PATH] [--profdata PATH] [--cdylib] [--static] [--release] [--sample] [--lines] [--callers SUBSTR] [--sampler MODE] [--folded PATH] [--samply] [--prove] [--alloc] [--heap-live] [--against CMD] [--threads LIST] [--fn SUBSTR] [--asm] [--diff-asm PATH[:SYM]] [--mca] [--limit N] [--runs N] [--warmup N] [--allow-exit CODES] [--no-checksum] [--bytes N] [--sums TSV] [--save TAG|PATH] [--compare TAG|PATH] [--target TRIPLE] [-- ARGS...]", flags: "--bin= --cdylib --static --release --sample --lines --callers= --sampler= --folded= --samply --prove --against= --asm --diff-asm= --mca --alloc --heap-live --threads= --fn= --limit= --runs= --warmup= --allow-exit= --no-checksum --bytes= --sums= --save= --compare= --target= --profdata=", store_policy: StorePolicy.SyncWorkspace, stage: luce.drive_core.ProfileStage.Emit, identity: true },
     VerbSpec { kind: CommandVerb.Map, verb: "map", args_help: "[PATH|GLOB...] [--in DIR]... [--file PATH]... [--sig] [--docs] [--deps] [--hotspots] [--smells] [--outline] [--kind fn|type|trait|impl|test] [--names] [--all] [--limit N]", flags: "--sig --docs --deps --hotspots --smells --outline --kind= --names --all --in=+ --file=+ --limit=", store_policy: StorePolicy.SyncWorkspace, stage: luce.drive_core.ProfileStage.StoreCommit, identity: false },
     VerbSpec { kind: CommandVerb.Guide, verb: "guide", args_help: "[topic|list]", flags: "", store_policy: StorePolicy.NoStore, stage: luce.drive_core.ProfileStage.StoreCommit, identity: false, accepts_db: false, accepts_store_branch: false, accepts_frozen: false },
+    VerbSpec { kind: CommandVerb.Audit, verb: "audit", args_help: "[TARGET...] [--binary PATH] [--source PATH]", flags: "--binary= --source=", store_policy: StorePolicy.NoStore, stage: luce.drive_core.ProfileStage.StoreCommit, identity: false, accepts_db: false, accepts_store_branch: false, accepts_frozen: false },
     VerbSpec {
         kind: .Rewrite,
         verb: "rewrite",
@@ -157,6 +158,7 @@ pub enum Command {
     Lsp
     Query { cmd: QueryCmd }
     Guide { topic: str = "" }
+    Audit { targets: Vec<str>, binary: Option<str>, source: Option<str> }
     Rewrite {
         pass: luce.rewrite.Pass
         apply: Apply
@@ -1050,6 +1052,17 @@ priv fn parse_verb_operands(kind: CommandVerb, verb: str, split: SplitFlags) -> 
             }
             Command.Guide { topic }
         }
+        CommandVerb.Audit => {
+            let binary = split.values.lookup("--binary")
+            let source = split.values.lookup("--source")
+            let targets: Vec<str> = []
+            let rest = cursor_next(mut pos)
+            while rest is Option.Some(tok) {
+                targets.push(tok)
+                rest = cursor_next(mut pos)
+            }
+            Command.Audit { targets, binary, source }
+        }
         .Rewrite => {
             expect_done(mut pos, verb)?
             let .Some(pass_name) = split.values.lookup("--pass") else {
@@ -1803,6 +1816,7 @@ pub fn parse_args(args: Vec<str>, default_db: str, default_format: luce.diag.Ren
         | CommandVerb.Lsp
         | CommandVerb.Map
         | CommandVerb.Guide
+        | CommandVerb.Audit
         | .Rewrite => check_once_value_flags(verb_word, specs, split)?
     }
     for entry: (str, Option<str>) in split.ordered {

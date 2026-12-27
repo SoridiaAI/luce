@@ -1221,6 +1221,32 @@ fn QueryStd.genesis(mut lib: QueryStd, mut disk: luce.drive_core.Disk, dir: str,
 
 priv fn QueryStd.genesis_at(mut lib: QueryStd, mut disk: luce.drive_core.Disk, dir: str, location: Option<str>, emit: bool, read_cache: bool) -> Option<(StdOverlay, StdNames)> needs { std.sys.LuceOs, std.sys.Fs, std.sys.Process } {
     let bundle = std_bundle(lib.dir, lib.key)
+    if read_cache && lib.k2 && lib.dir != "" && bundle != dir && disk.is_system() {
+        let key = lib.key
+        let (loaded, tables_opt) = provide { std.tasks.Tasks = std.tasks.PoolTasks } {
+            scope {
+                let job = fork { provide { std.sys.SystemFs } { read_k2_tables(lib, bundle) } }
+                let g: Option<luce.store_v2.StdGenesis> = try luce.store_v2.StdGenesis.open(bundle, key, luce.query.LIBRARY_WRITER)
+                (move g, job.join_ok())
+            }
+        }
+        let .Some(maybe_tables) = tables_opt else { return Option<(StdOverlay, StdNames)>.None }
+        if loaded is .Some(g) && maybe_tables is .Some(tables) {
+            if tables.catalog == g.catalog() {
+                let table_opt: Option<StdNames> = (try luce_core.unpacked_within<StdNames>(tables.names, STD_PACK_LIMIT)).ok()
+                if table_opt is .Some(table) {
+                    let overlay = StdOverlay { prefix: .Some(move g) }
+                    if emit {
+                        let src_digest = tables.sources_digest ?? luce_core.digest(STD_SOURCES_DOMAIN, tables.sources)
+                        if src_digest != table.summary.sources { return .None }
+                        let (slots_lo, slots_hi, rows_lo, rows_hi) = std_sources_spans(tables.sources.view_of()) ?? return .None
+                        overlay.deferred_sources = StdSourcesRaw { raw: move tables.sources, slots_lo, slots_hi, rows_lo, rows_hi }
+                    }
+                    return .Some((move overlay, move table))
+                }
+            }
+        }
+    }
     let preloaded: Option<StdTables> = if lib.k2 {
         read_k2_tables(lib, bundle) ?? return Option<(StdOverlay, StdNames)>.None
     } else { .None }

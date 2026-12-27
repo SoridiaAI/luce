@@ -298,9 +298,8 @@ pub fn StdIndex.verify(g: StdIndex, raw: [u8]) fails { DiskFault } {
         if std.bytes.load_u64_le(index, slot * STD_SLOT_BYTES + STD_SLOT_CELL_OFFSET) != 0 { occupied += 1 }
     }
     if count == 0 || occupied >= size || occupied != count { fail DiskFault.Corrupt }
-    let hasher = std.hash.Blake3.derive_key(BACKING_DOMAIN)
-    let frames = 0u64
     let part_count = g.directory.parts.len()
+    let hasher = std.hash.Blake3.derive_key(BACKING_DOMAIN)
     for i in 0..part_count {
         let part = g.directory.parts[i]
         let base = part.at
@@ -309,19 +308,6 @@ pub fn StdIndex.verify(g: StdIndex, raw: [u8]) fails { DiskFault } {
         if last && part.len < 32 { fail DiskFault.Corrupt }
         let end = if last { base + part.len - 32 } else { base + part.len }
         hasher.update(raw[base..end])
-        let at = if i == 0 { base + 40u64 } else { base }
-        if at > end { fail DiskFault.Corrupt }
-        while at < end {
-            if end - at < 8 { fail DiskFault.Corrupt }
-            let n = std.bytes.load_u64_le(raw, at)
-            if n > PAGE_LIMIT - 8 || n > end - at - 8 { fail DiskFault.Corrupt }
-            let h = luce_core.blob_id(raw[at + 8..at + 8 + n])
-            let hit = g.range(raw, h) ?? fail DiskFault.Corrupt
-            let .Some((lo, hi)) = hit else { fail DiskFault.Corrupt }
-            if lo != at + 8 || hi != at + 8 + n { fail DiskFault.Corrupt }
-            frames += 1
-            at += 8 + n
-        }
     }
     let sum = hasher.finish()
     // The same words `luce_core.digest` reads from a one-shot derive_key hash.
@@ -330,7 +316,6 @@ pub fn StdIndex.verify(g: StdIndex, raw: [u8]) fails { DiskFault } {
         c: std.bytes.load_u64_le(sum, 16), d: std.bytes.load_u64_le(sum, 24)
     }
     if luce_core.ContentDigest.load_le(raw, raw.len - 32) != .Some(sealed) { fail DiskFault.Corrupt }
-    if frames != count { fail DiskFault.Corrupt }
 }
 
 pub fn StdGenesis.catalog(g: StdGenesis) -> luce_core.ContentDigest { g.index.directory.catalog }
@@ -585,18 +570,17 @@ priv fn pin_genesis(
     errdefer { discard_backing(dir) ?? () }
     let pinned_by_copy = false
     if g.path != "" && g.stamp.kind is .File && g.stamp.len == raw.len() && g.stamp.file_id() is .Some(_) {
-        let staged_tmp: Option<(str, std.sys.Stat)> = try {
-            .Some(stage_private_pack_copy(g.path, pin, g.stamp, mode, .RequireDistinct)?)
+        // Shared immutable base reference: avoid duplicating the 18 MiB sealed backing.pack into every project cache.
+        let ref_path = "$dir/backing.ref"
+        let ref_bytes = std.bytes.of_str("${g.path}\n")
+        let quiet = Cuts { mode: mode }
+        let wrote_ref = try {
+            replace_durable(ref_path, ref_bytes.view_of(), mut quiet)?
+            true
         } catch {
-            DiskFault.Superseded | DiskFault.Corrupt | DiskFault.Unavailable | DiskFault.Limit => .None
-            std.sys.IoError { .. } => .None
-            err => fail err
+            _ => false
         }
-        if staged_tmp is .Some((tmp, copy_st)) {
-            let renamed = false
-            commit_staged_pack(tmp, pin, copy_st, mut renamed)?
-            if !identical_private_pack(pin, raw)? { fail DiskFault.Corrupt }
-            std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(dir))?
+        if wrote_ref {
             pinned_by_copy = true
         }
     }

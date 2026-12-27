@@ -469,11 +469,20 @@ priv fn emit_entry_unit_labeled(prog: luce.query.ClosedBundle, const_by_hash: Ma
     emit_rt_cold(prog, const_by_hash, "std.rt.arena_release", arena_sym, mut cache, mut cold_syms)?
     let kind: compiler.EntryIrKind = match prog.entry {
         luce.query.BundleEntry.Tests { dispatch_unit, cases } => {
-            let abis = emit_test_cases(prog, const_by_hash, cases, target, labels, mut cache)?
-            if abis.has_tape { prop_rt = Option.Some(emit_prop_rt(prog, const_by_hash, labels, mut cache, mut cold_syms)?) }
-            cold_syms.append_move(move abis.cold_syms)
             let dispatch = emit_unit_syms(prog.units[dispatch_unit].id, labels)?
-            compiler.EntryIrKind.TestBatch { dispatch_sym: dispatch.fn_sym, dispatch_blame: dispatch.blame_sym, tests: abis.tests, typedefs: abis.typedefs }
+            let dsym = compiler.sym_ident(compiler.unit_sym_text(dispatch.fn_sym))
+            let raw: Vec<u8> = []
+            for b in std.bytes.of_str(dsym) { raw.push(b) }
+            raw.push(0u8)
+            bind.Pack.pack(cases.len(), mut raw.items)
+            for tc in cases {
+                bind.Pack.pack(tc.unit_id, mut raw.items)
+                for b in std.bytes.of_str(tc.name) { raw.push(b) }
+                raw.push(0u8)
+            }
+            let bytes_hex = luce.digest("luce.native.test-entry.v1", raw.view_of()).hex()
+            let key = emit_entry_unit_key(false, inp.cfg.emitter, bytes_hex)
+            return EmittedUnit { name: "test_entry:${dsym}", ir: "", key, bytes_hex: dsym, shared: [] }
         }
         luce.query.BundleEntry.Exports { .. } => fail EmitFault.BodyGap { item: "entry", reason: "export bundle requires EntryAbi.Library" }
         luce.query.BundleEntry.Main { entry_unit, .. } => {

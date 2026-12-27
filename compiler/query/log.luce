@@ -695,7 +695,7 @@ priv fn check_image_with(
         // The pinned pair is the whole base tier; the project owns only changes.
         if image.base != p.memo_size || image.base_root != p.memo_root { fail CacheFault.Damaged }
         if base_memo_verified {
-            verify_intern_base("$dir/std/intern.pack", p.intern_size, p.intern_len, p.intern_digest)?
+            verify_intern_base(std_pack_file(dir, "intern.pack"), p.intern_size, p.intern_len, p.intern_digest)?
         } else {
             p.check("$dir/std")?
         }
@@ -750,7 +750,7 @@ fn fits_block(len: u64, plain: u64) -> bool {
 const ZSTD_OUT_PREALLOC_CAP: u64 = 1_048_576
 
 fn resolve_memo_base_path(dir: str, image: Image) -> str needs { std.sys.Fs } fails { CacheFault } {
-    if image.prefix is .Some(_) { return "$dir/std/memo.pack" }
+    if image.prefix is .Some(_) { return std_pack_file(dir, "memo.pack") }
     if image.borrowed is .Some(b) {
         let r = read_base_ref(dir, b)?
         return pack_path(r.dir, "memo", .None)
@@ -845,7 +845,7 @@ fn read_span_from_map_into(m: PackMap, span: Span, origin: u64, mut raw: std.byt
 
 fn cache_ensure_memo_base(mut cache: Cache, image: Image) needs { std.sys.Fs } fails { CacheFault } {
     let path = if image.prefix is .Some(_) {
-        "${cache.pack_dir}/std/memo.pack"
+        std_pack_file(cache.pack_dir, "memo.pack")
     } else if image.borrowed is .Some(b) {
         if cache.borrow_base_dir.len == 0 {
             let r = read_base_ref(cache.pack_dir, b)?
@@ -2529,7 +2529,7 @@ priv fn can_reseal(
     if cache.ordinals.digest != parent.intern_digest { return false }
     if cache.ordinals.path != pack_path(cache.pack_dir, "intern", old.tail) { return false }
     let base_intern_ok = match old.prefix {
-        .Some(_) => cache.ordinals.base_path == "${cache.pack_dir}/std/intern.pack"
+        .Some(_) => cache.ordinals.base_path.ends_with("/intern.pack")
         .None => match old.borrowed {
             .Some(_) => cache.borrow_base_dir.len == 0 || cache.ordinals.base_path == pack_path(cache.borrow_base_dir, "intern", .None)
             .None => cache.ordinals.base_path == pack_path(cache.pack_dir, "intern", .None)

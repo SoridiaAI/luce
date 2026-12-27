@@ -714,7 +714,7 @@ priv fn std_store_exe_suffix(exe_path: str) -> Option<str> {
     Option<str>.Some { value: base[5u64..base.len()].clone() }
 }
 
-priv struct StdStorePrefixes { priv bin_prefix: str, priv share_prefix: str }
+priv struct StdStorePrefixes { priv bin_prefix: str, priv parent_prefix: str, priv share_prefix: str }
 
 priv fn std_store_prefixes(exe_path: str) -> StdStorePrefixes {
     let dir = cli_dir_of(exe_path)
@@ -722,8 +722,9 @@ priv fn std_store_prefixes(exe_path: str) -> StdStorePrefixes {
     let sep = if dir.contains("\\") && !dir.contains("/") { "\\" } else { "/" }
     let glue = if dir.len() > 0 && luce.drive_core.path_is_sep(dir.byte(dir.len() - 1)) { "" } else { sep.clone() }
     let bin_prefix = "${dir}${glue}"
+    let parent_prefix = if is_root { "${dir}${glue}" } else { "${dir}${sep}..${sep}" }
     let share_prefix = if is_root { "${dir}${glue}share${sep}luce${sep}" } else { "${dir}${sep}..${sep}share${sep}luce${sep}" }
-    StdStorePrefixes { bin_prefix, share_prefix }
+    StdStorePrefixes { bin_prefix, parent_prefix, share_prefix }
 }
 
 /// Validate a versioned `std-store` directory leaf read from `std-store.current`:
@@ -756,7 +757,11 @@ priv fn std_store_candidates(exe_path: str) -> Vec<str> {
         out.push("${pref.share_prefix}std-store-$suffix")
     }
     out.push("${pref.bin_prefix}std-store")
+    out.push("${pref.bin_prefix}std_store")
+    out.push("${pref.parent_prefix}std_store")
+    out.push("${pref.parent_prefix}std-store")
     out.push("${pref.share_prefix}std-store")
+    out.push("${pref.share_prefix}std_store")
     out
 }
 
@@ -928,18 +933,22 @@ pub fn resolve_std_store_for(mut disk: luce.drive_core.Disk, local_db: str, exe_
         }
     }
 
-    // 3. Generic fallback: {<bin>,<share>}/std-store
+    // 3. Generic fallback: {<bin>,<parent>,<share>}/{std-store,std_store}
     for ep in exes {
         let pref = std_store_prefixes(ep)
-        match probe_std_store_dir(mut disk, local, "${pref.bin_prefix}std-store") {
-            StdStoreProbe.Found { path } => return Option.Some(path)
-            StdStoreProbe.Failed { path, code } => fail luce.drive_core.IoFailed { path, code }
-            StdStoreProbe.Absent | StdStoreProbe.SameAsLocal => ()
-        }
-        match probe_std_store_dir(mut disk, local, "${pref.share_prefix}std-store") {
-            StdStoreProbe.Found { path } => return Option.Some(path)
-            StdStoreProbe.Failed { path, code } => fail luce.drive_core.IoFailed { path, code }
-            StdStoreProbe.Absent | StdStoreProbe.SameAsLocal => ()
+        for cand in [
+            "${pref.bin_prefix}std-store",
+            "${pref.bin_prefix}std_store",
+            "${pref.parent_prefix}std_store",
+            "${pref.parent_prefix}std-store",
+            "${pref.share_prefix}std-store",
+            "${pref.share_prefix}std_store",
+        ] {
+            match probe_std_store_dir(mut disk, local, cand) {
+                StdStoreProbe.Found { path } => return Option.Some(path)
+                StdStoreProbe.Failed { path, code } => fail luce.drive_core.IoFailed { path, code }
+                StdStoreProbe.Absent | StdStoreProbe.SameAsLocal => ()
+            }
         }
     }
     Option.None

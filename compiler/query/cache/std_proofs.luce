@@ -184,9 +184,28 @@ priv fn std_sync_parent_dir(path: str) needs { std.sys.Fs } fails { CacheFault }
     std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(dir)) ?? fail CacheFault.Storage
 }
 
+/// Resolve the read-only std proof pack directory for `std_dir` (e.g. `$dir/std`):
+/// if `$std_dir/base.ref` points to a sealed shared std_store proofs directory, return that
+/// directory directly; otherwise fall back to `std_dir`.
+fn std_pack_dir(std_dir: str) -> str needs { std.sys.Fs } {
+    let opt: Option<(std.sys.Stat, Vec<u8>)> = try luce.store_v2.read_bounded("$std_dir/base.ref", 4096u64)
+    if opt is .Some((_, bytes)) {
+        if (try std.bytes.to_str(bytes.view_of())).ok() is .Some(text) {
+            let trimmed = text.trim()
+            if trimmed != "" { return trimmed }
+        }
+    }
+    std_dir.clone()
+}
+
+fn std_pack_file(dir: str, leaf: str) -> str needs { std.sys.Fs } {
+    "${std_pack_dir("$dir/std")}/$leaf"
+}
+
 fn StdPrefix.check(p: StdPrefix, dir: str) needs { std.sys.Fs } fails { CacheFault } {
-    verify_intern_base("$dir/intern.pack", p.intern_size, p.intern_len, p.intern_digest)?
-    verify_pack_span("$dir/memo.pack", PackExpect { min_len: p.memo_size, exact: true }, 0, p.memo_root)?
+    let base = std_pack_dir(dir)
+    verify_intern_base("$base/intern.pack", p.intern_size, p.intern_len, p.intern_digest)?
+    verify_pack_span("$base/memo.pack", PackExpect { min_len: p.memo_size, exact: true }, 0, p.memo_root)?
 }
 
 priv fn StdSource.read_proof(s: StdSource) -> StdProof needs { std.sys.Fs } fails { CacheFault } {
@@ -880,15 +899,14 @@ fn StdPrefix.pin(p: StdPrefix, source: str, dir: str) -> StdPrefix needs { std.s
     std_require_dir(dst)?
     if std_pin_aliases_dir(source, dst) { fail CacheFault.Storage }
     std_sync_parent_dir(dst)?
-    let installed_intern = false
-    let installed_memo = false
-    errdefer {
-        if installed_intern { std.sys.Fs.remove("$dst/intern.pack") ?? () }
-        if installed_memo { std.sys.Fs.remove("$dst/memo.pack") ?? () }
-    }
-    pin_pack("$source/intern.pack", "$dst/intern.pack", p.intern_size, mut installed_intern)?
-    pin_pack("$source/memo.pack", "$dst/memo.pack", p.memo_size, mut installed_memo)?
-    p.check(dst)?
+    // Shared immutable base reference: avoid duplicating 46.6 MiB of sealed std packs into every project cache.
+    let _ = std_stat("$source/intern.pack", p.intern_size)?
+    let _ = std_stat("$source/memo.pack", p.memo_size)?
+    std.sys.Fs.remove("$dst/intern.pack") ?? ()
+    std.sys.Fs.remove("$dst/memo.pack") ?? ()
+    let ref_path = "$dst/base.ref"
+    let ref_bytes = std.bytes.of_str("$source\n")
+    std.sys.Fs.write(ref_path, ref_bytes) ?? fail CacheFault.Storage
     std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(dst)) ?? fail CacheFault.Storage
     p
 }

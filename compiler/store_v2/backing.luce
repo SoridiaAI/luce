@@ -478,8 +478,22 @@ priv fn read_backing_pack_fd(move fd: std.os.Fd, expected: Option<std.sys.Stat>)
 /// Read and fully verify `$dir/backing` from disk without mutating any session
 /// state. The pin must be a regular file read through the same inode `lstat`
 /// found, without following symlinks or blocking on FIFOs, bounded by `MAX_OBJECT`.
+/// Resolve the backing pack path for `dir`: if `$dir/backing.ref` points to a sealed
+/// shared `backing.pack`, return that path directly; otherwise fall back to `$dir/backing`.
+priv fn resolve_backing_path(dir: str) -> str needs { std.sys.Fs } {
+    let ref_path = "$dir/backing.ref"
+    let opt: Option<(std.sys.Stat, Vec<u8>)> = try read_bounded(ref_path, 4096u64)
+    if opt is .Some((_, bytes)) {
+        if (try std.bytes.to_str(bytes.view_of())).ok() is .Some(text) {
+            let trimmed = text.trim()
+            if trimmed != "" { return trimmed }
+        }
+    }
+    "$dir/backing"
+}
+
 priv fn read_backing_pack(dir: str) -> Option<(Vec<u8>, Map<luce_core.ContentDigest, (u64, u64)>)> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
-    let .Some((fd, before)) = open_backing_if_present("$dir/backing")? else { return .None }
+    let .Some((fd, before)) = open_backing_if_present(resolve_backing_path(dir))? else { return .None }
     .Some(read_backing_pack_fd(move fd, .Some(before))?)
 }
 
@@ -496,7 +510,7 @@ priv fn backing_bounded_lookup(idx: BackingIndex, h: luce_core.ContentDigest) ->
 priv fn ensure_backing_fd(dir: str, mut bfd: Option<std.os.Fd>) -> Option<std.sys.Stat> needs { std.sys.Fs } fails { DiskFault, std.sys.IoError } {
     match bfd {
         .None => {
-            let .Some((fd, st)) = open_backing_if_present("$dir/backing")? else { return .None }
+            let .Some((fd, st)) = open_backing_if_present(resolve_backing_path(dir))? else { return .None }
             let prev = std.mem.replace<Option<std.os.Fd>>(mut bfd, Option<std.os.Fd>.Some(move fd))
             close_backing_fd(move prev)
             .Some(st)
