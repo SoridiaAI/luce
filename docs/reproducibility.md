@@ -55,10 +55,10 @@ For the Luce `0.2.0` development compiler (`0.2-dev.1`) built from this reposito
 
 | Item | Value |
 |---|---|
-| Version | `luce 0.2.0 (Soridia; #a36a6f29, store vintage #6f597df3)` |
-| Stage 1 SHA-256 | `535521b4f254b36851ad6cef43a2432a3f44777f4877769c8c0f2a00599a80a0` |
-| Stage 2 SHA-256 | `4dbb67e76b42adf37627feb4952cdfe9cd2244724b6f04fa4761053b347795a1` |
-| Stage 3 SHA-256 | `4dbb67e76b42adf37627feb4952cdfe9cd2244724b6f04fa4761053b347795a1` |
+| Version | `luce 0.2.0 (Soridia; #1a1da13d, store vintage #6f597df3)` |
+| Stage 1 SHA-256 | `ba9d5cf198763b467c12913e185788c971fcddc7693c1677ecc4c970d48f21ad` |
+| Stage 2 SHA-256 | `4f9f82468c01e3f50a0f36168434031cf8a543d8573cbf5af68bb20d98c525c4` |
+| Stage 3 SHA-256 | `4f9f82468c01e3f50a0f36168434031cf8a543d8573cbf5af68bb20d98c525c4` |
 | Stage 2 / Stage 3 size | 153,323,776 bytes (146.22 MiB) |
 
 Stage 1 differs from Stage 2 and Stage 3 because it is produced by the bootstrap compiler; Stage 2 and Stage 3 are produced by compilers built from these sources.

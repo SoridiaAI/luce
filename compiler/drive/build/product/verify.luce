@@ -60,6 +60,40 @@ fn build_stat(path: str) -> Option<Option<luce.drive_core.ProbeStat>> needs { st
     }))
 }
 
+/// `lstat` without following symlinks for a non-empty regular file.
+fn build_lstat_regular(path: str) -> Option<luce.drive_core.ProbeStat> needs { std.sys.LuceOs } {
+    let st = try { std.os.lstat(path)? } catch {
+        std.os.Errno { .. } => return .None
+    }
+    let meta = std.sys.stat_meta(st)
+    if !(meta.kind is std.sys.FileKind.File) || meta.len == 0u64 { return .None }
+    let mt = std.sys.stat_mtime(st)
+    let ct = std.sys.stat_ctime(st)
+    .Some(luce.drive_core.ProbeStat {
+        dev: std.sys.stat_dev(st), ino: std.sys.stat_ino(st), mode: std.sys.stat_mode(st), size: meta.len,
+        mtime_sec: mt.sec, mtime_nsec: mt.nsec, ctime_sec: ct.sec, ctime_nsec: ct.nsec,
+    })
+}
+
+priv fn build_primary_stat_holds(
+    out: str,
+    want: luce.drive_core.ProbeStat,
+    receipt: luce.emit.OutputReceipt,
+    disk: luce.drive_core.Disk,
+) -> bool needs { std.sys.LuceOs } {
+    if !disk.is_system() || receipt.primary.path != out || receipt.companions.len() != 0u64 {
+        return false
+    }
+    let .Some(now) = build_lstat_regular(out) else { return false }
+    if now != want { return false }
+    for abs_path in receipt.absent {
+        let st = std.sys.zero_stat()
+        let code = std.os.lstat_code(abs_path, mut st)
+        if code != std.os.ENOENT && code != std.os.ENOTDIR { return false }
+    }
+    true
+}
+
 /// A mark for `path`, or `.None` when its stamp is too fresh to stand for its contents.
 fn build_mark(path: str, cutoff: (i64, i64)) -> Option<BuildMark> needs { std.sys.LuceOs } {
     let st = build_stat(path) ?? return .None
@@ -253,7 +287,11 @@ fn build_product_verify_installed(mut product: BuildProduct, mut disk: luce.driv
         if !build_product_dsym_companions_ok(saved.output.companions, out) { return .Err("dsym") }
         if disk.is_system() && !build_product_dsym_dirs_ok("$out.dSYM") { return .Err("dsym") }
     }
-    if !luce.emit.verify_output_artifact(out, verify_output, mut disk) { return .Err("output") }
+    let output_ok = match saved.primary_stat {
+        .Some(pstat) => build_primary_stat_holds(out, pstat, verify_output, disk)
+        .None => false
+    }
+    if !output_ok && !luce.emit.verify_output_artifact(out, verify_output, mut disk) { return .Err("output") }
     if emit_header is .Some(hp) {
         if !saved.output.companions.any(|c| c.path == hp) { return .Err("header") }
     }

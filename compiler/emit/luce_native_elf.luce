@@ -767,34 +767,26 @@ priv fn luce_build_program_pure_syms(
             shard_members.push(shard.members.clone())
         }
     }
-    let chunk_sz = if max_workers > 1u64 { max_workers } else { 1u64 }
-    let idx: u64 = 0u64
-    while idx < shard_members.len() {
-        let end = if idx + chunk_sz < shard_members.len() { idx + chunk_sz } else { shard_members.len() }
-        let chunk: Vec<Vec<luce.query.CloseNode>> = Vec.with_capacity(end - idx)
-        for k in idx..end { chunk.push(shard_members[k].clone()) }
-        let shard_outs: Vec<LucePureShardOut> = if chunk.len() > 1u64 {
-            provide { std.tasks.Tasks = std.tasks.PoolTasks } {
-                std.tasks.par_map(chunk.view_of(), |members: Vec<luce.query.CloseNode>| -> LucePureShardOut {
-                    luce_scan_pure_shard(ctx, fn_units, members)
-                })
-            }
-        } else {
-            let serial: Vec<LucePureShardOut> = Vec.with_capacity(chunk.len())
-            for members in move chunk {
-                serial.push(luce_scan_pure_shard(ctx, fn_units, members))
-            }
-            serial
+    let shard_outs: Vec<LucePureShardOut> = if shard_members.len() > 1u64 {
+        provide { std.tasks.Tasks = std.tasks.PoolTasks } {
+            std.tasks.par_map(shard_members.view_of(), |members: Vec<luce.query.CloseNode>| -> LucePureShardOut {
+                luce_scan_pure_shard(ctx, fn_units, members)
+            })
         }
-        for so in move shard_outs {
-            for pid in so.pure_ids {
-                if pure_ids.insert(pid) { pure_id_list.push(pid) }
-            }
-            for cand in move so.cands {
-                cands.push(move cand)
-            }
+    } else {
+        let serial: Vec<LucePureShardOut> = Vec.with_capacity(shard_members.len())
+        for members in move shard_members {
+            serial.push(luce_scan_pure_shard(ctx, fn_units, members))
         }
-        idx = end
+        serial
+    }
+    for so in move shard_outs {
+        for pid in so.pure_ids {
+            if pure_ids.insert(pid) { pure_id_list.push(pid) }
+        }
+        for cand in move so.cands {
+            cands.push(move cand)
+        }
     }
     if pure_ids.len() > 0u64 && cands.len() > 0u64 {
         for cand in cands {
@@ -824,8 +816,16 @@ priv fn luce_build_program_pure_syms(
             luce_pure_cache_save(hcp, digest, sym_list)
         }
     }
-    let _ = std.mem.trim_heap()
     (pure_syms, digest)
+}
+
+priv fn luce_materialize_cache_file(src: str, dst: str) needs { std.sys.LuceOs } {
+    if src == dst || luce_path_exists_file(dst) { return }
+    let linked = try { std.os.link(src.clone(), dst.clone())?; true } catch { _ => false }
+    if linked { return }
+    let disk = luce.drive_core.system_disk()
+    let .Ok { bytes: raw } = (try { luce.drive_core.disk_read_bounded(mut disk, src, 256u64 * 1024u64 * 1024u64)? } catch { _ => return }) else { return }
+    let _ = try { std.os.replace_file(dst, raw.view_of(), .RenameOnly)? } catch { _ => () }
 }
 
 priv fn luce_lower_one_shard_job(ctx: DirectWorkerCtx, already_glue: Set<str>, pure_syms: Set<str>, job: LuceShardJob) -> LuceShardOut {
@@ -1208,9 +1208,17 @@ priv fn luce_emit_native_x64_shards(
 
         if cached_obj is Option.Some(hit_path) {
             for node in shard.members { let _ = inp.fn_units.remove(node) }
+            if hit_from_host {
+                luce_materialize_cache_file(hit_path.clone(), local_obj.clone())
+                if has_entry && entry_sym != "" && !luce_path_exists_file(local_meta) {
+                    luce_write_entry_meta(local_meta.clone(), entry_sym.clone(), entry_ret_u8)
+                }
+                obj_host_hits += 1u64
+            } else {
+                obj_local_hits += 1u64
+            }
             objects.push(hit_path)
             hits += 1u64
-            if hit_from_host { obj_host_hits += 1u64 } else { obj_local_hits += 1u64 }
             continue
         }
         obj_host_misses += 1u64
@@ -1243,7 +1251,7 @@ priv fn luce_emit_native_x64_shards(
         })
 
         let batch_limit = luce_adaptive_batch_limit(max_workers, ram_budget_mb)
-        let flush_at = if batch_limit > 1u64 { batch_limit } else { 1u64 }
+        let flush_at = if batch_limit > 1u64 { batch_limit * 4u64 } else { 1u64 }
         if batch.len() >= flush_at {
             luce_flush_shard_batch(
                 ctx, global_pure_syms, mut batch, batch_limit, host_writable,
@@ -1251,7 +1259,9 @@ priv fn luce_emit_native_x64_shards(
                 mut objects, mut entry_sym, mut entry_ret_u8, mut compiled, mut misses,
             )?
             batches_flushed += 1u64
-            let _ = std.mem.trim_heap()
+            if batches_flushed % 2u64 == 0u64 {
+                let _ = std.mem.trim_heap()
+            }
         }
     }
 
@@ -1270,6 +1280,10 @@ priv fn luce_emit_native_x64_shards(
     // - Partial incremental build (hits > 0, misses > 0): link glue_latest.o + small glue_delta_<key>.o
     let unique_glue_count = shared_glue_imgs.len()
     if misses == 0u64 && cached_exact_glue is Option.Some(eg) {
+        luce_materialize_cache_file(eg.clone(), local_glue_obj.clone())
+        if !luce_path_exists_file(local_glue_latest) {
+            luce_materialize_cache_file(eg.clone(), local_glue_latest.clone())
+        }
         objects.push(eg.clone())
     } else if hits == 0u64 {
         if shared_glue_imgs.len() > 0u64 {
@@ -1291,6 +1305,9 @@ priv fn luce_emit_native_x64_shards(
     } else {
         // Partial incremental build
         if cached_exact_glue is Option.Some(eg) {
+            if !luce_path_exists_file(local_glue_latest) {
+                luce_materialize_cache_file(eg.clone(), local_glue_latest.clone())
+            }
             objects.push(eg.clone())
         } else if luce_path_exists_file(local_glue_latest) {
             objects.push(local_glue_latest)
