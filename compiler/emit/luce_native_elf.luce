@@ -629,7 +629,317 @@ priv fn luce_find_static_runtime_a() -> Option<str> needs { std.sys.LuceOs } {
     Option<str>.None
 }
 
-priv const LUCE_NATIVE_X64_CACHE_VERSION: str = "luce.native.x64.shard.v19_opt"
+
+/// Resolve standalone precompiled native x86-64 std archive (`libluce_std.a`) from env override,
+/// running compiler directory, repo `bin/`, or `LUCE_HOME`/`HOME/.luce`.
+/// Set `LUCE_STATIC_STD=off` (or `0`/`none`) to disable reuse explicitly.
+priv fn luce_find_static_std_a() -> Option<str> needs { std.sys.LuceOs } {
+    let env_a = luce.drive_core.env_text("LUCE_STATIC_STD").trim()
+    if env_a == "0" || env_a == "off" || env_a == "none" { return Option<str>.None }
+    if env_a != "" && luce_path_exists_file(env_a) { return Option<str>.Some(env_a) }
+    if x64_readlink_target("/proc/self/exe") is Option.Some(exe_path) {
+        let exe_dir = luce_path_parent(exe_path)
+        if exe_dir != "" {
+            let p1 = "${exe_dir}/libluce_std.a"
+            if luce_path_exists_file(p1) { return Option<str>.Some(p1) }
+            let parent = luce_path_parent(exe_dir)
+            if parent != "" {
+                let plib = "${parent}/lib/libluce_std.a"
+                if luce_path_exists_file(plib) { return Option<str>.Some(plib) }
+                let pbin = "${parent}/bin/libluce_std.a"
+                if luce_path_exists_file(pbin) { return Option<str>.Some(pbin) }
+            }
+        }
+    }
+    if luce_path_exists_file("bin/libluce_std.a") { return Option<str>.Some("bin/libluce_std.a") }
+    let lhome = luce.drive_core.env_text("LUCE_HOME").trim()
+    if lhome != "" {
+        let hlib = "${lhome}/lib/libluce_std.a"
+        if luce_path_exists_file(hlib) { return Option<str>.Some(hlib) }
+        let hbin = "${lhome}/bin/libluce_std.a"
+        if luce_path_exists_file(hbin) { return Option<str>.Some(hbin) }
+    }
+    let home = luce.drive_core.env_text("HOME").trim()
+    if home != "" {
+        let ulib = "${home}/.luce/lib/libluce_std.a"
+        if luce_path_exists_file(ulib) { return Option<str>.Some(ulib) }
+        let ubin = "${home}/.luce/bin/libluce_std.a"
+        if luce_path_exists_file(ubin) { return Option<str>.Some(ubin) }
+    }
+    Option<str>.None
+}
+
+priv fn luce_parse_ascii_u64(raw: [u8], start: u64, len: u64) -> Option<u64> {
+    let acc: u64 = 0u64
+    let saw = false
+    for i in 0u64..len {
+        let b = raw[start + i]
+        if b == 32u8 {
+            if saw { break }
+            continue
+        }
+        if b < 48u8 || b > 57u8 { return Option<u64>.None }
+        saw = true
+        acc = acc * 10u64 + (b - 48u8).to_u64()
+    }
+    if saw { Option<u64>.Some(acc) } else { Option<u64>.None }
+}
+
+/// Scan a standard Unix `ar` archive (`!<arch>\n`) for precompiled `u_<hex>.o` std unit members.
+/// Returns the set of member filenames and a deterministic tag hash over those names.
+priv fn luce_scan_ar_members(ar_path: str) -> (Set<str>, luce.Hash) needs { std.sys.LuceOs } {
+    let members = Set.new<str>()
+    let disk = luce.drive_core.system_disk()
+    let .Ok { bytes: raw } = (try {
+        luce.drive_core.disk_read_bounded(mut disk, ar_path, 256u64 * 1024u64 * 1024u64)?
+    } catch { _ => return (members, luce.zero_hash()) }) else {
+        return (members, luce.zero_hash())
+    }
+    let n = raw.len()
+    if n < 8u64 { return (members, luce.zero_hash()) }
+    if raw[0u64] != 33u8 || raw[1u64] != 60u8 || raw[2u64] != 97u8 || raw[3u64] != 114u8
+        || raw[4u64] != 99u8 || raw[5u64] != 104u8 || raw[6u64] != 62u8 || raw[7u64] != 10u8 {
+        return (members, luce.zero_hash())
+    }
+    let long_start: u64 = 0u64
+    let long_len: u64 = 0u64
+    let tag_buf: Vec<u8> = []
+    let pos: u64 = 8u64
+    while pos + 60u64 <= n {
+        if raw[pos + 58u64] != 96u8 || raw[pos + 59u64] != 10u8 { break }
+        let .Some(sz) = luce_parse_ascii_u64(raw.view_of(), pos + 48u64, 10u64) else { break }
+        let data_pos = pos + 60u64
+        if data_pos + sz > n { break }
+        if raw[pos] == 47u8 && raw[pos + 1u64] == 47u8 && raw[pos + 2u64] == 32u8 {
+            long_start = data_pos
+            long_len = sz
+        } else if raw[pos] == 47u8 && raw[pos + 1u64] >= 48u8 && raw[pos + 1u64] <= 57u8 {
+            if long_len > 0u64 {
+                if luce_parse_ascii_u64(raw.view_of(), pos + 1u64, 15u64) is Option.Some(off) {
+                    if off < long_len {
+                        let end = off
+                        while end < long_len {
+                            let c = raw[long_start + end]
+                            if c == 47u8 || c == 10u8 || c == 0u8 { break }
+                            end += 1u64
+                        }
+                        if end > off {
+                            if (try std.bytes.to_str(raw.view_of()[long_start + off..long_start + end])).ok() is Option.Some(nm) {
+                                if nm.starts_with("u_") && nm.ends_with(".o") {
+                                    let _ = members.insert(nm.clone())
+                                    for b in std.bytes.of_str(nm) { tag_buf.push(b) }
+                                    tag_buf.push(0u8)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if raw[pos] != 47u8 {
+            let end: u64 = 16u64
+            while end > 0u64 && raw[pos + end - 1u64] == 32u8 { end -= 1u64 }
+            if end > 0u64 && raw[pos + end - 1u64] == 47u8 { end -= 1u64 }
+            if end > 0u64 {
+                if (try std.bytes.to_str(raw.view_of()[pos..pos + end])).ok() is Option.Some(nm) {
+                    if nm.starts_with("u_") && nm.ends_with(".o") {
+                        let _ = members.insert(nm.clone())
+                        for b in std.bytes.of_str(nm) { tag_buf.push(b) }
+                        tag_buf.push(0u8)
+                    }
+                }
+            }
+        }
+        let step = sz + (sz & 1u64)
+        pos = data_pos + step
+    }
+    let tag = if members.len() > 0u64 {
+        luce.digest("luce.native.x64.std-archive-tag.v1", tag_buf.view_of())
+    } else {
+        luce.zero_hash()
+    }
+    (members, tag)
+}
+
+priv const LUCE_NATIVE_STD_UNIT_VERSION: str = "luce.native.x64.std-unit.v1"
+
+priv fn luce_native_std_unit_key(
+    target: str,
+    emitter: compiler.UnitEmitterId,
+    u: DirectFnUnit,
+) -> str {
+    let raw: Vec<u8> = []
+    for b in std.bytes.of_str(target) { raw.push(b) }
+    raw.push(0u8)
+    bind.Pack.pack(emitter, mut raw.items)
+    raw.push(0u8)
+    for b in std.bytes.of_str(u.fname) { raw.push(b) }
+    raw.push(0u8)
+    bind.Pack.pack(u.id, mut raw.items)
+    bind.Pack.pack(u.content, mut raw.items)
+    bind.Pack.pack(u.content_digest, mut raw.items)
+    raw.push(if u.counted { 1u8 } else { 0u8 })
+    raw.push(if u.elide_heap_deadline { 1u8 } else { 0u8 })
+    raw.push(if u.uses_arena_cone { 1u8 } else { 0u8 })
+    raw.push(if u.uses_frame_cone { 1u8 } else { 0u8 })
+    bind.Pack.pack(u.refs, mut raw.items)
+    let full = luce.digest(LUCE_NATIVE_STD_UNIT_VERSION, raw.view_of()).hex()
+    full[0u64..32u64].clone()
+}
+
+/// Export standalone native x86-64 ELF64 members for all `std.*` units and their shared glue
+/// into a deterministic static archive (`libluce_std.a`) via `ar rcsD`.
+priv fn luce_export_std_archive(
+    out_path: str,
+    target: str,
+    emitter: compiler.UnitEmitterId,
+    ctx: DirectWorkerCtx,
+    std_units: Vec<DirectFnUnit>,
+) needs { std.sys.LuceOs } fails { EmitFault } {
+    if std_units.len() == 0u64 { return }
+    let pid = std.os.current_pid()
+    let stage_dir = "${out_path}.stage_${pid}"
+    let members_dir = "${stage_dir}/members"
+    let _ = try std.os.remove_all(stage_dir)
+    let sfd = emit_ensure_real_dir(stage_dir)?
+    std.os.DirFd.close_quiet(move sfd)
+    let mfd = emit_ensure_real_dir(members_dir)?
+    std.os.DirFd.close_quiet(move mfd)
+    defer { let _ = try std.os.remove_all(stage_dir) }
+
+    let empty_pure = Set.new<str>()
+    let empty_glue = Set.new<str>()
+    let exported_glue = Set.new<str>()
+    let exported_members = Set.new<str>()
+    let member_names: Vec<str> = []
+    let empty_leaves = DevLeafPool {}
+
+    for u in std_units {
+        if u.counted { continue }
+        let ukey = luce_native_std_unit_key(target, emitter, u)
+        let mname = "u_${ukey}.o"
+        if !exported_members.insert(mname.clone()) { continue }
+
+        let decoded: Result<(compiler.UnitInput, bool, Vec<str>), EmitFault> = try dev_unit_input_with_leaves(ctx, u, empty_leaves)
+        let (uin, process, leaf_owners) = match move decoded {
+            .Ok(v) => v
+            .Err(_) => continue
+        }
+        let exp_name = uin.function.export_name.clone()
+        let unit_glue_seen = Set.new<str>()
+        let (local_glue, new_shared) = compiler.luce_emit_unit_glue_x64_split(uin, empty_glue, mut unit_glue_seen)
+        let unit_imgs: Vec<compiler.ObjImage> = []
+        for gimg in move local_glue { unit_imgs.push(move gimg) }
+
+        let pool = GluePool {}
+        let seen = Set.new<str>()
+        let lowered: Result<Result<(compiler.ObjImage, u8, Vec<str>), DevGap>, EmitFault> =
+            try dev_lower_input_with(move uin, u.fname.clone(), process, DevVerify.ClosureChecked, mut pool, mut seen, leaf_owners, true, empty_pure)
+        let .Ok(.Ok((obj, _, _))) = move lowered else { continue }
+        if exp_name is Option.Some(c_name) {
+            obj.symbols.push(compiler.ObjSymDef { name: c_name, kind: compiler.ObjSymKind.Global, section: compiler.ObjSection.Text, at: 0u64 })
+        }
+        unit_imgs.push(move obj)
+        let merged = luce_merge_obj_images(unit_imgs)
+        luce_write_elf64_obj("${members_dir}/${mname}", merged)?
+        member_names.push(mname)
+
+        for simg in move new_shared {
+            let gsym: str = ""
+            for sym in simg.symbols {
+                if sym.kind is compiler.ObjSymKind.Global | compiler.ObjSymKind.Weak {
+                    gsym = sym.name.clone()
+                    break
+                }
+            }
+            if gsym == "" || !exported_glue.insert(gsym.clone()) { continue }
+            let ghex = luce.digest("luce.native.x64.std-glue.v1", std.bytes.of_str(gsym)).hex()
+            let gname = "g_${ghex[0u64..32u64]}.o"
+            if exported_members.insert(gname.clone()) {
+                luce_write_elf64_obj("${members_dir}/${gname}", simg)?
+                member_names.push(gname)
+            }
+        }
+    }
+
+    if member_names.len() == 0u64 { return }
+    member_names.sort()
+    let rsp_lines: str = ""
+    for nm in member_names {
+        rsp_lines.push(nm)
+        rsp_lines.push("\n")
+    }
+    let rsp_path = "${stage_dir}/members.rsp"
+    try { luce.drive_core.write_file_bytes(rsp_path, rsp_lines)? } catch {
+        std.os.Errno { code } => fail EmitFault.StoreIo { path: rsp_path.clone(), code }
+    }
+    let tmp_a = "${stage_dir}/libluce_std.a.tmp"
+    let ar_prog = luce.drive_core.find_host_tool("ar", luce.drive_core.ToolKind.Plain) ?? "ar"
+    let cmd = std.sys.command(ar_prog)
+    cmd.cwd = members_dir
+    std.sys.arg(mut cmd, "rcsD")
+    std.sys.arg(mut cmd, "../libluce_std.a.tmp")
+    std.sys.arg(mut cmd, "@../members.rsp")
+    let out: std.sys.Output = provide { std.sys.SystemProcess } {
+        try { std.sys.Process.run(cmd)? } catch {
+            std.sys.IoError { path, .. } => fail EmitFault.BodyGap { item: path, reason: "ar failed to run for libluce_std.a" }
+            _ => fail EmitFault.BodyGap { item: out_path.clone(), reason: "ar failed to run for libluce_std.a" }
+        }
+    }
+    if luce.drive_core.exit_code(out.status) != 0u32 {
+        fail EmitFault.BodyGap { item: out_path.clone(), reason: "ar rcsD failed for libluce_std.a" }
+    }
+    let out_parent = luce_path_parent(out_path)
+    if out_parent != "" {
+        let pfd = emit_ensure_real_dir(out_parent)?
+        std.os.DirFd.close_quiet(move pfd)
+    }
+    let disk = luce.drive_core.system_disk()
+    let .Ok { bytes: ar_bytes } = (try {
+        luce.drive_core.disk_read_bounded(mut disk, tmp_a, 256u64 * 1024u64 * 1024u64)?
+    } catch { _ => fail EmitFault.BodyGap { item: tmp_a, reason: "failed to read built libluce_std.a" } }) else {
+        fail EmitFault.BodyGap { item: tmp_a, reason: "failed to read built libluce_std.a" }
+    }
+    try { std.os.replace_file(out_path, ar_bytes.view_of(), .RenameOnly)? } catch {
+        std.os.Errno { code } => fail EmitFault.StoreIo { path: out_path.clone(), code }
+    }
+}
+
+
+priv fn luce_std_refs_obj_image(syms: Vec<str>) -> compiler.ObjImage {
+    let n = syms.len()
+    let rodata = Vec.filled(n * 8u64, 0u8)
+    let relocs: Vec<compiler.RelocSite> = Vec.with_capacity(n)
+    for i in 0u64..n {
+        relocs.push(compiler.RelocSite {
+            section: compiler.ObjSection.Rodata,
+            at: i * 8u64,
+            symbol: syms[i].clone(),
+            kind: compiler.RelocKind.Abs64,
+            addend: 0i64,
+        })
+    }
+    compiler.ObjImage {
+        target: compiler.ObjTarget.X86_64,
+        text: [],
+        rodata,
+        symbols: [compiler.ObjSymDef {
+            name: "__luce_std_archive_refs",
+            kind: compiler.ObjSymKind.Local,
+            section: compiler.ObjSection.Rodata,
+            at: 0u64,
+        }],
+        relocs,
+    }
+}
+
+priv fn luce_unit_elf_sym(id: luce.link.UnitId, label_by_id: Map<luce.link.UnitId, str>) -> Option<str> {
+    let sh = (try luce.link.unit_id_sym(id)).ok()?
+    let lbl = label_by_id.get_cloned(id)
+    let raw = compiler.fn_symbol_labeled(sh, lbl)
+    if raw.starts_with("@") { Option<str>.Some(raw[1u64..raw.len()].clone()) } else { Option<str>.Some(raw) }
+}
+
+priv const LUCE_NATIVE_X64_CACHE_VERSION: str = "luce.native.x64.shard.v20_std_archive"
 
 priv fn luce_native_shard_cache_key(
     target: str,
@@ -637,6 +947,7 @@ priv fn luce_native_shard_cache_key(
     spec_digest: luce.Hash,
     has_entry: bool,
     pure_digest: luce.Hash,
+    std_tag: luce.Hash,
 ) -> str {
     let raw: Vec<u8> = []
     for b in std.bytes.of_str(target) { raw.push(b) }
@@ -646,6 +957,7 @@ priv fn luce_native_shard_cache_key(
     bind.Pack.pack(spec_digest, mut raw.items)
     raw.push(if has_entry { 1u8 } else { 0u8 })
     bind.Pack.pack(pure_digest, mut raw.items)
+    bind.Pack.pack(std_tag, mut raw.items)
     luce.digest(LUCE_NATIVE_X64_CACHE_VERSION, raw.view_of()).hex()
 }
 
@@ -1258,11 +1570,18 @@ priv fn luce_emit_native_x64_shards(
     }
     let host_writable = inp.host_cache_access is HostCacheAccess.ReadWrite
 
+    let export_std_out = luce.drive_core.env_text("LUCE_EMIT_STD_ARCHIVE_OUT").trim()
+    let std_unit_ids = Set.new<luce.link.UnitId>()
+    let label_by_id = Map.with_capacity<luce.link.UnitId, str>(inp.table.labels.len())
     let entry_uid: Option<luce.link.UnitId> = Option.None
     for pair in inp.table.labels {
         if pair.1 == "main" || pair.1.ends_with(".main") {
             entry_uid = Option.Some(pair.0)
         }
+        if export_std_out != "" && pair.1.starts_with("std.") {
+            let _ = std_unit_ids.insert(pair.0)
+        }
+        label_by_id.insert(pair.0, pair.1.clone())
     }
     inp.table.rt_mode = compiler.RtMode.Resident
     let ctx = emit_direct_worker_ctx_take(mut inp.table)?
@@ -1311,6 +1630,33 @@ priv fn luce_emit_native_x64_shards(
     let obj_host_hits: u64 = 0u64
     let obj_host_misses: u64 = 0u64
     let batches_flushed: u64 = 0u64
+    let std_archive_hits: u64 = 0u64
+    let std_ref_syms: Vec<str> = []
+
+    if export_std_out != "" {
+        let std_units_export: Vec<DirectFnUnit> = []
+        for shard in plan.shards {
+            if !(shard.kind is ShardKind.FnShard) { continue }
+            for node in shard.members {
+                if inp.fn_units.lookup(node) is Option.Some(u_peek) && !u_peek.counted && std_unit_ids.contains(u_peek.id) {
+                    let is_en = (match entry_node { Option.Some(en) => en == node, Option.None => false })
+                        || (match entry_uid { Option.Some(eu) => eu == u_peek.id, Option.None => false })
+                    if !is_en {
+                        let u_copy = u_peek.clone()
+                        u_copy.source = sources.lookup(u_copy.id)
+                        std_units_export.push(move u_copy)
+                    }
+                }
+            }
+        }
+        luce_export_std_archive(export_std_out, plan.target, emitter_id, ctx, std_units_export)?
+    }
+
+    let std_a_opt: Option<str> = if export_std_out != "" { Option<str>.None } else { luce_find_static_std_a() }
+    let (std_members, std_tag): (Set<str>, luce.Hash) = match std_a_opt {
+        Option.Some(sa) => luce_scan_ar_members(sa)
+        Option.None => (Set.new<str>(), luce.zero_hash())
+    }
 
     for shard in plan.shards {
         if !(shard.kind is ShardKind.FnShard) { continue }
@@ -1328,7 +1674,7 @@ priv fn luce_emit_native_x64_shards(
             }
         }
 
-        let skey = luce_native_shard_cache_key(plan.target, emitter_id, shard.spec_digest, has_entry, pure_digest)
+        let skey = luce_native_shard_cache_key(plan.target, emitter_id, shard.spec_digest, has_entry, pure_digest, std_tag)
         let local_obj = "${cache_dir}/s_${skey}.o"
         let local_meta = "${cache_dir}/s_${skey}.entry"
 
@@ -1371,7 +1717,17 @@ priv fn luce_emit_native_x64_shards(
         }
 
         if cached_obj is Option.Some(hit_path) {
-            for node in shard.members { let _ = inp.fn_units.remove(node) }
+            for node in shard.members {
+                let .Some(u_hit) = inp.fn_units.remove(node) else { continue }
+                if !u_hit.counted && std_members.len() > 0u64 {
+                    let ukey = luce_native_std_unit_key(plan.target, emitter_id, u_hit)
+                    if std_members.contains("u_${ukey}.o") {
+                        if luce_unit_elf_sym(u_hit.id, label_by_id) is Option.Some(esym) {
+                            std_ref_syms.push(esym)
+                        }
+                    }
+                }
+            }
             if hit_from_host {
                 luce_materialize_cache_file(hit_path.clone(), local_obj.clone())
                 if has_entry && entry_sym != "" && !luce_path_exists_file(local_meta) {
@@ -1394,9 +1750,19 @@ priv fn luce_emit_native_x64_shards(
         let units: Vec<(DirectFnUnit, bool)> = []
         for node in shard.members {
             let .Some(u) = inp.fn_units.remove(node) else { continue }
-            u.source = sources.lookup(u.id)
             let is_entry = (match entry_node { Option.Some(en) => en == node, Option.None => false })
                 || (match entry_uid { Option.Some(eu) => eu == u.id, Option.None => false })
+            if !is_entry && !u.counted && std_members.len() > 0u64 {
+                let ukey = luce_native_std_unit_key(plan.target, emitter_id, u)
+                if std_members.contains("u_${ukey}.o") {
+                    if luce_unit_elf_sym(u.id, label_by_id) is Option.Some(esym) {
+                        std_ref_syms.push(esym)
+                    }
+                    std_archive_hits += 1u64
+                    continue
+                }
+            }
+            u.source = sources.lookup(u.id)
             units.push((move u, is_entry))
         }
         if units.len() == 0u64 { continue }
@@ -1484,7 +1850,7 @@ priv fn luce_emit_native_x64_shards(
 
     if trace_emit {
         let end_rss = luce.drive_core.luce_process_rss_mb()
-        std.os.write_stderr("[luce-native] done hits=${hits} misses=${misses} unique_shared_glue=${unique_glue_count} end_rss_mb=${end_rss}\n")
+        std.os.write_stderr("[luce-native] done hits=${hits} misses=${misses} std_archive_hits=${std_archive_hits} unique_shared_glue=${unique_glue_count} end_rss_mb=${end_rss}\n")
     }
 
     // Emit content-addressed constants object
@@ -1524,7 +1890,27 @@ priv fn luce_emit_native_x64_shards(
         objects.push(e_path)
     }
 
-    // Prefer standalone zero-LLVM static runtime archive (libluce_rt.a); fallback to dev .so if absent.
+    // Link precompiled native std archive (libluce_std.a) before libluce_rt.a when active.
+    if std_a_opt is Option.Some(sa) && std_members.len() > 0u64 {
+        if std_ref_syms.len() > 0u64 {
+            std_ref_syms.sort()
+            let rraw: Vec<u8> = []
+            for s in std_ref_syms {
+                for b in std.bytes.of_str(s) { rraw.push(b) }
+                rraw.push(0u8)
+            }
+            let rhex = luce.digest("luce.native.x64.std-refs.v1", rraw.view_of()).hex()
+            let rpath = "${cache_dir}/std_refs_${rhex}.o"
+            if !luce_path_exists_file(rpath) {
+                let rimg = luce_std_refs_obj_image(std_ref_syms)
+                luce_write_elf64_obj(rpath.clone(), rimg)?
+            }
+            objects.push(rpath)
+        }
+        objects.push(sa)
+    }
+
+    // Prefer standalone native static runtime archive (libluce_rt.a); fallback to dev .so if absent.
     if luce_find_static_runtime_a() is Option.Some(rt_a) {
         objects.push(rt_a)
     } else {

@@ -751,7 +751,20 @@ priv fn unit_project_with<R: luce_core.Reads + FrontReads>(mut ctx: R, product: 
 pub fn stage_unit<R: luce_core.Reads + FrontReads>(mut ctx: R, product: luce_core.Product) -> Vec<luce_core.Output> from {} fails { luce_core.ReadFault } {
     let key = close_key(product)?
     let target = close_target(mut ctx)?
-    let body = decode_answer<UnitBody>(required(mut ctx, .Output(output_key(key.instance(), .Body)))?)?
+    let inst = key.instance()
+    let waiting: Option<luce_core.ReadFault> = .None
+    let body_bytes: Vec<u8> = []
+    try { body_bytes = required(mut ctx, .Output(output_key(inst, .Body)))? } catch {
+        fault => record_need(mut ctx, mut waiting, fault)?
+    }
+    try { let _ = required(mut ctx, .Output(output_key(inst, .Calls)))? } catch {
+        fault => record_need(mut ctx, mut waiting, fault)?
+    }
+    try { let _ = required(mut ctx, .Output(output_key(inst, .CheckedUnit)))? } catch {
+        fault => record_need(mut ctx, mut waiting, fault)?
+    }
+    if waiting is .Some(fault) { fail fault }
+    let body = decode_answer<UnitBody>(body_bytes)?
     let label = display_name(body.name)
     try { unit_project(mut ctx, product, key, target, move body)? } catch {
         compiler.BodyGap { reason } => close_refused(label, reason)
