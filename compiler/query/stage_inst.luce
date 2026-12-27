@@ -526,6 +526,31 @@ priv fn bake_direct_op(op: compiler.BirOp, env: luce.Sigs, ref_rows: Vec<Option<
             let .Some(v) = bake_direct_read(regs, src, mut items) else { return Option<(u32, luce.eval.Val)>.None }
             .Some((dst, v))
         }
+        compiler.BirOp.Unary { dst, ty, op: un, src } => {
+            let .Some(v) = bake_direct_read(regs, src, mut items) else { return Option<(u32, luce.eval.Val)>.None }
+            let ix = ty.to_u64()
+            if ix >= unit_types.len() { return Option<(u32, luce.eval.Val)>.None }
+            let .Some(res) = luce.eval.scalar_fold_unary(unit_types[ix], un, v) else { return Option<(u32, luce.eval.Val)>.None }
+            .Some((dst, res))
+        }
+        compiler.BirOp.Binary { dst, operand_ty, op: bin, lhs, rhs } => {
+            let .Some(lv) = bake_direct_read(regs, lhs, mut items) else { return Option<(u32, luce.eval.Val)>.None }
+            let .Some(rv) = bake_direct_read(regs, rhs, mut items) else { return Option<(u32, luce.eval.Val)>.None }
+            let ix = operand_ty.to_u64()
+            if ix >= unit_types.len() { return Option<(u32, luce.eval.Val)>.None }
+            let .Some(res) = luce.eval.scalar_fold_binary(unit_types[ix], bin, lv, rv) else { return Option<(u32, luce.eval.Val)>.None }
+            .Some((dst, res))
+        }
+        compiler.BirOp.Cast { dst, src_ty, dst_ty, kind, src } => {
+            let .Some(v) = bake_direct_read(regs, src, mut items) else { return Option<(u32, luce.eval.Val)>.None }
+            let six = src_ty.to_u64()
+            let dix = dst_ty.to_u64()
+            if six >= unit_types.len() || dix >= unit_types.len() { return Option<(u32, luce.eval.Val)>.None }
+            let compiler.BirTypeNode.Scalar(sc) = unit_types[six] else { return Option<(u32, luce.eval.Val)>.None }
+            let compiler.BirTypeNode.Scalar(dc) = unit_types[dix] else { return Option<(u32, luce.eval.Val)>.None }
+            let .Some(res) = luce.eval.scalar_fold_cast(sc, dc, kind, v) else { return Option<(u32, luce.eval.Val)>.None }
+            .Some((dst, res))
+        }
         compiler.BirOp.StrConst { dst, value } => {
             if value.len > BAKE_DIRECT_ITEMS || value.len + 1 > BAKE_DIRECT_ITEMS - items { return Option<(u32, luce.eval.Val)>.None }
             items += value.len + 1

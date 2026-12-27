@@ -157,6 +157,7 @@ pub struct QuerySession {
     priv selected: Set<luce_core.Product>
     priv cohort_index: Map<luce_core.Product, CohortLinkIndex> = Map.new()
     priv retain_evidence: bool = false
+    priv pruned_for_close: bool = false
     priv released: Option<ReleasedSession> = .None
     priv saved_evidence: Option<Result<(ReplayObservation, u64, ReplayBindings), QueryFault>> = .None
     priv cache_dir: str = ""
@@ -337,6 +338,51 @@ priv fn finalize_release(mut cs: QuerySession, fence: ReleaseFence, move evidenc
     cs.closed_batch = Map.new()
     cs.saved_evidence = move evidence
     cs.released = .Some(move rel)
+}
+
+/// Drops query tables that `Close` never reads (`.Expand`, `.Members`, `.Emit`, `.Behavior`,
+/// `.Check`, `.Access`, `.Unit`, `.CountedUnit`, `.Link` outputs, decoded macro programs,
+/// observation tables, non-`.Binding` memo inputs, and in-memory cache blocks/objects) right
+/// before a single-root consuming close so `Close` does not overlap with dead `Dispatch` state.
+pub fn QuerySession.prune_for_close(mut cs: QuerySession) needs { std.sys.Fs } {
+    if cs.released is .Some(_) || cs.retain_evidence || cs.pruned_for_close { return }
+    cs.pruned_for_close = true
+    cs.reader.wave.decoded_programs = DecodedProgramStore {}
+    cs.reader.wave.programs = []
+    cs.reader.wave.obs = ObsTables {}
+    cs.reader.wave.memo.programs = Map.new()
+    cs.reader.wave.memo.loans = Map.new()
+    cs.reader.wave.memo.buckets = Map.new()
+    cs.reader.wave.memo.reflections = Map.new()
+    cs.reader.wave.shared_front.buckets = Map.new()
+    cs.reader.wave.shared_front.loans = Map.new()
+    cs.reader.cache.objects = Map.new()
+    cs.reader.cache.blocks = Map.new()
+    cs.reader.cache.objects_lru = lru_new<luce_core.OutputKey>()
+    cs.reader.cache.blocks_lru = lru_new<u32>()
+    cs.reader.cache.objects_bytes = 0
+    cs.reader.cache.blocks_bytes = 0
+    let old_computed = std.mem.replace<Map<luce_core.Product, Vec<luce_core.Output>>>(mut cs.reader.wave.computed, Map.new())
+    let kept = Map.with_capacity<luce_core.Product, Vec<luce_core.Output>>(old_computed.len() / 2)
+    let keys = old_computed.keys_view().to_vec()
+    for p in keys {
+        if p.phase is .Contract | .Bake | .Instance {
+            if old_computed.remove(p) is .Some(v) { kept.insert(p, move v) }
+        }
+    }
+    old_computed = Map.new()
+    cs.reader.wave.computed = move kept
+    let old_inputs = std.mem.replace<Map<luce_core.InputKey, HotInput>>(mut cs.reader.wave.memo.inputs, Map.new())
+    let kept_inputs = Map.new<luce_core.InputKey, HotInput>()
+    let in_keys = old_inputs.keys_view().to_vec()
+    for k in in_keys {
+        if k.kind is .Binding {
+            if old_inputs.remove(k) is .Some(v) { kept_inputs.insert(k, move v) }
+        }
+    }
+    old_inputs = Map.new()
+    cs.reader.wave.memo.inputs = move kept_inputs
+    if release_should_trim(std.perf.rss_bytes()) { let _ = std.rt.trim_heap() }
 }
 
 /// Drops the bulky query heap (owner store pages, cache tables/maps, wave state, and decoded
