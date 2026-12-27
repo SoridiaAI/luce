@@ -571,8 +571,16 @@ pub fn adaptive_jobs_for(explicit_jobs: Option<u64>, cores: u64, budget_mb: u64,
 }
 
 /// Active adaptive native-emit worker count for this host (honors `LUCE_JOBS` / `LUCE_MAX_RAM_MB`).
+/// Native x86-64 ELF shards use ~128-256 MiB per worker and run after `release_for_emit` has
+/// reclaimed query memory, so we allow up to `cores` workers (bounded by `budget_mb / 256`).
 pub fn adaptive_emit_jobs() -> u64 needs { std.sys.LuceOs } {
-    adaptive_jobs_for(env_jobs(), std.os.cpu_count(), adaptive_ram_budget_mb(), 512u64)
+    let ov = env_jobs()
+    if ov is Option.Some(n) && n > 0u64 { return n }
+    let cores = std.os.cpu_count()
+    let cpu_cap = if cores <= 2u64 { 1u64 } else { cores }
+    let q = adaptive_ram_budget_mb() / 256u64
+    let ram_cap = if q < 1u64 { 1u64 } else { q }
+    if cpu_cap < ram_cap { cpu_cap } else { ram_cap }
 }
 
 /// Active LLVM / backend worker count for this host (`LUCE_JOBS` / `LUCE_JOBS`, else

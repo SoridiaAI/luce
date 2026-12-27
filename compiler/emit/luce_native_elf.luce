@@ -786,6 +786,48 @@ priv fn luce_native_std_unit_key(
     full[0u64..32u64].clone()
 }
 
+priv struct LuceStdUnitJob {
+    priv mname: str
+    priv unit: DirectFnUnit
+}
+
+priv struct LuceStdUnitOut {
+    priv mname: str
+    priv elf_bytes: Option<Vec<u8>>
+    priv shared_glue: Vec<compiler.ObjImage>
+}
+
+priv fn luce_lower_one_std_unit(ctx: DirectWorkerCtx, job: LuceStdUnitJob) -> LuceStdUnitOut {
+    let empty_pure = Set.new<str>()
+    let empty_glue = Set.new<str>()
+    let empty_leaves = DevLeafPool {}
+    let decoded: Result<(compiler.UnitInput, bool, Vec<str>), EmitFault> = try dev_unit_input_with_leaves(ctx, job.unit, empty_leaves)
+    let (uin, process, leaf_owners) = match move decoded {
+        .Ok(v) => v
+        .Err(_) => return LuceStdUnitOut { mname: job.mname.clone(), elf_bytes: Option.None, shared_glue: [] }
+    }
+    let exp_name = uin.function.export_name.clone()
+    let unit_glue_seen = Set.new<str>()
+    let (local_glue, new_shared) = compiler.luce_emit_unit_glue_x64_split(uin, empty_glue, mut unit_glue_seen)
+    let unit_imgs: Vec<compiler.ObjImage> = []
+    for gimg in move local_glue { unit_imgs.push(move gimg) }
+
+    let pool = GluePool {}
+    let seen = Set.new<str>()
+    let lowered: Result<Result<(compiler.ObjImage, u8, Vec<str>), DevGap>, EmitFault> =
+        try dev_lower_input_with(move uin, job.unit.fname.clone(), process, DevVerify.ClosureChecked, mut pool, mut seen, leaf_owners, true, empty_pure)
+    let .Ok(.Ok((obj, _, _))) = move lowered else {
+        return LuceStdUnitOut { mname: job.mname.clone(), elf_bytes: Option.None, shared_glue: [] }
+    }
+    if exp_name is Option.Some(c_name) {
+        obj.symbols.push(compiler.ObjSymDef { name: c_name, kind: compiler.ObjSymKind.Global, section: compiler.ObjSection.Text, at: 0u64 })
+    }
+    unit_imgs.push(move obj)
+    let merged = luce_merge_obj_images(unit_imgs)
+    let encoded: Option<Vec<u8>> = try { Option<Vec<u8>>.Some(compiler.elf64_object(merged)?) } catch { _ => Option<Vec<u8>>.None }
+    LuceStdUnitOut { mname: job.mname.clone(), elf_bytes: move encoded, shared_glue: move new_shared }
+}
+
 /// Export standalone native x86-64 ELF64 members for all `std.*` units and their shared glue
 /// into a deterministic static archive (`libluce_std.a`) via `ar rcsD`.
 priv fn luce_export_std_archive(
@@ -794,6 +836,7 @@ priv fn luce_export_std_archive(
     emitter: compiler.UnitEmitterId,
     ctx: DirectWorkerCtx,
     std_units: Vec<DirectFnUnit>,
+    max_workers: u64,
 ) needs { std.sys.LuceOs } fails { EmitFault } {
     if std_units.len() == 0u64 { return }
     let pid = std.os.current_pid()
@@ -806,59 +849,61 @@ priv fn luce_export_std_archive(
     std.os.DirFd.close_quiet(move mfd)
     defer { let _ = try std.os.remove_all(stage_dir) }
 
-    let empty_pure = Set.new<str>()
-    let empty_glue = Set.new<str>()
     let exported_glue = Set.new<str>()
     let exported_members = Set.new<str>()
     let member_names: Vec<str> = []
-    let empty_leaves = DevLeafPool {}
+    let jobs: Vec<LuceStdUnitJob> = []
 
     for u in std_units {
         if u.counted { continue }
         let ukey = luce_native_std_unit_key(target, emitter, u)
         let mname = "u_${ukey}.o"
         if !exported_members.insert(mname.clone()) { continue }
+        jobs.push(LuceStdUnitJob { mname, unit: u.clone() })
+    }
 
-        let decoded: Result<(compiler.UnitInput, bool, Vec<str>), EmitFault> = try dev_unit_input_with_leaves(ctx, u, empty_leaves)
-        let (uin, process, leaf_owners) = match move decoded {
-            .Ok(v) => v
-            .Err(_) => continue
+    let chunk_sz = if max_workers > 1u64 { max_workers * 8u64 } else { 1u64 }
+    let at: u64 = 0u64
+    while at < jobs.len() {
+        let end = if at + chunk_sz < jobs.len() { at + chunk_sz } else { jobs.len() }
+        let chunk = jobs[at..end]
+        let outs: Vec<LuceStdUnitOut> = if max_workers > 1u64 && chunk.len() > 1u64 {
+            provide { std.tasks.Tasks = std.tasks.PoolTasks } {
+                std.tasks.par_map(chunk, |job: LuceStdUnitJob| -> LuceStdUnitOut {
+                    luce_lower_one_std_unit(ctx, job)
+                })
+            }
+        } else {
+            let serial: Vec<LuceStdUnitOut> = Vec.with_capacity(chunk.len())
+            for job in chunk { serial.push(luce_lower_one_std_unit(ctx, job)) }
+            serial
         }
-        let exp_name = uin.function.export_name.clone()
-        let unit_glue_seen = Set.new<str>()
-        let (local_glue, new_shared) = compiler.luce_emit_unit_glue_x64_split(uin, empty_glue, mut unit_glue_seen)
-        let unit_imgs: Vec<compiler.ObjImage> = []
-        for gimg in move local_glue { unit_imgs.push(move gimg) }
-
-        let pool = GluePool {}
-        let seen = Set.new<str>()
-        let lowered: Result<Result<(compiler.ObjImage, u8, Vec<str>), DevGap>, EmitFault> =
-            try dev_lower_input_with(move uin, u.fname.clone(), process, DevVerify.ClosureChecked, mut pool, mut seen, leaf_owners, true, empty_pure)
-        let .Ok(.Ok((obj, _, _))) = move lowered else { continue }
-        if exp_name is Option.Some(c_name) {
-            obj.symbols.push(compiler.ObjSymDef { name: c_name, kind: compiler.ObjSymKind.Global, section: compiler.ObjSection.Text, at: 0u64 })
-        }
-        unit_imgs.push(move obj)
-        let merged = luce_merge_obj_images(unit_imgs)
-        luce_write_elf64_obj("${members_dir}/${mname}", merged)?
-        member_names.push(mname)
-
-        for simg in move new_shared {
-            let gsym: str = ""
-            for sym in simg.symbols {
-                if sym.kind is compiler.ObjSymKind.Global | compiler.ObjSymKind.Weak {
-                    gsym = sym.name.clone()
-                    break
+        for out in move outs {
+            if out.elf_bytes is Option.Some(bytes) {
+                let mpath = "${members_dir}/${out.mname}"
+                try { std.os.replace_file(mpath, bytes.view_of(), .RenameOnly)? } catch {
+                    std.os.Errno { code } => fail EmitFault.StoreIo { path: mpath, code }
+                }
+                member_names.push(out.mname)
+                for simg in move out.shared_glue {
+                    let gsym: str = ""
+                    for sym in simg.symbols {
+                        if sym.kind is compiler.ObjSymKind.Global | compiler.ObjSymKind.Weak {
+                            gsym = sym.name.clone()
+                            break
+                        }
+                    }
+                    if gsym == "" || !exported_glue.insert(gsym.clone()) { continue }
+                    let ghex = luce.digest("luce.native.x64.std-glue.v1", std.bytes.of_str(gsym)).hex()
+                    let gname = "g_${ghex[0u64..32u64]}.o"
+                    if exported_members.insert(gname.clone()) {
+                        luce_write_elf64_obj("${members_dir}/${gname}", simg)?
+                        member_names.push(gname)
+                    }
                 }
             }
-            if gsym == "" || !exported_glue.insert(gsym.clone()) { continue }
-            let ghex = luce.digest("luce.native.x64.std-glue.v1", std.bytes.of_str(gsym)).hex()
-            let gname = "g_${ghex[0u64..32u64]}.o"
-            if exported_members.insert(gname.clone()) {
-                luce_write_elf64_obj("${members_dir}/${gname}", simg)?
-                member_names.push(gname)
-            }
         }
+        at = end
     }
 
     if member_names.len() == 0u64 { return }
@@ -1233,7 +1278,7 @@ priv fn luce_build_program_pure_syms(
             shard_members.push(shard.members.clone())
         }
     }
-    let chunk_sz = if max_workers > 1u64 { max_workers * 2u64 } else { 1u64 }
+    let chunk_sz = if max_workers > 1u64 { max_workers * 4u64 } else { 1u64 }
     let idx: u64 = 0u64
     while idx < shard_members.len() {
         let end = if idx + chunk_sz < shard_members.len() { idx + chunk_sz } else { shard_members.len() }
@@ -1428,7 +1473,7 @@ priv fn luce_adaptive_batch_limit(max_workers: u64, ram_budget_mb: u64) -> u64 n
     if max_workers <= 1u64 { return 1u64 }
     if luce.drive_core.host_available_ram_mb() is Option.Some(avail) && avail > 0u64 {
         if avail <= 2048u64 { return 1u64 }
-        let by_avail = (avail - 2048u64) / 512u64
+        let by_avail = (avail - 2048u64) / 256u64
         let capped = if by_avail < 1u64 { 1u64 } else { by_avail }
         return if capped < max_workers { capped } else { max_workers }
     }
@@ -1439,6 +1484,17 @@ priv fn luce_adaptive_batch_limit(max_workers: u64, ram_budget_mb: u64) -> u64 n
     let by_ram = headroom / 256u64
     let capped = if by_ram < 1u64 { 1u64 } else { by_ram }
     if capped < max_workers { capped } else { max_workers }
+}
+
+priv struct LuceLptSlot {
+    priv orig_idx: u64
+    priv weight: u64
+}
+
+priv fn luce_lpt_cmp(a: LuceLptSlot, b: LuceLptSlot) -> Ordering {
+    if a.weight > b.weight { return .Less }
+    if a.weight < b.weight { return .Greater }
+    a.orig_idx.cmp(b.orig_idx)
 }
 
 priv fn luce_flush_shard_batch(
@@ -1455,16 +1511,39 @@ priv fn luce_flush_shard_batch(
     mut compiled: u64,
     mut misses: u64,
 ) needs { std.sys.LuceOs } fails { EmitFault } {
-    if batch.len() == 0u64 { return }
+    let n = batch.len()
+    if n == 0u64 { return }
     let glue_snap = global_glue_seen.clone()
-    let outs: Vec<LuceShardOut> = if batch.len() > 1u64 && batch_limit > 1u64 {
-        provide { std.tasks.Tasks = std.tasks.PoolTasks } {
-            std.tasks.par_map(batch.view_of(), |job: LuceShardJob| -> LuceShardOut {
+    let outs: Vec<LuceShardOut> = if n > 1u64 && batch_limit > 1u64 {
+        // Schedule heaviest shards first (LPT) to minimize tail straggler idle time, then
+        // scatter back to original shard order so emitted objects and glue remain 100% bit-deterministic.
+        let order: Vec<LuceLptSlot> = Vec.with_capacity(n)
+        for i in 0u64..n {
+            order.push(LuceLptSlot { orig_idx: i, weight: batch[i].units.len() })
+        }
+        order.sort_by({ a, b => luce_lpt_cmp(a, b) })
+        let scheduled: Vec<LuceShardJob> = Vec.with_capacity(n)
+        for slot in order {
+            scheduled.push(batch[slot.orig_idx].clone())
+        }
+        batch = []
+        let par_outs: Vec<LuceShardOut> = provide { std.tasks.Tasks = std.tasks.PoolTasks } {
+            std.tasks.par_map(scheduled.view_of(), |job: LuceShardJob| -> LuceShardOut {
                 luce_lower_one_shard_job(ctx, glue_snap, global_pure_syms, job)
             })
         }
+        let by_orig: Vec<Option<LuceShardOut>> = Vec.with_capacity(n)
+        for _ in 0u64..n { by_orig.push(Option.None) }
+        for k in 0u64..n {
+            by_orig[order[k].orig_idx] = Option.Some(par_outs[k].clone())
+        }
+        let ordered: Vec<LuceShardOut> = Vec.with_capacity(n)
+        for item in move by_orig {
+            if item is Option.Some(o) { ordered.push(move o) }
+        }
+        ordered
     } else {
-        let serial: Vec<LuceShardOut> = Vec.with_capacity(batch.len())
+        let serial: Vec<LuceShardOut> = Vec.with_capacity(n)
         for job in move std.mem.take(mut batch) {
             serial.push(luce_lower_one_shard_job(ctx, glue_snap, global_pure_syms, job))
         }
@@ -1649,7 +1728,7 @@ priv fn luce_emit_native_x64_shards(
                 }
             }
         }
-        luce_export_std_archive(export_std_out, plan.target, emitter_id, ctx, std_units_export)?
+        luce_export_std_archive(export_std_out, plan.target, emitter_id, ctx, std_units_export, max_workers)?
     }
 
     let std_a_opt: Option<str> = if export_std_out != "" { Option<str>.None } else { luce_find_static_std_a() }
@@ -1781,7 +1860,7 @@ priv fn luce_emit_native_x64_shards(
         })
 
         let batch_limit = luce_adaptive_batch_limit(max_workers, ram_budget_mb)
-        let flush_at = if batch_limit > 1u64 { batch_limit * 2u64 } else { 1u64 }
+        let flush_at = if batch_limit > 1u64 { batch_limit * 4u64 } else { 1u64 }
         if batch.len() >= flush_at {
             luce_flush_shard_batch(
                 ctx, global_pure_syms, mut batch, batch_limit, host_writable,

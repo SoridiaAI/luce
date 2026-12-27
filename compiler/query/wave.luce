@@ -3675,20 +3675,6 @@ fn ReadyFrontier.await_access<S: luce_core.Stage<WaveRecorder>>(mut f: ReadyFron
     f.await_dep(i, dep)
 }
 
-/// A Unit or CountedUnit's first read is its own Instance (`stage_unit` reads
-/// `output_key(key.instance(), .Body)` before anything else). Waiting on that Instance
-/// before the Unit's first pass eliminates one guaranteed retry per cold Unit without
-/// introducing any cycle, since an Instance never reads a Unit or CountedUnit.
-fn ReadyFrontier.await_instance<S: luce_core.Stage<WaveRecorder>>(mut f: ReadyFrontier, wave: Wave, stage: S, at: luce_core.SnapshotId, i: u64, p: luce_core.Product) -> bool {
-    if !(p.phase is .Unit | .CountedUnit) { return false }
-    let .Member(id) = p.subject else { return false }
-    if wave.removed.contains(id) { return false }
-    let own = luce_core.Product { phase: .Instance, ..p }
-    if wave.computed.contains(own) || f.saved.contains(output_key(own, .Body)) ||
-        !joint_offers(stage, at, p) || !joint_offers(stage, at, own) { return false }
-    f.await_dep(i, own)
-}
-
 /// On a warm `.Selection` wave, when an unaffected `Access` memo's only dirty reads are
 /// `Access(callee).ControlFlowLoan` facets (and its own `Check` is unaffected), wait on
 /// those callees before marking `started = true` so an equal-loan cutoff replays at 0 passes.
@@ -3798,7 +3784,6 @@ priv fn ReadyFrontier.await_hints_as(mut f: ReadyFrontier, wave: Wave, i: u64, h
             continue
         }
         if dep.subject is .Member(id) && wave.removed.contains(id) { continue }
-        if dep.phase is .Instance && dep.specialization is .Some(sp) && !wave.parameters.contains(inst_key(dep.subject, sp)) { continue }
         if spec && f.index.get_cloned(dep) is .Some(ex) && f.todo[ex].kind is .Dropped {
             f.refusal.taint(reader)
             continue
@@ -3852,22 +3837,7 @@ priv fn ReadyFrontier.record_warm_lookahead<S: luce_core.Stage<WaveRecorder>>(
     mut f: ReadyFrontier, wave: Wave, stage: S, at: luce_core.SnapshotId,
     front: [u8], p: luce_core.Product, move hints: Vec<luce_core.Product>
 ) {
-    if hints.len() == 0 { return }
-    if p.phase is .Instance {
-        let .Member(id) = p.subject else { return }
-        if wave.removed.contains(id) { return }
-        let unit_p = luce_core.Product { phase: .Unit, ..p }
-        if !wave.computed.contains(unit_p) && joint_offers(stage, at, unit_p) {
-            let skip = f.index.get_cloned(unit_p) is .Some(i) && (f.todo[i].started || !(f.todo[i].ahead is .Open))
-            if !skip { f.hints.insert(unit_p, hints.clone()) }
-        }
-        let counted_p = luce_core.Product { phase: .CountedUnit, ..p }
-        if !wave.computed.contains(counted_p) && f.index.get_cloned(counted_p) is .Some(i) && joint_offers(stage, at, counted_p) {
-            if !f.todo[i].started && f.todo[i].ahead is .Open { f.hints.insert(counted_p, move hints) }
-        }
-        return
-    }
-    if p.specialization is .Some(_) || !(p.phase is .Contract | .Check) { return }
+    if hints.len() == 0 || p.specialization is .Some(_) || !(p.phase is .Contract | .Check) { return }
     let .Member(id) = p.subject else { return }
     let reader = if p.phase is .Contract { member_product(id, .Check) } else { member_product(id, .Access) }
     if wave.computed.contains(reader) || wave.removed.contains(id) || !joint_offers(stage, at, reader) { return }
@@ -3885,31 +3855,7 @@ priv fn ReadyFrontier.record_warm_lookahead<S: luce_core.Stage<WaveRecorder>>(
 /// gate is the reader's own joint offer: hints only bind a reader the shared producer runs. A hint
 /// the std summary answers (`frontier_unsummarized`) names nothing to wait on and is dropped.
 fn ReadyFrontier.lookahead<S: luce_core.Stage<WaveRecorder>>(mut f: ReadyFrontier, wave: Wave, stage: S, at: luce_core.SnapshotId, front: [u8], p: luce_core.Product, move hints: Vec<luce_core.Product>) {
-    if hints.len() == 0 { return }
-    if p.phase is .Instance {
-        let .Member(id) = p.subject else { return }
-        if wave.removed.contains(id) { return }
-        let unit_p = luce_core.Product { phase: .Unit, ..p }
-        if !wave.computed.contains(unit_p) && joint_offers(stage, at, unit_p) {
-            if f.index.get_cloned(unit_p) is .Some(i) {
-                if !f.todo[i].started && f.todo[i].ahead is .Open {
-                    if f.todo[i].needs != 0 { let _ = f.await_hints(wave, i, hints.view_of()) }
-                    else { f.hints.insert(unit_p, hints.clone()) }
-                }
-            } else {
-                f.hints.insert(unit_p, hints.clone())
-            }
-        }
-        let counted_p = luce_core.Product { phase: .CountedUnit, ..p }
-        if !wave.computed.contains(counted_p) && f.index.get_cloned(counted_p) is .Some(i) && joint_offers(stage, at, counted_p) {
-            if !f.todo[i].started && f.todo[i].ahead is .Open {
-                if f.todo[i].needs != 0 { let _ = f.await_hints(wave, i, hints.view_of()) }
-                else { f.hints.insert(counted_p, move hints) }
-            }
-        }
-        return
-    }
-    if p.specialization is .Some(_) || !(p.phase is .Contract | .Check) { return }
+    if hints.len() == 0 || p.specialization is .Some(_) || !(p.phase is .Contract | .Check) { return }
     let .Member(id) = p.subject else { return }
     let reader = if p.phase is .Contract { member_product(id, .Check) } else { member_product(id, .Access) }
     if wave.computed.contains(reader) || wave.removed.contains(id) || !joint_offers(stage, at, reader) { return }
@@ -4478,15 +4424,7 @@ priv fn frontier_tasks<S: luce_core.Stage<WaveRecorder>>(mut f: ReadyFrontier, m
                     }
                 }
             }
-            if f.await_check(wave, stage, at, i, p) || f.await_contract(wave, stage, at, i, p) || f.await_access(wave, stage, at, i, p) || f.await_instance(wave, stage, at, i, p) { f.at[band] += 1; continue }
-            if p.phase is .Unit | .CountedUnit && p.subject is .Member(_) {
-                let own_inst = luce_core.Product { phase: .Instance, ..p }
-                if wave.computed.contains(own_inst) {
-                    open_facet(mut cache, mut wave, output_key(own_inst, .Body))?
-                    open_facet(mut cache, mut wave, output_key(own_inst, .Calls))?
-                    open_facet(mut cache, mut wave, output_key(own_inst, .CheckedUnit))?
-                }
-            }
+            if f.await_check(wave, stage, at, i, p) || f.await_contract(wave, stage, at, i, p) || f.await_access(wave, stage, at, i, p) { f.at[band] += 1; continue }
             let t0 = cache.stats.prof.now()
             let hinted = if f.todo[i].ahead is .Open && f.hints.remove(p) is .Some(raw_hints) {
                 if cache.parent is .Some(_) {

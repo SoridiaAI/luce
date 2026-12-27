@@ -369,7 +369,7 @@ priv fn lint_fix_run_passes(
 
 /// A fix's answer. `unported` lists expression rewrites that could not be applied (or remained
 /// after fixpoint convergence); only warning-level findings count toward `remaining`.
-priv fn lint_render_fix(report: luce.lint.LintReport, contexts: Map<str, luce.diag.DiagSpanContext>, outcome: LintFixOutcome, committed: Option<Vec<str>>, fmt: luce.diag.RenderFormat) -> luce.diag.Rendered {
+priv fn lint_render_fix(report: luce.lint.LintReport, contexts: Map<str, luce.diag.DiagSpanContext>, outcome: LintFixOutcome, committed: Option<Vec<str>>, dry_run: bool, fmt: luce.diag.RenderFormat) -> luce.diag.Rendered {
     let plan = outcome.plan
     let remaining = outcome.remaining
     let unported = outcome.unported
@@ -377,11 +377,14 @@ priv fn lint_render_fix(report: luce.lint.LintReport, contexts: Map<str, luce.di
     if fmt is luce.diag.RenderFormat.Json {
         let lint = luce.diag.render_lint_with_contexts(report, contexts, fmt).text
         let ok_s = if code == 0 { "true" } else { "false" }
-        let written_s = if committed is .Some(files) && files.len() != 0 { "true" } else { "false" }
+        let written_files: Vec<str> = match committed { .Some(files) => files.clone(), .None => [] }
+        let written_s = if written_files.len() != 0 { "true" } else { "false" }
+        let dry_run_s = if dry_run { "true" } else { "false" }
+        let files_s = std.json.encode(written_files)
         let lint_s = std.text.trim(lint)
         let unmarked_s = std.json.encode(plan.unmarked)
         let text = "{\"ok\": $ok_s, \"lint\": $lint_s, \"sites\": ${plan.edits.len()}, "
-        text.push("\"written\": $written_s, \"remaining\": $remaining, ")
+        text.push("\"written\": $written_s, \"dry_run\": $dry_run_s, \"files\": $files_s, \"remaining\": $remaining, ")
         text.push("\"unported\": ${unported.len()}, \"unmarked\": $unmarked_s}\n")
         return luce.diag.Rendered { text, code }
     }
@@ -798,8 +801,20 @@ priv fn exec_lint_v2_hooked(
     let _ = luce.drive_core.finish_span(mut prof, pick)
     match fix {
         Option.Some(apply) => {
-            // Nothing machine-applicable: the report alone, exactly as V1 answers.
-            if marks.len() == 0 && expr_fixes.len() == 0 { return luce.diag.render_lint_with_contexts(report, contexts, fmt) }
+            // `--frozen` answers the snapshot: a fix it would apply is planned, never written.
+            let eff: Apply = if inv.frozen { Apply.DryRun } else { apply }
+            let is_dry = eff is Apply.DryRun
+            if marks.len() == 0 && expr_fixes.len() == 0 {
+                if fmt is luce.diag.RenderFormat.Json {
+                    let empty_out = LintFixOutcome {
+                        plan: LintFixPlan { edits: [], changes: [], unmarked: [] },
+                        remaining: lint_k2_fix_left_with(report, [], .None, Map.new(), .Include).len(),
+                        unported: [],
+                    }
+                    return lint_render_fix(report, contexts, empty_out, .None, is_dry, fmt)
+                }
+                return luce.diag.render_lint_with_contexts(report, contexts, fmt)
+            }
             let outcome = match lint_fix_run_passes(
                 inv, root, mut lib, identity, mut prof, mut disk, mut read,
                 report, marks, expr_fixes, finding_paths, entry_at, mut names,
@@ -808,12 +823,10 @@ priv fn exec_lint_v2_hooked(
                 Result.Err(error) => return error
                 Result.Ok(value) => value
             }
-            if outcome.plan.edits.len() == 0 { return lint_render_fix(report, contexts, outcome, .None, fmt) }
-            // `--frozen` answers the snapshot: a fix it would apply is planned, never written.
-            let eff: Apply = if inv.frozen { Apply.DryRun } else { apply }
-            if eff is Apply.DryRun { return lint_render_fix(report, contexts, outcome, .None, fmt) }
+            if outcome.plan.edits.len() == 0 { return lint_render_fix(report, contexts, outcome, .None, is_dry, fmt) }
+            if is_dry { return lint_render_fix(report, contexts, outcome, .None, true, fmt) }
             match commit_file_edits_hooked(mut disk, root, outcome.plan.changes.view_of(), ".luce-lint") {
-                .Applied { committed } => lint_render_fix(report, contexts, outcome, .Some(committed), fmt)
+                .Applied { committed } => lint_render_fix(report, contexts, outcome, .Some(committed), false, fmt)
                 .Aborted { abort, unrestored } => lint_fix_render_abort(abort, unrestored, fmt)
             }
         }
