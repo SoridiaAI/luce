@@ -53,7 +53,7 @@ The suite also builds `f64_dsp_dump`, which is used only for the bit-exact check
 
 ### Median execution time (ms)
 
-| Benchmark | Luce | Blood v0.0.23 | Rust 1.85.1 | C (gcc -O3) | C++ (g++ -O3) |
+| Benchmark | Luce v0.1 | Blood v0.0.23 | Rust 1.85.1 | C (gcc -O3) | C++ (g++ -O3) |
 |---|---:|---:|---:|---:|---:|
 | `sha256_1mb` | 213.31 | 76.61 | 71.25 | 68.93 | **68.93** |
 | `stream_parse` | 98.23 | 28.50 | 25.12 | **23.71** | 28.29 |
@@ -70,7 +70,7 @@ Median execution time in milliseconds, lower is better. Bold marks the fastest r
 
 ### Minimum and maximum over 7 rounds (ms)
 
-| Benchmark | Luce | Blood v0.0.23 | Rust 1.85.1 | C (gcc -O3) | C++ (g++ -O3) |
+| Benchmark | Luce v0.1 | Blood v0.0.23 | Rust 1.85.1 | C (gcc -O3) | C++ (g++ -O3) |
 |---|---:|---:|---:|---:|---:|
 | `sha256_1mb` | 205.28 - 250.93 | 75.35 - 81.47 | 69.48 - 81.38 | 65.70 - 84.14 | 67.16 - 96.59 |
 | `stream_parse` | 96.55 - 102.71 | 27.78 - 30.68 | 24.99 - 26.51 | 22.86 - 34.60 | 28.17 - 30.78 |

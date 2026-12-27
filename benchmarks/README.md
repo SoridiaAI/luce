@@ -36,7 +36,7 @@ All paths used by the runner are relative to this folder or set with these envir
 
 Median execution time in milliseconds, lower is better. Bold marks the fastest result in each row.
 
-| Benchmark | Luce | Blood v0.0.23 | Rust 1.85.1 | C (gcc -O3) | C++ (g++ -O3) |
+| Benchmark | Luce v0.1 | Blood v0.0.23 | Rust 1.85.1 | C (gcc -O3) | C++ (g++ -O3) |
 |---|---:|---:|---:|---:|---:|
 | `sha256_1mb` | 213.31 | 76.61 | 71.25 | 68.93 | **68.93** |
 | `stream_parse` | 98.23 | 28.50 | 25.12 | **23.71** | 28.29 |

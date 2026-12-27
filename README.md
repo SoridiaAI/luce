@@ -162,7 +162,7 @@ Medians of 3 runs, Linux x86-64, with the precompiled standard library shipped i
 
 The public suite compares five compilers on the same machine with the same algorithms: Luce (native x86-64 backend), upstream Blood (LLVM backend), Rust (`rustc -C opt-level=3`), C (`gcc -O3`) and C++ (`g++ -O3`). Every benchmark must print byte-identical output across all five before any timing is recorded. Timings are medians of 7 interleaved rounds after 1 warmup pass. These results were measured with Luce v0.1.
 
-| Benchmark | Luce | Blood v0.0.23 | Rust 1.85.1 | C (gcc -O3) | C++ (g++ -O3) |
+| Benchmark | Luce v0.1 | Blood v0.0.23 | Rust 1.85.1 | C (gcc -O3) | C++ (g++ -O3) |
 |---|---:|---:|---:|---:|---:|
 | `sha256_1mb` | 213.31 | 76.61 | 71.25 | 68.93 | **68.93** |
 | `stream_parse` | 98.23 | 28.50 | 25.12 | **23.71** | 28.29 |
