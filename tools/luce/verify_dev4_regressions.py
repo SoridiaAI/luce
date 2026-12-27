@@ -11,6 +11,9 @@ Verifies:
 4. Zero Blood traces in compiler, std, tools, examples and CLI output (benchmark comparisons excepted).
 5. libluce_std.a shipped next to the compiler is reused by a cold sieve.main build and the
    program prints 2978660; two exports of libluce_std.a are byte-identical.
+6. Shipped libluce_std.a stays small (std units of a std-using program, not the compiler
+   self-build's std instantiations): < 12 MiB, < 5,000 members, only std.* function symbols,
+   no unresolved reference to compiler modules; cold sieve.main keeps std_archive_hits >= 400.
 """
 
 import hashlib
@@ -19,6 +22,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import tempfile
 from pathlib import Path
 
@@ -174,6 +178,47 @@ def main() -> int:
             digests.append(sha256(out_a))
         assert digests[0] == digests[1], f"libluce_std.a export not deterministic: {digests}"
         print(f"[PASS] 5. libluce_std.a reused (std_archive_hits={m.group(1)}), sieve prints 2978660, export deterministic ({digests[0][:16]})")
+
+    # 6. Shipped libluce_std.a is not bloated by compiler-build std instantiations
+    size_mib = std_a.stat().st_size / (1024 * 1024)
+    assert size_mib < 12, f"libluce_std.a bloated: {size_mib:.2f} MiB (limit 12 MiB)"
+    members = run(["ar", "t", str(std_a)])
+    assert members.returncode == 0, members.stderr
+    n_members = len([ln for ln in members.stdout.splitlines() if ln.strip()])
+    assert n_members < 5000, f"libluce_std.a bloated: {n_members} members (limit 5,000)"
+    defined = run(["nm", "-g", "--defined-only", str(std_a)])
+    assert defined.returncode == 0, defined.stderr
+    def syms(text):
+        return {ln.split()[-1] for ln in text.splitlines() if len(ln.split()) == 3}
+    non_std = sorted(x for x in syms(defined.stdout) if x.startswith("luce$") and not x.startswith("luce$std."))
+    assert not non_std, f"libluce_std.a defines non-std functions: {non_std[:5]}"
+    undef = run(["nm", "-g", "--undefined-only", str(std_a)])
+    assert undef.returncode == 0, undef.stderr
+    rt_a = std_a.parent / "libluce_rt.a"
+    known = syms(defined.stdout)
+    if rt_a.is_file():
+        rt_def = run(["nm", "-g", "--defined-only", str(rt_a)])
+        known |= syms(rt_def.stdout)
+    unresolved = {ln.split()[-1] for ln in undef.stdout.splitlines() if ln.split()} - known
+    compiler_refs = sorted(
+        x for x in unresolved
+        if x.startswith("luce$") and not x.startswith("luce$std.") and not x.startswith("luce$priv.")
+    )
+    assert not compiler_refs, f"libluce_std.a references compiler modules ({len(compiler_refs)}), exported from a compiler build? {compiler_refs[:5]}"
+    with tempfile.TemporaryDirectory(prefix="luce_dev4_cold_") as td, tempfile.TemporaryDirectory(prefix="luce_dev4_coldhome_") as hd:
+        proj = Path(td) / "sieve"
+        write_project(proj, SIEVE_WORKSPACE, SIEVE_PACKAGE, SIEVE_MAIN)
+        env = clean_env(Path(hd))
+        env["LUCE_EMIT_TRACE"] = "1"
+        t0 = time.monotonic()
+        r = run([str(luce_bin), "build", "sieve.main", "--db", str(Path(td) / "db"), "-o", str(Path(td) / "sieve_bin")], cwd=str(proj), env=env)
+        cold_s = time.monotonic() - t0
+        assert r.returncode == 0, "cold sieve build failed:\n" + r.stdout + "\n" + r.stderr
+        m = re.search(r"std_archive_hits=(\d+)", r.stderr)
+        hits = int(m.group(1)) if m else 0
+        assert hits >= 400, f"cold sieve.main std_archive_hits too low: {hits}\n" + r.stderr
+        assert cold_s < 15.0, f"cold sieve.main build too slow: {cold_s:.2f} s"
+    print(f"[PASS] 6. libluce_std.a bounded ({size_mib:.2f} MiB, {n_members} members, std-only symbols, no compiler references), cold sieve.main std_archive_hits={hits} in {cold_s:.2f} s")
 
     print("ALL DEV.4 ANTI-REGRESSION CHECKS PASSED")
     return 0
